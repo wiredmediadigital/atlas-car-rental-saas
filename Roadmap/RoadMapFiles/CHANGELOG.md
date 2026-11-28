@@ -368,3 +368,23 @@ deployment rather than prompt one for a caption.
   Unique is not the same as true.
 - Three react-hooks corrections now have tests: the "offered until the desk says
   otherwise" rule is in one place, and a cleared field stays cleared.
+
+## Unreleased — WP5 Security Deposit Management (2026-11-28)
+
+- A held deposit can now be applied to a charge. It is recorded as one
+  internal transfer, so the held deposit falls and the charge is settled in
+  the same breath, and the charge line — including its tax — is never
+  touched. No cash moves, and the agency's cash and revenue reports say so.
+- The deposit is told as five separate kinds of money rather than one
+  balance: collected, applied to charges, refunded, held, and authorized but
+  not yet paid. Conflating any two of them is an error an agency pays for.
+- Agreeing to return a deposit is no longer the same thing as returning it.
+  An authorized release reserves the money so it cannot be spent twice, and
+  it is not reported as a refund until it has actually gone back.
+- The deposit box on a contract no longer asks for money that was
+  deliberately spent or returned. It used to subtract what was held from what
+  was agreed, so applying a deposit to a damage charge made it ask for the
+  deposit all over again.
+- A charge that has had deposit money applied to it cannot be reversed out
+  from under that deduction. The refusal names the order to do it in.
+- Agencies can see which rentals still have a deposit question open.

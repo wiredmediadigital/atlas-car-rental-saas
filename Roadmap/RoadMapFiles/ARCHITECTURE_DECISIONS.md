@@ -398,3 +398,51 @@ that must explain it belong in the same change.
 
 **Scope held.** The column is appended, not inserted; `security_invoker` is restated rather
 than assumed; the unlink was not moved, duplicated or reimplemented.
+
+## 2026-11-28 — A deposit deduction is two linked payments, not a ledger entry
+
+**Decision.** Applying a held deposit to a charge writes two payment rows in one
+transaction — an outbound `deposit` leg and an inbound `rental_charge` leg — sharing a
+`deposit_transfer_id`.
+
+**Why not a deposit ledger.** `public.payments` is already consumed by the rental read
+models, the dashboard, the period reports, the customer ledger and the exports. A parallel
+ledger would have to be joined into every one of them, and the first place somebody forgot
+would silently disagree with the money.
+
+**Why two rows and not one.** A single row cannot both reduce the held deposit and settle
+the hire: the two aggregates filter on `purpose`. Two rows keep both correct *by
+construction* rather than by a special case added to each aggregate.
+
+**What it costs, stated rather than hidden.** The pair is wrong for every
+organization-level **cash** figure, because no cash moved — the money arrived when the
+deposit was collected. Seven aggregates therefore had to be patched to exclude transfers,
+and any future aggregate over `payments` must do the same. That is a real, ongoing
+obligation and it is the price of keeping the rental-level figures correct without touching
+them.
+
+**Tax.** The charge line is never touched, so settling it with deposit money rather than
+card money re-applies nothing. The requirement is met by not acting.
+
+## 2026-11-28 — Settlement status is derived, never stored
+
+**Decision.** Eleven deposit settlement states are computed from the payment rows on read.
+
+**Why.** A stored status is a second source of truth about money. It can disagree with the
+payments it claims to describe, and when it does, the one that is wrong is the one people
+read. The same reasoning already governs `deposit_held_minor`, which is recomputed as a
+full aggregate rather than adjusted incrementally.
+
+## 2026-11-28 — Authorizing a refund is not refunding
+
+**Decision.** A release authorization is a row in `public.rental_deposit_releases`, not a
+payment. The payment is written only when the money actually moves.
+
+**Why.** An outbound payment asserts that money has left the agency. Saying "we agree to
+return this" asserts something weaker, and reporting the two as the same thing would tell
+an agency it had paid a customer who is still waiting.
+
+**The consequence that needed deciding:** an open authorization **reserves** funds, so they
+cannot also be deducted or refunded elsewhere. Without that, two routes could spend the same
+money. Reserved funds remain *held* — they are still the agency's responsibility — but they
+are excluded from *available*.

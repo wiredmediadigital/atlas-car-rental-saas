@@ -408,3 +408,31 @@ material, `service_role` JWT, database password, access token or private key.
 
 Production project `ysnumxtzcgzyabrghxwq`: **not accessed, not connected to, not referenced
 in any deployed byte.** Production release: **NO-GO.**
+
+## WP5 — Security Deposit Management, developed — 2026-11-28
+
+**Five migrations developed, NOT applied.** Ledger 153 local / 148 hosted.
+
+| File | SHA-256 | Bytes |
+|---|---|---|
+| `20261129100000_security_deposit_transfers.sql` | `63be9601d085fe1778f3e4e456254b449e60fb5c2cc6b84713f7a79fda00d03f` | 14,900 |
+| `20261129100100_security_deposit_operations.sql` | `96605fa5cf326af8de29958c893a9eb4573dbe3ad28599b7e0ba4bc81ae342ad` | 18,440 |
+| `20261129100200_security_deposit_charge_integrity.sql` | `1228834d46674d54bcc2e141560e42a9cbc698ad3ca5438e5e501a498c7d7350` | 6,653 |
+| `20261129100300_security_deposit_reporting.sql` | `d3de808865f405f70426f759d2c7c96466c25446cc295eda5a5cf16d068ee456` | 7,953 |
+| `20261129100400_security_deposit_purge.sql` | `40e424cb6b57cd96684abf47ad22ca8700760c1374e9a52dfe5741fea68ea6ac` | 3,117 |
+
+**No business row is written by any of them.** Dry run clean: five migrations, no seeds, no
+role changes.
+
+| | |
+|---|---|
+| Guarded staging build | 200 files, SHA-256 `e0591428041cf22ff91f8b7a27ebec8b3716631991925d49590026d62c58d427`, exit 0 |
+| Artifact scan | clean — no production reference, no credentials |
+| Tests | 209 files, 4,377 tests, every file ran |
+| Deposit concurrency | 8 scenarios, 27 of 27 assertions |
+| Visual verification | **none, and none claimed** |
+
+Nothing deployed. The WP5 branch `feat/wp5-security-deposits` is not pushed. The deposit
+interface **depends on these migrations** and must not be published before they are applied.
+
+Production project `ysnumxtzcgzyabrghxwq`: not accessed. **NO-GO.**

@@ -65,3 +65,19 @@ definitions as they stood before application**, 134 triggers, 129 policies, 244 
 the 143-entry ledger. Supplementary to Supabase's platform backups.
 
 No row was released, rewritten or repaired. Drainage released **0**; anomalies **0**.
+
+## 2026-11-28 — WP5 pending
+
+Five WP5 migrations developed and **not applied**. Hosted ledger **148**; local **153**.
+
+| File | SHA-256 |
+|---|---|
+| `20261129100000_security_deposit_transfers.sql` | `63be9601d085fe1778f3e4e456254b449e60fb5c2cc6b84713f7a79fda00d03f` |
+| `20261129100100_security_deposit_operations.sql` | `96605fa5cf326af8de29958c893a9eb4573dbe3ad28599b7e0ba4bc81ae342ad` |
+| `20261129100200_security_deposit_charge_integrity.sql` | `1228834d46674d54bcc2e141560e42a9cbc698ad3ca5438e5e501a498c7d7350` |
+| `20261129100300_security_deposit_reporting.sql` | `d3de808865f405f70426f759d2c7c96466c25446cc295eda5a5cf16d068ee456` |
+| `20261129100400_security_deposit_purge.sql` | `40e424cb6b57cd96684abf47ad22ca8700760c1374e9a52dfe5741fea68ea6ac` |
+
+**No business row is written.** Migration 3 rewrites seven reporting function bodies from
+their LIVE definitions — capture them before applying if the prior text matters, because it
+exists only in the hosted catalog.

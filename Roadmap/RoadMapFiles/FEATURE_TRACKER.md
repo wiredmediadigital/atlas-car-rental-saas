@@ -161,3 +161,26 @@ acceptance and is preserved as history in `Handoff/KNOWN_ISSUES_AND_ACCEPTANCE.m
 | Owner manual acceptance | **outstanding — six checks** |
 | Work Package 5 | **not begun** |
 | Production | **NO-GO** |
+
+## WP5 — Security Deposit Management — 2026-11-28
+
+| Item | State |
+|---|---|
+| Required deposit, agency default | **Already existed** |
+| Deposit collection, full and partial, multiple | **Already existed** |
+| Held balance, authoritative and concurrency-safe | **Already existed** |
+| Refund, with over-refund refused | **Already existed** |
+| **Deposit deduction against a charge** | **Added** |
+| **Gross collected / applied / refunded** | **Added** |
+| **Refund authorization separate from payment** | **Added** |
+| **Derived settlement status (11 states)** | **Added** |
+| **Per-charge deduction ceiling** | **Added** |
+| **Charge-reversal integrity** | **Added** |
+| **Internal transfers excluded from cash reporting** | **Added** |
+| **Agency-level unsettled deposit list** | **Added** |
+| **Deposit panel in the Financials tab** | **Added** |
+| **PaymentDialog `agreed − held` defect** | **Corrected** |
+| Per-charge payment allocation | **WP7, not built** |
+| Accrual revenue recognition for applied deposits | **WP8, not answered** |
+| Hosted application | **Not applied** |
+| Owner acceptance | **Not performed** |

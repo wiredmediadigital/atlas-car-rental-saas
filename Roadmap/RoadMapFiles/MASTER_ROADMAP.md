@@ -324,3 +324,43 @@ Outstanding before WP5 can be called clear: the six owner manual checks in
 `Reports/PEVVY_PRODUCTION_HARDENING_FINAL_DEPLOYMENT_CLOSURE.md` §6.
 
 **Next authorized package: WP5 — Security Deposit Management. Not begun.**
+
+## WP5 — Security Deposit Management, implementation complete — 2026-11-28
+
+**Implemented and verified locally. Not applied, not deployed, not accepted.**
+
+Most of WP5 already existed and was left alone: deposits stopped being revenue in August
+2026, the held balance is recomputed as a full aggregate by trigger, over-refund is refused
+under a row lock, and payments are voided rather than deleted. **No duplicate deposit
+ledger was built.**
+
+What was added:
+
+- **applying a held deposit to a charge** — one transaction, two linked payment rows, so
+  every existing aggregate stays correct by construction. The charge line and its tax are
+  untouched;
+- **the gross figures** — collected, applied, refunded, held, outstanding, pending release
+  and available, all derived from the payment rows;
+- **refund authorization separate from an actual refund**, with reserved funds excluded
+  from what can be spent;
+- **eleven derived settlement statuses**, stored nowhere;
+- **the deposit panel** in the existing Financials tab, and the PaymentDialog correction.
+
+Five forward migrations. Ledger 153 local / 148 hosted. 209 test files / 4,377 tests. 8
+concurrency scenarios, 27 of 27 assertions.
+
+**Roadmap functional completion remains 4 of 10.** WP5 is not complete until the migrations
+are applied, the branch deployed and the owner has accepted it.
+
+### Recorded for WP8
+
+Whether a deposit applied to a charge should be recognised as **revenue** on an accrual
+basis. Today Pevvy's period reports are a cash measure and exclude internal transfers,
+reporting the applied figure separately. That is a classification, not an answer, and the
+accrual question belongs to profitability reporting.
+
+### Recorded for WP7
+
+Per-charge payment **allocation**. WP5 limits a *deposit* deduction per charge exactly,
+because every deduction records which charge it settled, but Pevvy still cannot say how an
+ordinary card payment was allocated. Nothing in WP5 claims otherwise.

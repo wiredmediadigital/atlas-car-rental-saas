@@ -134,3 +134,27 @@ Two traps worth knowing for next time:
 
 **Next authorized package: WP5 — Security Deposit Management. Not begun.**
 Production not accessed. **NO-GO.**
+
+## 2026-11-28 — WP5 implemented, awaiting migration authorization
+
+Worktree `E:\pevvy-wp5-security-deposits`, branch `feat/wp5-security-deposits`, from
+`0c4b9f8`. **Not pushed.**
+
+Five migrations, 153 local / 148 hosted, dry run clean. 209 test files / 4,377 tests. 8
+concurrency scenarios, 27 of 27.
+
+Three things a reader should know before continuing:
+
+1. **A deposit deduction is two linked payment rows.** That keeps rental-level figures right
+   by construction and makes organization-level cash figures wrong, so seven aggregates
+   exclude `deposit_transfer_id`. **Any new aggregate over `payments` must do the same.**
+2. **`pg_get_functiondef` re-indents stored bodies.** An anchor copied from a migration file
+   will never match the catalog. Anchor on a stable predicate and verify afterwards.
+3. **`set_config(..., true)` is transaction-local.** In a session that is not in a
+   transaction it silently does nothing, which makes a working security function look
+   broken. This has now caught us three times.
+
+Deliberately unanswered: per-charge payment allocation (WP7) and accrual revenue
+recognition for applied deposits (WP8).
+
+Production not accessed. **NO-GO.** WP6 not begun.

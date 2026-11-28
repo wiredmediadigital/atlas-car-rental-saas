@@ -372,3 +372,36 @@ information. A candidate, not a commitment.
 - [ ] **No return-correction workflow.** WP9 candidate requirement.
 
 **Production remains NO-GO.**
+
+---
+
+## WP5 — Security Deposit Management (added 2026-11-28)
+
+- [x] **Existing functionality assessed before designing anything.** Most of WP5 already
+      existed; no duplicate deposit ledger was built.
+- [x] **Deposit deduction** implemented as one atomic internal transfer.
+- [x] **Per-charge deduction ceiling**, counting deposit already applied to that charge.
+- [x] **Charge-reversal integrity** — a charge carrying a deduction cannot be reversed, and
+      the refusal names the required sequence.
+- [x] **Internal transfers excluded from seven cash aggregates**, verified against the
+      catalog.
+- [x] **Refund authorization separate from actual refund**, with funds reserved.
+- [x] **Settlement status derived, not stored.**
+- [x] **PaymentDialog `agreed − held` defect corrected**, with 11 tests against the real
+      dialog.
+- [x] **`rental_deposit_releases` added to the purge list** — the closure tests caught the
+      omission.
+- [x] **Regression** — 209 files, 4,377 tests, lint 0 errors, chain exit 0.
+- [x] **Independent PostgreSQL concurrency** — 8 scenarios, 27 of 27, including concurrent
+      deductions against the same charge.
+- [x] **Guarded staging build** — 200 files, `e0591428…`, artifact clean.
+- [x] **Hosted read-only preflight** — no deposit data exists, nothing ambiguous, no
+      backfill needed.
+- [ ] **AWAITING OWNER AUTHORIZATION to apply the five migrations.** 153 local / 148 hosted.
+- [ ] **No visual or browser verification was performed.** The screenshot directory is
+      empty. First look is the owner's acceptance pass.
+- [ ] **Owner manual acceptance not performed.** Ten scenarios in the acceptance plan.
+- [ ] **Per-charge payment allocation is WP7**, and WP5 does not claim it.
+- [ ] **Accrual revenue recognition for applied deposits is WP8**, deliberately unanswered.
+
+**Production remains NO-GO.**
