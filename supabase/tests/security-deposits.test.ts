@@ -309,10 +309,25 @@ describe('applying a deposit to a charge', () => {
     )
   })
 
-  it('refuses more than the outstanding balance', async () => {
+  it('refuses more than the outstanding balance, even when the charge allows it', async () => {
+    /*
+     * The charge is large enough that its own ceiling does not bind, and most
+     * of the rental has already been paid in the ordinary way, so the limit
+     * that must fire is the rental's outstanding balance.
+     */
     const rental = await makeRental(50_000)
-    const charge = await addCharge(rental, 5_000)
+    const charge = await addCharge(rental, 20_000)
     await collect(rental, 50_000)
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_record_payment($1, 18000, 'inbound', 'rental_charge')`, [rental]),
+    )
+
+    const [row] = await db.sql<{ balance_due_minor: number }>(
+      `select balance_due_minor from public.rentals where id = $1`,
+      [rental],
+    )
+    expect(n(row!.balance_due_minor)).toBe(2_000)
+
     await db.expectRejection(() => apply(rental, 10_000, charge), /only .* is outstanding/i)
   })
 
@@ -541,5 +556,263 @@ describe('authorization and tenancy', () => {
       () => apply(rental, 5_000, charge, outsider.userId),
       /rental not found/i,
     )
+  })
+})
+
+describe('a deduction is bounded by the charge it names', () => {
+  /*
+   * This is a DEPOSIT limit, not payment allocation. Pevvy still cannot say how
+   * much of an ordinary card payment settled which line -- that is WP7. It can
+   * say exactly how much deposit money has been applied to a line, because
+   * every deduction records it.
+   */
+  it('refuses more than the charge is worth', async () => {
+    const rental = await makeRental(50_000)
+    const small = await addCharge(rental, 4_000)
+    await addCharge(rental, 30_000)
+    await collect(rental, 50_000)
+
+    await db.expectRejection(
+      () => apply(rental, 10_000, small),
+      /only .* of that charge is left to settle/i,
+    )
+  })
+
+  it('counts deposit money already applied to the same charge', async () => {
+    const rental = await makeRental(50_000)
+    const charge = await addCharge(rental, 10_000)
+    await addCharge(rental, 20_000)
+    await collect(rental, 50_000)
+
+    await apply(rental, 6_000, charge)
+    await db.expectRejection(
+      () => apply(rental, 6_000, charge),
+      /only .* of that charge is left to settle/i,
+    )
+    // …but the remainder is still allowed.
+    await apply(rental, 4_000, charge)
+
+    const p = await position(rental)
+    expect(n(p.applied_minor)).toBe(10_000)
+  })
+
+  it('frees the charge again when the deduction is reversed', async () => {
+    const rental = await makeRental(50_000)
+    const charge = await addCharge(rental, 10_000)
+    await collect(rental, 50_000)
+    await apply(rental, 10_000, charge)
+
+    const [row] = await db.sql<{ deposit_transfer_id: string }>(
+      `select distinct deposit_transfer_id from public.payments
+        where rental_id = $1 and deposit_transfer_id is not null`,
+      [rental],
+    )
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_reverse_deposit_application($1, 'Wrong charge')`, [
+        row!.deposit_transfer_id,
+      ]),
+    )
+
+    // The whole charge is deductible again.
+    await apply(rental, 10_000, charge)
+    const p = await position(rental)
+    expect(n(p.applied_minor)).toBe(10_000)
+  })
+})
+
+describe('a charge carrying a deduction cannot be reversed out from under it', () => {
+  async function deductedCharge() {
+    const rental = await makeRental(50_000)
+    const charge = await addCharge(rental, 10_000)
+    await collect(rental, 50_000)
+    await apply(rental, 10_000, charge)
+    return { rental, charge }
+  }
+
+  const reverseCharge = (rental: string, charge: string) =>
+    db.sql(
+      `insert into public.rental_line_items
+         (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
+          amount_minor, is_taxable, reverses_line_item_id, reversal_reason)
+       values ($1, $2, 'base_rental', 'Reversal', 1, -10000, -10000, false, $3, 'Keyed in error')`,
+      [organizationId, rental, charge],
+    )
+
+  it('refuses the reversal and names the required sequence', async () => {
+    const { rental, charge } = await deductedCharge()
+    const message = await db.expectRejection(() => reverseCharge(rental, charge))
+    expect(message).toMatch(/deposit money of .* has been applied/i)
+  })
+
+  it('allows it once the deduction is reversed, restoring both positions', async () => {
+    const { rental, charge } = await deductedCharge()
+
+    const [row] = await db.sql<{ deposit_transfer_id: string }>(
+      `select distinct deposit_transfer_id from public.payments
+        where rental_id = $1 and deposit_transfer_id is not null`,
+      [rental],
+    )
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_reverse_deposit_application($1, 'Charge was wrong')`, [
+        row!.deposit_transfer_id,
+      ]),
+    )
+
+    const afterDeduction = await position(rental)
+    expect(n(afterDeduction.held_minor)).toBe(50_000)
+    expect(n(afterDeduction.applied_minor)).toBe(0)
+
+    await reverseCharge(rental, charge)
+
+    const [r] = await db.sql<{ balance_due_minor: number; total_minor: number }>(
+      `select balance_due_minor, total_minor from public.rentals where id = $1`,
+      [rental],
+    )
+    expect(n(r!.total_minor)).toBe(0)
+    expect(n(r!.balance_due_minor)).toBe(0)
+
+    const p = await position(rental)
+    expect(n(p.held_minor)).toBe(50_000)
+    expect(n(p.refunded_minor)).toBe(0)
+  })
+
+  it('leaves an ordinary charge reversible', async () => {
+    const rental = await makeRental(50_000)
+    const charge = await addCharge(rental, 10_000)
+    await collect(rental, 50_000)
+    await reverseCharge(rental, charge)
+
+    const [r] = await db.sql<{ total_minor: number }>(
+      `select total_minor from public.rentals where id = $1`,
+      [rental],
+    )
+    expect(n(r!.total_minor)).toBe(0)
+  })
+})
+
+describe('an internal transfer is not cash', () => {
+  /*
+   * The pair design makes every rental-level figure right by construction and
+   * every organization-level CASH figure wrong, because no cash moved. These
+   * assert the exclusion, which is the half that needs saying out loud.
+   */
+  async function deducted() {
+    const rental = await makeRental(50_000)
+    const charge = await addCharge(rental, 10_000)
+    await collect(rental, 50_000)
+    await apply(rental, 10_000, charge)
+    return rental
+  }
+
+  it('does not report the outbound leg as a customer refund', async () => {
+    const rental = await deducted()
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(0)
+    expect(n(p.applied_minor)).toBe(10_000)
+  })
+
+  it('does not report the inbound leg as a deposit collection', async () => {
+    const rental = await deducted()
+    const p = await position(rental)
+    expect(n(p.collected_minor)).toBe(50_000)
+  })
+
+  it('keeps the rental settlement correct, which is the point of the pair', async () => {
+    const rental = await deducted()
+    const [row] = await db.sql<{ balance_due_minor: number; deposit_held_minor: number }>(
+      `select balance_due_minor, deposit_held_minor from public.rentals where id = $1`,
+      [rental],
+    )
+    expect(n(row!.balance_due_minor)).toBe(0)
+    expect(n(row!.deposit_held_minor)).toBe(40_000)
+  })
+
+  it('excludes transfers from every patched cash aggregate', async () => {
+    const functions = [
+      'report_business_summary',
+      'report_financial_series',
+      'report_fleet_performance',
+      'report_rental_values',
+      'report_customer_revenue',
+      'organization_overview',
+      'organization_financial_series',
+    ]
+    for (const fn of functions) {
+      const [row] = await db.sql<{ def: string }>(
+        `select pg_get_functiondef(p.oid) as def from pg_proc p
+           join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public' and p.proname = $1`,
+        [fn],
+      )
+      expect(row?.def, `${fn} must exclude internal transfers`).toContain(
+        'deposit_transfer_id is null',
+      )
+    }
+  })
+
+  it('still shows the transfer in the customer ledger, marked', async () => {
+    const rental = await deducted()
+    const rows = await db.sql<{ deposit_transfer_id: string | null; direction: string }>(
+      `select deposit_transfer_id, direction from public.customer_payment_ledger
+        where rental_id = $1 and deposit_transfer_id is not null`,
+      [rental],
+    )
+    expect(rows).toHaveLength(2)
+  })
+})
+
+describe('agency-level visibility of unsettled deposits', () => {
+  it('lists a rental still holding a deposit', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+
+    const [row] = await db.asUser(ownerId, (s) =>
+      s.sql<{ held_minor: number; settlement: string }>(
+        `select held_minor, settlement from public.rental_deposit_overview where rental_id = $1`,
+        [rental],
+      ),
+    )
+    expect(n(row!.held_minor)).toBe(20_000)
+    expect(row!.settlement).toBe('held')
+  })
+
+  it('drops a rental once its deposit is settled', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    await refund(rental, 20_000)
+
+    const rows = await db.asUser(ownerId, (s) =>
+      s.sql(`select rental_id from public.rental_deposit_overview where rental_id = $1`, [rental]),
+    )
+    expect(rows).toHaveLength(0)
+  })
+
+  it('keeps a rental whose deposit was never collected', async () => {
+    const rental = await makeRental(20_000)
+    const [row] = await db.asUser(ownerId, (s) =>
+      s.sql<{ outstanding_minor: number; settlement: string }>(
+        `select outstanding_minor, settlement from public.rental_deposit_overview
+          where rental_id = $1`,
+        [rental],
+      ),
+    )
+    expect(n(row!.outstanding_minor)).toBe(20_000)
+    expect(row!.settlement).toBe('not_collected')
+  })
+
+  it('does not leak another agency’s deposits', async () => {
+    const outsider = await signUp(db, {
+      email: 'peek@deposits.test',
+      fullName: 'Peeker',
+      organizationName: 'Peek Agency',
+      currency: 'EUR',
+    })
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+
+    const rows = await db.asUser(outsider.userId, (s) =>
+      s.sql(`select rental_id from public.rental_deposit_overview where rental_id = $1`, [rental]),
+    )
+    expect(rows).toHaveLength(0)
   })
 })
