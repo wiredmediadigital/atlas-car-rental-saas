@@ -186,3 +186,66 @@ describe('DepositPanel', () => {
     expect(screen.queryByText(/fully_applied/)).not.toBeInTheDocument()
   })
 })
+
+/*
+ * The layout contract, asserted structurally.
+ *
+ * This is NOT visual verification and is not offered as such: jsdom has no
+ * layout engine, so nothing here proves how the panel looks. What it does
+ * prove is that the classes which keep long money strings and long reasons
+ * from overflowing a narrow screen are present, and that they stay present.
+ */
+describe('DepositPanel layout contract', () => {
+  const full = position({
+    required_minor: 2_000_000,
+    collected_minor: 2_000_000,
+    applied_minor: 1_250_000,
+    refunded_minor: 300_000,
+    held_minor: 450_000,
+    outstanding_minor: 0,
+    release_pending_minor: 200_000,
+    available_minor: 250_000,
+    settlement: 'partially_settled',
+  })
+
+  it('stacks on a phone and widens on larger screens', () => {
+    const { container } = panel({ position: full })
+    const grid = container.querySelector('dl')
+    // One column by default; two from sm; three from lg.
+    expect(grid?.className).toContain('sm:grid-cols-2')
+    expect(grid?.className).toContain('lg:grid-cols-3')
+    // Unprefixed, i.e. applying at every width. sm:grid-cols-2 is fine.
+    expect(grid?.className.split(" ")).not.toContain("grid-cols-2")
+    expect(grid?.className.split(" ")).not.toContain("grid-cols-3")
+  })
+
+  it('lets long money strings truncate rather than push the layout wide', () => {
+    const { container } = panel({ position: full })
+    const values = container.querySelectorAll('dd')
+    expect(values.length).toBeGreaterThan(0)
+    for (const value of values) {
+      expect(value.className).toContain('truncate')
+      expect(value.parentElement?.className).toContain('min-w-0')
+    }
+  })
+
+  it('wraps a long release reason instead of overflowing', () => {
+    const { container } = panel({
+      position: full,
+      releases: [
+        release({
+          reason:
+            'Agreed at return after inspection of the nearside panel and the replacement of the wing mirror glass',
+        }),
+      ],
+    })
+    const item = container.querySelector('li')
+    expect(item?.className).toContain('flex-wrap')
+  })
+
+  it('carries no fixed pixel width anywhere', () => {
+    const { container } = panel({ position: full })
+    expect(container.innerHTML).not.toMatch(/\bw-\[\d+px\]/)
+    expect(container.innerHTML).not.toMatch(/style="[^"]*width:\s*\d+px/)
+  })
+})
