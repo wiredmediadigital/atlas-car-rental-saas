@@ -186,6 +186,22 @@ async function seed(agency: Agency): Promise<Seeded> {
     [org, rental.id, line.id, agency.owner],
   )
   /*
+   * An authorization to return deposit money, which carries an organization_id
+   * and so has to be purged. Written directly for the same reason as the
+   * amendment above: the table has no insert grant for anybody, only the
+   * authorized functions write it, and this fixture runs as the owner.
+   *
+   * It exists here so the purge test proves something. A table that is empty
+   * when the purge runs cannot demonstrate that the purge emptied it.
+   */
+  await db.sql(
+    `insert into public.rental_deposit_releases
+       (organization_id, rental_id, amount_minor, currency, reason, authorized_by)
+     values ($1, $2, 1000, 'EUR', 'Closure fixture', $3)`,
+    [org, rental.id, agency.owner],
+  )
+
+  /*
    * An incident and the repair it led to, each with a private document.
    *
    * These carry an organization_id and sit in private buckets, so a purge that

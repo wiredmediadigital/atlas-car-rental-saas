@@ -211,6 +211,19 @@ describe('nothing in the schema can bypass RLS', () => {
      * set_assignment_feature_enabled checks organization admin membership and
      * records the activation audit. Their public privileges are explicitly
      * constrained by their migrations and their callers are authenticated.
+     *
+     * And the six security deposit entry points added by WP5.
+     * rental_apply_deposit, rental_reverse_deposit_application,
+     * rental_authorize_deposit_release, rental_cancel_deposit_release and
+     * rental_settle_deposit_release all move customer money, so every one of
+     * them checks MANAGER membership, calls app.billing_require_write and takes
+     * the rental `for update` before reading a balance it is about to spend.
+     * rental_deposit_position is a read-only tenant-scoped projection that
+     * checks membership and returns figures derived from payment rows.
+     *
+     * They are definer for the same reason the lifecycle functions are:
+     * public.payments carries no insert grant that would let a browser write
+     * half of a deposit deduction, and that is the point.
      */
     expect(definerFunctions.map((row) => row.proname).sort()).toEqual([
       'accept_team_invitation',
@@ -264,35 +277,20 @@ describe('nothing in the schema can bypass RLS', () => {
       'record_invitation_delivery',
       'record_terms_acceptance',
       'remove_team_member',
-      /*
-       * The two pricing paths became SECURITY DEFINER in 20261126130000, and
-       * that is the whole point of the migration rather than a side effect:
-       * the base hire line is now frozen against every direct write, and these
-       * are the only two functions permitted to restate it. Running as the
-       * owner is what makes them distinguishable from an operator editing the
-       * figure by hand -- the guard trigger asks who the writer is, and a
-       * signed-in role cannot become the owner.
-       *
-       * Removing row level security from their writes means every gate it was
-       * applying on their behalf is restated inside them: tenant membership,
-       * the staff role the policies required, and app.billing_require_write.
-       * Asserted directly in supabase/tests/rental-charge-integrity.test.ts.
-       */
-      /*
-       * The rental lifecycle became privileged in 20261128100000. Each of
-       * these runs as the table owner so that the lifecycle columns can be
-       * frozen against direct client writes, and each carries the tenant,
-       * role and billing checks that row level security used to apply on its
-       * behalf. Making them definer is the point, not an oversight.
-       */
+      'rental_apply_deposit',
+      'rental_authorize_deposit_release',
       'rental_cancel',
+      'rental_cancel_deposit_release',
       'rental_check_in',
       'rental_check_out',
       'rental_complete',
       'rental_confirm',
+      'rental_deposit_position',
       'rental_extend',
       'rental_reprice',
       'rental_reschedule',
+      'rental_reverse_deposit_application',
+      'rental_settle_deposit_release',
       'rental_substitute_vehicle',
       'rental_swap_vehicle',
       'resend_team_invitation',
