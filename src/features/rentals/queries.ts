@@ -38,8 +38,13 @@ import {
   extendRental,
   fetchAvailableVehicleIds,
   fetchConditionPhotos,
+  applyDeposit,
+  authorizeDepositRelease,
+  cancelDepositRelease,
   fetchDepositPosition,
   fetchDepositReleases,
+  reverseDepositApplication,
+  settleDepositRelease,
   fetchPeriodConflicts,
   fetchDriverAvailability,
   fetchRental,
@@ -711,5 +716,71 @@ export function useDepositReleases(rentalId: string | undefined) {
     queryKey: rentalKeys.depositReleases(organization.id, rentalId ?? 'none'),
     queryFn: () => fetchDepositReleases(rentalId!),
     enabled: Boolean(rentalId),
+  })
+}
+
+/**
+ * The deposit mutations.
+ *
+ * Each one invalidates the rental queries, so the position, the releases and
+ * the payment history all re-read from the database rather than being adjusted
+ * in the browser. The database is the only place these figures are computed.
+ */
+export function useApplyDeposit(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: {
+      amountMinor: number
+      lineItemId: string
+      reason?: string
+      idempotencyKey?: string
+    }) => applyDeposit({ ...input, rentalId }),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useReverseDepositApplication(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+  void rentalId
+
+  return useMutation({
+    mutationFn: ({ transferId, reason }: { transferId: string; reason?: string }) =>
+      reverseDepositApplication(transferId, reason),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useAuthorizeDepositRelease(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { amountMinor: number; reason?: string }) =>
+      authorizeDepositRelease({ ...input, rentalId }),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useCancelDepositRelease() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ releaseId, reason }: { releaseId: string; reason?: string }) =>
+      cancelDepositRelease(releaseId, reason),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useSettleDepositRelease() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: Parameters<typeof settleDepositRelease>[0]) => settleDepositRelease(input),
+    onSuccess: () => invalidateRentals(client, organization.id),
   })
 }

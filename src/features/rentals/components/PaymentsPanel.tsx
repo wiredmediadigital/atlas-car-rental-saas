@@ -31,8 +31,10 @@ export interface PaymentsPanelProps {
   canRecord: boolean
   canVoid: boolean
   onRecordCharge: () => void
-  onTakeDeposit: () => void
-  onRefundDeposit: () => void
+  /** @deprecated The deposit actions moved to the Security Deposit panel. */
+  onTakeDeposit?: () => void
+  /** @deprecated The deposit actions moved to the Security Deposit panel. */
+  onRefundDeposit?: () => void
   onRefund: () => void
   onKeepOnAccount: () => void
   /**
@@ -63,8 +65,6 @@ export function PaymentsPanel({
   canRecord,
   canVoid,
   onRecordCharge,
-  onTakeDeposit,
-  onRefundDeposit,
   onRefund,
   onKeepOnAccount,
   isCancelled,
@@ -103,25 +103,17 @@ export function PaymentsPanel({
         actions={
           canRecord ? (
             <div className="flex flex-wrap items-center gap-2">
-              {depositHeldMinor > 0 ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leadingIcon={<Undo2 />}
-                  onClick={onRefundDeposit}
-                >
-                  Return deposit
-                </Button>
-              ) : depositAgreedMinor > 0 && !isCancelled ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leadingIcon={<ShieldCheck />}
-                  onClick={onTakeDeposit}
-                >
-                  Take deposit
-                </Button>
-              ) : null}
+              {/*
+                The deposit actions used to live here as an either/or: the
+                moment ANY deposit was held, "Take deposit" was replaced by
+                "Return deposit". A deposit collected in two parts therefore
+                had no route to its second part, which is the defect owner
+                acceptance scenario 2 found.
+
+                They now live on the Security Deposit panel, which holds the
+                authoritative figures and can tell "still to collect" apart
+                from "currently held". This section keeps to the hire.
+              */}
 
               {refundableMinor > 0 ? (
                 <>

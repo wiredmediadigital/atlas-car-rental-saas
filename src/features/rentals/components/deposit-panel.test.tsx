@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { DepositRelease } from '@/types/database'
 
@@ -215,8 +216,8 @@ describe('DepositPanel layout contract', () => {
     expect(grid?.className).toContain('sm:grid-cols-2')
     expect(grid?.className).toContain('lg:grid-cols-3')
     // Unprefixed, i.e. applying at every width. sm:grid-cols-2 is fine.
-    expect(grid?.className.split(" ")).not.toContain("grid-cols-2")
-    expect(grid?.className.split(" ")).not.toContain("grid-cols-3")
+    expect(grid?.className.split(' ')).not.toContain('grid-cols-2')
+    expect(grid?.className.split(' ')).not.toContain('grid-cols-3')
   })
 
   it('lets long money strings truncate rather than push the layout wide', () => {
@@ -247,5 +248,156 @@ describe('DepositPanel layout contract', () => {
     const { container } = panel({ position: full })
     expect(container.innerHTML).not.toMatch(/\bw-\[\d+px\]/)
     expect(container.innerHTML).not.toMatch(/style="[^"]*width:\s*\d+px/)
+  })
+})
+
+/*
+ * Owner acceptance scenario 2.
+ *
+ * A $200 deposit, $100 collected, $100 still to collect — and no route to the
+ * second $100. The old "Take deposit" lived in the Money section behind an
+ * either/or that replaced it with "Return deposit" the moment anything was
+ * held, so a deposit taken in two parts stranded itself.
+ *
+ * These drive the real panel.
+ */
+describe('collecting the rest of a deposit — acceptance scenario 2', () => {
+  const partiallyCollected = position({
+    required_minor: 20_000,
+    collected_minor: 10_000,
+    held_minor: 10_000,
+    outstanding_minor: 10_000,
+    available_minor: 10_000,
+    settlement: 'partially_collected',
+  })
+
+  it('offers a collect action after a partial collection', () => {
+    const onCollect = vi.fn()
+    panel({ position: partiallyCollected, onCollect })
+    expect(screen.getByRole('button', { name: /collect/i })).toBeInTheDocument()
+  })
+
+  it('names the amount still to collect on the button', () => {
+    panel({ position: partiallyCollected, onCollect: vi.fn() })
+    // The authoritative outstanding figure, not the held balance.
+    expect(screen.getByRole('button', { name: /collect\s*€?100\.00/i })).toBeInTheDocument()
+  })
+
+  it('calls back so the page can open the payment dialog with the deposit intent', async () => {
+    const onCollect = vi.fn()
+    panel({ position: partiallyCollected, onCollect })
+    await userEvent.click(screen.getByRole('button', { name: /collect/i }))
+    expect(onCollect).toHaveBeenCalledTimes(1)
+  })
+
+  it('still offers collection to a user who may not apply or refund', () => {
+    // Collection is open to staff; the rest asks for manager.
+    panel({ position: partiallyCollected, onCollect: vi.fn(), canManageDeposits: false })
+    expect(screen.getByRole('button', { name: /collect/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /apply to a charge/i })).not.toBeInTheDocument()
+  })
+
+  it('offers collection on a rental with no agreed deposit, which is legitimate', () => {
+    panel({ position: position(), onCollect: vi.fn() })
+    expect(screen.getByRole('button', { name: /collect deposit/i })).toBeInTheDocument()
+  })
+
+  it('does not suggest recollection once the deposit was refunded on purpose', () => {
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        refunded_minor: 20_000,
+        outstanding_minor: 0,
+        settlement: 'fully_refunded',
+      }),
+      onCollect: vi.fn(),
+    })
+    // The button stays available -- a further collection can be legitimate --
+    // but it must not name an amount, because nothing is outstanding.
+    expect(screen.getByRole('button', { name: /^collect deposit$/i })).toBeInTheDocument()
+    expect(screen.queryByText('Still to collect')).not.toBeInTheDocument()
+  })
+
+  it('does not suggest recollection once the deposit was applied to charges', () => {
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        applied_minor: 20_000,
+        outstanding_minor: 0,
+        settlement: 'fully_applied',
+      }),
+      onCollect: vi.fn(),
+    })
+    expect(screen.getByRole('button', { name: /^collect deposit$/i })).toBeInTheDocument()
+    expect(screen.queryByText('Still to collect')).not.toBeInTheDocument()
+  })
+})
+
+describe('the other deposit actions are reachable', () => {
+  const held = position({
+    required_minor: 20_000,
+    collected_minor: 20_000,
+    held_minor: 20_000,
+    available_minor: 20_000,
+    settlement: 'held',
+  })
+
+  it('offers apply, authorize and refund to a manager with funds and a charge', () => {
+    panel({
+      position: held,
+      canManageDeposits: true,
+      hasOutstandingCharges: true,
+      onApply: vi.fn(),
+      onAuthorizeRelease: vi.fn(),
+      onRecordRefund: vi.fn(),
+    })
+    expect(screen.getByRole('button', { name: /apply to a charge/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /authorize return/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /record refund/i })).toBeInTheDocument()
+  })
+
+  it('hides apply when there is no charge to settle', () => {
+    panel({
+      position: held,
+      canManageDeposits: true,
+      hasOutstandingCharges: false,
+      onApply: vi.fn(),
+    })
+    expect(screen.queryByRole('button', { name: /apply to a charge/i })).not.toBeInTheDocument()
+  })
+
+  it('hides every manager action from a non-manager', () => {
+    panel({
+      position: held,
+      canManageDeposits: false,
+      hasOutstandingCharges: true,
+      onApply: vi.fn(),
+      onAuthorizeRelease: vi.fn(),
+      onRecordRefund: vi.fn(),
+    })
+    expect(screen.queryByRole('button', { name: /apply to a charge/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /authorize return/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /record refund/i })).not.toBeInTheDocument()
+  })
+
+  it('lets a manager cancel a pending authorization from its own row', async () => {
+    const onCancelRelease = vi.fn()
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        held_minor: 20_000,
+        release_pending_minor: 12_000,
+        available_minor: 8_000,
+        settlement: 'release_pending',
+      }),
+      releases: [release()],
+      canManageDeposits: true,
+      onCancelRelease,
+    })
+    await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
+    expect(onCancelRelease).toHaveBeenCalledWith('release-1')
   })
 })

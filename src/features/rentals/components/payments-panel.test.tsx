@@ -95,9 +95,16 @@ describe('money on a booking that was called off', () => {
     expect(button(/take deposit/i)).not.toBeInTheDocument()
   })
 
-  it('still returns a deposit that is being held', () => {
+  it('leaves returning a held deposit to the deposit panel', () => {
+    /*
+     * This used to assert a "Return deposit" button here. The deposit actions
+     * moved to the Security Deposit panel, which can tell "still to collect"
+     * from "currently held" -- the either/or in this section could not, and
+     * stranded a deposit collected in two parts. The behaviour is covered by
+     * deposit-panel.test.tsx, not dropped.
+     */
     renderPanel({ isCancelled: true, depositHeldMinor: 30_000 })
-    expect(button(/return deposit/i)).toBeInTheDocument()
+    expect(button(/return deposit/i)).not.toBeInTheDocument()
   })
 
   it('offers the refund, and says how much', () => {
@@ -122,10 +129,12 @@ describe('money on a booking that was called off', () => {
 })
 
 describe('money on a booking that stands', () => {
-  it('takes payment and a deposit as it always did', () => {
+  it('takes payment for the hire, and only that', () => {
+    // Record payment is now exclusively a rental payment; the deposit actions
+    // are on the Security Deposit panel.
     renderPanel({ balanceDueMinor: 40_000, depositAgreedMinor: 30_000 })
     expect(button('Record payment')).toBeInTheDocument()
-    expect(button(/take deposit/i)).toBeInTheDocument()
+    expect(button(/take deposit/i)).not.toBeInTheDocument()
   })
 
   it('offers to refund an overpaid contract too', () => {
@@ -171,5 +180,39 @@ describe('what voiding means', () => {
     await openVoid()
 
     expect(screen.getByText(/reduce what the booking charges/i)).toBeInTheDocument()
+  })
+})
+
+/*
+ * The defect owner acceptance scenario 2 found.
+ *
+ * "Take deposit" and "Return deposit" were an either/or: the moment ANY deposit
+ * was held, the collect action was replaced by the return action. A deposit
+ * collected in two parts therefore had no route to its second part -- the
+ * ternary assumed a deposit is taken once, in full.
+ *
+ * The collect action now lives on the Security Deposit panel, which knows the
+ * authoritative outstanding figure. These assert the Money section keeps doing
+ * its own job and no longer pretends to offer collection.
+ */
+describe('the Money section after the deposit actions moved', () => {
+  it('offers Record payment for the hire', () => {
+    renderPanel({ balanceDueMinor: 52_200, depositAgreedMinor: 20_000 })
+    expect(screen.getByRole('button', { name: /record payment/i })).toBeInTheDocument()
+  })
+
+  it('does not offer deposit collection, which belongs to the deposit panel', () => {
+    // Partly collected: held is non-zero and 100.00 is still to collect.
+    renderPanel({
+      balanceDueMinor: 52_200,
+      depositAgreedMinor: 20_000,
+      depositHeldMinor: 10_000,
+    })
+    expect(screen.queryByRole('button', { name: /take deposit/i })).not.toBeInTheDocument()
+  })
+
+  it('does not offer deposit return either', () => {
+    renderPanel({ depositAgreedMinor: 20_000, depositHeldMinor: 10_000 })
+    expect(screen.queryByRole('button', { name: /return deposit/i })).not.toBeInTheDocument()
   })
 })

@@ -1,9 +1,16 @@
-import { Badge, Card, CardBody, CardHeader } from '@/components/ui'
+import { Banknote, HandCoins, ShieldCheck, Undo2 } from 'lucide-react'
+
+import { Badge, Button, Card, CardBody, CardHeader } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
 import type { DepositRelease } from '@/types/database'
 
-import { settlementLabel, settlementTone, type DepositPosition } from '../deposits'
+import {
+  availableActions,
+  settlementLabel,
+  settlementTone,
+  type DepositPosition,
+} from '../deposits'
 
 export interface DepositPanelProps {
   currency: string
@@ -11,6 +18,20 @@ export interface DepositPanelProps {
   position: DepositPosition
   releases: readonly DepositRelease[]
   isLoading?: boolean
+  /**
+   * Whether the signed-in user may move deposit money. Collection is open to
+   * staff; applying, authorizing and refunding ask for manager. The database
+   * enforces all of it -- this only decides what to show, and an action that
+   * would certainly be refused is worse than no button at all.
+   */
+  canManageDeposits?: boolean
+  /** True when the rental has a charge that deposit money could settle. */
+  hasOutstandingCharges?: boolean
+  onCollect?: () => void
+  onApply?: () => void
+  onAuthorizeRelease?: () => void
+  onRecordRefund?: () => void
+  onCancelRelease?: (releaseId: string) => void
 }
 
 interface Figure {
@@ -47,16 +68,44 @@ export function DepositPanel({
   position,
   releases,
   isLoading = false,
+  canManageDeposits = false,
+  hasOutstandingCharges = false,
+  onCollect,
+  onApply,
+  onAuthorizeRelease,
+  onRecordRefund,
+  onCancelRelease,
 }: DepositPanelProps) {
   const cash = (minor: number) => formatMoney(minor, currency, { locale })
   const openReleases = releases.filter(
     (release) => release.settled_at === null && release.cancelled_at === null,
   )
 
+  const actions = availableActions(position, {
+    isManager: canManageDeposits,
+    hasOutstandingCharges,
+    hasOpenRelease: openReleases.length > 0,
+  })
+
+  /*
+   * Collection is offered whenever anything is still to collect, and also on a
+   * rental with no agreed deposit -- taking one that was not agreed up front is
+   * a legitimate thing a desk does, and the instruction is explicit that a
+   * further collection must not be forbidden.
+   */
+  const collectButton =
+    onCollect && actions.canCollect ? (
+      <Button variant="secondary" size="sm" leadingIcon={<ShieldCheck />} onClick={onCollect}>
+        {position.outstanding_minor > 0
+          ? `Collect ${cash(position.outstanding_minor)}`
+          : 'Collect deposit'}
+      </Button>
+    ) : null
+
   if (position.required_minor === 0 && position.collected_minor === 0) {
     return (
       <Card>
-        <CardHeader title="Security deposit" />
+        <CardHeader title="Security deposit" actions={collectButton} />
         <CardBody>
           <p className="text-ink-subtle text-[0.875rem]">
             No deposit is required on this rental, and none has been taken.
@@ -116,9 +165,37 @@ export function DepositPanel({
       <CardHeader
         title="Security deposit"
         actions={
-          <Badge tone={settlementTone(position.settlement)}>
-            {settlementLabel(position.settlement)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={settlementTone(position.settlement)}>
+              {settlementLabel(position.settlement)}
+            </Badge>
+            {collectButton}
+            {onApply && actions.canApply ? (
+              <Button variant="secondary" size="sm" leadingIcon={<HandCoins />} onClick={onApply}>
+                Apply to a charge
+              </Button>
+            ) : null}
+            {onAuthorizeRelease && actions.canAuthorizeRelease ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Banknote />}
+                onClick={onAuthorizeRelease}
+              >
+                Authorize return
+              </Button>
+            ) : null}
+            {onRecordRefund && actions.canRefund ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Undo2 />}
+                onClick={onRecordRefund}
+              >
+                Record refund
+              </Button>
+            ) : null}
+          </div>
         }
       />
       <CardBody>
@@ -169,7 +246,14 @@ export function DepositPanel({
                     <span className="text-ink-subtle"> — {release.reason}</span>
                   ) : null}
                 </span>
-                <Badge tone="caution">Awaiting payment</Badge>
+                <span className="flex items-center gap-2">
+                  <Badge tone="caution">Awaiting payment</Badge>
+                  {onCancelRelease && canManageDeposits ? (
+                    <Button variant="ghost" size="sm" onClick={() => onCancelRelease(release.id)}>
+                      Cancel
+                    </Button>
+                  ) : null}
+                </span>
               </li>
             ))}
           </ul>

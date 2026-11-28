@@ -40,6 +40,10 @@ import { ExtendDialog } from '@/features/rentals/components/ExtendDialog'
 import { HandoverDialog } from '@/features/rentals/components/HandoverDialog'
 import { PaymentDialog } from '@/features/rentals/components/PaymentDialog'
 import { PaymentsPanel } from '@/features/rentals/components/PaymentsPanel'
+import {
+  DepositActionDialog,
+  type DepositActionIntent,
+} from '@/features/rentals/components/DepositActionDialog'
 import { DepositPanel } from '@/features/rentals/components/DepositPanel'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
 import { QuoteTotals } from '@/features/rentals/components/QuoteSummary'
@@ -66,6 +70,7 @@ import {
   useCompleteRental,
   useConfirmRental,
   useDeleteRental,
+  useCancelDepositRelease,
   useDepositPosition,
   useDepositReleases,
   useRemoveCharge,
@@ -108,6 +113,13 @@ export function RentalDetailPage() {
   const canRemovePhotos = usePermission('rentals.delete')
   const canViewExpenses = usePermission('expenses.view')
   const canReverseCharge = usePermission('rentals.reverse_charge')
+  /*
+   * Applying, authorizing and refunding deposit money all ask for manager in
+   * the database. Reversing a charge is the existing manager-level permission
+   * on this screen, so it is reused rather than inventing a new one -- a
+   * second permission meaning the same thing is how the two drift apart.
+   */
+  const canManageDeposits = canReverseCharge
   const canRecordExpense = usePermission('expenses.create')
 
   const rentalQuery = useRental(rentalId)
@@ -119,6 +131,8 @@ export function RentalDetailPage() {
   const depositQuery = useDepositPosition(rentalId)
   const depositReleasesQuery = useDepositReleases(rentalId)
   const depositPosition = depositQuery.data ?? EMPTY_DEPOSIT_POSITION
+  const [depositAction, setDepositAction] = useState<DepositActionIntent | null>(null)
+  const cancelDepositRelease = useCancelDepositRelease()
   const boardQuery = useRentalBoardEntry(rentalId)
   const linesQuery = useRentalLineItems(rentalId)
   const reprice = useRepriceRental(rentalId)
@@ -162,6 +176,21 @@ export function RentalDetailPage() {
   const rental = rentalQuery.data
   const board = boardQuery.data
   const lines = useMemo(() => linesQuery.data ?? [], [linesQuery.data])
+
+  /*
+   * Charges a deposit could settle: a real charge, not a discount, not a
+   * reversal, and not one already reversed by a counter-line. The database
+   * refuses the rest anyway; this keeps them out of the picker.
+   */
+  const depositEligibleCharges = useMemo(() => {
+    const reversed = new Set(
+      lines.map((line) => line.reverses_line_item_id).filter((id): id is string => Boolean(id)),
+    )
+    return lines.filter(
+      (line) =>
+        !line.reverses_line_item_id && Number(line.amount_minor) > 0 && !reversed.has(line.id),
+    )
+  }, [lines])
   const drivers = driversQuery.data ?? []
 
   const locale = organization.locale
@@ -674,6 +703,22 @@ export function RentalDetailPage() {
             position={depositPosition}
             releases={depositReleasesQuery.data ?? []}
             isLoading={depositQuery.isPending}
+            canManageDeposits={canManageDeposits}
+            hasOutstandingCharges={depositEligibleCharges.length > 0}
+            {...(canRecordPayment ? { onCollect: () => setPayment('deposit') } : {})}
+            {...(canManageDeposits
+              ? {
+                  onApply: () => setDepositAction('apply'),
+                  onAuthorizeRelease: () => setDepositAction('authorize'),
+                  onRecordRefund: () => setPayment('refund-deposit'),
+                  onCancelRelease: (releaseId: string) => {
+                    void cancelDepositRelease
+                      .mutateAsync({ releaseId })
+                      .then(() => toast.success('The authorized return was cancelled.'))
+                      .catch((failure: unknown) => toast.error(toErrorMessage(failure)))
+                  },
+                }
+              : {})}
           />
 
           <PaymentsPanel
@@ -809,6 +854,20 @@ export function RentalDetailPage() {
           timeZone={timeZone}
           distanceUnit={distanceUnit}
           currentOdometer={handover === 'pickup' ? null : rental.pickup_odometer}
+        />
+      ) : null}
+
+      {depositAction ? (
+        <DepositActionDialog
+          open
+          onOpenChange={(open) => (open ? undefined : setDepositAction(null))}
+          rentalId={rentalId}
+          currency={rental.currency}
+          locale={locale}
+          intent={depositAction}
+          availableMinor={depositPosition.available_minor}
+          outstandingBalanceMinor={Math.max(rental.balance_due_minor, 0)}
+          charges={depositEligibleCharges}
         />
       ) : null}
 
