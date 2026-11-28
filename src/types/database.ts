@@ -971,6 +971,32 @@ export type AssignmentFeatureEligibilityRow = {
   can_swap: boolean
 }
 
+/**
+ * public.rental_deposit_releases — authorization to return deposit money.
+ *
+ * An open row (neither settled nor cancelled) RESERVES funds: they are still
+ * held, but committed, so they cannot also be applied to a charge or refunded
+ * through another route. It is not itself a refund — the refund is an outbound
+ * deposit payment, linked back here when the money actually moves.
+ */
+export type RentalDepositReleaseRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  amount_minor: number
+  currency: string
+  reason: string | null
+  authorized_at: string
+  authorized_by: string | null
+  settled_payment_id: string | null
+  settled_at: string | null
+  cancelled_at: string | null
+  cancelled_by: string | null
+  cancel_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
 export type RentalUsageRow = {
   line_item_count: number
   payment_count: number
@@ -2628,6 +2654,14 @@ export interface Database {
         >
         Relationships: []
       }
+      rental_deposit_releases: {
+        Row: RentalDepositReleaseRow
+        // Written only by the authorized deposit functions. No browser role
+        // holds insert, update or delete on this table.
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       rental_pricing_amendments: {
         Row: RentalPricingAmendmentRow
         // Written only by app.record_rental_pricing_amendment. No browser role
@@ -3096,6 +3130,42 @@ export interface Database {
       convert_booking_lead: {
         Args: { p_lead_id: string; p_customer_overrides?: Json }
         Returns: { customer_id: string; rental_id: string }[]
+      }
+      rental_apply_deposit: {
+        Args: {
+          p_rental_id: string
+          p_amount_minor: number
+          p_line_item_id: string
+          p_reason?: string | null
+          p_idempotency_key?: string | null
+        }
+        Returns: Json
+      }
+      rental_authorize_deposit_release: {
+        Args: { p_rental_id: string; p_amount_minor: number; p_reason?: string | null }
+        Returns: Json
+      }
+      rental_cancel_deposit_release: {
+        Args: { p_release_id: string; p_reason?: string | null }
+        Returns: Json
+      }
+      rental_deposit_position: {
+        Args: { p_rental_id: string }
+        Returns: Json
+      }
+      rental_reverse_deposit_application: {
+        Args: { p_transfer_id: string; p_reason?: string | null }
+        Returns: Json
+      }
+      rental_settle_deposit_release: {
+        Args: {
+          p_release_id: string
+          p_method?: PaymentMethod
+          p_paid_at?: string | null
+          p_reference?: string | null
+          p_idempotency_key?: string | null
+        }
+        Returns: Json
       }
       rental_reprice: {
         Args: { p_rental_id: string }
@@ -3788,4 +3858,5 @@ export type ExpenseVendor = Tables<'expense_vendors'>
 export type ExpenseAttachment = Tables<'expense_attachments'>
 export type ExpenseChangeEvent = Tables<'expense_change_events'>
 export type ExpenseLedgerEntry = Database['public']['Views']['expense_ledger']['Row']
+export type DepositRelease = Database['public']['Tables']['rental_deposit_releases']['Row']
 export type RentalConflict = RentalConflictRow

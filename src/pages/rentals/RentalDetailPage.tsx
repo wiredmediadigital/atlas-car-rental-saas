@@ -40,6 +40,7 @@ import { ExtendDialog } from '@/features/rentals/components/ExtendDialog'
 import { HandoverDialog } from '@/features/rentals/components/HandoverDialog'
 import { PaymentDialog } from '@/features/rentals/components/PaymentDialog'
 import { PaymentsPanel } from '@/features/rentals/components/PaymentsPanel'
+import { DepositPanel } from '@/features/rentals/components/DepositPanel'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
 import { QuoteTotals } from '@/features/rentals/components/QuoteSummary'
 import {
@@ -65,6 +66,8 @@ import {
   useCompleteRental,
   useConfirmRental,
   useDeleteRental,
+  useDepositPosition,
+  useDepositReleases,
   useRemoveCharge,
   useRental,
   useReverseCharge,
@@ -80,6 +83,7 @@ import { useOrganization, usePermission } from '@/features/workspace/workspace-c
 import { collectionPlace, returnPlace } from '@/features/rentals/places'
 import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
+import { EMPTY_DEPOSIT_POSITION } from '@/features/rentals/deposits'
 
 /**
  * One rental contract, and everything the desk does to it.
@@ -107,6 +111,14 @@ export function RentalDetailPage() {
   const canRecordExpense = usePermission('expenses.create')
 
   const rentalQuery = useRental(rentalId)
+  /*
+   * The deposit figures, read from the database rather than derived here. The
+   * dialog's old `agreed - held` suggestion asked the desk to re-collect a
+   * deposit it had deliberately applied or returned.
+   */
+  const depositQuery = useDepositPosition(rentalId)
+  const depositReleasesQuery = useDepositReleases(rentalId)
+  const depositPosition = depositQuery.data ?? EMPTY_DEPOSIT_POSITION
   const boardQuery = useRentalBoardEntry(rentalId)
   const linesQuery = useRentalLineItems(rentalId)
   const reprice = useRepriceRental(rentalId)
@@ -654,6 +666,16 @@ export function RentalDetailPage() {
             </CardBody>
           </Card>
 
+          {/* The deposit sits above the money it is not part of: it is the
+              customer's money held, never the agency's income. */}
+          <DepositPanel
+            currency={rental.currency}
+            locale={locale}
+            position={depositPosition}
+            releases={depositReleasesQuery.data ?? []}
+            isLoading={depositQuery.isPending}
+          />
+
           <PaymentsPanel
             rentalId={rentalId}
             currency={rental.currency}
@@ -800,7 +822,8 @@ export function RentalDetailPage() {
           timeZone={timeZone}
           balanceDueMinor={rental.balance_due_minor}
           depositHeldMinor={rental.deposit_held_minor}
-          depositAgreedMinor={rental.deposit_minor}
+          depositOutstandingMinor={depositPosition.outstanding_minor}
+          depositAvailableMinor={depositPosition.available_minor}
           intent={payment}
         />
       ) : null}

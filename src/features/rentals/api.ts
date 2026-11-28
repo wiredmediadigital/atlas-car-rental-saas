@@ -18,8 +18,10 @@ import type {
   RentalPricingAmendment,
   RentalStatus,
   RentalUsageRow,
+  DepositRelease,
 } from '@/types/database'
 
+import { EMPTY_DEPOSIT_POSITION, type DepositPosition } from './deposits'
 import type { QuoteLine } from './pricing'
 
 /**
@@ -1008,4 +1010,113 @@ export async function repriceRental(rentalId: string): Promise<Rental> {
   })
   if (error) throw toAppError(error)
   return firstRow(data as unknown as Rental | Rental[])
+}
+
+// -----------------------------------------------------------------------------
+// Security deposits
+//
+// Every figure comes from app.rental_deposit_position, which derives all of
+// them from the payment rows. Nothing is recomputed here.
+// -----------------------------------------------------------------------------
+
+export async function fetchDepositPosition(rentalId: string): Promise<DepositPosition> {
+  const { data, error } = await getSupabaseClient().rpc('rental_deposit_position', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  return (data as unknown as DepositPosition[] | null)?.[0] ?? EMPTY_DEPOSIT_POSITION
+}
+
+export async function fetchDepositReleases(rentalId: string): Promise<DepositRelease[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('rental_deposit_releases')
+    .select('*')
+    .eq('rental_id', rentalId)
+    .order('authorized_at', { ascending: false })
+
+  if (error) throw toAppError(error)
+  return data ?? []
+}
+
+/**
+ * Applies held deposit money to a charge.
+ *
+ * One atomic internal transfer, written by the database as two linked payment
+ * rows. No external cash moves and the charge line, including its tax, is
+ * untouched.
+ */
+export async function applyDeposit(input: {
+  rentalId: string
+  amountMinor: number
+  lineItemId: string
+  reason?: string
+  idempotencyKey?: string
+}): Promise<Rental> {
+  const { data, error } = await getSupabaseClient().rpc('rental_apply_deposit', {
+    p_rental_id: input.rentalId,
+    p_amount_minor: input.amountMinor,
+    p_line_item_id: input.lineItemId,
+    p_reason: input.reason ?? null,
+    p_idempotency_key: input.idempotencyKey ?? null,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data as unknown as Rental | Rental[])
+}
+
+export async function reverseDepositApplication(
+  transferId: string,
+  reason?: string,
+): Promise<Rental> {
+  const { data, error } = await getSupabaseClient().rpc('rental_reverse_deposit_application', {
+    p_transfer_id: transferId,
+    p_reason: reason ?? null,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data as unknown as Rental | Rental[])
+}
+
+/** Authorizes a refund. This is NOT a refund: no money has moved yet. */
+export async function authorizeDepositRelease(input: {
+  rentalId: string
+  amountMinor: number
+  reason?: string
+}): Promise<DepositRelease> {
+  const { data, error } = await getSupabaseClient().rpc('rental_authorize_deposit_release', {
+    p_rental_id: input.rentalId,
+    p_amount_minor: input.amountMinor,
+    p_reason: input.reason ?? null,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data as unknown as DepositRelease | DepositRelease[])
+}
+
+export async function cancelDepositRelease(
+  releaseId: string,
+  reason?: string,
+): Promise<DepositRelease> {
+  const { data, error } = await getSupabaseClient().rpc('rental_cancel_deposit_release', {
+    p_release_id: releaseId,
+    p_reason: reason ?? null,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data as unknown as DepositRelease | DepositRelease[])
+}
+
+/** Records that the authorized money has actually gone back to the customer. */
+export async function settleDepositRelease(input: {
+  releaseId: string
+  method: PaymentMethod
+  paidAt?: string
+  reference?: string
+  idempotencyKey?: string
+}): Promise<DepositRelease> {
+  const { data, error } = await getSupabaseClient().rpc('rental_settle_deposit_release', {
+    p_release_id: input.releaseId,
+    p_method: input.method,
+    p_paid_at: input.paidAt ?? null,
+    p_reference: input.reference ?? null,
+    p_idempotency_key: input.idempotencyKey ?? null,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data as unknown as DepositRelease | DepositRelease[])
 }

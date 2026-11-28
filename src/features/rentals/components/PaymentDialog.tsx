@@ -16,6 +16,8 @@ import { formatMoney, minorToDecimalString, parseMoneyToMinor } from '@/lib/mone
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { PaymentMethod, PaymentPurpose } from '@/types/database'
 
+import { EMPTY_DEPOSIT_POSITION, suggestedCollection } from '../deposits'
+
 import { useRecordPayment } from '../queries'
 
 export interface PaymentDialogProps {
@@ -27,7 +29,15 @@ export interface PaymentDialogProps {
   timeZone: string
   balanceDueMinor: number
   depositHeldMinor: number
-  depositAgreedMinor: number
+  /** @deprecated kept for callers; the suggestion no longer derives from it. */
+  depositAgreedMinor?: number
+  /**
+   * What is still to COLLECT, measured against what was ever collected rather
+   * than against what remains held. Derived in the database.
+   */
+  depositOutstandingMinor: number
+  /** Held less funds already authorized for release. What can be spent now. */
+  depositAvailableMinor: number
   /** Opens straight into the case the desk asked for. */
   intent: 'charge' | 'deposit' | 'refund-deposit' | 'refund'
 }
@@ -58,7 +68,8 @@ export function PaymentDialog({
   timeZone,
   balanceDueMinor,
   depositHeldMinor,
-  depositAgreedMinor,
+  depositOutstandingMinor,
+  depositAvailableMinor,
   intent,
 }: PaymentDialogProps) {
   const toast = useToast()
@@ -78,14 +89,31 @@ export function PaymentDialog({
    */
   const refundableMinor = Math.max(-balanceDueMinor, 0)
 
+  /*
+   * The deposit suggestion used to be `agreed - held`, and that was wrong in a
+   * way that mattered. Applying a deposit to a charge or refunding it on
+   * purpose both reduce what is held, so the old sum invited the desk to
+   * collect a deposit that had deliberately been spent or returned.
+   *
+   * Collection progress is measured against what was ever COLLECTED. Nothing
+   * here forbids a further collection where the business wants one — it only
+   * stops the system asking for it unprompted.
+   *
+   * A deposit refund suggests what is AVAILABLE rather than what is held,
+   * because money already authorized for release is committed and cannot be
+   * returned twice.
+   */
   const suggested =
     intent === 'charge'
       ? Math.max(balanceDueMinor, 0)
       : intent === 'deposit'
-        ? Math.max(depositAgreedMinor - depositHeldMinor, 0)
+        ? suggestedCollection({
+            ...EMPTY_DEPOSIT_POSITION,
+            outstanding_minor: depositOutstandingMinor,
+          })
         : isPaymentRefund
           ? refundableMinor
-          : depositHeldMinor
+          : Math.max(depositAvailableMinor, 0)
 
   const [amount, setAmount] = useState(() =>
     suggested > 0 ? minorToDecimalString(suggested, currency) : '',

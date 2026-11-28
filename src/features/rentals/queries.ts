@@ -38,6 +38,8 @@ import {
   extendRental,
   fetchAvailableVehicleIds,
   fetchConditionPhotos,
+  fetchDepositPosition,
+  fetchDepositReleases,
   fetchPeriodConflicts,
   fetchDriverAvailability,
   fetchRental,
@@ -89,6 +91,10 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'drivers', rentalId] as const,
   payments: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'payments', rentalId] as const,
+  depositPosition: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'rentals', 'deposit', rentalId] as const,
+  depositReleases: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'rentals', 'deposit-releases', rentalId] as const,
   contracts: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'contracts', rentalId] as const,
   photos: (organizationId: string, rentalId: string) =>
@@ -677,5 +683,33 @@ export function useDeleteConditionPhoto(rentalId: string) {
     mutationFn: (photo: RentalConditionPhoto) => deleteConditionPhoto(photo),
     onSuccess: () =>
       client.invalidateQueries({ queryKey: rentalKeys.photos(organization.id, rentalId) }),
+  })
+}
+
+/**
+ * The authoritative deposit figures for one rental.
+ *
+ * Read from the database, never recomputed here: collected, applied, refunded,
+ * held, outstanding, pending release and available are all derived from the
+ * payment rows by app.rental_deposit_position.
+ */
+export function useDepositPosition(rentalId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.depositPosition(organization.id, rentalId ?? 'none'),
+    queryFn: () => fetchDepositPosition(rentalId!),
+    enabled: Boolean(rentalId),
+  })
+}
+
+/** Release authorizations, open and closed, newest first. */
+export function useDepositReleases(rentalId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.depositReleases(organization.id, rentalId ?? 'none'),
+    queryFn: () => fetchDepositReleases(rentalId!),
+    enabled: Boolean(rentalId),
   })
 }

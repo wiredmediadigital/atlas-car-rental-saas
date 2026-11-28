@@ -30,7 +30,10 @@ let periodCursor = Date.UTC(2034, 0, 1, 9, 0, 0)
 function nextPeriod(days = 3) {
   const startsAt = new Date(periodCursor)
   periodCursor += (days + 2) * DAY
-  return { startsAt: startsAt.toISOString(), endsAt: new Date(periodCursor - 2 * DAY).toISOString() }
+  return {
+    startsAt: startsAt.toISOString(),
+    endsAt: new Date(periodCursor - 2 * DAY).toISOString(),
+  }
 }
 
 async function freshVehicle(): Promise<string> {
