@@ -200,3 +200,16 @@ acceptance and is preserved as history in `Handoff/KNOWN_ISSUES_AND_ACCEPTANCE.m
 | Visual / responsive verification | **not performed by anyone** |
 | Owner acceptance | **not performed** |
 | WP6 | not begun |
+
+## WP5 — owner acceptance, first pass — 2026-11-28
+
+| Scenario | Result |
+|---|---|
+| 1 — No deposit required | **PASS** |
+| 2 — Deposit collection | **BLOCKED**, remediated, awaiting retest |
+| 3–10 | not tested |
+
+**Defect found by acceptance:** the deposit panel shipped with **no actions wired**, so
+collection, application, authorization, refund recording and cancellation were all
+unreachable. Corrected; no database change. The verification that preceded it asserted what
+the panel displayed and never that an operator could act on it.

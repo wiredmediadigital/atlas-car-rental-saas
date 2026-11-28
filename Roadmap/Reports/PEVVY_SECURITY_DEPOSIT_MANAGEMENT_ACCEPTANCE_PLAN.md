@@ -273,3 +273,47 @@ security denies every write**, which was verified on the live database, so there
 you can do in the interface that should succeed and does not. It is redundant surface
 awaiting a one-line `revoke` in the next authorized migration window, and it is recorded
 rather than quietly fixed because only five migrations were authorized.
+
+---
+
+# Acceptance register — 2026-11-28
+
+| # | Scenario | Result |
+|---|---|---|
+| 1 | No deposit required | **PASS** — six checks, no observations |
+| 2 | Partial and full deposit collection | **BLOCKED → remediated, awaiting retest** |
+| 3 | No erroneous recollection after refund | not tested |
+| 4 | Deposit application to charges | not tested |
+| 5 | Refund authorization and cancellation | not tested |
+| 6 | Actual refund recording | not tested |
+| 7 | Deduction and charge reversal sequence | not tested |
+| 8 | Staff and manager permissions | not tested |
+| 9 | Agency-level unsettled deposit visibility | not tested |
+| 10 | Responsive appearance | not tested |
+
+## Scenario 2 — what was wrong and what to retest
+
+A $200 deposit with $100 collected offered **no route to the remaining $100**. Two causes:
+
+1. The Money section's deposit buttons were an either/or — the moment anything was held,
+   "Take deposit" was replaced by "Return deposit".
+2. **The Security Deposit panel had no actions at all.** The helper that decides which
+   actions to offer was written and never wired to a button.
+
+**Scenarios 4 to 7 could not have passed either**, for the second reason. They exercise
+apply, authorize, refund and reversal — none of which had an interface.
+
+### Retest
+
+On the acceptance rental ($200 required, $100 collected), the Security Deposit panel should
+show **"Collect $100.00"**. Pressing it opens the deposit payment dialog suggesting
+**$100.00** — not $522, which is the hire balance and belongs to **Record payment**.
+
+Then continue with scenarios 3 to 10, which are now reachable for the first time.
+
+### Still not verified by anyone
+
+**No browser verification has been performed.** No authenticated session is available to
+this process, so the end-to-end flow is proven only by render-level tests against the real
+components. Those prove the button exists, carries **$100.00**, and calls the right handler.
+They do not prove the live flow.

@@ -437,3 +437,21 @@ information. A candidate, not a commitment.
       acceptance plan.
 
 **Production remains NO-GO.**
+
+---
+
+## WP5 acceptance remediation (added 2026-11-28)
+
+- [x] **Deposit collection route restored.** The either/or in the Money section is gone and
+      the actions live on the Security Deposit panel, which knows the authoritative figures.
+- [x] **All five deposit actions wired** — collect, apply, authorize, record refund, cancel.
+      None of them had an interface before.
+- [x] **24 render-level panel tests**, including the exact scenario 2 case.
+- [x] **Regression** — 209 files, 4,395 tests, 0 lint errors, chain exit 0.
+- [x] **Fresh guarded build** — 200 files, `f58275ba81f4c99a68d81ecd1f86c5691baeaeb029dce0e3325dc37d4d6ff994`, artifact clean.
+- [x] **No database change, no migration.**
+- [ ] **Scenario 2 awaiting owner retest.** Not marked passed.
+- [ ] **Scenarios 3–10 untested**, and 4–7 were unreachable until this remediation.
+- [ ] **No browser verification by anyone.**
+
+**Production remains NO-GO.**

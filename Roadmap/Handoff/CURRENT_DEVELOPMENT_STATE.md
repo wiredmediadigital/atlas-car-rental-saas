@@ -186,3 +186,20 @@ Deliberately unanswered: per-charge payment allocation (WP7), accrual revenue re
 for applied deposits (WP8).
 
 Production not accessed. **NO-GO.** WP6 not begun.
+
+## 2026-11-28 — WP5 acceptance remediation
+
+Owner acceptance scenario 1 passed; **scenario 2 found the deposit panel had no actions at
+all**. The helper deciding which actions to offer was written, exported, unit-tested and
+never wired to a button. Collection, application, authorization, refund recording and
+cancellation were all unreachable.
+
+**The lesson worth carrying:** the verification before it asserted what the panel
+*displayed* and never that an operator could *do* anything. A panel rendering correct
+figures with no way to act on them passes a display test perfectly.
+
+Corrected on `feat/wp5-security-deposits`, published to `origin/staging` as `9dbfc45`. No
+database change. Build `f58275ba…`.
+
+Scenario 2 is **blocked pending owner retest**; scenarios 3–10 remain untested and 4–7 were
+unreachable until now.
