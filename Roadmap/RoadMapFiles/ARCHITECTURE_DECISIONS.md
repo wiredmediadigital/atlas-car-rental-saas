@@ -446,3 +446,37 @@ an agency it had paid a customer who is still waiting.
 cannot also be deducted or refunded elsewhere. Without that, two routes could spend the same
 money. Reserved funds remain *held* — they are still the agency's responsibility — but they
 are excluded from *available*.
+
+## 2026-11-28 — Standing obligation: a payment aggregate must classify internal transfers
+
+**Recorded as a rule, not just a note.**
+
+`public.payments` now carries rows that are **not cash movements**: the two legs of a
+deposit deduction, marked by a non-null `deposit_transfer_id`. They are correct for every
+rental-level figure and wrong for every organization-level cash figure, because no money
+entered or left the agency.
+
+**Any future aggregate over `public.payments` must decide, explicitly, whether it is
+measuring cash or settlement — and exclude `deposit_transfer_id` when it is measuring
+cash.** Seven aggregates were patched for this; the eighth that somebody writes without
+thinking about it will silently report a refund that never happened.
+
+This is the ongoing cost of the linked-payment design, and it was accepted knowingly: the
+alternative was a parallel ledger that every read model would have had to join, where the
+first omission would disagree with the money instead of over-reporting it.
+
+## 2026-11-28 — A new table in `public` is granted to `authenticated` by default
+
+**Learned the hard way during WP5 verification.**
+
+`public.rental_deposit_releases` was created with `revoke all … from anon` and `grant select
+… to authenticated`. That left `authenticated` holding INSERT, UPDATE, DELETE, TRUNCATE,
+REFERENCES and TRIGGER, because Supabase grants ALL to `authenticated` by default on a new
+table in `public` and the `grant select` added nothing.
+
+Row level security held — only a SELECT policy exists, so every write is denied, confirmed
+on the live database. **The control worked; the defence in depth did not.**
+
+**The rule:** a new tenant table must `revoke all … from anon, authenticated` and then grant
+back only what is wanted. Relying on RLS alone means one forgotten policy is the whole
+boundary.

@@ -436,3 +436,35 @@ Nothing deployed. The WP5 branch `feat/wp5-security-deposits` is not pushed. The
 interface **depends on these migrations** and must not be published before they are applied.
 
 Production project `ysnumxtzcgzyabrghxwq`: not accessed. **NO-GO.**
+
+## WP5 — applied and deployed to staging — 2026-11-28
+
+**Five migrations APPLIED.** Ledger **153 / 153**, zero drift, `upToDate: true`.
+
+| Applied version | SHA-256 |
+|---|---|
+| `20261129100000_security_deposit_transfers.sql` | `63be9601d085fe1778f3e4e456254b449e60fb5c2cc6b84713f7a79fda00d03f` |
+| `20261129100100_security_deposit_operations.sql` | `96605fa5cf326af8de29958c893a9eb4573dbe3ad28599b7e0ba4bc81ae342ad` |
+| `20261129100200_security_deposit_charge_integrity.sql` | `1228834d46674d54bcc2e141560e42a9cbc698ad3ca5438e5e501a498c7d7350` |
+| `20261129100300_security_deposit_reporting.sql` | `d3de808865f405f70426f759d2c7c96466c25446cc295eda5a5cf16d068ee456` |
+| `20261129100400_security_deposit_purge.sql` | `40e424cb6b57cd96684abf47ad22ca8700760c1374e9a52dfe5741fea68ea6ac` |
+
+| | |
+|---|---|
+| Published commit | **`86542e6`** on `origin/staging` (was `0c4b9f8`) |
+| `origin/main` | **`31383a9` — unchanged** |
+| Local artifact | 200 files, `e0591428041cf22ff91f8b7a27ebec8b3716631991925d49590026d62c58d427` |
+| **Deployed artifact** | **174 files**, 4,783,245 bytes, `f1fdbfe5bc6daa8dc003c26e2f9a4695f82c0fe44daacd719f42a47dcf72fed5` |
+
+**The two artifact hashes differ by design** — Hostinger rebuilds from the branch. Recording
+the local hash as the deployed one would be a false attestation.
+
+**Pre- and post-application data identical:** rentals 5, line items 11, payments 10,
+contracts 5, amendments 5, maintenance 8, expenses 3, assignments 16; charges in 213,480;
+refunds out 4,800. **No row written, released, reclassified or repaired.**
+
+Recovery evidence at `E:\pevvy-wp5-preapply-20261128`: `schema.sql` 1,088,785 B
+`e2d45ffc…`, `data.sql` 145,443 B `ac208ba3…`, `roles.sql` 370 B `168a95a9…`,
+`reporting-functions-before.sql` 32,505 B `463b7c00…`. **Not restore-tested.**
+
+Production `ysnumxtzcgzyabrghxwq`: not accessed, not named in any deployed byte. **NO-GO.**

@@ -43,11 +43,16 @@ Apply in filename order. They are ordered by dependency.
 
 | Migration | Data impact |
 |---|---|
-| 1 | two nullable columns on `payments`; a new empty table; functions and triggers |
-| 2 | functions only |
-| 3 | rewrites seven reporting function bodies; recreates two views. **No row read or written** |
-| 4 | one function body |
-| 5 | one function body |
+| 1 — transfers | two nullable columns on `payments`; one new empty table; functions and triggers |
+| 2 — operations | functions only |
+| 3 — charge integrity | adds `app.deposit_applied_to_line`; rewrites `rental_apply_deposit` to carry the per-charge ceiling; adds the charge-reversal guard trigger. **No row read or written** |
+| 4 — financial reporting | rewrites **seven** reporting function bodies; recreates `customer_payment_ledger` and creates `rental_deposit_overview`. **No row read or written** |
+| 5 — purge | one function body |
+
+> **Corrected 2026-11-28.** An earlier version of this table had migrations 3 and 4
+> transposed, describing charge integrity as the reporting change and vice versa. The
+> migration list above was always correct; the data-impact and recovery sections were not.
+> **No migration was modified** to fix the description.
 
 The foreign key added in migration 1 (`payments.settles_line_item_id` →
 `rental_line_items`) is validated against existing rows, which are all `NULL`, so it cannot
@@ -156,10 +161,12 @@ notice or warning is unexpected and is a reason to stop and inspect rather than 
 Every migration is additive or replaces a function body.
 
 - Migration 1: drop the two columns, the table, the triggers and the functions.
-- Migrations 2, 4, 5: restore the prior function bodies by forward migration.
-- Migration 3: the seven reporting functions can be restored from their pre-application
-  definitions. **Capture them first if that matters** — they are rewritten from their live
-  definitions, so the prior text exists only in the hosted catalog:
+- Migrations 2, 3 and 5: restore the prior function bodies by forward migration. Migration
+  3 also drops the `rental_line_items_guard_deposit_reversal` trigger and
+  `app.deposit_applied_to_line`.
+- **Migration 4 — financial reporting** — is the one that needs its prior state captured.
+  It rewrites the seven reporting functions **from their live definitions**, so the earlier
+  text exists only in the hosted catalog:
 
   ```sql
   select p.proname, pg_get_functiondef(p.oid)

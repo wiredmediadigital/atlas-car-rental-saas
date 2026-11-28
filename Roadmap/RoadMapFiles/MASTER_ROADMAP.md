@@ -364,3 +364,23 @@ accrual question belongs to profitability reporting.
 Per-charge payment **allocation**. WP5 limits a *deposit* deduction per charge exactly,
 because every deduction records which charge it settled, but Pevvy still cannot say how an
 ordinary card payment was allocated. Nothing in WP5 claims otherwise.
+
+## WP5 — deployed to staging — 2026-11-28
+
+**IMPLEMENTED — DEPLOYED TO STAGING — AWAITING OWNER ACCEPTANCE.**
+
+Five migrations applied, **153 / 153, zero drift**. 47 of 48 structural checks and **33 of
+33 behavioural checks** passed on the live database, driven as real signed-in roles.
+Published to `origin/staging` as `86542e6`; `origin/main` untouched at `31383a9`. The
+deployed site carries all six WP5-only release markers across 174 genuinely-served files.
+
+**One finding, recorded not fixed:** `authenticated` holds unused write grants on
+`rental_deposit_releases`. RLS denies every write — verified live — so the exposure is nil,
+but the grant is redundant surface. It needs a one-line `revoke` in the next authorized
+migration window; only five migrations were authorized here.
+
+**No visual verification has been performed by anyone.** It is retained for owner
+acceptance, scenario 10.
+
+**Roadmap functional completion remains 4 of 10.** WP5 is not complete until the owner
+accepts it.

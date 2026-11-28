@@ -158,3 +158,31 @@ Deliberately unanswered: per-charge payment allocation (WP7) and accrual revenue
 recognition for applied deposits (WP8).
 
 Production not accessed. **NO-GO.** WP6 not begun.
+
+## 2026-11-28 — WP5 deployed to staging
+
+**IMPLEMENTED — DEPLOYED TO STAGING — AWAITING OWNER ACCEPTANCE.**
+
+Ledger 153/153, zero drift. `origin/staging` `86542e6`; `origin/main` `31383a9`. Deployed
+artifact `f1fdbfe5…` (Hostinger's own rebuild; it will never equal the local
+`e0591428…`).
+
+Four things to know before touching this:
+
+1. **Any new aggregate over `public.payments` must exclude `deposit_transfer_id` if it is
+   measuring cash.** Seven already do. The eighth somebody writes without thinking will
+   report a refund that never happened.
+2. **A new table in `public` is granted ALL to `authenticated` by default.**
+   `rental_deposit_releases` still carries those unused write grants; RLS denies them, but
+   the `revoke` is outstanding.
+3. **The hosted connection is `postgres`**, which is exempt from the guards by design.
+   Behavioural security checks must set `request.jwt.claims` and
+   `set local role authenticated`.
+4. **The staging host returns `index.html` with HTTP 200 for any missing path**, and the
+   release markers live in lazily-loaded route chunks — checking only the entry chunk
+   reports a successful deployment as missing, which it did for thirteen minutes.
+
+Deliberately unanswered: per-charge payment allocation (WP7), accrual revenue recognition
+for applied deposits (WP8).
+
+Production not accessed. **NO-GO.** WP6 not begun.

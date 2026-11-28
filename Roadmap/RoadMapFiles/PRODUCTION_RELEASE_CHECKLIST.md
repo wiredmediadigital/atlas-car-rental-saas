@@ -405,3 +405,35 @@ information. A candidate, not a commitment.
 - [ ] **Accrual revenue recognition for applied deposits is WP8**, deliberately unanswered.
 
 **Production remains NO-GO.**
+
+---
+
+## WP5 staging release complete (added 2026-11-28)
+
+- [x] **Pre-application verification** — project, remotes, branch, all five checksums and
+      sizes, 153 local / 148 hosted, no previously applied migration changed.
+- [x] **Baseline reconciled explicitly** — amendments 3→5 and assignments 14→16 traced to
+      the owner's hardening acceptance, unrelated to deposits. Every WP5-relevant condition
+      held.
+- [x] **A real backup was taken** — schema, data and roles dumps plus the seven
+      pre-application reporting-function definitions. **Not restore-tested.**
+- [x] **Five migrations applied** — exit 0, no notices, 153/153, zero drift.
+- [x] **Hosted structural verification** — 47 of 48.
+- [x] **Hosted behavioural verification** — 33 of 33, as real signed-in roles, rollback
+      leaving no trace.
+- [x] **Published** `86542e6` to `origin/staging`, fast-forward, no force.
+- [x] **`origin/main` preserved** at `31383a9`.
+- [x] **Deployed site verified as the WP5 release** by its own asset graph — six markers,
+      174 files, zero fallbacks, no production reference, no credentials.
+- [x] **Migration numbering corrected** in the authorization package; no migration modified.
+- [ ] **Unused write grants on `rental_deposit_releases`.** RLS denies every write, verified
+      live, so exposure is nil. Needs `revoke insert, update, delete, truncate, references,
+      trigger … from authenticated` in the next authorized migration window.
+- [ ] **Hosted cross-tenant probe not run** — RLS hid the other agency from the signed-in
+      session. Covered by the local suite, not by the hosted run.
+- [ ] **No visual or responsive verification by anyone.** Retained for owner acceptance,
+      scenario 10.
+- [ ] **Owner acceptance not performed.** Ten scenarios with expected figures in the
+      acceptance plan.
+
+**Production remains NO-GO.**

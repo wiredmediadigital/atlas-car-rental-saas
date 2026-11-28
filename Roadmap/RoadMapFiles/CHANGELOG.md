@@ -388,3 +388,15 @@ deployment rather than prompt one for a caption.
 - A charge that has had deposit money applied to it cannot be reversed out
   from under that deduction. The refusal names the order to do it in.
 - Agencies can see which rentals still have a deposit question open.
+
+## Staging — WP5 Security Deposit Management deployed (2026-11-28)
+
+- The deposit work is live on staging. Agencies can take a deposit, apply
+  part of it to a damage or cleaning charge, agree to return some of it, and
+  record the money actually going back — and the screen keeps those four
+  things visibly apart, because they are four different kinds of money.
+- Applying a deposit to a charge settles the charge without the customer
+  paying again and without anybody being refunded. The reports know the
+  difference: no cash moved, so none is reported.
+- A deposit that was deliberately spent or returned is no longer asked for
+  again.

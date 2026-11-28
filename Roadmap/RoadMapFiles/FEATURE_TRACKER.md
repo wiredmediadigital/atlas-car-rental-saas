@@ -184,3 +184,19 @@ acceptance and is preserved as history in `Handoff/KNOWN_ISSUES_AND_ACCEPTANCE.m
 | Accrual revenue recognition for applied deposits | **WP8, not answered** |
 | Hosted application | **Not applied** |
 | Owner acceptance | **Not performed** |
+
+## WP5 — deployed to staging — 2026-11-28
+
+| Item | State |
+|---|---|
+| Five migrations | **APPLIED**, 153 / 153, zero drift |
+| Hosted structural verification | **47 of 48** — one finding below |
+| Hosted behavioural verification | **33 of 33**, as real signed-in roles |
+| Published commit | `86542e6` on `origin/staging` |
+| Deployed site verified as this release | **yes**, six markers, 174 files, zero fallbacks |
+| Deployed artifact scan | **clean** — no production reference, no credentials |
+| Unused write grants on `rental_deposit_releases` | **open** — RLS denies writes; needs a `revoke` |
+| Hosted cross-tenant probe | **not run** — RLS hid the other agency; covered locally |
+| Visual / responsive verification | **not performed by anyone** |
+| Owner acceptance | **not performed** |
+| WP6 | not begun |

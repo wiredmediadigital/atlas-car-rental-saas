@@ -81,3 +81,15 @@ Five WP5 migrations developed and **not applied**. Hosted ledger **148**; local 
 **No business row is written.** Migration 3 rewrites seven reporting function bodies from
 their LIVE definitions — capture them before applying if the prior text matters, because it
 exists only in the hosted catalog.
+
+## 2026-11-28 — WP5 applied
+
+Five WP5 migrations applied to hosted staging. **153 local / 153 hosted, zero drift**,
+`db push --dry-run` reports `upToDate`.
+
+Pre-application recovery evidence at `E:\pevvy-wp5-preapply-20261128`: full schema dump
+(321 functions), data dump (100 tables), roles, and — the piece that matters — the seven
+reporting functions as they stood **before** migration 4 rewrote them from their live
+definitions. **Not restore-tested.**
+
+No business row was written, released, reclassified or repaired by any of the five.

@@ -181,3 +181,95 @@ and a figure in the wrong column is a real defect.
   exclude them, reporting the applied figure separately.
 - **A mis-keyed vehicle return still has no correction workflow** — unrelated to deposits,
   carried as a WP9 candidate.
+
+---
+
+# Updated for the deployed release — 2026-11-28
+
+The five migrations are **applied to hosted staging** and the WP5 frontend is **deployed**.
+This section supersedes the "before you start" notes above.
+
+## Where to go
+
+| | |
+|---|---|
+| Application | `https://quantum-lavenderblush-buffalo-97.hostingersite.com` |
+| Deposit panel | **Rental → open a rental → Financials tab** |
+| Position in the tab | directly **above** the payments section, under the financial summary strip |
+| Agency-level deposit visibility | the existing **Reports** area already carries deposits held and deposit flows per period. The new per-rental list behind that number is the `rental_deposit_overview` read model; if it is not yet surfaced on a screen you can reach, say so in scenario 9 rather than hunting for it — that is a finding, not a failure on your part |
+
+## Use a NEW rental
+
+Create a fresh staging rental for these scenarios. **Do not use `RNT-2026-00001` to
+`RNT-2026-00005`** — those carry your earlier acceptance evidence and there is no reason to
+disturb them.
+
+Give the new rental a **required deposit of 200.00** and **one charge of 150.00**, so the
+figures below match.
+
+## Expected figures, scenario by scenario
+
+All amounts in the rental's currency.
+
+| Step | Required | Collected | Applied | Refunded | Held | Still to collect | Authorized | Rental outstanding |
+|---|---|---|---|---|---|---|---|---|
+| New rental, nothing done | 200 | 0 | 0 | 0 | 0 | **200** | 0 | 150 |
+| Collect 80 | 200 | 80 | 0 | 0 | 80 | **120** | 0 | 150 |
+| Collect the remaining 120 | 200 | 200 | 0 | 0 | 200 | **0** | 0 | 150 |
+| Apply 100 to the charge | 200 | 200 | **100** | 0 | 100 | 0 | 0 | **50** |
+| Authorize 60 to return | 200 | 200 | 100 | 0 | 100 | 0 | **60** | 50 |
+| Cancel that authorization | 200 | 200 | 100 | 0 | 100 | 0 | **0** | 50 |
+| Authorize 60, then record the refund | 200 | 200 | 100 | **60** | **40** | 0 | 0 | 50 |
+
+### The two balances when reversing, which are easy to confuse
+
+Starting from *"Apply 100 to the charge"* above — charge 150, outstanding 50, applied 100:
+
+| Action | Applied | Held | Charge total | **Rental outstanding** |
+|---|---|---|---|---|
+| before anything | 100 | 100 | 150 | 50 |
+| **reverse the deduction** | 0 | **200** | 150 | **150** ← intermediate |
+| **then reverse the charge** | 0 | 200 | **0** | **0** ← final |
+
+**The intermediate 150 is correct and is not an error.** Reversing the deduction puts the
+deposit money back and therefore re-opens the full charge. Reversing the charge afterwards
+removes it. Seeing 150 in between is the system working.
+
+Attempting the two in the other order is **refused** — that is scenario 7.
+
+## The ten scenarios
+
+The detailed steps are in the sections above. In short:
+
+1. **No deposit required** — a zero-deposit rental says so plainly, with no figures.
+2. **Partial and full collection** — the dialog suggests the shortfall, not the full amount.
+3. **No erroneous recollection after refund** — the one that matters most; see scenario 3.
+4. **Deposit application to charges** — *Applied* rises, *Refunded* stays at zero, the
+   outstanding balance falls, and the panel says it is not a refund.
+5. **Refund authorization and cancellation** — held does not fall; available does.
+6. **Actual refund recording** — only now does *Refunded* move.
+7. **Deduction and charge reversal sequence** — the refusal names the order.
+8. **Staff and manager permissions** — staff may collect; staff may not apply or authorize.
+9. **Agency-level unsettled deposit visibility.**
+10. **Responsive appearance** — see below.
+
+## Scenario 10 is a first look, not a re-check
+
+**No visual verification of the deposit interface has been performed by anyone.** No
+authenticated browser session was available, and an attempt to capture tablet and phone
+widths produced byte-identical images, so nothing was kept that would have misrepresented a
+viewport.
+
+At desktop, tablet and phone widths on the Financials tab, please check: the deposit
+figures stack rather than overflow; long amounts are not clipped misleadingly; a long
+authorization reason wraps; the collection, deduction and refund dialogs fit a phone
+screen; error messages stay readable; and a staff account is not shown controls it cannot
+use.
+
+## One known gap to expect
+
+`authenticated` still holds unused write grants on `rental_deposit_releases`. **Row level
+security denies every write**, which was verified on the live database, so there is nothing
+you can do in the interface that should succeed and does not. It is redundant surface
+awaiting a one-line `revoke` in the next authorized migration window, and it is recorded
+rather than quietly fixed because only five migrations were authorized.
