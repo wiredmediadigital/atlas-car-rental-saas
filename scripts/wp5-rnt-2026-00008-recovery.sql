@@ -31,7 +31,9 @@
 -- UPDATE on this table at all.
 -- =============================================================================
 
-\set ON_ERROR_STOP on
+-- Executed as one transaction. Any raised exception aborts it and the COMMIT
+-- below becomes a rollback, so a failed precondition leaves the records
+-- exactly as they were. No psql meta-commands, so any client can run it.
 
 begin;
 
@@ -51,7 +53,27 @@ do $preconditions$
 declare
   v_release public.rental_deposit_releases;
   v_payment public.payments;
+  v_rental  public.rentals;
 begin
+  /*
+   * Rental first, then the rows that hang off it. That is the order every
+   * authorized function takes after 20261130100000 -- rental, then the
+   * authorization -- and a maintenance operation that reached for them in the
+   * other order would be the one path in the system able to deadlock against
+   * ordinary traffic.
+   */
+  select * into v_rental
+    from public.rentals
+   where id = 'b2d7c409-a62d-49f3-9912-60a62f58fcd8'
+     for update;
+
+  if v_rental.id is null then
+    raise exception 'Recovery: rental b2d7c409-a62d-49f3-9912-60a62f58fcd8 does not exist.';
+  end if;
+  if v_rental.reference <> 'RNT-2026-00008' then
+    raise exception 'Recovery: that rental id is %, not RNT-2026-00008.', v_rental.reference;
+  end if;
+
   select * into v_release
     from public.rental_deposit_releases
    where id = 'e602ecab-789e-4445-a8c7-a3a23632c785'
@@ -59,6 +81,10 @@ begin
 
   if v_release.id is null then
     raise exception 'Recovery: authorization e602ecab-789e-4445-a8c7-a3a23632c785 does not exist.';
+  end if;
+  if v_release.rental_id is distinct from v_rental.id then
+    raise exception 'Recovery: that authorization belongs to rental %, not to RNT-2026-00008.',
+      v_release.rental_id;
   end if;
   if v_release.settled_at is not null then
     raise exception 'Recovery: that authorization has already been settled, on %.', v_release.settled_at;
