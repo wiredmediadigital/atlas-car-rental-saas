@@ -1,5 +1,5 @@
 import { Ban, Plus, ShieldCheck, Undo2, Wallet } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import {
   Alert,
@@ -20,8 +20,11 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 import { cn } from '@/lib/utils/cn'
 import type { Payment } from '@/types/database'
 
-import { useRentalPayments, useVoidPayment } from '../queries'
+import { groupLedger, type TransferEntry } from '../ledger'
+import { useRentalPayments, useReverseDepositApplication, useVoidPayment } from '../queries'
 import { PAYMENT_METHOD_LABELS } from '../schemas'
+
+const NO_PAYMENTS: readonly Payment[] = []
 
 export interface PaymentsPanelProps {
   rentalId: string
@@ -47,6 +50,11 @@ export interface PaymentsPanelProps {
   depositHeldMinor: number
   depositAgreedMinor: number
   balanceDueMinor: number
+  /**
+   * Whether the signed-in user may reverse a deposit deduction. The database
+   * asks for manager; this only decides whether the control is drawn.
+   */
+  canReverseDeduction?: boolean
 }
 
 /**
@@ -71,14 +79,20 @@ export function PaymentsPanel({
   depositHeldMinor,
   depositAgreedMinor,
   balanceDueMinor,
+  canReverseDeduction = false,
 }: PaymentsPanelProps) {
   const toast = useToast()
   const paymentsQuery = useRentalPayments(rentalId)
   const voidPayment = useVoidPayment()
+  const reverseDeduction = useReverseDepositApplication(rentalId)
   const [voiding, setVoiding] = useState<Payment | null>(null)
+  const [reversing, setReversing] = useState<TransferEntry | null>(null)
   const [reason, setReason] = useState('')
 
-  const payments = paymentsQuery.data ?? []
+  // A stable empty array: `?? []` makes a new one every render, so the memo
+  // below would rebuild the list each time and never be a memo at all.
+  const payments = paymentsQuery.data ?? NO_PAYMENTS
+  const entries = useMemo(() => groupLedger(payments), [payments])
 
   const confirmVoid = async () => {
     if (!voiding) return
@@ -92,6 +106,24 @@ export function PaymentsPanel({
     }
   }
 
+  const confirmReversal = async () => {
+    if (!reversing) return
+    try {
+      await reverseDeduction.mutateAsync({
+        transferId: reversing.transferId,
+        reason: reason.trim() || undefined,
+      })
+      toast.success(
+        'Deduction reversed',
+        'The money is back on the deposit and the charge is owed again.',
+      )
+      setReversing(null)
+      setReason('')
+    } catch (error) {
+      toast.error('Could not reverse this deduction', toErrorMessage(error))
+    }
+  }
+
   /** Taken, and no longer charged for: what the customer is owed back. */
   const refundableMinor = Math.max(-balanceDueMinor, 0)
 
@@ -99,7 +131,7 @@ export function PaymentsPanel({
     <Card>
       <CardHeader
         title="Money"
-        description="Deposits are held, not earned. They never reduce what is owed."
+        description="Payments for the hire. The deposit is shown above: it is held, not earned, and money applied from it settles a charge without the customer paying again."
         actions={
           canRecord ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -153,7 +185,7 @@ export function PaymentsPanel({
             tone={balanceDueMinor > 0 ? 'text-ink' : 'text-positive-700'}
           />
           <Figure
-            label="Deposit held"
+            label="Deposit still held"
             value={formatMoney(depositHeldMinor, currency, { locale })}
             tone="text-ink"
           />
@@ -172,7 +204,62 @@ export function PaymentsPanel({
           />
         ) : (
           <ul className="divide-line divide-y">
-            {payments.map((payment) => {
+            {entries.map((entry) => {
+              /*
+               * A deposit deduction is ONE event shown once, not two postings
+               * shown separately. Its two rows are equal and opposite, so
+               * listing both reads as money arriving that never arrived, and
+               * the Void button each half used to carry could only ever be
+               * refused -- the database reverses a deduction whole or not at
+               * all.
+               */
+              if (entry.kind === 'transfer') {
+                return (
+                  <li
+                    key={entry.id}
+                    className={cn(
+                      'flex flex-wrap items-center gap-3 py-2.5',
+                      entry.isVoided && 'opacity-60',
+                    )}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-ink flex flex-wrap items-center gap-1.5 text-[0.8125rem]">
+                        <span data-numeric="" className={cn(entry.isVoided && 'line-through')}>
+                          {formatMoney(entry.amountMinor, entry.currency, { locale })}
+                        </span>
+                        <Badge tone="info">Internal transfer</Badge>
+                        {entry.isVoided ? <Badge tone="critical">Reversed</Badge> : null}
+                      </p>
+                      <p className="text-ink-subtle mt-0.5 text-[0.75rem]">
+                        Deposit applied to a charge ·{' '}
+                        {formatDateTime(new Date(entry.at), { locale, timeZone })}
+                        {entry.reference ? ` · ${entry.reference}` : ''}
+                      </p>
+                      <p className="text-ink-subtle mt-0.5 text-[0.75rem]">
+                        No money changed hands: it came off the deposit and settled the charge.
+                      </p>
+                      {entry.isVoided && entry.voidReason ? (
+                        <p className="text-ink-subtle mt-0.5 text-[0.75rem] italic">
+                          {entry.voidReason}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    {canReverseDeduction && !entry.isVoided ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leadingIcon={<Undo2 />}
+                        onClick={() => setReversing(entry)}
+                      >
+                        Reverse deduction
+                      </Button>
+                    ) : null}
+                  </li>
+                )
+              }
+
+              const payment = entry.payment
               const isVoided = payment.voided_at !== null
               const isOut = payment.direction === 'outbound'
 
@@ -261,6 +348,42 @@ export function PaymentsPanel({
             onChange={(event) => setReason(event.target.value)}
             maxLength={500}
             placeholder="Entered twice"
+          />
+        </Field>
+      </ConfirmDialog>
+
+      {/*
+        Reversing a deduction, which is a different act from voiding a payment
+        and so is a different dialog. Both legs go together -- that is what the
+        database enforces, and saying so here is the difference between an
+        operator understanding the result and being surprised by it.
+      */}
+      <ConfirmDialog
+        open={reversing !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReversing(null)
+            setReason('')
+          }
+        }}
+        title="Reverse this deposit deduction"
+        description="Both sides go back together: the money returns to the deposit, and the charge it settled is owed again. Nothing is deleted — the reversal is recorded."
+        confirmLabel="Reverse deduction"
+        isPending={reverseDeduction.isPending}
+        onConfirm={() => void confirmReversal()}
+      >
+        <Alert tone="info" title="The customer is not refunded by this">
+          {reversing
+            ? `${formatMoney(reversing.amountMinor, reversing.currency, { locale })} goes back onto the deposit the agency is holding. To return money to the customer, authorize a release from the Security Deposit panel and then record the payment against it.`
+            : null}
+        </Alert>
+
+        <Field label="Why" hint="Kept with both entries so the reason survives the correction.">
+          <Input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={500}
+            placeholder="Applied to the wrong charge"
           />
         </Field>
       </ConfirmDialog>

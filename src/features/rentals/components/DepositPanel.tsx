@@ -1,6 +1,7 @@
 import { Banknote, HandCoins, ShieldCheck, Undo2 } from 'lucide-react'
 
 import { Badge, Button, Card, CardBody, CardHeader } from '@/components/ui'
+import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
 import type { DepositRelease } from '@/types/database'
@@ -15,6 +16,8 @@ import {
 export interface DepositPanelProps {
   currency: string
   locale: string
+  /** The agency's time zone, so a history reads in the hours it happened in. */
+  timeZone: string
   position: DepositPosition
   releases: readonly DepositRelease[]
   isLoading?: boolean
@@ -27,6 +30,13 @@ export interface DepositPanelProps {
   canManageDeposits?: boolean
   /** True when the rental has a charge that deposit money could settle. */
   hasOutstandingCharges?: boolean
+  /**
+   * Who did what, by user id. The authorization rows carry ids, and an id is
+   * not information to a person reading a history, so the page resolves them
+   * from the team directory. Anything unresolved is left out rather than
+   * printed raw.
+   */
+  actorNames?: ReadonlyMap<string, string>
   onCollect?: () => void
   onApply?: () => void
   onAuthorizeRelease?: () => void
@@ -65,11 +75,13 @@ interface Figure {
 export function DepositPanel({
   currency,
   locale,
+  timeZone,
   position,
   releases,
   isLoading = false,
   canManageDeposits = false,
   hasOutstandingCharges = false,
+  actorNames,
   onCollect,
   onApply,
   onAuthorizeRelease,
@@ -77,14 +89,24 @@ export function DepositPanel({
   onCancelRelease,
 }: DepositPanelProps) {
   const cash = (minor: number) => formatMoney(minor, currency, { locale })
+  const moment = (iso: string) => formatDateTime(new Date(iso), { locale, timeZone })
   const openReleases = releases.filter(
     (release) => release.settled_at === null && release.cancelled_at === null,
+  )
+
+  /*
+   * An authorization is payable only while the deposit still holds the money
+   * it promises. Once it does not -- which is the state RNT-2026-00008 was
+   * left in -- offering to pay it leads to a dialog that can only be refused.
+   */
+  const payableReleases = openReleases.filter(
+    (release) => Number(release.amount_minor) <= position.held_minor,
   )
 
   const actions = availableActions(position, {
     isManager: canManageDeposits,
     hasOutstandingCharges,
-    hasOpenRelease: openReleases.length > 0,
+    hasPayableRelease: payableReleases.length > 0,
   })
 
   /*
@@ -233,30 +255,83 @@ export function DepositPanel({
           </p>
         ) : null}
 
-        {openReleases.length > 0 ? (
-          <ul className="border-edge mt-4 space-y-2 border-t pt-3">
-            {openReleases.map((release) => (
-              <li key={release.id} className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-[0.8125rem]">
-                  <span data-numeric="" className="font-medium">
-                    {cash(release.amount_minor)}
-                  </span>{' '}
-                  authorized to return
-                  {release.reason ? (
-                    <span className="text-ink-subtle"> — {release.reason}</span>
-                  ) : null}
-                </span>
-                <span className="flex items-center gap-2">
-                  <Badge tone="caution">Awaiting payment</Badge>
-                  {onCancelRelease && canManageDeposits ? (
-                    <Button variant="ghost" size="sm" onClick={() => onCancelRelease(release.id)}>
-                      Cancel
-                    </Button>
-                  ) : null}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {/*
+          Every authorization, not only the open ones. A cancelled or a paid
+          authorization is part of what happened to the customer's money, and
+          hiding it leaves the history unable to explain itself.
+        */}
+        {releases.length > 0 ? (
+          <div className="border-edge mt-4 border-t pt-3">
+            <h4 className="text-ink-subtle mb-2 text-[0.75rem]">Authorized returns</h4>
+            <ul className="space-y-2">
+              {releases.map((release) => {
+                const state =
+                  release.settled_at !== null
+                    ? { label: 'Paid', tone: 'positive' as const }
+                    : release.cancelled_at !== null
+                      ? { label: 'Cancelled', tone: 'neutral' as const }
+                      : { label: 'Awaiting payment', tone: 'caution' as const }
+                const isOpen = release.settled_at === null && release.cancelled_at === null
+                const isStranded = isOpen && Number(release.amount_minor) > position.held_minor
+                const note = release.cancelled_at !== null ? release.cancel_reason : release.reason
+
+                /*
+                 * Authorizing is one event and ending it is another, and the
+                 * history shows both rather than collapsing them into the
+                 * latest. Who cancelled is recorded; who paid is on the
+                 * payment, so a paid row reports only when.
+                 */
+                const authorizedBy = release.authorized_by
+                  ? actorNames?.get(release.authorized_by)
+                  : undefined
+                const cancelledBy = release.cancelled_by
+                  ? actorNames?.get(release.cancelled_by)
+                  : undefined
+                const ended = release.settled_at ?? release.cancelled_at
+
+                return (
+                  <li key={release.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <span className="min-w-0 flex-1 text-[0.8125rem]">
+                      <span data-numeric="" className="font-medium">
+                        {cash(release.amount_minor)}
+                      </span>{' '}
+                      authorized to return
+                      {note ? <span className="text-ink-subtle"> — {note}</span> : null}
+                      <span className="text-ink-subtle block text-[0.6875rem]">
+                        Authorized {moment(release.authorized_at)}
+                        {authorizedBy ? ` by ${authorizedBy}` : ''}
+                        {ended
+                          ? ` · ${release.settled_at !== null ? 'paid' : 'cancelled'} ${moment(ended)}${
+                              release.cancelled_at !== null && cancelledBy
+                                ? ` by ${cancelledBy}`
+                                : ''
+                            }`
+                          : ''}
+                      </span>
+                      {isStranded ? (
+                        <span className="text-ink-subtle block text-[0.6875rem]">
+                          The deposit no longer holds this money, so this authorization cannot be
+                          paid. Cancel it, or collect the deposit again first.
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Badge tone={state.tone}>{state.label}</Badge>
+                      {isOpen && onCancelRelease && canManageDeposits ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onCancelRelease(release.id)}
+                        >
+                          Cancel
+                        </Button>
+                      ) : null}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
         ) : null}
       </CardBody>
     </Card>

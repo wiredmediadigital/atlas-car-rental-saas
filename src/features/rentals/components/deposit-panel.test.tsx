@@ -36,7 +36,14 @@ function release(over: Partial<DepositRelease> = {}): DepositRelease {
 
 const panel = (props: Partial<React.ComponentProps<typeof DepositPanel>> = {}) =>
   render(
-    <DepositPanel currency="EUR" locale="en-IE" position={position()} releases={[]} {...props} />,
+    <DepositPanel
+      currency="EUR"
+      locale="en-IE"
+      timeZone="Europe/Dublin"
+      position={position()}
+      releases={[]}
+      {...props}
+    />,
   )
 
 describe('DepositPanel', () => {
@@ -399,5 +406,254 @@ describe('the other deposit actions are reachable', () => {
     })
     await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }))
     expect(onCancelRelease).toHaveBeenCalledWith('release-1')
+  })
+})
+
+/*
+ * Owner acceptance scenario 6, and the scenario 5 observation with it.
+ *
+ * The panel listed only OPEN authorizations, so a cancelled or paid one
+ * vanished from the history — leaving it unable to explain where the money
+ * went.
+ */
+describe('authorization history — every authorization, not only the open ones', () => {
+  const held = position({
+    required_minor: 20_000,
+    collected_minor: 20_000,
+    held_minor: 15_000,
+    refunded_minor: 5_000,
+    available_minor: 15_000,
+    settlement: 'partially_refunded',
+  })
+
+  it('shows a paid authorization, marked paid', () => {
+    panel({
+      position: held,
+      releases: [
+        release({
+          id: 'paid-1',
+          amount_minor: 5_000,
+          settled_at: '2026-11-28T12:00:00Z',
+          settled_payment_id: 'payment-9',
+        }),
+      ],
+    })
+    expect(screen.getByText('Authorized returns')).toBeInTheDocument()
+    expect(screen.getByText('Paid')).toBeInTheDocument()
+  })
+
+  it('shows a cancelled authorization, marked cancelled, with its reason', () => {
+    panel({
+      position: held,
+      releases: [
+        release({
+          id: 'cancelled-1',
+          amount_minor: 3_000,
+          cancelled_at: '2026-11-28T12:00:00Z',
+          cancel_reason: 'Customer changed their mind',
+        }),
+      ],
+    })
+    expect(screen.getByText('Cancelled')).toBeInTheDocument()
+    expect(screen.getByText(/customer changed their mind/i)).toBeInTheDocument()
+  })
+
+  it('offers Cancel only on an authorization still awaiting payment', () => {
+    panel({
+      position: held,
+      canManageDeposits: true,
+      onCancelRelease: vi.fn(),
+      releases: [
+        release({ id: 'open-1', amount_minor: 5_000 }),
+        release({ id: 'paid-1', amount_minor: 2_000, settled_at: '2026-11-28T12:00:00Z' }),
+        release({ id: 'cancelled-1', amount_minor: 1_000, cancelled_at: '2026-11-28T12:00:00Z' }),
+      ],
+    })
+    // Three listed, one cancellable.
+    expect(screen.getByText('Awaiting payment')).toBeInTheDocument()
+    expect(screen.getByText('Paid')).toBeInTheDocument()
+    expect(screen.getByText('Cancelled')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^cancel$/i })).toHaveLength(1)
+  })
+
+  it('still offers Record refund while an authorization awaits payment', () => {
+    /*
+     * This is the route that must reach the settlement path rather than the
+     * ordinary refund. The panel's job is to keep offering it; the page
+     * decides which dialog opens.
+     */
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        applied_minor: 15_000,
+        held_minor: 5_000,
+        release_pending_minor: 5_000,
+        available_minor: 0,
+        settlement: 'release_pending',
+      }),
+      canManageDeposits: true,
+      onRecordRefund: vi.fn(),
+      releases: [release({ amount_minor: 5_000 })],
+    })
+    expect(screen.getByRole('button', { name: /record refund/i })).toBeInTheDocument()
+  })
+
+  it('hides Record refund when nothing is held and nothing is authorized', () => {
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        applied_minor: 20_000,
+        held_minor: 0,
+        available_minor: 0,
+        settlement: 'fully_applied',
+      }),
+      canManageDeposits: true,
+      onRecordRefund: vi.fn(),
+    })
+    expect(screen.queryByRole('button', { name: /record refund/i })).not.toBeInTheDocument()
+  })
+})
+
+/*
+ * The authorization history, after owner acceptance scenario 6.
+ *
+ * The panel used to list only OPEN authorizations, so a cancelled or a paid
+ * one simply vanished -- and what happened to a customer's money is exactly
+ * what a history is for.
+ */
+describe('the authorization history', () => {
+  const settled = release({
+    id: 'release-paid',
+    amount_minor: 5_000,
+    reason: 'Agreed at return',
+    settled_at: '2026-11-28T16:30:00Z',
+    settled_payment_id: 'payment-9',
+  })
+
+  const cancelled = release({
+    id: 'release-cancelled',
+    amount_minor: 3_000,
+    cancelled_at: '2026-11-28T17:00:00Z',
+    cancelled_by: 'user-2',
+    cancel_reason: 'Customer changed their mind',
+  })
+
+  it('shows a paid authorization rather than hiding it', () => {
+    panel({ position: position({ collected_minor: 20_000 }), releases: [settled] })
+    expect(screen.getByText('Paid')).toBeInTheDocument()
+  })
+
+  it('shows a cancelled authorization, with the reason it was cancelled', () => {
+    panel({ position: position({ collected_minor: 20_000 }), releases: [cancelled] })
+    expect(screen.getByText('Cancelled')).toBeInTheDocument()
+    expect(screen.getByText(/changed their mind/i)).toBeInTheDocument()
+  })
+
+  it('names who authorized it, when the name is known', () => {
+    panel({
+      position: position({ collected_minor: 20_000, held_minor: 12_000 }),
+      releases: [release()],
+      actorNames: new Map([['user-1', 'Aoife Byrne']]),
+    })
+    expect(screen.getByText(/authorized .* by Aoife Byrne/i)).toBeInTheDocument()
+  })
+
+  it('leaves the id out rather than printing it when no name is known', () => {
+    panel({
+      position: position({ collected_minor: 20_000, held_minor: 12_000 }),
+      releases: [release()],
+    })
+    expect(screen.queryByText(/user-1/)).not.toBeInTheDocument()
+  })
+
+  it('names who cancelled it too', () => {
+    panel({
+      position: position({ collected_minor: 20_000 }),
+      releases: [cancelled],
+      actorNames: new Map([
+        ['user-1', 'Aoife Byrne'],
+        ['user-2', 'Diarmuid Walsh'],
+      ]),
+    })
+    expect(screen.getByText(/cancelled .* by Diarmuid Walsh/i)).toBeInTheDocument()
+  })
+
+  it('offers Cancel only on an authorization that is still open', () => {
+    panel({
+      position: position({ collected_minor: 20_000, held_minor: 12_000 }),
+      releases: [settled, cancelled],
+      canManageDeposits: true,
+      onCancelRelease: vi.fn(),
+    })
+    expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument()
+  })
+})
+
+/*
+ * The other end of the scenario 6 defect. The refund went out while an
+ * authorization stood, so the authorization outlived the money it promised.
+ * The deposit is empty and the promise cannot be kept from it.
+ */
+describe('an authorization the deposit can no longer pay', () => {
+  const stranded = position({
+    required_minor: 20_000,
+    collected_minor: 20_000,
+    applied_minor: 15_000,
+    refunded_minor: 5_000,
+    held_minor: 0,
+    release_pending_minor: 5_000,
+    available_minor: 0,
+    settlement: 'release_pending',
+  })
+
+  const open = release({ amount_minor: 5_000 })
+
+  it('does not report the deposit as settled', () => {
+    panel({ position: stranded, releases: [open] })
+    expect(screen.getByText('Release authorized')).toBeInTheDocument()
+    expect(screen.queryByText('Settled')).not.toBeInTheDocument()
+  })
+
+  it('offers no refund, because the only outcome would be a refusal', () => {
+    panel({
+      position: stranded,
+      releases: [open],
+      canManageDeposits: true,
+      onRecordRefund: vi.fn(),
+    })
+    expect(screen.queryByRole('button', { name: /record refund/i })).not.toBeInTheDocument()
+  })
+
+  it('says why, and what can be done instead', () => {
+    panel({ position: stranded, releases: [open] })
+    expect(screen.getByText(/no longer holds this money/i)).toBeInTheDocument()
+  })
+
+  it('still offers to cancel it', () => {
+    panel({
+      position: stranded,
+      releases: [open],
+      canManageDeposits: true,
+      onCancelRelease: vi.fn(),
+    })
+    expect(screen.getByRole('button', { name: /^cancel$/i })).toBeInTheDocument()
+  })
+
+  it('offers the refund again once the money is there to pay it', () => {
+    panel({
+      position: position({
+        collected_minor: 20_000,
+        held_minor: 5_000,
+        release_pending_minor: 5_000,
+        available_minor: 0,
+        settlement: 'release_pending',
+      }),
+      releases: [open],
+      canManageDeposits: true,
+      onRecordRefund: vi.fn(),
+    })
+    expect(screen.getByRole('button', { name: /record refund/i })).toBeInTheDocument()
   })
 })

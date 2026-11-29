@@ -45,6 +45,8 @@ import {
   type DepositActionIntent,
 } from '@/features/rentals/components/DepositActionDialog'
 import { DepositPanel } from '@/features/rentals/components/DepositPanel'
+import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
+import { useTeamMembers } from '@/features/team/queries'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
 import { QuoteTotals } from '@/features/rentals/components/QuoteSummary'
 import {
@@ -88,7 +90,7 @@ import { useOrganization, usePermission } from '@/features/workspace/workspace-c
 import { collectionPlace, returnPlace } from '@/features/rentals/places'
 import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
-import { EMPTY_DEPOSIT_POSITION } from '@/features/rentals/deposits'
+import { EMPTY_DEPOSIT_POSITION, refundRoute } from '@/features/rentals/deposits'
 
 /**
  * One rental contract, and everything the desk does to it.
@@ -131,7 +133,42 @@ export function RentalDetailPage() {
   const depositQuery = useDepositPosition(rentalId)
   const depositReleasesQuery = useDepositReleases(rentalId)
   const depositPosition = depositQuery.data ?? EMPTY_DEPOSIT_POSITION
+  /*
+   * Authorizations awaiting payment. Scenario 6 found "Record refund" opening
+   * the ordinary refund dialog, which knew nothing about these: it wrote an
+   * unlinked payment, drained the held balance and left the authorization
+   * open, so the deposit reported as settled while the authorization read
+   * "awaiting payment". When one of these exists, paying it IS the refund.
+   */
+  const payableReleases = useMemo(
+    () =>
+      (depositReleasesQuery.data ?? []).filter(
+        (release) =>
+          release.settled_at === null &&
+          release.cancelled_at === null &&
+          /*
+           * Payable, not merely open. An authorization standing against a
+           * deposit that no longer holds the money cannot be paid, and
+           * offering to pay it opens a dialog whose only possible outcome is a
+           * refusal. That is the state RNT-2026-00008 was left in.
+           */
+          Number(release.amount_minor) <= depositPosition.held_minor,
+      ),
+    [depositReleasesQuery.data, depositPosition.held_minor],
+  )
+
+  /*
+   * Names for the ids on the authorization history. Fetched only when there is
+   * a history to put names on; the directory is readable by every member and
+   * the cache is shared with the Team screen.
+   */
+  const teamQuery = useTeamMembers((depositReleasesQuery.data ?? []).length > 0)
+  const actorNames = useMemo(
+    () => new Map((teamQuery.data ?? []).map((member) => [member.user_id, member.display_name])),
+    [teamQuery.data],
+  )
   const [depositAction, setDepositAction] = useState<DepositActionIntent | null>(null)
+  const [isSettlingRelease, setIsSettlingRelease] = useState(false)
   const cancelDepositRelease = useCancelDepositRelease()
   const boardQuery = useRentalBoardEntry(rentalId)
   const linesQuery = useRentalLineItems(rentalId)
@@ -700,17 +737,22 @@ export function RentalDetailPage() {
           <DepositPanel
             currency={rental.currency}
             locale={locale}
+            timeZone={timeZone}
             position={depositPosition}
             releases={depositReleasesQuery.data ?? []}
             isLoading={depositQuery.isPending}
             canManageDeposits={canManageDeposits}
             hasOutstandingCharges={depositEligibleCharges.length > 0}
+            actorNames={actorNames}
             {...(canRecordPayment ? { onCollect: () => setPayment('deposit') } : {})}
             {...(canManageDeposits
               ? {
                   onApply: () => setDepositAction('apply'),
                   onAuthorizeRelease: () => setDepositAction('authorize'),
-                  onRecordRefund: () => setPayment('refund-deposit'),
+                  onRecordRefund: () =>
+                    refundRoute(payableReleases.length) === 'settle-authorization'
+                      ? setIsSettlingRelease(true)
+                      : setPayment('refund-deposit'),
                   onCancelRelease: (releaseId: string) => {
                     void cancelDepositRelease
                       .mutateAsync({ releaseId })
@@ -740,6 +782,7 @@ export function RentalDetailPage() {
             depositHeldMinor={rental.deposit_held_minor}
             depositAgreedMinor={rental.deposit_minor}
             balanceDueMinor={rental.balance_due_minor}
+            canReverseDeduction={canManageDeposits}
           />
 
           {/* After the money, because it explains how the figures above came
@@ -854,6 +897,17 @@ export function RentalDetailPage() {
           timeZone={timeZone}
           distanceUnit={distanceUnit}
           currentOdometer={handover === 'pickup' ? null : rental.pickup_odometer}
+        />
+      ) : null}
+
+      {isSettlingRelease && payableReleases.length > 0 ? (
+        <SettleReleaseDialog
+          open
+          onOpenChange={(open) => (open ? undefined : setIsSettlingRelease(false))}
+          currency={rental.currency}
+          locale={locale}
+          timeZone={timeZone}
+          releases={payableReleases}
         />
       ) : null}
 

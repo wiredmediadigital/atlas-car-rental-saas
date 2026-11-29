@@ -139,16 +139,76 @@ export interface DepositAction {
  * Which actions to offer. Authorization is enforced in the database; this only
  * decides what to show, and an action that would certainly be refused is worse
  * than no button at all.
+ *
+ * `hasPayableRelease` rather than `hasOpenRelease`: an authorization standing
+ * against a deposit that has since been emptied cannot be paid, because the
+ * money to pay it with is gone. Offering "Record refund" there opens a dialog
+ * whose only possible outcome is a refusal — which is the shape of the defect
+ * on RNT-2026-00008, read from the other end.
  */
 export function availableActions(
   position: DepositPosition,
-  options: { isManager: boolean; hasOutstandingCharges: boolean; hasOpenRelease: boolean },
+  options: { isManager: boolean; hasOutstandingCharges: boolean; hasPayableRelease: boolean },
 ): DepositAction {
   const available = spendableNow(position)
   return {
     canCollect: true,
     canApply: options.isManager && available > 0 && options.hasOutstandingCharges,
     canAuthorizeRelease: options.isManager && available > 0,
-    canRefund: options.isManager && (options.hasOpenRelease || position.held_minor > 0),
+    canRefund: options.isManager && (options.hasPayableRelease || available > 0),
   }
+}
+
+/**
+ * Where "Record refund" goes.
+ *
+ * Named and exported rather than left as a ternary on the page, because this
+ * one decision IS the defect owner acceptance scenario 6 found: with an
+ * authorization awaiting payment, the button opened the ordinary refund dialog
+ * and wrote an unlinked payment, leaving the authorization open and the
+ * deposit reporting as settled. When there is an authorization that can be
+ * paid, paying it IS the refund.
+ */
+export type RefundRoute = 'settle-authorization' | 'ordinary-refund'
+
+export function refundRoute(payableReleaseCount: number): RefundRoute {
+  return payableReleaseCount > 0 ? 'settle-authorization' : 'ordinary-refund'
+}
+
+/**
+ * The three ceilings on applying deposit money to a charge, and which one bites.
+ *
+ * Kept here rather than in the dialog so the refusal can say WHICH limit was
+ * reached. "Enter a smaller amount" tells an operator nothing they did not
+ * already know; naming the binding limit tells them what to do next, and the
+ * three have genuinely different answers — collect more deposit, reduce the
+ * amount, or pick a different charge.
+ */
+export interface ApplyLimits {
+  readonly availableMinor: number
+  readonly outstandingBalanceMinor: number
+  readonly chargeMinor: number
+}
+
+export type DepositLimitName = 'available' | 'balance' | 'charge'
+
+export interface BindingLimit {
+  readonly limit: DepositLimitName
+  readonly ceilingMinor: number
+}
+
+/**
+ * Ties go to the tightest real constraint in the order a desk would act on
+ * them: there is no more deposit, then the rental owes no more, then the
+ * charge is not worth more.
+ */
+export function bindingApplyLimit(limits: ApplyLimits): BindingLimit {
+  const available = Math.max(limits.availableMinor, 0)
+  const balance = Math.max(limits.outstandingBalanceMinor, 0)
+  const charge = Math.max(limits.chargeMinor, 0)
+  const ceilingMinor = Math.min(available, balance, charge)
+
+  if (ceilingMinor === available) return { limit: 'available', ceilingMinor }
+  if (ceilingMinor === balance) return { limit: 'balance', ceilingMinor }
+  return { limit: 'charge', ceilingMinor }
 }

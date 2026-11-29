@@ -6,6 +6,7 @@ import { formatMoney, minorToDecimalString, parseMoneyToMinor } from '@/lib/mone
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { RentalLineItem } from '@/types/database'
 
+import { bindingApplyLimit } from '../deposits'
 import { useApplyDeposit, useAuthorizeDepositRelease } from '../queries'
 
 export type DepositActionIntent = 'apply' | 'authorize'
@@ -66,9 +67,35 @@ export function DepositActionDialog({
    * Suggesting the smallest means the first attempt is the one most likely to
    * be accepted rather than the one most likely to be refused.
    */
-  const ceiling = isApply
-    ? Math.max(Math.min(availableMinor, outstandingBalanceMinor, chargeCeiling), 0)
-    : Math.max(availableMinor, 0)
+  const binding = bindingApplyLimit({
+    availableMinor,
+    outstandingBalanceMinor,
+    chargeMinor: chargeCeiling,
+  })
+  const ceiling = isApply ? binding.ceilingMinor : Math.max(availableMinor, 0)
+
+  /*
+   * Naming which limit was reached, rather than "enter a smaller amount".
+   * The three have different answers -- collect more deposit, charge more, or
+   * pick a different charge -- and an operator who is told only that the
+   * number is too big has to guess which of them they are up against.
+   */
+  const tooLargeMessage = () => {
+    if (!isApply) {
+      return availableMinor > 0
+        ? `Only ${cash(ceiling)} of the deposit is available to authorize. Anything already authorized is committed and cannot be promised twice.`
+        : 'None of this deposit is available to authorize. It has all been applied, refunded, or already authorized for return.'
+    }
+
+    switch (binding.limit) {
+      case 'available':
+        return `Only ${cash(binding.ceilingMinor)} of the deposit is available. The rest has been applied, refunded, or authorized for return.`
+      case 'balance':
+        return `Only ${cash(binding.ceilingMinor)} is still owed on this rental. A deposit cannot settle more than the customer owes.`
+      case 'charge':
+        return `That charge is ${cash(binding.ceilingMinor)}. A deposit cannot settle more of a charge than the charge is worth.`
+    }
+  }
 
   const [amount, setAmount] = useState(() =>
     ceiling > 0 ? minorToDecimalString(ceiling, currency) : '',
@@ -89,6 +116,10 @@ export function DepositActionDialog({
     }
     if (isApply && !lineItemId) {
       setError('Choose the charge this deposit money settles.')
+      return
+    }
+    if (amountMinor > ceiling) {
+      setError(tooLargeMessage())
       return
     }
 

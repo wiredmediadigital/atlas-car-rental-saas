@@ -40,12 +40,21 @@ export const teamKeys = {
 export const INVITATIONS_PAGE_SIZE = 20
 export const EVENTS_PAGE_SIZE = 12
 
-export function useTeamMembers() {
+/**
+ * The directory every member can read.
+ *
+ * `enabled` is here for screens that only need it to put a name to an actor id
+ * and only when there is an id to name — a rental with no deposit history
+ * should not fetch the whole team to display nothing. The cache is shared, so
+ * a screen that does need it pays for the fetch once per organization.
+ */
+export function useTeamMembers(enabled = true) {
   const organization = useOrganization()
   return useQuery({
     queryKey: teamKeys.members(organization.id),
     queryFn: () => fetchTeamMembers(organization.id),
     staleTime: 30_000,
+    enabled,
   })
 }
 

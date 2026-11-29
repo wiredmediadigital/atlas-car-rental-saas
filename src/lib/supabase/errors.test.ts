@@ -299,3 +299,73 @@ describe('toAppError — a rental is returned once', () => {
     expect(error.message).toMatch(/already been returned/i)
   })
 })
+
+/*
+ * The security deposit refusals, which the database raises as 23514 with
+ * wording already written for the desk.
+ *
+ * Without a pattern for each, toAppError answers every one of them with "Some
+ * of the values entered are not valid. Check the highlighted fields." For a
+ * refund refused because the money is promised to the customer under a
+ * standing authorization, that sends the operator to inspect the form when
+ * nothing is wrong with the form.
+ */
+describe('toAppError — security deposits', () => {
+  const refused = (message: string) => toAppError({ code: '23514', message, details: '', hint: '' })
+
+  it('explains a refund that would spend reserved funds, and names the way forward', () => {
+    const error = refused(
+      'Only 0 of the deposit is available to refund; 5000 is already authorized for release.',
+    )
+    expect(error.kind).toBe('conflict')
+    expect(error.message).toMatch(/already authorized to be returned/i)
+    expect(error.message).toMatch(/against the authorization/i)
+    expect(error.message).not.toMatch(/values entered are not valid/i)
+  })
+
+  it('explains a deduction larger than what is available', () => {
+    const error = refused('Only 5000 is available from the deposit on this contract.')
+    expect(error.message).toMatch(/Less of the deposit is available/i)
+  })
+
+  it('explains an authorization that has already been paid', () => {
+    const error = refused('That release has already been paid.')
+    expect(error.kind).toBe('conflict')
+    expect(error.message).toMatch(/already been paid/i)
+  })
+
+  it('explains an authorization that was cancelled', () => {
+    expect(refused('That release was cancelled.').message).toMatch(/was cancelled/i)
+    expect(refused('That release has already been cancelled.').message).toMatch(/was cancelled/i)
+  })
+
+  it('points at the paired reversal when one side of a deduction is voided', () => {
+    const error = refused('A deposit deduction is reversed as a whole, not one side at a time.')
+    expect(error.message).toMatch(/Reverse deduction/i)
+  })
+
+  it('explains a deduction that has already been reversed', () => {
+    expect(refused('That deduction has already been reversed.').message).toMatch(
+      /already been reversed/i,
+    )
+  })
+
+  it('explains a deposit aimed at something that is not a charge', () => {
+    const error = refused(
+      'A deposit can only be applied to a charge, not to a discount or a reversal.',
+    )
+    expect(error.message).toMatch(/not to a discount or a reversal/i)
+  })
+
+  it('explains a charge that has been reversed', () => {
+    const error = refused('That charge has been reversed, so nothing is owed on it.')
+    expect(error.message).toMatch(/Choose another charge/i)
+  })
+
+  it('still answers an unrecognised 23514 with the generic sentence', () => {
+    // The fallback has to stay reachable: these patterns narrow it, not replace it.
+    expect(refused('some_new_constraint_nobody_has_mapped').message).toMatch(
+      /values entered are not valid/i,
+    )
+  })
+})

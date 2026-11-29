@@ -1130,6 +1130,18 @@ type PaymentRow = {
   void_reason: string | null
   /** Set by the client so a retried request cannot become a second payment. */
   idempotency_key: string | null
+  /**
+   * The two legs of a deposit deduction share one of these. An internal
+   * transfer, never a customer payment: the reports exclude it from every cash
+   * figure, and the ledger shows the pair as one entry.
+   *
+   * Written only by the authorized deposit functions. A client INSERT or
+   * UPDATE that sets it is refused by app.guard_payment_transfer_columns,
+   * which is why it is absent from Insert and Update below.
+   */
+  deposit_transfer_id: string | null
+  /** The charge an applied deposit settled. Set with the pair above. */
+  settles_line_item_id: string | null
   created_at: string
   updated_at: string
 }
@@ -2719,9 +2731,17 @@ export interface Database {
         Insert: Insertable<
           PaymentRow,
           'organization_id' | 'amount_minor' | 'currency',
-          'id' | ManagedColumns
+          'id' | 'deposit_transfer_id' | 'settles_line_item_id' | ManagedColumns
         >
-        Update: Updatable<PaymentRow, 'id' | 'organization_id' | 'recorded_by' | ManagedColumns>
+        Update: Updatable<
+          PaymentRow,
+          | 'id'
+          | 'organization_id'
+          | 'recorded_by'
+          | 'deposit_transfer_id'
+          | 'settles_line_item_id'
+          | ManagedColumns
+        >
         Relationships: []
       }
       expenses: {

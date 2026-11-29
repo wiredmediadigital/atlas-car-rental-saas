@@ -8,15 +8,20 @@ import { PaymentsPanel, type PaymentsPanelProps } from './PaymentsPanel'
 
 const useRentalPayments = vi.hoisted(() => vi.fn())
 const useVoidPayment = vi.hoisted(() => vi.fn())
+const useReverseDepositApplication = vi.hoisted(() => vi.fn())
 
-vi.mock('../queries', () => ({ useRentalPayments, useVoidPayment }))
+vi.mock('../queries', () => ({
+  useRentalPayments,
+  useVoidPayment,
+  useReverseDepositApplication,
+}))
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, useToast: () => ({ success: vi.fn(), error: vi.fn() }) }
 })
 
 /** One received payment, enough for the row that carries the Void control. */
-function paid(amountMinor: number): Payment {
+function paid(amountMinor: number, over: Partial<Payment> = {}): Payment {
   return {
     id: 'payment-1',
     organization_id: 'org-1',
@@ -35,15 +40,49 @@ function paid(amountMinor: number): Payment {
     voided_by: null,
     void_reason: null,
     idempotency_key: null,
+    deposit_transfer_id: null,
+    settles_line_item_id: null,
     created_at: '2026-11-16T10:00:00Z',
     updated_at: '2026-11-16T10:00:00Z',
+    ...over,
   }
 }
 
-function renderPanel(overrides: Partial<PaymentsPanelProps> & { payments?: Payment[] } = {}) {
-  const { payments = [], ...props } = overrides
+/**
+ * The two rows a deposit deduction actually writes: the deposit side going
+ * out, the charge side coming in, the same sum and one transfer id.
+ */
+function deduction(amountMinor: number, over: Partial<Payment> = {}): Payment[] {
+  return [
+    paid(amountMinor, {
+      id: 'transfer-out',
+      direction: 'outbound',
+      purpose: 'deposit',
+      deposit_transfer_id: 'transfer-1',
+      settles_line_item_id: 'line-1',
+      ...over,
+    }),
+    paid(amountMinor, {
+      id: 'transfer-in',
+      direction: 'inbound',
+      purpose: 'rental_charge',
+      deposit_transfer_id: 'transfer-1',
+      settles_line_item_id: 'line-1',
+      ...over,
+    }),
+  ]
+}
+
+function renderPanel(
+  overrides: Partial<PaymentsPanelProps> & {
+    payments?: Payment[]
+    reverse?: ReturnType<typeof vi.fn>
+  } = {},
+) {
+  const { payments = [], reverse = vi.fn(), ...props } = overrides
   useRentalPayments.mockReturnValue({ data: payments, isPending: false })
   useVoidPayment.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
+  useReverseDepositApplication.mockReturnValue({ mutateAsync: reverse, isPending: false })
 
   return render(
     <PaymentsPanel
@@ -72,6 +111,7 @@ const button = (name: RegExp | string) => screen.queryByRole('button', { name })
 beforeEach(() => {
   useRentalPayments.mockReset()
   useVoidPayment.mockReset()
+  useReverseDepositApplication.mockReset()
 })
 
 describe('money on a booking that was called off', () => {
@@ -214,5 +254,79 @@ describe('the Money section after the deposit actions moved', () => {
   it('does not offer deposit return either', () => {
     renderPanel({ depositAgreedMinor: 20_000, depositHeldMinor: 10_000 })
     expect(screen.queryByRole('button', { name: /return deposit/i })).not.toBeInTheDocument()
+  })
+})
+
+/*
+ * What the transaction history said about a deposit deduction, and why it was
+ * wrong.
+ *
+ * Applying a deposit writes two rows: the deposit side out, the charge side
+ * in. Listed separately they read as the customer paying money they did not
+ * pay, and each half carried a Void button the database could only refuse --
+ * a deduction is reversed whole or not at all.
+ */
+describe('a deposit deduction in the transaction history', () => {
+  it('shows the pair as one entry, not as money arriving', () => {
+    renderPanel({ payments: deduction(15_000) })
+
+    const amounts = screen.getAllByText('€150.00')
+    expect(amounts).toHaveLength(1)
+    expect(screen.getByText(/Internal transfer/i)).toBeInTheDocument()
+    expect(screen.getByText(/Deposit applied to a charge/i)).toBeInTheDocument()
+  })
+
+  it('says no money changed hands', () => {
+    renderPanel({ payments: deduction(15_000) })
+    expect(screen.getByText(/No money changed hands/i)).toBeInTheDocument()
+  })
+
+  it('offers no Void on either half', () => {
+    // Voiding one leg is refused by the database. A control whose only
+    // outcome is a refusal is worse than no control.
+    renderPanel({ payments: deduction(15_000), canVoid: true, canReverseDeduction: false })
+    expect(button(/^void$/i)).not.toBeInTheDocument()
+  })
+
+  it('offers the paired reversal to a manager instead', () => {
+    renderPanel({ payments: deduction(15_000), canReverseDeduction: true })
+    expect(button(/reverse deduction/i)).toBeInTheDocument()
+  })
+
+  it('reverses both legs through the authorized function, by transfer id', async () => {
+    const reverse = vi.fn().mockResolvedValue({})
+    renderPanel({ payments: deduction(15_000), canReverseDeduction: true, reverse })
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /reverse deduction/i }))
+    await user.click(screen.getByRole('button', { name: /^reverse deduction$/i }))
+
+    expect(reverse).toHaveBeenCalledWith({ transferId: 'transfer-1', reason: undefined })
+  })
+
+  it('says the reversal is not a refund to the customer', async () => {
+    renderPanel({ payments: deduction(15_000), canReverseDeduction: true })
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /reverse deduction/i }))
+
+    expect(screen.getByText(/customer is not refunded by this/i)).toBeInTheDocument()
+    expect(screen.getByText(/authorize a release/i)).toBeInTheDocument()
+  })
+
+  it('marks a reversed deduction once, not twice', () => {
+    renderPanel({
+      payments: deduction(15_000, { voided_at: '2026-11-17T10:00:00Z' }),
+      canReverseDeduction: true,
+    })
+
+    expect(screen.getAllByText(/^Reversed$/)).toHaveLength(1)
+    expect(button(/reverse deduction/i)).not.toBeInTheDocument()
+  })
+
+  it('leaves an ordinary payment alone', () => {
+    renderPanel({ payments: [paid(33_000)], canVoid: true })
+    expect(screen.getByText(/^Rental$/)).toBeInTheDocument()
+    expect(button(/^void$/i)).toBeInTheDocument()
   })
 })

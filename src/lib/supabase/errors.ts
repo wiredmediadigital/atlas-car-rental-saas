@@ -314,6 +314,67 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [RegExp, string, AppErrorKind]
     'You cannot refund more than the deposit being held.',
     'validation',
   ],
+
+  /*
+   * Security deposits (WP5: 20261129100000 onwards, and 20261130100000).
+   *
+   * Every one of these is raised with errcode 23514 and a sentence already
+   * written for the front desk. Without an entry here the generic fallback
+   * answers all of them with "some of the values entered are not valid" --
+   * which, for a refund refused because that money is promised to the customer
+   * under a standing authorization, points the operator at the form when the
+   * problem is on the contract.
+   *
+   * The figures are deliberately not repeated. The panel shows them, the
+   * dialogs check against them before sending anything, and these are the
+   * backstop for the case where the browser's copy had already gone stale.
+   */
+  [
+    /already authorized for release/i,
+    'Part of this deposit is already authorized to be returned. Record that payment against the authorization instead of refunding it separately.',
+    'conflict',
+  ],
+  [
+    /is available to refund/i,
+    'Less of the deposit is available than you entered. Some of it has been applied to charges, already returned, or authorized for return.',
+    'validation',
+  ],
+  [
+    /is available from the deposit on this contract/i,
+    'Less of the deposit is available than you entered. Some of it has been applied to charges, already returned, or authorized for return.',
+    'validation',
+  ],
+  [
+    /release has already been paid/i,
+    'That authorized return has already been paid. Refresh the page to see where the deposit stands.',
+    'conflict',
+  ],
+  [
+    /release (was|has already been) cancelled/i,
+    'That authorized return was cancelled. Authorize a new one if money is still to go back.',
+    'conflict',
+  ],
+  [
+    /deduction is reversed as a whole/i,
+    'A deposit deduction is reversed as a whole, not one side at a time. Use Reverse deduction on the entry itself.',
+    'conflict',
+  ],
+  [
+    /deduction has already been reversed/i,
+    'That deduction has already been reversed. Refresh the page to see the current entries.',
+    'conflict',
+  ],
+  [
+    /deposit can only be applied to a charge/i,
+    'A deposit can only be applied to a charge, not to a discount or a reversal.',
+    'validation',
+  ],
+  [
+    /that charge has been reversed/i,
+    'That charge has been reversed, so nothing is owed on it. Choose another charge.',
+    'validation',
+  ],
+
   [
     /this reservation was cancelled\. record a refund/i,
     'This reservation was cancelled. Record a refund rather than a new payment.',

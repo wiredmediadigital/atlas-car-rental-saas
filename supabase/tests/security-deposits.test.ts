@@ -819,3 +819,543 @@ describe('agency-level visibility of unsettled deposits', () => {
     expect(rows).toHaveLength(0)
   })
 })
+
+/*
+ * Owner acceptance scenario 6.
+ *
+ * $200 collected, $150 applied, $50 held, $50 authorized to return. The desk
+ * pressed "Record refund" and the result was a deposit reported as SETTLED
+ * while the authorization still read "Awaiting payment".
+ *
+ * Three defects, two of them here. The ordinary refund path knew nothing about
+ * reservations, so it spent money that was already promised; and the
+ * settlement derivation tested its held = 0 branches before the pending one,
+ * so a deposit with an unfulfilled authorization reported as finished.
+ */
+describe('an authorized release reserves funds against every route', () => {
+  async function authorizedState() {
+    const rental = await makeRental(20_000)
+    const charge = await addCharge(rental, 20_000)
+    await collect(rental, 20_000)
+    await apply(rental, 15_000, charge)
+    const [release] = await db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 5000, 'Final settlement')`,
+        [rental],
+      ),
+    )
+    return { rental, release: release!.id }
+  }
+
+  it('refuses an ordinary refund that would spend reserved funds', async () => {
+    const { rental } = await authorizedState()
+    const message = await db.expectRejection(() => refund(rental, 5_000))
+    expect(message).toMatch(/already authorized for release/i)
+    expect(message).toMatch(/available to refund/i)
+  })
+
+  it('leaves the held balance intact when that refund is refused', async () => {
+    const { rental } = await authorizedState()
+    await db.expectRejection(() => refund(rental, 5_000))
+    const p = await position(rental)
+    expect(n(p.held_minor)).toBe(5_000)
+    expect(n(p.refunded_minor)).toBe(0)
+    expect(n(p.release_pending_minor)).toBe(5_000)
+  })
+
+  it('does not report a deposit as settled while a release is unpaid', async () => {
+    const { rental } = await authorizedState()
+    const p = await position(rental)
+    expect(p.settlement).toBe('release_pending')
+  })
+
+  it('still allows a refund of whatever is NOT reserved', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_authorize_deposit_release($1, 12000, 'Part')`, [rental]),
+    )
+    // 8,000 is uncommitted and may still be refunded the ordinary way.
+    await refund(rental, 8_000)
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(8_000)
+    expect(n(p.release_pending_minor)).toBe(12_000)
+  })
+
+  it('settles through the authorization, which fulfils it', async () => {
+    const { rental, release } = await authorizedState()
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release]),
+    )
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(5_000)
+    expect(n(p.held_minor)).toBe(0)
+    expect(n(p.release_pending_minor)).toBe(0)
+    expect(p.settlement).toBe('settled')
+
+    const [row] = await db.sql<{ settled_at: Date | null; settled_payment_id: string | null }>(
+      `select settled_at, settled_payment_id from public.rental_deposit_releases where id = $1`,
+      [release],
+    )
+    expect(row!.settled_at).not.toBeNull()
+    expect(row!.settled_payment_id).not.toBeNull()
+  })
+
+  it('handles several pending authorizations together', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    const [first] = await db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 6000, 'A')`,
+        [rental],
+      ),
+    )
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_authorize_deposit_release($1, 4000, 'B')`, [rental]),
+    )
+
+    let p = await position(rental)
+    expect(n(p.release_pending_minor)).toBe(10_000)
+    expect(n(p.available_minor)).toBe(10_000)
+
+    // Refunding more than the uncommitted remainder is refused.
+    await db.expectRejection(() => refund(rental, 11_000), /already authorized for release/i)
+
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [first!.id]),
+    )
+    p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(6_000)
+    expect(n(p.release_pending_minor)).toBe(4_000)
+    expect(p.settlement).toBe('release_pending')
+  })
+
+  it('refuses settling the same authorization twice', async () => {
+    const { release } = await authorizedState()
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release]),
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (s) =>
+          s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release]),
+        ),
+      /already been paid/i,
+    )
+  })
+
+  it('keeps cancelled and fulfilled authorizations in the history', async () => {
+    /*
+     * Its own fixture with headroom: authorizedState reserves everything it
+     * holds, and authorizing against nothing is correctly refused -- which is
+     * the behaviour the test above covers.
+     */
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+
+    const [cancelled] = await db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 6000, 'Changed mind')`,
+        [rental],
+      ),
+    )
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_cancel_deposit_release($1, 'Not needed')`, [cancelled!.id]),
+    )
+
+    const [fulfilled] = await db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 5000, 'Agreed')`,
+        [rental],
+      ),
+    )
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [fulfilled!.id]),
+    )
+
+    const rows = await db.sql<{ settled_at: Date | null; cancelled_at: Date | null }>(
+      `select settled_at, cancelled_at from public.rental_deposit_releases where rental_id = $1`,
+      [rental],
+    )
+    // Nothing is deleted: one fulfilled, one cancelled, both still readable.
+    expect(rows).toHaveLength(2)
+    expect(rows.filter((r) => r.settled_at !== null)).toHaveLength(1)
+    expect(rows.filter((r) => r.cancelled_at !== null)).toHaveLength(1)
+
+    // And a cancelled authorization reserves nothing.
+    const p = await position(rental)
+    expect(n(p.release_pending_minor)).toBe(0)
+    expect(n(p.refunded_minor)).toBe(5_000)
+    expect(n(p.held_minor)).toBe(15_000)
+  })
+})
+
+/*
+ * Owner acceptance scenario 6: an authorized refund paid around rather than
+ * fulfilled.
+ *
+ * $200 collected, $150 applied, $50 held, $50 authorized to return. The desk
+ * used the ordinary refund route, which knew nothing about the authorization.
+ * The money left, the authorization stayed open, and the deposit reported as
+ * SETTLED while the authorization read "awaiting payment".
+ */
+describe('reserved deposit funds', () => {
+  const authorize = (rentalId: string, amount: number, userId = ownerId) =>
+    db.asUser(userId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, $2, 'Agreed at return')`,
+        [rentalId, amount],
+      ),
+    )
+
+  /** The acceptance fixture, up to the point the refund was attempted. */
+  async function scenarioSix() {
+    const rental = await makeRental(20_000)
+    const charge = await addCharge(rental, 15_000)
+    await collect(rental, 20_000)
+    await apply(rental, 15_000, charge)
+    const [release] = await authorize(rental, 5_000)
+    return { rental, charge, releaseId: release!.id }
+  }
+
+  it('refuses an ordinary refund that would spend them', async () => {
+    const { rental } = await scenarioSix()
+
+    await db.expectRejection(() => refund(rental, 5_000), /already authorized for release/i)
+  })
+
+  it('says how much is actually available, and where to record the payment', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    await authorize(rental, 15_000)
+
+    // 200 held, 150 committed: 50 free. A 60 refund is over by 10.
+    await db.expectRejection(() => refund(rental, 6_000), /only 5000 of the deposit is available/i)
+  })
+
+  it('still allows a refund of what is genuinely free', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    await authorize(rental, 15_000)
+
+    await refund(rental, 5_000)
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(5_000)
+    expect(n(p.held_minor)).toBe(15_000)
+    expect(n(p.available_minor)).toBe(0)
+  })
+
+  it('refuses a DIRECT payment insert too, not only the function', async () => {
+    /*
+     * public.payments carries an RLS insert policy for staff, so a check
+     * living only inside rental_record_payment would leave this route open.
+     * This is the test that distinguishes a guard from a convention.
+     */
+    const { rental } = await scenarioSix()
+
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (s) =>
+          s.sql(
+            `insert into public.payments
+               (organization_id, rental_id, customer_id, direction, purpose, method,
+                amount_minor, currency, paid_at)
+             values ($1, $2, $3, 'outbound', 'deposit', 'cash', 5000, 'EUR', now())`,
+            [organizationId, rental, customerId],
+          ),
+        ),
+      /already authorized for release/i,
+    )
+  })
+
+  it('holds the plain held-balance ceiling on a direct insert as well', async () => {
+    /*
+     * Not the reservation: this rental has no authorization at all. The
+     * held-balance refusal lived only inside rental_record_payment, which the
+     * payments_insert policy lets a client go around, and the independent-
+     * session run proved it -- two direct inserts returned 40000 of a 20000
+     * deposit. The guard measures every refund, by whatever route.
+     */
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (s) =>
+          s.sql(
+            `insert into public.payments
+               (organization_id, rental_id, customer_id, direction, purpose, method,
+                amount_minor, currency, paid_at)
+             values ($1, $2, $3, 'outbound', 'deposit', 'cash', 25000, 'EUR', now())`,
+            [organizationId, rental, customerId],
+          ),
+        ),
+      /only 20000 is held as a deposit/i,
+    )
+
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(0)
+  })
+
+  it('lets a direct insert refund what is genuinely held', async () => {
+    // The guard refuses what is not there. It does not refuse the ordinary case.
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+
+    await db.asUser(ownerId, (s) =>
+      s.sql(
+        `insert into public.payments
+           (organization_id, rental_id, customer_id, direction, purpose, method,
+            amount_minor, currency, paid_at)
+         values ($1, $2, $3, 'outbound', 'deposit', 'cash', 20000, 'EUR', now())`,
+        [organizationId, rental, customerId],
+      ),
+    )
+
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(20_000)
+    expect(n(p.held_minor)).toBe(0)
+  })
+
+  it('lets the settlement spend them, because that is what they were reserved for', async () => {
+    const { rental, releaseId } = await scenarioSix()
+
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [releaseId]),
+    )
+
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(5_000)
+    expect(n(p.held_minor)).toBe(0)
+    expect(n(p.release_pending_minor)).toBe(0)
+    expect(p.settlement).toBe('settled')
+  })
+
+  it('leaves an applied deduction alone, because it is a transfer and not a refund', async () => {
+    const rental = await makeRental(20_000)
+    const charge = await addCharge(rental, 15_000)
+    await collect(rental, 20_000)
+    await authorize(rental, 5_000)
+
+    // 200 held, 50 committed, 150 free: a 150 deduction still goes through.
+    await apply(rental, 15_000, charge)
+    const p = await position(rental)
+    expect(n(p.applied_minor)).toBe(15_000)
+  })
+})
+
+describe('an authorization that was never paid', () => {
+  const authorize = (rentalId: string, amount: number) =>
+    db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, $2, 'Agreed')`,
+        [rentalId, amount],
+      ),
+    )
+
+  it('is not concealed by a zero held balance', async () => {
+    /*
+     * The exact reporting defect. The derivation tested its `held = 0`
+     * branches before the pending one, so once the balance reached zero the
+     * release_pending branch became unreachable, and a deposit with an
+     * unfulfilled authorization outstanding reported as settled.
+     *
+     * Reproduced the only way the database now permits: the authorization is
+     * written directly, because the route that emptied the balance underneath
+     * a standing authorization is exactly what the guard above now refuses.
+     */
+    const rental = await makeRental(20_000)
+    const charge = await addCharge(rental, 15_000)
+    await collect(rental, 20_000)
+    await apply(rental, 15_000, charge)
+    await refund(rental, 5_000)
+
+    expect((await position(rental)).settlement).toBe('settled')
+
+    await db.sql(
+      `insert into public.rental_deposit_releases
+         (organization_id, rental_id, amount_minor, currency, reason)
+       values ($1, $2, 5000, 'EUR', 'Stranded authorization')`,
+      [organizationId, rental],
+    )
+
+    const p = await position(rental)
+    expect(p.settlement).toBe('release_pending')
+    expect(n(p.release_pending_minor)).toBe(5_000)
+    expect(n(p.held_minor)).toBe(0)
+    expect(n(p.available_minor)).toBe(0)
+  })
+
+  it('keeps reporting release_pending while any authorization is open', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    await authorize(rental, 1_000)
+
+    const p = await position(rental)
+    expect(p.settlement).toBe('release_pending')
+    expect(n(p.available_minor)).toBe(19_000)
+  })
+})
+
+describe('paying one authorization once', () => {
+  const authorize = (rentalId: string, amount: number) =>
+    db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, $2, 'Agreed')`,
+        [rentalId, amount],
+      ),
+    )
+
+  const settle = (releaseId: string) =>
+    db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [releaseId]),
+    )
+
+  it('refuses a second settlement of the same authorization', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    const [release] = await authorize(rental, 5_000)
+
+    await settle(release!.id)
+    await db.expectRejection(() => settle(release!.id), /already been paid/i)
+
+    const rows = await db.sql<{ count: string }>(
+      `select count(*) from public.payments
+        where rental_id = $1 and direction = 'outbound' and purpose = 'deposit'`,
+      [rental],
+    )
+    expect(n(rows[0]!.count)).toBe(1)
+  })
+
+  it('refuses to pay a cancelled authorization', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    const [release] = await authorize(rental, 5_000)
+
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_cancel_deposit_release($1, 'Not needed')`, [release!.id]),
+    )
+    await db.expectRejection(() => settle(release!.id), /was cancelled/i)
+  })
+
+  it('refuses to cancel one that has been paid', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    const [release] = await authorize(rental, 5_000)
+
+    await settle(release!.id)
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (s) =>
+          s.sql(`select public.rental_cancel_deposit_release($1, 'Too late')`, [release!.id]),
+        ),
+      /already been paid/i,
+    )
+  })
+
+  it('keeps two authorizations on one rental independently identifiable', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    const [first] = await authorize(rental, 5_000)
+    const [second] = await authorize(rental, 3_000)
+
+    expect(first!.id).not.toBe(second!.id)
+    await settle(first!.id)
+
+    const rows = await db.sql<{
+      id: string
+      amount_minor: number
+      settled_at: Date | null
+    }>(
+      `select id, amount_minor, settled_at from public.rental_deposit_releases
+        where rental_id = $1 order by amount_minor desc`,
+      [rental],
+    )
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.settled_at).not.toBeNull()
+    expect(rows[1]!.settled_at).toBeNull()
+
+    // Only the unpaid one still reserves.
+    const p = await position(rental)
+    expect(n(p.release_pending_minor)).toBe(3_000)
+  })
+})
+
+describe('voiding the refund that fulfilled an authorization', () => {
+  it('reopens the authorization instead of leaving it answered by nothing', async () => {
+    /*
+     * Voiding says the payment never happened. If it never happened then the
+     * authorization was never fulfilled -- and the money is back in the held
+     * balance, so it has to be reserved again or it can be spent twice.
+     */
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    const [release] = await db.asUser(ownerId, (s) =>
+      s.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 5000, 'Agreed')`,
+        [rental],
+      ),
+    )
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release!.id]),
+    )
+
+    const [paid] = await db.sql<{ settled_payment_id: string }>(
+      `select settled_payment_id from public.rental_deposit_releases where id = $1`,
+      [release!.id],
+    )
+
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_void_payment($1, 'Never actually paid')`, [
+        paid!.settled_payment_id,
+      ]),
+    )
+
+    const [after] = await db.sql<{ settled_at: Date | null; settled_payment_id: string | null }>(
+      `select settled_at, settled_payment_id from public.rental_deposit_releases where id = $1`,
+      [release!.id],
+    )
+    expect(after!.settled_at).toBeNull()
+    expect(after!.settled_payment_id).toBeNull()
+
+    const p = await position(rental)
+    expect(n(p.refunded_minor)).toBe(0)
+    expect(n(p.held_minor)).toBe(20_000)
+    expect(n(p.release_pending_minor)).toBe(5_000)
+    expect(p.settlement).toBe('release_pending')
+  })
+})
+
+describe('direct client privileges on the authorizations', () => {
+  it('grants authenticated nothing but SELECT', async () => {
+    /*
+     * Supabase grants ALL on a new public table to authenticated by default,
+     * and granting SELECT in the table's own migration does not take the rest
+     * away. RLS was refusing the writes on its own; now the privilege is gone
+     * as well, so two independent things would have to be wrong.
+     */
+    const rows = await db.sql<{ privilege_type: string }>(
+      `select privilege_type from information_schema.role_table_grants
+        where table_schema = 'public'
+          and table_name = 'rental_deposit_releases'
+          and grantee = 'authenticated'
+        order by privilege_type`,
+    )
+    expect(rows.map((row) => row.privilege_type)).toEqual(['SELECT'])
+  })
+
+  it('still lets a member read the history the panel shows', async () => {
+    const rental = await makeRental(20_000)
+    await collect(rental, 20_000)
+    await db.asUser(ownerId, (s) =>
+      s.sql(`select public.rental_authorize_deposit_release($1, 5000, 'Agreed')`, [rental]),
+    )
+
+    const rows = await db.asUser(staffId, (s) =>
+      s.sql<{ id: string }>(`select id from public.rental_deposit_releases where rental_id = $1`, [
+        rental,
+      ]),
+    )
+    expect(rows).toHaveLength(1)
+  })
+})

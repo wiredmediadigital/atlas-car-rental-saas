@@ -9,6 +9,8 @@ import {
   suggestedCollection,
   type DepositPosition,
   type DepositSettlement,
+  bindingApplyLimit,
+  refundRoute,
 } from './deposits'
 
 const position = (over: Partial<DepositPosition> = {}): DepositPosition => ({
@@ -140,7 +142,7 @@ describe('availableActions', () => {
       availableActions(held, {
         isManager: false,
         hasOutstandingCharges: false,
-        hasOpenRelease: false,
+        hasPayableRelease: false,
       }).canCollect,
     ).toBe(true)
   })
@@ -150,7 +152,7 @@ describe('availableActions', () => {
       availableActions(held, {
         isManager: false,
         hasOutstandingCharges: true,
-        hasOpenRelease: false,
+        hasPayableRelease: false,
       }).canApply,
     ).toBe(false)
   })
@@ -160,7 +162,7 @@ describe('availableActions', () => {
       availableActions(held, {
         isManager: true,
         hasOutstandingCharges: false,
-        hasOpenRelease: false,
+        hasPayableRelease: false,
       }).canApply,
     ).toBe(false)
   })
@@ -175,7 +177,7 @@ describe('availableActions', () => {
       availableActions(committed, {
         isManager: true,
         hasOutstandingCharges: true,
-        hasOpenRelease: true,
+        hasPayableRelease: true,
       }).canApply,
     ).toBe(false)
   })
@@ -185,7 +187,7 @@ describe('availableActions', () => {
       availableActions(held, {
         isManager: true,
         hasOutstandingCharges: true,
-        hasOpenRelease: false,
+        hasPayableRelease: false,
       }).canApply,
     ).toBe(true)
   })
@@ -195,7 +197,7 @@ describe('availableActions', () => {
       availableActions(held, {
         isManager: true,
         hasOutstandingCharges: false,
-        hasOpenRelease: false,
+        hasPayableRelease: false,
       }).canRefund,
     ).toBe(true)
   })
@@ -205,7 +207,7 @@ describe('availableActions', () => {
     const actions = availableActions(spent, {
       isManager: true,
       hasOutstandingCharges: true,
-      hasOpenRelease: false,
+      hasPayableRelease: false,
     })
     expect(actions.canApply).toBe(false)
     expect(actions.canAuthorizeRelease).toBe(false)
@@ -249,5 +251,120 @@ describe('settlement labels', () => {
   it('treats an authorized but unpaid release as needing attention', () => {
     // It is not done until the money has actually gone back.
     expect(settlementTone('release_pending')).toBe('caution')
+  })
+})
+
+/*
+ * Why the binding limit is named rather than just enforced.
+ *
+ * A deduction is capped by three unrelated things and each has a different
+ * answer: collect more deposit, charge more, or pick a bigger charge. "Enter a
+ * smaller amount" tells an operator none of that.
+ */
+describe('bindingApplyLimit', () => {
+  it('names the deposit when it is the tightest', () => {
+    expect(
+      bindingApplyLimit({
+        availableMinor: 5_000,
+        outstandingBalanceMinor: 40_000,
+        chargeMinor: 20_000,
+      }),
+    ).toEqual({ limit: 'available', ceilingMinor: 5_000 })
+  })
+
+  it('names what the rental still owes when that is the tightest', () => {
+    expect(
+      bindingApplyLimit({
+        availableMinor: 40_000,
+        outstandingBalanceMinor: 3_000,
+        chargeMinor: 20_000,
+      }),
+    ).toEqual({ limit: 'balance', ceilingMinor: 3_000 })
+  })
+
+  it('names the charge when the charge is the tightest', () => {
+    expect(
+      bindingApplyLimit({
+        availableMinor: 40_000,
+        outstandingBalanceMinor: 30_000,
+        chargeMinor: 1_200,
+      }),
+    ).toEqual({ limit: 'charge', ceilingMinor: 1_200 })
+  })
+
+  it('treats a negative balance as nothing owed rather than as a credit', () => {
+    expect(
+      bindingApplyLimit({
+        availableMinor: 10_000,
+        outstandingBalanceMinor: -2_000,
+        chargeMinor: 10_000,
+      }),
+    ).toEqual({ limit: 'balance', ceilingMinor: 0 })
+  })
+
+  it('prefers the deposit on a tie, because that is what the desk acts on first', () => {
+    expect(
+      bindingApplyLimit({
+        availableMinor: 5_000,
+        outstandingBalanceMinor: 5_000,
+        chargeMinor: 5_000,
+      }).limit,
+    ).toBe('available')
+  })
+})
+
+/*
+ * The other end of the RNT-2026-00008 defect. An authorization can outlive the
+ * money it promised -- a refund took the balance to zero while it stood -- and
+ * offering to pay it opens a dialog that can only be refused.
+ */
+describe('availableActions when an authorization can no longer be paid', () => {
+  const stranded = position({
+    collected_minor: 20_000,
+    applied_minor: 15_000,
+    refunded_minor: 5_000,
+    held_minor: 0,
+    release_pending_minor: 5_000,
+    available_minor: 0,
+    settlement: 'release_pending',
+  })
+
+  it('offers no refund at all', () => {
+    expect(
+      availableActions(stranded, {
+        isManager: true,
+        hasOutstandingCharges: true,
+        hasPayableRelease: false,
+      }).canRefund,
+    ).toBe(false)
+  })
+
+  it('offers a refund again once the authorization is payable', () => {
+    expect(
+      availableActions(position({ held_minor: 5_000, release_pending_minor: 5_000 }), {
+        isManager: true,
+        hasOutstandingCharges: false,
+        hasPayableRelease: true,
+      }).canRefund,
+    ).toBe(true)
+  })
+})
+
+/*
+ * The single decision owner acceptance scenario 6 turned on: which route
+ * "Record refund" takes. It took the ordinary one while an authorization was
+ * awaiting payment, wrote an unlinked payment, and left the two disagreeing.
+ */
+describe('refundRoute', () => {
+  it('pays the authorization when there is one that can be paid', () => {
+    expect(refundRoute(1)).toBe('settle-authorization')
+  })
+
+  it('takes the ordinary refund route when there is none', () => {
+    expect(refundRoute(0)).toBe('ordinary-refund')
+  })
+
+  it('pays an authorization even when several are waiting', () => {
+    expect(refundRoute(3)).toBe('settle-authorization')
   })
 })

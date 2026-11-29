@@ -142,8 +142,21 @@ export function PaymentDialog({
       setError('Enter an amount above zero.')
       return
     }
-    if (isDepositRefund && minor > depositHeldMinor) {
-      setError(`Only ${formatMoney(depositHeldMinor, currency, { locale })} is being held.`)
+    /*
+     * Available, not held. Money an open release authorization has committed
+     * is still held but is no longer free to refund through this route, and
+     * the database now refuses it -- so refusing it here, with the reason and
+     * the way forward, is the difference between a clear answer and a raw
+     * database message.
+     */
+    if (isDepositRefund && minor > Math.max(depositAvailableMinor, 0)) {
+      const available = formatMoney(Math.max(depositAvailableMinor, 0), currency, { locale })
+      const reserved = depositHeldMinor - Math.max(depositAvailableMinor, 0)
+      setError(
+        reserved > 0
+          ? `Only ${available} of the deposit is available to refund. ${formatMoney(reserved, currency, { locale })} is already authorized for return — record that payment against the authorization instead of refunding it separately.`
+          : `Only ${formatMoney(depositHeldMinor, currency, { locale })} is being held.`,
+      )
       return
     }
     if (isPaymentRefund && minor > refundableMinor) {
