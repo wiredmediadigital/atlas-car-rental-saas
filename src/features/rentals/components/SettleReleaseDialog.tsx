@@ -29,6 +29,20 @@ const METHODS: { value: PaymentMethod; label: string }[] = [
 ]
 
 /**
+ * What to call the reference, given how the money went back. A cash return has
+ * no transaction id to quote, so it asks for the thing a desk would actually
+ * write down.
+ */
+const REFERENCE_PLACEHOLDERS: Readonly<Record<PaymentMethod, string>> = {
+  cash: 'Receipt number',
+  card: 'Card transaction id',
+  bank_transfer: 'Bank transfer reference',
+  cheque: 'Cheque number',
+  online: 'Payment reference',
+  other: 'Reference',
+}
+
+/**
  * Paying an authorized refund.
  *
  * Owner acceptance scenario 6 found this missing. "Record refund" opened the
@@ -165,7 +179,12 @@ export function SettleReleaseDialog({
             <Input
               value={reference}
               onChange={(event) => setReference(event.target.value)}
-              placeholder="Bank transfer reference"
+              /*
+               * The placeholder follows the method. It used to read "Bank
+               * transfer reference" whatever was selected, which tells a desk
+               * recording a cash return that it is filling in the wrong field.
+               */
+              placeholder={REFERENCE_PLACEHOLDERS[method]}
             />
           </Field>
         </div>

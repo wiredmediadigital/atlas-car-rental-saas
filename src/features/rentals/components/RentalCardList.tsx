@@ -6,12 +6,13 @@ import { Skeleton } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
-import type { RentalBoardEntry } from '@/types/database'
+import type { RentalDepositBoardEntry } from '@/types/database'
 
+import { DepositRowBadge } from './DepositRowBadge'
 import { OverdueBadge, PaymentStatusBadge, RentalStatusBadge } from './RentalBadges'
 
 export interface RentalCardListProps {
-  rentals: readonly RentalBoardEntry[]
+  rentals: readonly RentalDepositBoardEntry[]
   locale: string
   timeZone: string
   isLoading?: boolean
@@ -88,6 +89,9 @@ export function RentalCardList({
               ) : (
                 <PaymentStatusBadge status={rental.payment_status} />
               )}
+              {/* Paid and settled are different questions, and the card
+                  answered only the first. */}
+              <DepositRowBadge rental={rental} locale={locale} />
             </div>
           </Link>
         </li>

@@ -1,4 +1,4 @@
-import { Download, FileSignature, Plus, SearchX } from 'lucide-react'
+import { Download, FileSignature, Filter, Plus, SearchX, ShieldQuestion } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
@@ -14,13 +14,25 @@ import {
   fetchRentalsForExport,
   isRentalDeskView,
 } from '@/features/rentals/api'
+import {
+  isRentalDepositFilter,
+  shouldWidenStatusForDeposits,
+  DEPOSIT_FILTER_LABELS,
+  type RentalDepositFilter,
+} from '@/features/rentals/deposit-board'
 import { useCsvExport } from '@/features/exports/useCsvExport'
 import { exportRentals } from '@/features/rentals/export'
 import { RentalCardList } from '@/features/rentals/components/RentalCardList'
 import { RentalSummary } from '@/features/rentals/components/RentalSummary'
 import { RentalTable } from '@/features/rentals/components/RentalTable'
 import { RentalToolbar, type RentalFilters } from '@/features/rentals/components/RentalToolbar'
-import { useRentalList, useRentalSummary } from '@/features/rentals/queries'
+import { DepositSummarySection } from '@/features/rentals/components/DepositSummarySection'
+import {
+  useAgencyHasRentals,
+  useDepositSummary,
+  useRentalList,
+  useRentalSummary,
+} from '@/features/rentals/queries'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { addDaysInTimeZone, startOfDayInTimeZone } from '@/lib/datetime/timezone'
 
@@ -62,6 +74,16 @@ function isRentalSort(value: string): value is RentalSort {
  * Filters live in the URL rather than in component state, so a filtered view can
  * be bookmarked, reloaded and sent to a colleague — which is what people do with
  * "everything due back today".
+ *
+ * THE CONTROLS ARE ALWAYS RENDERED. They used to appear only once the page had
+ * rentals to describe, which reads as tidiness and is a trap: an agency whose
+ * contracts are all completed saw an empty board with no filters, no status
+ * selector and no way to ask for anything else. The one control that would
+ * have got them out was the one hidden by there being nothing on screen.
+ *
+ * Only the results region changes. It has six distinct empty answers, because
+ * "nothing here" is six different situations with six different ways out, and
+ * a single message that fits all of them fits none of them.
  */
 export function RentalsPage() {
   const organization = useOrganization()
@@ -81,10 +103,18 @@ export function RentalsPage() {
   const tile = searchParams.get('view') ?? ''
   const activeTile: RentalDeskView | null = isRentalDeskView(tile) ? tile : null
 
+  /*
+   * Whether the desk CHOSE a status, as opposed to being handed the default.
+   * A deposit question widens the default to every status, because a deposit
+   * outlives the hire — but an explicit choice always wins.
+   */
+  const statusWasChosen = searchParams.has('status')
+
   const filters: RentalFilters = useMemo(() => {
     const sort = searchParams.get('sort') ?? 'starting'
     const status = searchParams.get('status') ?? 'live'
     const payment = searchParams.get('payment') ?? 'any'
+    const deposit = searchParams.get('deposit') ?? 'all'
 
     return {
       search: searchParams.get('q') ?? '',
@@ -93,9 +123,13 @@ export function RentalsPage() {
       payment: ['any', 'outstanding', 'settled'].includes(payment)
         ? (payment as RentalPaymentFilter)
         : 'any',
+      deposit: isRentalDepositFilter(deposit) ? deposit : 'all',
       overdueOnly: searchParams.get('overdue') === '1',
     }
   }, [searchParams])
+
+  const statusWidened = shouldWidenStatusForDeposits(filters.deposit, statusWasChosen)
+  const effectiveStatus = statusWidened ? 'all' : filters.status
 
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
 
@@ -130,17 +164,34 @@ export function RentalsPage() {
           else params.set('sort', patch.sort)
         }
         if (patch.status !== undefined) {
-          if (patch.status === 'live') params.delete('status')
-          else params.set('status', patch.status)
+          // Written even when it equals the default: choosing "Open contracts"
+          // by hand is how the desk narrows a widened deposit view back down,
+          // and dropping the parameter would silently widen it again.
+          params.set('status', patch.status)
         }
         if (patch.payment !== undefined) {
           if (patch.payment === 'any') params.delete('payment')
           else params.set('payment', patch.payment)
         }
+        if (patch.deposit !== undefined) {
+          if (patch.deposit === 'all') params.delete('deposit')
+          else params.set('deposit', patch.deposit)
+        }
         if (patch.overdueOnly !== undefined) {
           if (patch.overdueOnly) params.set('overdue', '1')
           else params.delete('overdue')
         }
+      })
+    },
+    [updateParams],
+  )
+
+  const selectDeposit = useCallback(
+    (next: RentalDepositFilter) => {
+      updateParams((params) => {
+        params.delete('view')
+        if (next === 'all') params.delete('deposit')
+        else params.set('deposit', next)
       })
     },
     [updateParams],
@@ -166,6 +217,11 @@ export function RentalsPage() {
     setSearchParams(new URLSearchParams(), { replace: true })
   }, [setSearchParams])
 
+  /** Every status, no other filter. The way out of an empty default view. */
+  const showEverything = useCallback(() => {
+    setSearchParams(new URLSearchParams({ status: 'all' }), { replace: true })
+  }, [setSearchParams])
+
   // A summary tile is a saved query, and the definition of each one lives with
   // the counts it has to agree with rather than being restated here.
   const tileQuery = useMemo(
@@ -185,26 +241,40 @@ export function RentalsPage() {
     () => ({
       search: filters.search,
       sort: filters.sort,
+      deposit: filters.deposit,
       ...(tileQuery ?? {
-        status: filters.status,
+        status: effectiveStatus,
         payment: filters.payment,
         overdueOnly: filters.overdueOnly,
       }),
     }),
-    [filters.search, filters.sort, filters.status, filters.payment, filters.overdueOnly, tileQuery],
+    [
+      filters.search,
+      filters.sort,
+      filters.deposit,
+      filters.payment,
+      filters.overdueOnly,
+      effectiveStatus,
+      tileQuery,
+    ],
   )
 
   const listQuery = useRentalList({ ...currentFilter, page })
-
   const summaryQuery = useRentalSummary(day.start, day.end)
+  const depositSummaryQuery = useDepositSummary()
 
   const rentals = listQuery.data?.rows ?? []
   const total = listQuery.data?.total ?? 0
   const pageCount = listQuery.data?.pageCount ?? 1
 
+  const isResultEmpty = !listQuery.isPending && !listQuery.isError && rentals.length === 0
+  // Only asked when the answer can change what the screen says.
+  const anyRentalsQuery = useAgencyHasRentals(isResultEmpty)
+
   const activeFilterCount =
     (filters.status !== 'live' ? 1 : 0) +
     (filters.payment !== 'any' ? 1 : 0) +
+    (filters.deposit !== 'all' ? 1 : 0) +
     (filters.overdueOnly ? 1 : 0)
 
   const isFiltered = activeFilterCount > 0 || filters.search.length > 0 || activeTile !== null
@@ -213,12 +283,20 @@ export function RentalsPage() {
   const filterLabel = useMemo(() => {
     const parts: string[] = []
     if (activeTile) parts.push(DESK_VIEW_LABELS[activeTile])
-    else parts.push(STATUS_LABELS[filters.status] ?? filters.status)
+    else parts.push(STATUS_LABELS[effectiveStatus] ?? effectiveStatus)
     if (filters.payment !== 'any') parts.push(`payment: ${filters.payment}`)
+    if (filters.deposit !== 'all') parts.push(`deposit: ${DEPOSIT_FILTER_LABELS[filters.deposit]}`)
     if (filters.overdueOnly) parts.push('overdue only')
     if (filters.search) parts.push(`search: ${filters.search}`)
     return parts.join(' · ')
-  }, [activeTile, filters.status, filters.payment, filters.overdueOnly, filters.search])
+  }, [
+    activeTile,
+    effectiveStatus,
+    filters.payment,
+    filters.deposit,
+    filters.overdueOnly,
+    filters.search,
+  ])
 
   /**
    * Taking the rental book out of the product.
@@ -238,16 +316,6 @@ export function RentalsPage() {
     noun: 'rentals',
   })
 
-  const hasAnyRentals =
-    total > 0 ||
-    (summaryQuery.data
-      ? summaryQuery.data.collectingToday +
-          summaryQuery.data.returningToday +
-          summaryQuery.data.overdue +
-          summaryQuery.data.outstanding >
-        0
-      : false)
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -261,7 +329,12 @@ export function RentalsPage() {
               leadingIcon={<Download />}
               onClick={() => void exportNow()}
               isLoading={isExporting}
-              disabled={isExporting || !hasAnyRentals}
+              /*
+               * Nothing in this view to put in a file. Not "the agency has no
+               * rentals" — that is a different and recoverable thing, and the
+               * control stays reachable so widening the view re-enables it.
+               */
+              disabled={isExporting || total === 0}
             >
               Export
             </Button>
@@ -274,26 +347,32 @@ export function RentalsPage() {
         }
       />
 
-      {/* Four zeros are not a summary. Both the day's tiles and the filters
-          appear once there is a contract for them to describe. */}
-      {hasAnyRentals || isFiltered ? (
-        <RentalSummary
-          summary={summaryQuery.data}
-          isLoading={summaryQuery.isPending}
-          active={activeTile}
-          onSelect={selectTile}
-          onClear={clearTile}
-        />
-      ) : null}
+      {/* Always rendered, whatever the results region is about to say. */}
+      <RentalSummary
+        summary={summaryQuery.data}
+        isLoading={summaryQuery.isPending}
+        active={activeTile}
+        onSelect={selectTile}
+        onClear={clearTile}
+      />
 
-      {hasAnyRentals || isFiltered ? (
-        <RentalToolbar
-          filters={filters}
-          onChange={handleFilterChange}
-          activeFilterCount={activeFilterCount}
-          onClearAll={clearAll}
-        />
-      ) : null}
+      <DepositSummarySection
+        rows={depositSummaryQuery.data}
+        isLoading={depositSummaryQuery.isPending}
+        error={depositSummaryQuery.error}
+        locale={organization.locale}
+        active={filters.deposit}
+        onSelect={selectDeposit}
+        onRetry={() => void depositSummaryQuery.refetch()}
+      />
+
+      <RentalToolbar
+        filters={filters}
+        onChange={handleFilterChange}
+        activeFilterCount={activeFilterCount}
+        onClearAll={clearAll}
+        statusWidenedForDeposits={statusWidened}
+      />
 
       <Card className="overflow-hidden">
         {listQuery.isError ? (
@@ -314,35 +393,17 @@ export function RentalsPage() {
             />
           </>
         ) : rentals.length === 0 ? (
-          isFiltered ? (
-            <EmptyState
-              icon={SearchX}
-              title="No contracts match this view"
-              description="Try a different search term, or clear the filters to see every open contract."
-              action={
-                <Button variant="secondary" size="sm" onClick={clearAll}>
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              icon={FileSignature}
-              title="Write your first rental contract"
-              description="Pick the dates, choose a vehicle that is free, name the renter and their driver, and the contract, its pricing and its paperwork follow from there."
-              action={
-                canCreate ? (
-                  <ButtonLink variant="primary" to={paths.rentalNew}>
-                    New rental
-                  </ButtonLink>
-                ) : (
-                  <p className="text-ink-subtle text-[0.8125rem]">
-                    Ask a manager or administrator to open a contract.
-                  </p>
-                )
-              }
-            />
-          )
+          <RentalsEmptyState
+            isFiltered={isFiltered}
+            hasSearch={filters.search.length > 0}
+            depositFilter={filters.deposit}
+            agencyRentalCount={anyRentalsQuery.data}
+            isCountPending={anyRentalsQuery.isPending}
+            isCountError={anyRentalsQuery.isError}
+            canCreate={canCreate}
+            onClearFilters={clearAll}
+            onShowEverything={showEverything}
+          />
         ) : (
           <>
             <RentalTable
@@ -369,5 +430,163 @@ export function RentalsPage() {
         />
       </Card>
     </div>
+  )
+}
+
+interface RentalsEmptyStateProps {
+  isFiltered: boolean
+  hasSearch: boolean
+  depositFilter: RentalDepositFilter
+  agencyRentalCount: number | undefined
+  isCountPending: boolean
+  isCountError: boolean
+  canCreate: boolean
+  onClearFilters: () => void
+  onShowEverything: () => void
+}
+
+/**
+ * Six ways of having nothing to show, and the way out of each.
+ *
+ * The one that mattered most is the last: an agency whose contracts are all
+ * completed, looking at the default open-contracts view. Telling that agency
+ * to "write your first rental" is both wrong and a dead end — it has rentals,
+ * and what it needs is one click that widens the view.
+ */
+function RentalsEmptyState({
+  isFiltered,
+  hasSearch,
+  depositFilter,
+  agencyRentalCount,
+  isCountPending,
+  isCountError,
+  canCreate,
+  onClearFilters,
+  onShowEverything,
+}: RentalsEmptyStateProps) {
+  // The agency's own history could not be read. Never guess past this: an
+  // empty list plus a failed check is not evidence of an empty agency.
+  if (isCountError) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="Nothing matched, and the agency's history could not be read"
+        description="The list came back empty, but the check for whether this agency has any rentals at all failed — so this may not be the whole picture."
+        action={
+          <Button variant="secondary" size="sm" onClick={onShowEverything}>
+            View all rentals
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (isCountPending) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="Nothing in this view"
+        description="Checking whether this agency has rentals under other filters…"
+      />
+    )
+  }
+
+  // An agency that has never written a contract.
+  if ((agencyRentalCount ?? 0) === 0) {
+    return (
+      <EmptyState
+        icon={FileSignature}
+        title="Write your first rental contract"
+        description="Pick the dates, choose a vehicle that is free, name the renter and their driver, and the contract, its pricing and its paperwork follow from there."
+        action={
+          canCreate ? (
+            <ButtonLink variant="primary" to={paths.rentalNew}>
+              New rental
+            </ButtonLink>
+          ) : (
+            <p className="text-ink-subtle text-[0.8125rem]">
+              Ask a manager or administrator to open a contract.
+            </p>
+          )
+        }
+      />
+    )
+  }
+
+  const count = agencyRentalCount ?? 0
+  const history = `${count} ${count === 1 ? 'contract' : 'contracts'}`
+
+  // A deposit question with no answer in it.
+  if (depositFilter !== 'all') {
+    return (
+      <EmptyState
+        icon={ShieldQuestion}
+        title={`No contract matches “${DEPOSIT_FILTER_LABELS[depositFilter]}”`}
+        description={`This agency has ${history}, and none is in that deposit state under the rest of this view. The totals above cover every contract, so a figure there with nothing here means something else on this page is narrowing it.`}
+        action={
+          <Button variant="secondary" size="sm" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    )
+  }
+
+  // A search with no match.
+  if (hasSearch) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="No contract matches that search"
+        description={`Nothing in this agency's ${history} matches the term under the filters currently set. Contract number, renter name and registration plate are all searched.`}
+        action={
+          <Button variant="secondary" size="sm" onClick={onClearFilters}>
+            Clear search and filters
+          </Button>
+        }
+      />
+    )
+  }
+
+  // Filters that exclude everything.
+  if (isFiltered) {
+    return (
+      <EmptyState
+        icon={Filter}
+        title="No contract matches these filters"
+        description={`This agency has ${history}. None of them matches every filter currently set.`}
+        action={
+          <Button variant="secondary" size="sm" onClick={onClearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    )
+  }
+
+  /*
+   * History, but nothing open — the defect this empty state exists for.
+   * Nothing is wrong: the default view simply does not cover this agency's
+   * contracts, and until now the controls to change it were hidden by exactly
+   * this situation.
+   */
+  return (
+    <EmptyState
+      icon={FileSignature}
+      title="No open contracts right now"
+      description={`Nothing is drafted, reserved or out with a customer. This agency has ${history} under other statuses — completed and cancelled contracts are not shown by default.`}
+      action={
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button variant="secondary" size="sm" onClick={onShowEverything}>
+            View all rentals
+          </Button>
+          {canCreate ? (
+            <ButtonLink variant="primary" size="sm" to={paths.rentalNew}>
+              New rental
+            </ButtonLink>
+          ) : null}
+        </div>
+      }
+    />
   )
 }

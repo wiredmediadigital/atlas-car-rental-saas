@@ -37,7 +37,10 @@ describe('FinancialOverview', () => {
     renderOverview()
 
     expect(screen.getByText('€360.00')).toBeTruthy()
-    expect(screen.getByText('€200.00')).toBeTruthy()
+    // With nothing applied from the deposit, what the customer paid IS the
+    // total settled, and the strip says it once rather than twice.
+    expect(screen.getByText('Paid by customer').parentElement?.textContent).toContain('€200.00')
+    expect(screen.queryByText('Total settled')).toBeNull()
   })
 
   it('shows an unpaid balance as outstanding and no credit', () => {
@@ -67,7 +70,7 @@ describe('FinancialOverview', () => {
   it('keeps the deposit out of the total', () => {
     renderOverview({ depositHeldMinor: 30_000 })
 
-    const deposit = screen.getByText('Deposit held').parentElement
+    const deposit = screen.getByText('Deposit still held').parentElement
     expect(deposit?.textContent).toContain('€300.00')
     expect(deposit?.textContent).toMatch(/not part of the total/i)
   })
@@ -130,5 +133,50 @@ describe('RentalTabs', () => {
     expect(isRentalTab('activity')).toBe(false)
     expect(isRentalTab(null)).toBe(false)
     expect(isRentalTab('financials')).toBe(true)
+  })
+})
+
+/*
+ * WP5-UI-02. The strip showed one figure called "Payments received" with the
+ * hint "Deposits excluded". Applying a deposit to a charge settles it, so the
+ * inbound leg counts towards amount_paid_minor -- correctly. But the customer
+ * did not pay that money a second time, and calling the sum "payments
+ * received" counts an internal transfer as a new external receipt.
+ */
+describe('what the customer paid, and what came from the deposit', () => {
+  it('separates the two rather than calling both a payment received', () => {
+    renderOverview({ amountPaidMinor: 24_000, depositAppliedMinor: 9_000 })
+
+    expect(screen.getByText('Paid by customer')).toBeInTheDocument()
+    expect(screen.getByText('Applied from deposit')).toBeInTheDocument()
+    expect(screen.getByText('Total settled')).toBeInTheDocument()
+    expect(screen.queryByText('Payments received')).not.toBeInTheDocument()
+  })
+
+  it('subtracts the applied deposit from what the customer handed over', () => {
+    renderOverview({ amountPaidMinor: 24_000, depositAppliedMinor: 9_000 })
+
+    expect(screen.getByText('€150.00')).toBeInTheDocument() // paid by customer
+    expect(screen.getByText('€90.00')).toBeInTheDocument() // applied from deposit
+    expect(screen.getByText('€240.00')).toBeInTheDocument() // total settled
+  })
+
+  it('keeps the total settled equal to the rental amount paid', () => {
+    // The existing balance arithmetic must be untouched by the relabelling.
+    renderOverview({ amountPaidMinor: 24_000, depositAppliedMinor: 9_000 })
+    const settled = screen.getByText('Total settled').parentElement
+    expect(settled?.textContent).toContain('€240.00')
+  })
+
+  it('says nothing about an applied deposit when none was applied', () => {
+    renderOverview({ amountPaidMinor: 24_000, depositAppliedMinor: 0 })
+
+    expect(screen.queryByText('Applied from deposit')).not.toBeInTheDocument()
+    expect(screen.getByText('Paid by customer')).toBeInTheDocument()
+  })
+
+  it('never shows a negative figure if the applied amount somehow exceeds the paid', () => {
+    renderOverview({ amountPaidMinor: 5_000, depositAppliedMinor: 9_000 })
+    expect(screen.queryByText(/-€/)).not.toBeInTheDocument()
   })
 })

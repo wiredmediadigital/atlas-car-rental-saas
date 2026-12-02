@@ -136,6 +136,13 @@ export interface QuoteLine {
   /** Signed: a discount is negative, exactly as the column stores it. */
   readonly amountMinor: number
   readonly isTaxable: boolean
+  /**
+   * True when this line reverses an earlier charge rather than discounting the
+   * hire. Both are negative; they are not the same thing and must not be
+   * summed together. Absent means "not a reversal", so every existing caller
+   * keeps its meaning.
+   */
+  readonly isReversal?: boolean
 }
 
 export interface Quote {
@@ -144,6 +151,13 @@ export interface Quote {
   readonly subtotalMinor: number
   readonly extrasMinor: number
   readonly discountMinor: number
+  /**
+   * Corrections to charges already recorded, kept apart from discounts. Both
+   * reduce the total by the same arithmetic; only one of them is a commercial
+   * decision, and calling a correction a discount misreports what the agency
+   * agreed with the customer.
+   */
+  readonly reversalMinor: number
   readonly taxableMinor: number
   readonly taxMinor: number
   readonly taxRateBps: number
@@ -154,9 +168,16 @@ export interface Quote {
  * Totals for a set of lines.
  *
  * Deliberately the same arithmetic as app.recalculate_rental_totals(): base and
- * extras are separated, discounts are summed as a positive figure, and tax
- * applies to the taxable lines net of any taxable discount. Rounding is
+ * extras are separated, negative lines are summed as a positive figure, and tax
+ * applies to the taxable lines net of any taxable negative. Rounding is
  * half-up on the minor unit, matching Postgres `round()` on the same integers.
+ *
+ * The one thing that is NOT the database's arithmetic is the split between a
+ * discount and a reversal. The database has no reason to care -- both reduce
+ * the total identically, and `totalMinor` below is unchanged by the split.
+ * A reader does care: "Discount $50" on a contract where nobody agreed a
+ * discount describes a commercial decision that was never made. So the two are
+ * summed apart and reported apart, and the total is the same number either way.
  */
 export function quoteFromLines(
   lines: readonly QuoteLine[],
@@ -166,12 +187,14 @@ export function quoteFromLines(
   let base = 0
   let extras = 0
   let discount = 0
+  let reversal = 0
   let taxable = 0
 
   for (const line of lines) {
     assertSafeMinor(line.amountMinor)
     if (line.amountMinor < 0) {
-      discount -= line.amountMinor
+      if (line.isReversal) reversal -= line.amountMinor
+      else discount -= line.amountMinor
     } else if (line.kind === 'base_rental') {
       base += line.amountMinor
     } else {
@@ -188,10 +211,13 @@ export function quoteFromLines(
     subtotalMinor: base,
     extrasMinor: extras,
     discountMinor: discount,
+    reversalMinor: reversal,
     taxableMinor: Math.max(taxable, 0),
     taxMinor,
     taxRateBps,
-    totalMinor: base + extras - discount + taxMinor,
+    // Identical to what it was before the split: the two negatives together
+    // are the same figure the single `discount` used to be.
+    totalMinor: base + extras - discount - reversal + taxMinor,
   }
 }
 
@@ -221,6 +247,9 @@ export function quoteFromRows(
       unitAmountMinor: row.unit_amount_minor,
       amountMinor: row.amount_minor,
       isTaxable: row.is_taxable,
+      // The column the database already keeps: a line that reverses another
+      // names it. Nothing here guesses from the sign.
+      isReversal: row.reverses_line_item_id !== null,
     })),
     currency,
     taxRateBps,

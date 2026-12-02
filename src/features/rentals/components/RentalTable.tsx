@@ -6,12 +6,13 @@ import { Skeleton } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
-import type { RentalBoardEntry } from '@/types/database'
+import type { RentalDepositBoardEntry } from '@/types/database'
 
+import { DepositRowBadge } from './DepositRowBadge'
 import { OverdueBadge, PaymentStatusBadge, RentalStatusBadge } from './RentalBadges'
 
 export interface RentalTableProps {
-  rentals: readonly RentalBoardEntry[]
+  rentals: readonly RentalDepositBoardEntry[]
   locale: string
   timeZone: string
   isLoading?: boolean
@@ -161,11 +162,15 @@ export function RentalTable({ rentals, locale, timeZone, isLoading = false }: Re
                     ) : (
                       <PaymentStatusBadge status={rental.payment_status} />
                     )}
-                    {rental.deposit_held_minor > 0 ? (
-                      <p className="text-ink-subtle mt-0.5 text-[0.6875rem]">
-                        {formatMoney(rental.deposit_held_minor, rental.currency, { locale })} held
-                      </p>
-                    ) : null}
+                    {/*
+                      Paid and settled are different questions, and this column
+                      used to answer only the first. The line underneath said
+                      "X held" and nothing else, so a deposit still to collect
+                      or already promised back was invisible from the board.
+                    */}
+                    <div className="mt-0.5">
+                      <DepositRowBadge rental={rental} locale={locale} />
+                    </div>
                   </td>
 
                   <td className="px-3 py-3">

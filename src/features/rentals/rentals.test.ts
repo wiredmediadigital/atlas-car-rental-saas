@@ -560,3 +560,78 @@ describe('what an agency keeps when a booking is called off', () => {
     expect(parseKeptAmount('-50', 'EUR')).toBeNull()
   })
 })
+
+/*
+ * WP4-UI-01. Every negative line was summed into `discountMinor`, so a
+ * reversal -- a correction to a charge already recorded -- was reported on the
+ * contract as "Discount". The two reduce the total identically and mean
+ * completely different things to whoever reads it.
+ */
+describe('a reversal is not a discount', () => {
+  const hire = { ...baseRentalLine(2, 5000), isTaxable: false }
+  const extra = {
+    kind: 'child_seat' as const,
+    description: 'Child seat',
+    quantity: 1,
+    unitAmountMinor: 3000,
+    amountMinor: 3000,
+    isTaxable: false,
+  }
+  const discount = {
+    kind: 'other' as const,
+    description: 'Loyalty',
+    quantity: 1,
+    unitAmountMinor: -1000,
+    amountMinor: -1000,
+    isTaxable: false,
+  }
+  const reversal = {
+    kind: 'child_seat' as const,
+    description: 'Reversal of Child seat',
+    quantity: 1,
+    unitAmountMinor: -3000,
+    amountMinor: -3000,
+    isTaxable: false,
+    isReversal: true,
+  }
+
+  it('keeps a reversal out of the discount figure', () => {
+    const quote = quoteFromLines([hire, extra, reversal], 'EUR', 0)
+    expect(quote.discountMinor).toBe(0)
+    expect(quote.reversalMinor).toBe(3000)
+  })
+
+  it('keeps a discount out of the reversal figure', () => {
+    const quote = quoteFromLines([hire, discount], 'EUR', 0)
+    expect(quote.discountMinor).toBe(1000)
+    expect(quote.reversalMinor).toBe(0)
+  })
+
+  it('reports both apart when both are present', () => {
+    const quote = quoteFromLines([hire, extra, discount, reversal], 'EUR', 0)
+    expect(quote.discountMinor).toBe(1000)
+    expect(quote.reversalMinor).toBe(3000)
+  })
+
+  it('leaves the rental total exactly where it was', () => {
+    // The whole point: this is a reporting split, not a change to the money.
+    // 10000 hire + 3000 extra - 1000 discount - 3000 reversal = 9000.
+    const quote = quoteFromLines([hire, extra, discount, reversal], 'EUR', 0)
+    expect(quote.totalMinor).toBe(9000)
+  })
+
+  it('leaves tax treatment alone', () => {
+    const taxedExtra = { ...extra, isTaxable: true }
+    const taxedReversal = { ...reversal, isTaxable: true }
+    const quote = quoteFromLines([hire, taxedExtra, taxedReversal], 'EUR', 2000)
+
+    // The reversal cancels the taxable extra, so there is no tax to charge.
+    expect(quote.taxableMinor).toBe(0)
+    expect(quote.taxMinor).toBe(0)
+  })
+
+  it('treats a line with no reversal flag as a discount, as it always did', () => {
+    const quote = quoteFromLines([hire, discount], 'EUR', 0)
+    expect(quote.discountMinor).toBe(1000)
+  })
+})

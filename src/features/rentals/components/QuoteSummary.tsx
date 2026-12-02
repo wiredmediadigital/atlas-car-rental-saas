@@ -115,6 +115,27 @@ export function QuoteTotals({ quote, locale, depositMinor, taxLabel }: QuoteTota
           </dd>
         </div>
       ) : null}
+      {/*
+        A reversal is not a discount. Both reduce the total by the same
+        arithmetic, and only one of them is something the agency agreed with
+        the customer -- "Discount" on a contract where nobody agreed a discount
+        misreports the deal. The charges list above shows each reversal against
+        the charge it corrects, with its reason and its timestamp; this is the
+        same money, totalled.
+      */}
+      {quote.reversalMinor > 0 ? (
+        <div className="flex justify-between gap-3">
+          <dt className="text-ink-muted text-[0.8125rem]">
+            Reversed charges
+            <span className="text-ink-subtle block text-[0.6875rem]">
+              Corrections, not discounts
+            </span>
+          </dt>
+          <dd data-numeric="" className="text-ink text-[0.8125rem]">
+            −{cash(quote.reversalMinor)}
+          </dd>
+        </div>
+      ) : null}
       {quote.taxRateBps > 0 ? (
         <div className="flex justify-between gap-3">
           <dt className="text-ink-muted text-[0.8125rem]">

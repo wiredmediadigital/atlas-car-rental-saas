@@ -329,6 +329,31 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [RegExp, string, AppErrorKind]
    * dialogs check against them before sending anything, and these are the
    * backstop for the case where the browser's copy had already gone stale.
    */
+  /*
+   * Reversing a charge that deposit money has been applied to.
+   *
+   * The database already says this in a sentence written for the desk, with
+   * the figure in it -- and the generic 23514 fallback was answering with
+   * "some of the values entered are not valid", which sends an operator to
+   * inspect a form where nothing is wrong. The amount is not repeated here
+   * because this message has no currency to format it with; the Charges panel
+   * shows it, in the agency's own currency, before the attempt is made.
+   */
+  [
+    /has been applied to that charge/i,
+    'Deposit money has been applied to this charge, so it cannot be reversed yet. Reverse the deposit deduction first — that puts the money back on the deposit — and then reverse the charge.',
+    'conflict',
+  ],
+  [
+    /left to settle from the deposit/i,
+    'That is more than is left to settle on this charge from the deposit. A deposit cannot pay more of a charge than the charge is worth.',
+    'validation',
+  ],
+  [
+    /is outstanding on this contract/i,
+    'That is more than the rental still owes. A deposit cannot settle more than the outstanding balance.',
+    'validation',
+  ],
   [
     /already authorized for release/i,
     'Part of this deposit is already authorized to be returned. Record that payment against the authorization instead of refunding it separately.',

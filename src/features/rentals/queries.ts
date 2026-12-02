@@ -58,6 +58,8 @@ import {
   fetchRentalPricingAmendments,
   fetchRentalPayments,
   fetchRentalUsage,
+  fetchDepositSummary,
+  fetchRentalCount,
   fetchRentalSummary,
   fetchRentals,
   issueContract,
@@ -106,6 +108,10 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'photos', rentalId] as const,
   summary: (organizationId: string, day: string) =>
     ['organization', organizationId, 'rentals', 'summary', day] as const,
+  depositSummary: (organizationId: string) =>
+    ['organization', organizationId, 'rentals', 'deposit-summary'] as const,
+  anyRentals: (organizationId: string) =>
+    ['organization', organizationId, 'rentals', 'any'] as const,
   usage: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'usage', rentalId] as const,
   availability: (organizationId: string, from: string, to: string, exclude: string | null) =>
@@ -205,6 +211,39 @@ export function useRentalSummary(dayStart: string, dayEnd: string) {
     queryKey: rentalKeys.summary(organization.id, dayStart),
     queryFn: () => fetchRentalSummary(organization.id, dayStart, dayEnd),
     staleTime: 30_000,
+  })
+}
+
+/**
+ * The agency deposit position, one row per currency.
+ *
+ * No `placeholderData`: a stale deposit total shown while a new one loads is a
+ * figure a manager may act on. It loads, or it says it could not.
+ */
+export function useDepositSummary() {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.depositSummary(organization.id),
+    queryFn: () => fetchDepositSummary(organization.id),
+    staleTime: 30_000,
+  })
+}
+
+/**
+ * Whether the agency has ever written a contract, ignoring every filter.
+ *
+ * Only asked when the list came back empty, which is the only moment the
+ * answer changes what the screen should say.
+ */
+export function useAgencyHasRentals(enabled: boolean) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.anyRentals(organization.id),
+    queryFn: () => fetchRentalCount(organization.id),
+    enabled,
+    staleTime: 60_000,
   })
 }
 

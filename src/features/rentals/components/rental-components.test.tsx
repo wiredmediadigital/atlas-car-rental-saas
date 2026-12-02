@@ -2,14 +2,14 @@ import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
-import type { RentalBoardEntry } from '@/types/database'
+import type { RentalDepositBoardEntry } from '@/types/database'
 
 import { quoteFromLines, type QuoteLine } from '../pricing'
 import { QuoteSummary } from './QuoteSummary'
 import { RentalCardList } from './RentalCardList'
 import { RentalTable } from './RentalTable'
 
-function makeRental(overrides: Partial<RentalBoardEntry> = {}): RentalBoardEntry {
+function makeRental(overrides: Partial<RentalDepositBoardEntry> = {}): RentalDepositBoardEntry {
   return {
     id: 'rental-1',
     organization_id: 'org-1',
@@ -47,11 +47,22 @@ function makeRental(overrides: Partial<RentalBoardEntry> = {}): RentalBoardEntry
     contract_status: null,
     contract_pdf_path: null,
     contract_signed_at: null,
+    // The deposit figures the board now carries, all derived by
+    // app.rental_deposit_position. A fixture with a deposit held and nothing
+    // promised or outstanding is the ordinary case.
+    deposit_required_minor: 30000,
+    deposit_collected_minor: 30000,
+    deposit_applied_minor: 0,
+    deposit_refunded_minor: 0,
+    deposit_outstanding_minor: 0,
+    deposit_release_pending_minor: 0,
+    deposit_available_minor: 30000,
+    deposit_settlement: 'held',
     ...overrides,
   }
 }
 
-function renderTable(rentals: RentalBoardEntry[]) {
+function renderTable(rentals: RentalDepositBoardEntry[]) {
   return render(
     <MemoryRouter>
       <RentalTable rentals={rentals} locale="en" timeZone="Europe/Paris" />
@@ -95,8 +106,35 @@ describe('the rentals table', () => {
 
     // The balance is what the customer still owes for the hire; the deposit is
     // reported separately because it is their money, held.
+    //
+    // It used to be a plain line reading "<amount> held", which could say
+    // nothing else. It is now a badge, so a deposit still to collect or
+    // already promised back can be named instead -- the same fact when the
+    // money is simply held, and a fact the row could not state before.
     expect(within(row).getByText(/€140\.00/)).toBeInTheDocument()
-    expect(within(row).getByText(/€300\.00 held/)).toBeInTheDocument()
+    expect(within(row).getByText(/€300\.00\s+deposit held/)).toBeInTheDocument()
+  })
+
+  it('names a promised return ahead of a held balance', () => {
+    const row = within(
+      renderTable([makeRental({ deposit_release_pending_minor: 5_000 })]).container,
+    ).getByRole('row', { name: /RNT-2028-00007/ })
+
+    expect(within(row).getByText(/€50\.00\s+to return/)).toBeInTheDocument()
+  })
+
+  it('says nothing about a deposit that is finished', () => {
+    const row = within(
+      renderTable([
+        makeRental({
+          deposit_held_minor: 0,
+          deposit_available_minor: 0,
+          deposit_settlement: 'settled',
+        }),
+      ]).container,
+    ).getByRole('row', { name: /RNT-2028-00007/ })
+
+    expect(within(row).queryByText(/deposit held|to return|to collect/)).toBeNull()
   })
 
   it('marks a cancelled contract without hiding it', () => {

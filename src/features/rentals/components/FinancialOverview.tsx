@@ -11,6 +11,11 @@ export interface FinancialOverviewProps {
   amountPaidMinor: number
   balanceDueMinor: number
   depositHeldMinor: number
+  /**
+   * Deposit money applied to this rental's charges, from the authoritative
+   * position. Part of `amountPaidMinor` and NOT a payment the customer made.
+   */
+  depositAppliedMinor?: number
   /** Agency costs are shown only to staff allowed to see what the hire cost. */
   canViewCosts: boolean
 }
@@ -49,6 +54,7 @@ export function FinancialOverview({
   amountPaidMinor,
   balanceDueMinor,
   depositHeldMinor,
+  depositAppliedMinor = 0,
   canViewCosts,
 }: FinancialOverviewProps) {
   const costs = useRentalExpenseSummary(canViewCosts ? rentalId : undefined)
@@ -59,9 +65,57 @@ export function FinancialOverview({
 
   const costRow = costs.data?.find((row) => row.currency === currency) ?? costs.data?.[0]
 
+  /*
+   * "Payments received" was one figure covering two different things, and its
+   * hint said "deposits excluded" when the opposite had become true.
+   *
+   * Applying a deposit to a charge settles that charge, so the inbound leg of
+   * the transfer counts towards `amount_paid_minor` -- correctly, because the
+   * charge IS settled. But the customer did not hand over that money a second
+   * time; it was already the agency's to hold. Labelling the sum "payments
+   * received" counts an internal transfer as a new external receipt, which is
+   * the distinction this whole work package exists to keep.
+   *
+   * So the strip splits it: what the customer actually paid, what came from
+   * the deposit, and the total settled. The arithmetic is subtraction of two
+   * authoritative figures, not a second derivation of either.
+   */
+  const applied = Math.max(depositAppliedMinor, 0)
+  const paidByCustomerMinor = Math.max(amountPaidMinor - applied, 0)
+
   const figures: Figure[] = [
     { label: 'Rental total', value: cash(totalMinor), hint: 'Charges, less discounts, plus tax' },
-    { label: 'Payments received', value: cash(amountPaidMinor), hint: 'Deposits excluded' },
+    /*
+     * The split appears only when there is one. With no deposit applied,
+     * "paid by customer" and "total settled" are the same number, and showing
+     * one figure twice under two labels invites a reader to look for the
+     * difference between them.
+     */
+    ...(applied > 0
+      ? [
+          {
+            label: 'Paid by customer',
+            value: cash(paidByCustomerMinor),
+            hint: 'Cash, card and transfers',
+          },
+          {
+            label: 'Applied from deposit',
+            value: cash(applied),
+            hint: 'Moved, not paid again',
+          },
+          {
+            label: 'Total settled',
+            value: cash(amountPaidMinor),
+            hint: 'Paid, plus applied',
+          },
+        ]
+      : [
+          {
+            label: 'Paid by customer',
+            value: cash(amountPaidMinor),
+            hint: 'Against the rental total',
+          },
+        ]),
     {
       label: 'Outstanding',
       value: cash(outstandingMinor),
@@ -74,7 +128,7 @@ export function FinancialOverview({
       hint: creditMinor > 0 ? 'Overpaid — refund or keep on account' : 'None',
       ...(creditMinor > 0 ? { tone: 'positive' as const } : {}),
     },
-    { label: 'Deposit held', value: cash(depositHeldMinor), hint: 'Not part of the total' },
+    { label: 'Deposit still held', value: cash(depositHeldMinor), hint: 'Not part of the total' },
   ]
 
   if (canViewCosts) {
@@ -94,7 +148,7 @@ export function FinancialOverview({
     <dl
       className={cn(
         'border-line bg-surface grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border p-4',
-        'sm:grid-cols-3 xl:grid-cols-6',
+        'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7',
       )}
     >
       {figures.map((figure) => (

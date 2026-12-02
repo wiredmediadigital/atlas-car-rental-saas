@@ -10,17 +10,25 @@ import type {
   PaymentPurpose,
   Rental,
   RentalBoardEntry,
+  RentalDepositBoardEntry,
   RentalConditionPhoto,
   RentalConflict,
   RentalContract,
   RentalDriver,
   RentalLineItem,
+  RentalLineItemWithDeposit,
   RentalPricingAmendment,
   RentalStatus,
   RentalUsageRow,
   DepositRelease,
 } from '@/types/database'
 
+import {
+  FULLY_SETTLED_STATES,
+  PARTIALLY_SETTLED_STATES,
+  type DepositSummaryRow,
+  type RentalDepositFilter,
+} from './deposit-board'
 import { EMPTY_DEPOSIT_POSITION, type DepositPosition } from './deposits'
 import type { QuoteLine } from './pricing'
 
@@ -126,6 +134,7 @@ export interface RentalQuery extends RentalDeskFilter {
   readonly search?: string
   readonly status?: RentalStatusFilter
   readonly payment?: RentalPaymentFilter
+  readonly deposit?: RentalDepositFilter
   readonly vehicleId?: string
   readonly customerId?: string
   readonly sort?: RentalSort
@@ -134,7 +143,7 @@ export interface RentalQuery extends RentalDeskFilter {
 }
 
 export interface RentalPage {
-  readonly rows: RentalBoardEntry[]
+  readonly rows: RentalDepositBoardEntry[]
   readonly total: number
   readonly page: number
   readonly pageSize: number
@@ -178,14 +187,98 @@ interface DeskFilterable {
   gt(column: string, value: unknown): unknown
 }
 
+/** What `applyDepositFilter` needs on top of the above. */
+interface DepositFilterable extends DeskFilterable {
+  or(filters: string): unknown
+}
+
+/**
+ * The deposit condition, as a query predicate.
+ *
+ * Every one of these reads columns the database derived in
+ * `app.rental_deposit_position`. Nothing here decides what a deposit is doing;
+ * it only asks for the rentals whose answer the desk wanted.
+ *
+ * `matchesDepositFilter` states the same rules as a predicate over a row, and
+ * the tests hold the two to each other — a filter whose query says one thing
+ * and whose badge says another is worse than no filter.
+ */
+function applyDepositFilter<Builder extends DepositFilterable>(
+  request: Builder,
+  filter: RentalDepositFilter,
+): Builder {
+  switch (filter) {
+    case 'all':
+      return request
+    case 'unsettled':
+      return request.or(
+        'deposit_held_minor.gt.0,deposit_outstanding_minor.gt.0,deposit_release_pending_minor.gt.0',
+      ) as Builder
+    case 'to_collect':
+      return request.gt('deposit_outstanding_minor', 0) as Builder
+    case 'held':
+      return request.gt('deposit_held_minor', 0) as Builder
+    case 'authorized':
+      return request.gt('deposit_release_pending_minor', 0) as Builder
+    case 'partially_settled':
+      return request.in('deposit_settlement', [...PARTIALLY_SETTLED_STATES]) as Builder
+    case 'settled':
+      return request.in('deposit_settlement', [...FULLY_SETTLED_STATES]) as Builder
+    case 'none':
+      return request.eq('deposit_settlement', 'not_required') as Builder
+  }
+}
+
+/**
+ * The agency's deposit position, one row per currency.
+ *
+ * Agency-wide by construction: the database walks every rental, not the page
+ * on screen. An error is thrown rather than swallowed, because a summary that
+ * answers a failed query with four zeros tells a manager the agency holds none
+ * of its customers' money.
+ */
+export async function fetchDepositSummary(organizationId: string): Promise<DepositSummaryRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('organization_deposit_summary', {
+    p_organization_id: organizationId,
+  })
+
+  if (error) throw toAppError(error)
+  return (data as unknown as DepositSummaryRow[] | null) ?? []
+}
+
+/**
+ * Whether this agency has ever written a contract, ignoring every filter.
+ *
+ * It exists to tell two empty results apart: an agency with no rentals at all,
+ * which needs an invitation to write its first, and an agency whose history is
+ * simply not in the current view, which needs its filters widened. Answering
+ * both with "write your first rental" is what strands somebody on a page whose
+ * controls have gone.
+ */
+export async function fetchRentalCount(organizationId: string): Promise<number> {
+  const { count, error } = await getSupabaseClient()
+    .from('rental_board')
+    .select('id', { count: 'exact', head: true })
+    .eq('organization_id', organizationId)
+
+  if (error) throw toAppError(error)
+  return count ?? 0
+}
+
 export async function fetchRentals(query: RentalQuery): Promise<RentalPage> {
   const supabase = getSupabaseClient()
   const page = Math.max(1, query.page ?? 1)
   const pageSize = Math.min(100, Math.max(1, query.pageSize ?? DEFAULT_PAGE_SIZE))
   const sort = RENTAL_SORTS[query.sort ?? 'starting']
 
+  /*
+   * The deposit-bearing board, always, rather than only when a deposit filter
+   * is on. The rows carry deposit figures the list itself shows, and two
+   * sources for one screen is how a row's badge ends up disagreeing with the
+   * filter that found it.
+   */
   let request = supabase
-    .from('rental_board')
+    .from('rental_board_deposits')
     .select('*', { count: 'exact' })
     .eq('organization_id', query.organizationId)
 
@@ -204,6 +297,7 @@ export async function fetchRentals(query: RentalQuery): Promise<RentalPage> {
 
   if (query.payment === 'outstanding') request = request.gt('balance_due_minor', 0)
   if (query.payment === 'settled') request = request.lte('balance_due_minor', 0)
+  request = applyDepositFilter(request, query.deposit ?? 'all')
   if (query.vehicleId) request = request.eq('vehicle_id', query.vehicleId)
   if (query.customerId) request = request.eq('customer_id', query.customerId)
 
@@ -256,7 +350,7 @@ export async function fetchRentals(query: RentalQuery): Promise<RentalPage> {
  */
 export const RENTAL_EXPORT_LIMIT = EXPORT_ROW_LIMIT
 
-export type RentalExportResult = CollectedRows<RentalBoardEntry>
+export type RentalExportResult = CollectedRows<RentalDepositBoardEntry>
 
 /**
  * Every rental matching a query, not just the page on screen.
@@ -347,9 +441,17 @@ export async function fetchRentalBoardEntry(rentalId: string): Promise<RentalBoa
   return data
 }
 
-export async function fetchRentalLineItems(rentalId: string): Promise<RentalLineItem[]> {
+/**
+ * The charges on a rental, each with the deposit money applied to it.
+ *
+ * Reads the projection rather than the table so the screen can say a charge
+ * cannot be reversed yet, and by how much, BEFORE the desk writes a reason and
+ * presses the button. Summing the payment rows here instead would be
+ * `app.deposit_applied_to_line` written a second time in another language.
+ */
+export async function fetchRentalLineItems(rentalId: string): Promise<RentalLineItemWithDeposit[]> {
   const { data, error } = await getSupabaseClient()
-    .from('rental_line_items')
+    .from('rental_line_item_deposits')
     .select('*')
     .eq('rental_id', rentalId)
     .order('sort_order', { ascending: true })

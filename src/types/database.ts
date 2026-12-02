@@ -848,6 +848,24 @@ export type ContractSnapshot = {
 }
 
 /** One row of the rentals list, with the joined facts the screen shows. */
+/**
+ * The rentals board with every deposit figure beside each contract.
+ *
+ * Reads through `public.rental_board`, so it carries every board column and
+ * adds eight derived by `app.rental_deposit_position`. The deposit columns are
+ * derived, never stored: nothing writes them and nothing may recompute them.
+ */
+type RentalBoardDepositsRow = RentalBoardRow & {
+  deposit_required_minor: number
+  deposit_collected_minor: number
+  deposit_applied_minor: number
+  deposit_refunded_minor: number
+  deposit_outstanding_minor: number
+  deposit_release_pending_minor: number
+  deposit_available_minor: number
+  deposit_settlement: string
+}
+
 type RentalBoardRow = {
   id: string
   organization_id: string
@@ -2976,6 +2994,14 @@ export interface Database {
         Row: RentalBoardRow
         Relationships: []
       }
+      rental_board_deposits: {
+        Row: RentalBoardDepositsRow
+        Relationships: []
+      }
+      rental_line_item_deposits: {
+        Row: RentalLineItemRow & { deposit_applied_minor: number }
+        Relationships: []
+      }
       rental_schedule: {
         Row: RentalScheduleRow
         Relationships: []
@@ -3167,6 +3193,10 @@ export interface Database {
       }
       rental_cancel_deposit_release: {
         Args: { p_release_id: string; p_reason?: string | null }
+        Returns: Json
+      }
+      organization_deposit_summary: {
+        Args: { p_organization_id: string }
         Returns: Json
       }
       rental_deposit_position: {
@@ -3866,11 +3896,19 @@ export type VehicleFleetEntry = Database['public']['Views']['vehicle_fleet']['Ro
 export type CustomerDocument = Tables<'customer_documents'>
 export type CustomerDirectoryEntry = Database['public']['Views']['customer_directory']['Row']
 export type RentalLineItem = Tables<'rental_line_items'>
+/**
+ * A charge with the deposit money currently applied to it, derived by
+ * `app.deposit_applied_to_line`. A charge carrying one cannot be reversed
+ * until the deduction is, and this is how the screen knows before it tries.
+ */
+export type RentalLineItemWithDeposit =
+  Database['public']['Views']['rental_line_item_deposits']['Row']
 export type RentalPricingAmendment = Tables<'rental_pricing_amendments'>
 export type RentalContract = Tables<'rental_contracts'>
 export type RentalConditionPhoto = Tables<'rental_condition_photos'>
 export type RentalDriver = Tables<'rental_drivers'>
 export type RentalBoardEntry = Database['public']['Views']['rental_board']['Row']
+export type RentalDepositBoardEntry = Database['public']['Views']['rental_board_deposits']['Row']
 export type CustomerPaymentEntry = Database['public']['Views']['customer_payment_ledger']['Row']
 export type RentalScheduleEntry = Database['public']['Views']['rental_schedule']['Row']
 export type ExpenseCategoryRecord = Tables<'expense_categories'>

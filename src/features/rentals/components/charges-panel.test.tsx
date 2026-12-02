@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { RentalLineItem } from '@/types/database'
+import type { RentalLineItemWithDeposit } from '@/types/database'
 
 import { ChargesPanel, type ChargesPanelProps } from './ChargesPanel'
 
@@ -16,7 +16,7 @@ import { ChargesPanel, type ChargesPanelProps } from './ChargesPanel'
  */
 
 let nextId = 0
-function charge(over: Partial<RentalLineItem> = {}): RentalLineItem {
+function charge(over: Partial<RentalLineItemWithDeposit> = {}): RentalLineItemWithDeposit {
   nextId += 1
   return {
     id: `line-${nextId}`,
@@ -35,6 +35,8 @@ function charge(over: Partial<RentalLineItem> = {}): RentalLineItem {
     created_by: null,
     created_at: '2026-11-20T10:00:00Z',
     updated_at: '2026-11-20T10:00:00Z',
+    // No deposit applied: the ordinary charge, freely reversible.
+    deposit_applied_minor: 0,
     ...over,
   }
 }
@@ -176,5 +178,51 @@ describe('ChargesPanel', () => {
     renderPanel({ isFinalized: false, error: 'This charge is part of a committed rental.' })
 
     expect(screen.getByText(/this charge is part of a committed rental/i)).toBeTruthy()
+  })
+})
+
+/*
+ * WP5-UI-01. Reversing a charge that deposit money has been applied to is
+ * refused by app.guard_charge_reversal_deposit, and the refusal used to reach
+ * the desk as "some of the values entered are not valid" -- after a reason had
+ * been written and the button pressed.
+ */
+describe('a charge that deposit money has been applied to', () => {
+  const openReversal = async () => {
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /reverse/i }))
+    return user
+  }
+
+  it('says so, with the amount, before anything is submitted', async () => {
+    renderPanel({ lines: [charge({ deposit_applied_minor: 9_000 })] })
+    await openReversal()
+
+    expect(screen.getByText(/cannot be reversed yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/€90\.00 of the security deposit/i)).toBeInTheDocument()
+  })
+
+  it('names the step that unblocks it', async () => {
+    renderPanel({ lines: [charge({ deposit_applied_minor: 9_000 })] })
+    await openReversal()
+
+    expect(screen.getByText(/reverse that deduction first/i)).toBeInTheDocument()
+  })
+
+  it('will not let the reversal be submitted', async () => {
+    // A button whose only outcome is a refusal teaches the desk that the
+    // screen is broken rather than that the rule exists.
+    renderPanel({ lines: [charge({ deposit_applied_minor: 9_000 })] })
+    await openReversal()
+
+    expect(screen.getByRole('button', { name: /post the reversal/i })).toBeDisabled()
+  })
+
+  it('leaves an ordinary charge freely reversible', async () => {
+    renderPanel({ lines: [charge({ deposit_applied_minor: 0 })] })
+    await openReversal()
+
+    expect(screen.queryByText(/cannot be reversed yet/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /post the reversal/i })).toBeEnabled()
   })
 })

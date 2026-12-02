@@ -162,3 +162,43 @@ describe('paying an authorized return', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 })
+
+/*
+ * WP5-UI-03. The reference field asked for a "Bank transfer reference"
+ * whatever method was selected, which tells a desk recording a cash return
+ * that it is filling in the wrong field.
+ */
+describe('the reference placeholder follows the method', () => {
+  it('asks for a receipt number when the money went back in cash', () => {
+    openDialog()
+    expect(screen.getByLabelText(/reference/i)).toHaveAttribute('placeholder', 'Receipt number')
+  })
+
+  it('asks for a bank reference once a transfer is chosen', async () => {
+    openDialog()
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText(/method/i), 'bank_transfer')
+
+    expect(screen.getByLabelText(/reference/i)).toHaveAttribute(
+      'placeholder',
+      'Bank transfer reference',
+    )
+  })
+
+  it('asks for a cheque number for a cheque', async () => {
+    openDialog()
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText(/method/i), 'cheque')
+
+    expect(screen.getByLabelText(/reference/i)).toHaveAttribute('placeholder', 'Cheque number')
+  })
+
+  it('keeps the field optional', async () => {
+    const { settle } = openDialog()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /record the return/i }))
+
+    expect(settle).toHaveBeenCalledTimes(1)
+    expect(settle.mock.calls[0]![0]).toMatchObject({ reference: undefined })
+  })
+})

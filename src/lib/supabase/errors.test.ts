@@ -369,3 +369,30 @@ describe('toAppError — security deposits', () => {
     )
   })
 })
+
+/*
+ * The refusals the consolidated acceptance round found arriving as "some of
+ * the values entered are not valid".
+ */
+describe('toAppError - the remaining deposit refusals', () => {
+  const refused = (message: string) => toAppError({ code: '23514', message, details: '', hint: '' })
+
+  it('explains a charge that still carries deposit money', () => {
+    const error = refused(
+      'Deposit money of 9000 has been applied to that charge, so it cannot be reversed yet.',
+    )
+    expect(error.kind).toBe('conflict')
+    expect(error.message).toMatch(/reverse the deposit deduction first/i)
+    expect(error.message).not.toMatch(/values entered are not valid/i)
+  })
+
+  it('explains a deduction larger than what is left on the charge', () => {
+    const error = refused('Only 2000 of that charge is left to settle from the deposit.')
+    expect(error.message).toMatch(/more of a charge than the charge is worth/i)
+  })
+
+  it('explains a deduction larger than the rental still owes', () => {
+    const error = refused('Only 3000 is outstanding on this contract.')
+    expect(error.message).toMatch(/more than the rental still owes/i)
+  })
+})

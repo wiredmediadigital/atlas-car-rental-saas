@@ -10,12 +10,18 @@ import {
   type RentalSort,
   type RentalStatusFilter,
 } from '../api'
+import {
+  DEPOSIT_FILTER_LABELS,
+  DEPOSIT_FILTER_VALUES,
+  type RentalDepositFilter,
+} from '../deposit-board'
 
 export interface RentalFilters {
   search: string
   sort: RentalSort
   status: RentalStatusFilter
   payment: RentalPaymentFilter
+  deposit: RentalDepositFilter
   overdueOnly: boolean
 }
 
@@ -24,6 +30,11 @@ export interface RentalToolbarProps {
   onChange: (patch: Partial<RentalFilters>) => void
   activeFilterCount: number
   onClearAll: () => void
+  /**
+   * True when a deposit filter is widening the contract status on the desk's
+   * behalf, so the panel can say so rather than leave it to be discovered.
+   */
+  statusWidenedForDeposits?: boolean
 }
 
 const STATUS_OPTIONS: { value: RentalStatusFilter; label: string }[] = [
@@ -54,6 +65,7 @@ export function RentalToolbar({
   onChange,
   activeFilterCount,
   onClearAll,
+  statusWidenedForDeposits = false,
 }: RentalToolbarProps) {
   const [searchDraft, setSearchDraft] = useState(filters.search)
   const [lastApplied, setLastApplied] = useState(filters.search)
@@ -131,6 +143,30 @@ export function RentalToolbar({
               onChange={(event) => onChange({ status: event.target.value as RentalStatusFilter })}
               options={STATUS_OPTIONS}
             />
+          </label>
+
+          <label className="space-y-1.5">
+            <span className="text-ink block text-[0.8125rem] font-medium">Security deposit</span>
+            <Select
+              value={filters.deposit}
+              onChange={(event) => onChange({ deposit: event.target.value as RentalDepositFilter })}
+              options={DEPOSIT_FILTER_VALUES.map((value) => ({
+                value,
+                label: DEPOSIT_FILTER_LABELS[value],
+              }))}
+            />
+            {statusWidenedForDeposits ? (
+              /*
+               * A deposit outlives the hire: money held against a completed
+               * rental is still the agency's to return. The board defaults to
+               * open contracts, so a deposit question would otherwise answer
+               * "only the ones still on the road" without saying so.
+               */
+              <span className="text-ink-subtle block text-[0.6875rem]">
+                Showing every contract status, because a deposit outlives the hire. Choose a status
+                above to narrow it.
+              </span>
+            ) : null}
           </label>
 
           <label className="space-y-1.5">

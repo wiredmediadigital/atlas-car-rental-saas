@@ -502,6 +502,7 @@ export function RentalDetailPage() {
         amountPaidMinor={rental.amount_paid_minor}
         balanceDueMinor={rental.balance_due_minor}
         depositHeldMinor={rental.deposit_held_minor}
+        depositAppliedMinor={depositPosition.applied_minor}
         canViewCosts={canViewExpenses}
       />
 

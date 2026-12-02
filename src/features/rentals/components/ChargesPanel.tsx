@@ -4,13 +4,13 @@ import { useMemo, useState } from 'react'
 import { Alert, Button, Dialog, DialogContent, Field, Textarea } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
-import type { RentalLineItem } from '@/types/database'
+import type { RentalLineItem, RentalLineItemWithDeposit } from '@/types/database'
 import { cn } from '@/lib/utils/cn'
 
 import { CHARGE_KIND_LABELS } from '../pricing'
 
 export interface ChargesPanelProps {
-  lines: readonly RentalLineItem[]
+  lines: readonly RentalLineItemWithDeposit[]
   currency: string
   locale: string
   timeZone: string
@@ -29,10 +29,22 @@ export interface ChargesPanelProps {
 }
 
 interface ChargeRow {
-  line: RentalLineItem
+  line: RentalLineItemWithDeposit
   /** The reversal posted against this charge, if one was. */
   reversal: RentalLineItem | null
 }
+
+/**
+ * Deposit money applied to this charge, as the database derived it.
+ *
+ * A charge carrying one cannot be reversed: app.guard_charge_reversal_deposit
+ * refuses it, because reversing the charge would leave deposit money spent on
+ * something that no longer exists. The refusal is right and arrives late — the
+ * desk has already decided, written a reason and pressed the button. This is
+ * the same fact, before any of that.
+ */
+const appliedToLine = (line: RentalLineItemWithDeposit) =>
+  Math.max(Number(line.deposit_applied_minor ?? 0), 0)
 
 /** The hire is changed by repricing or an extension, never by a reversal. */
 const isHire = (line: RentalLineItem) => line.kind === 'base_rental'
@@ -67,7 +79,7 @@ export function ChargesPanel({
   onReverse,
   error,
 }: ChargesPanelProps) {
-  const [reversing, setReversing] = useState<RentalLineItem | null>(null)
+  const [reversing, setReversing] = useState<RentalLineItemWithDeposit | null>(null)
   const [reason, setReason] = useState('')
   const [reasonError, setReasonError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -84,7 +96,7 @@ export function ChargesPanel({
       .map((line) => ({ line, reversal: reversalsByOriginal.get(line.id) ?? null }))
   }, [lines])
 
-  function startReversal(line: RentalLineItem) {
+  function startReversal(line: RentalLineItemWithDeposit) {
     setReversing(line)
     setReason('')
     setReasonError(null)
@@ -248,6 +260,14 @@ export function ChargesPanel({
                 </dl>
               </div>
 
+              {appliedToLine(reversing) > 0 ? (
+                <Alert tone="caution" title="This charge cannot be reversed yet">
+                  {cash(appliedToLine(reversing))} of the security deposit has been applied to it.
+                  Reverse that deduction first, in the Money section — it puts the money back on the
+                  deposit — and then reverse the charge. Submitting now will be refused.
+                </Alert>
+              ) : null}
+
               <Field
                 label="Why is this being reversed?"
                 hint="Kept with the reversal, and shown on the contract."
@@ -271,7 +291,17 @@ export function ChargesPanel({
                 <Button variant="secondary" onClick={() => setReversing(null)}>
                   Keep the charge
                 </Button>
-                <Button isLoading={isReversing} onClick={() => void confirmReversal()}>
+                {/*
+                  Disabled rather than left to fail. The database will refuse
+                  it, and a button whose only outcome is a refusal teaches the
+                  desk that the screen is broken rather than that the rule
+                  exists. The alert above says what to do instead.
+                */}
+                <Button
+                  isLoading={isReversing}
+                  disabled={appliedToLine(reversing) > 0}
+                  onClick={() => void confirmReversal()}
+                >
                   Post the reversal
                 </Button>
               </div>
