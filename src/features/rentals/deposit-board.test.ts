@@ -16,24 +16,32 @@ const figures = (over: Partial<DepositBoardFigures> = {}): DepositBoardFigures =
   deposit_held_minor: 0,
   deposit_outstanding_minor: 0,
   deposit_release_pending_minor: 0,
+  deposit_available_minor: 0,
   deposit_settlement: 'not_required',
   ...over,
 })
 
 /** The acceptance shapes, named so a failure says which rental it was about. */
-const HELD = figures({ deposit_held_minor: 20_000, deposit_settlement: 'held' })
+const HELD = figures({
+  deposit_held_minor: 20_000,
+  deposit_available_minor: 20_000,
+  deposit_settlement: 'held',
+})
 const PART_COLLECTED = figures({
   deposit_held_minor: 8_000,
   deposit_outstanding_minor: 12_000,
+  deposit_available_minor: 8_000,
   deposit_settlement: 'partially_collected',
 })
 const AWAITING_RETURN = figures({
   deposit_held_minor: 15_000,
   deposit_release_pending_minor: 5_000,
+  deposit_available_minor: 10_000,
   deposit_settlement: 'release_pending',
 })
 const PART_SETTLED = figures({
   deposit_held_minor: 5_000,
+  deposit_available_minor: 5_000,
   deposit_settlement: 'partially_applied',
 })
 const SETTLED = figures({ deposit_settlement: 'settled' })
@@ -81,6 +89,53 @@ describe('matchesDepositFilter', () => {
   it('finds money currently held', () => {
     expect(matchesDepositFilter('held', HELD)).toBe(true)
     expect(matchesDepositFilter('held', SETTLED)).toBe(false)
+  })
+
+  describe('available', () => {
+    it('finds deposits with money free to return or apply', () => {
+      expect(matchesDepositFilter('available', HELD)).toBe(true)
+      expect(matchesDepositFilter('available', AWAITING_RETURN)).toBe(true)
+    })
+
+    it('excludes a deposit whose whole balance is already promised back', () => {
+      /*
+       * Still held, so it belongs under "money held" -- and nothing about it
+       * is free, so it must not appear under "available". The two questions
+       * are different and this is the rental that separates them.
+       */
+      const ALL_PROMISED = figures({
+        deposit_held_minor: 5_000,
+        deposit_release_pending_minor: 5_000,
+        deposit_available_minor: 0,
+        deposit_settlement: 'release_pending',
+      })
+
+      expect(matchesDepositFilter('held', ALL_PROMISED)).toBe(true)
+      expect(matchesDepositFilter('available', ALL_PROMISED)).toBe(false)
+    })
+
+    it('excludes a finished deposit and one never required', () => {
+      expect(matchesDepositFilter('available', SETTLED)).toBe(false)
+      expect(matchesDepositFilter('available', NONE)).toBe(false)
+    })
+
+    it('reads the figure the database derived rather than subtracting here', () => {
+      /*
+       * `available_minor` is app.rental_deposit_position's answer, not
+       * held minus promised recomputed in the browser. This row is
+       * deliberately inconsistent with that subtraction: the filter must
+       * follow the authoritative column, because a second implementation of
+       * the arithmetic is how a screen and the books start disagreeing.
+       */
+      const authoritative = figures({
+        deposit_held_minor: 9_999,
+        deposit_release_pending_minor: 0,
+        deposit_available_minor: 0,
+        deposit_settlement: 'held',
+      })
+
+      expect(matchesDepositFilter('available', authoritative)).toBe(false)
+    })
   })
 
   it('finds returns authorized and not yet paid', () => {
@@ -197,13 +252,35 @@ describe('depositSummaryFigures', () => {
     expect(held!.amountMinor - authorized!.amountMinor).toBe(available!.amountMinor)
   })
 
-  it('makes the actionable figures filters and leaves available alone', () => {
+  it('makes every figure open the rentals behind it', () => {
     const byKey = Object.fromEntries(depositSummaryFigures(row).map((f) => [f.key, f]))
     expect(byKey.held!.filter).toBe('held')
     expect(byKey.authorized!.filter).toBe('authorized')
     expect(byKey.to_collect!.filter).toBe('to_collect')
-    // Available is a subtraction, not a set of rentals to go and look at.
-    expect(byKey.available!.filter).toBeNull()
+    /*
+     * Available used to be inert on the grounds that it is a subtraction.
+     * It is also a set of contracts -- the ones still holding money nobody
+     * has promised back -- and owner acceptance asked to be able to open it.
+     */
+    expect(byKey.available!.filter).toBe('available')
+  })
+
+  it('leaves the available count unstated rather than guessing one', () => {
+    /*
+     * organization_deposit_summary counts rentals holding, awaiting return
+     * and still to collect. It does not count rentals with an available
+     * balance, so this card says no number at all rather than borrowing one
+     * that would be about a different set of contracts.
+     */
+    const byKey = Object.fromEntries(depositSummaryFigures(row).map((f) => [f.key, f]))
+    expect(byKey.available!.count).toBeNull()
+  })
+
+  it('never has a summed total greater than zero with nothing to open', () => {
+    // available_minor is the sum of per-rental available balances, so a
+    // positive total always has at least one rental behind it.
+    const [, , , available] = depositSummaryFigures(row)
+    expect(available!.amountMinor).toBeGreaterThan(0)
   })
 })
 

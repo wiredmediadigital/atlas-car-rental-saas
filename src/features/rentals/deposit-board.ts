@@ -19,6 +19,7 @@ export type RentalDepositFilter =
   | 'unsettled'
   | 'to_collect'
   | 'held'
+  | 'available'
   | 'authorized'
   | 'partially_settled'
   | 'settled'
@@ -29,6 +30,7 @@ export const DEPOSIT_FILTER_VALUES: readonly RentalDepositFilter[] = [
   'unsettled',
   'to_collect',
   'held',
+  'available',
   'authorized',
   'partially_settled',
   'settled',
@@ -44,6 +46,7 @@ export const DEPOSIT_FILTER_LABELS: Readonly<Record<RentalDepositFilter, string>
   unsettled: 'Unsettled deposits',
   to_collect: 'Still to collect',
   held: 'Money held',
+  available: 'Available deposit',
   authorized: 'Return authorized, unpaid',
   partially_settled: 'Partly settled',
   settled: 'Fully settled',
@@ -74,6 +77,13 @@ export interface DepositBoardFigures {
   readonly deposit_held_minor: number
   readonly deposit_outstanding_minor: number
   readonly deposit_release_pending_minor: number
+  /**
+   * Held, less whatever has already been authorized for return — as
+   * `app.rental_deposit_position` computed it, not as this module could
+   * subtract it. Reading the column rather than re-deriving it is the whole
+   * reason the board carries it.
+   */
+  readonly deposit_available_minor: number
   readonly deposit_settlement: string
 }
 
@@ -91,6 +101,7 @@ export function matchesDepositFilter(
   const held = Number(row.deposit_held_minor)
   const outstanding = Number(row.deposit_outstanding_minor)
   const pending = Number(row.deposit_release_pending_minor)
+  const available = Number(row.deposit_available_minor)
   const settlement = row.deposit_settlement as DepositSettlement
 
   switch (filter) {
@@ -105,6 +116,18 @@ export function matchesDepositFilter(
       return outstanding > 0
     case 'held':
       return held > 0
+    /*
+     * Money held that nobody has promised back yet. A subset of `held`, and a
+     * different question: "what are we holding" is the liability, "what is
+     * free" is what the desk can still act on. A deposit entirely promised
+     * back is held and not available, which is exactly the distinction.
+     *
+     * The figure is read, never recomputed. `available_minor` is the
+     * database's own answer, and subtracting it here from two other columns
+     * would be a second implementation of it in another language.
+     */
+    case 'available':
+      return available > 0
     case 'authorized':
       return pending > 0
     case 'partially_settled':
@@ -151,8 +174,16 @@ export interface DepositSummaryRow {
 /**
  * The four figures a summary card shows, and which filter each one opens.
  *
- * `available` is deliberately not actionable: it is held less promised, a
- * reading of the other two rather than a set of rentals to go and look at.
+ * All four open something. `available` was inert at first, on the grounds
+ * that it is a subtraction rather than a set of contracts — which was half
+ * true and not useful: it is also the rentals still holding money nobody has
+ * promised back, and a manager reading the figure wants to know which.
+ *
+ * `count` is null where the summary has no count for that figure.
+ * `organization_deposit_summary` counts rentals holding, awaiting return and
+ * still to collect; it does not count rentals with an available balance, so
+ * that card states no number rather than borrowing one about a different set
+ * of contracts.
  */
 export interface DepositSummaryFigure {
   readonly key: 'held' | 'authorized' | 'to_collect' | 'available'
@@ -192,10 +223,10 @@ export function depositSummaryFigures(row: DepositSummaryRow): DepositSummaryFig
     {
       key: 'available',
       label: 'Available',
-      hint: 'Held, less what is already promised',
+      hint: 'Not yet promised back to anyone',
       amountMinor: Number(row.available_minor),
       count: null,
-      filter: null,
+      filter: 'available',
     },
   ]
 }

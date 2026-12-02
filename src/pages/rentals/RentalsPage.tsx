@@ -197,6 +197,23 @@ export function RentalsPage() {
     [updateParams],
   )
 
+  /**
+   * Drops the deposit condition and nothing else.
+   *
+   * Not `selectDeposit('all')`: choosing a condition clears the desk view
+   * tile, because a tile states its own statuses and the two would describe
+   * different sets. Clearing is the opposite move — the desk is putting one
+   * question down, not asking another — so the search, the status, the
+   * payment state and the tile all stay exactly as they were.
+   *
+   * The contract status returns to its default on its own: it was never
+   * stored while the deposit filter was widening it, so removing the deposit
+   * parameter is all it takes to get the open-contracts default back.
+   */
+  const clearDepositFilter = useCallback(() => {
+    updateParams((params) => params.delete('deposit'))
+  }, [updateParams])
+
   const selectTile = useCallback(
     (next: RentalDeskView) => {
       updateParams((params) => {
@@ -271,6 +288,14 @@ export function RentalsPage() {
   // Only asked when the answer can change what the screen says.
   const anyRentalsQuery = useAgencyHasRentals(isResultEmpty)
 
+  /*
+   * Filters the desk SET, not scopes the page is running under.
+   *
+   * `filters.status` is the stored choice, which is absent while a deposit
+   * filter is widening the default — so a widened status adds nothing here.
+   * Counting it would report two filters to somebody who set one, and send
+   * them looking for a second they never chose.
+   */
   const activeFilterCount =
     (filters.status !== 'live' ? 1 : 0) +
     (filters.payment !== 'any' ? 1 : 0) +
@@ -363,6 +388,7 @@ export function RentalsPage() {
         locale={organization.locale}
         active={filters.deposit}
         onSelect={selectDeposit}
+        onClearFilter={clearDepositFilter}
         onRetry={() => void depositSummaryQuery.refetch()}
       />
 
@@ -371,6 +397,7 @@ export function RentalsPage() {
         onChange={handleFilterChange}
         activeFilterCount={activeFilterCount}
         onClearAll={clearAll}
+        effectiveStatus={effectiveStatus}
         statusWidenedForDeposits={statusWidened}
       />
 
@@ -397,6 +424,10 @@ export function RentalsPage() {
             isFiltered={isFiltered}
             hasSearch={filters.search.length > 0}
             depositFilter={filters.deposit}
+            hasOtherFilters={
+              activeFilterCount > 1 || filters.search.length > 0 || activeTile !== null
+            }
+            onClearDepositFilter={clearDepositFilter}
             agencyRentalCount={anyRentalsQuery.data}
             isCountPending={anyRentalsQuery.isPending}
             isCountError={anyRentalsQuery.isError}
@@ -437,6 +468,9 @@ interface RentalsEmptyStateProps {
   isFiltered: boolean
   hasSearch: boolean
   depositFilter: RentalDepositFilter
+  /** Whether anything other than the deposit condition is narrowing the view. */
+  hasOtherFilters: boolean
+  onClearDepositFilter: () => void
   agencyRentalCount: number | undefined
   isCountPending: boolean
   isCountError: boolean
@@ -457,6 +491,8 @@ function RentalsEmptyState({
   isFiltered,
   hasSearch,
   depositFilter,
+  hasOtherFilters,
+  onClearDepositFilter,
   agencyRentalCount,
   isCountPending,
   isCountError,
@@ -524,9 +560,25 @@ function RentalsEmptyState({
         title={`No contract matches “${DEPOSIT_FILTER_LABELS[depositFilter]}”`}
         description={`This agency has ${history}, and none is in that deposit state under the rest of this view. The totals above cover every contract, so a figure there with nothing here means something else on this page is narrowing it.`}
         action={
-          <Button variant="secondary" size="sm" onClick={onClearFilters}>
-            Clear filters
-          </Button>
+          /*
+           * Two ways out, and they are not the same one.
+           *
+           * The deposit condition is usually the narrow one and the rest of
+           * the view is worth keeping, so dropping it alone comes first.
+           * Clearing everything is offered beside it only when there IS
+           * anything else to clear — otherwise the two buttons would do the
+           * same thing under different names.
+           */
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button variant="secondary" size="sm" onClick={onClearDepositFilter}>
+              Clear deposit filter
+            </Button>
+            {hasOtherFilters ? (
+              <Button variant="ghost" size="sm" onClick={onClearFilters}>
+                Clear all filters
+              </Button>
+            ) : null}
+          </div>
         }
       />
     )

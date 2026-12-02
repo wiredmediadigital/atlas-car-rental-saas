@@ -31,8 +31,18 @@ export interface RentalToolbarProps {
   activeFilterCount: number
   onClearAll: () => void
   /**
+   * The contract status the query is ACTUALLY running under.
+   *
+   * It differs from `filters.status` only when a deposit filter has widened
+   * the default on the desk's behalf. The selector shows this rather than the
+   * stored value, because a control that says "Open contracts" while every
+   * status is being searched is describing a query nobody is running — which
+   * is what owner acceptance reported.
+   */
+  effectiveStatus?: RentalStatusFilter
+  /**
    * True when a deposit filter is widening the contract status on the desk's
-   * behalf, so the panel can say so rather than leave it to be discovered.
+   * behalf, so the panel can say why the selector moved.
    */
   statusWidenedForDeposits?: boolean
 }
@@ -65,6 +75,7 @@ export function RentalToolbar({
   onChange,
   activeFilterCount,
   onClearAll,
+  effectiveStatus,
   statusWidenedForDeposits = false,
 }: RentalToolbarProps) {
   const [searchDraft, setSearchDraft] = useState(filters.search)
@@ -139,10 +150,28 @@ export function RentalToolbar({
           <label className="space-y-1.5">
             <span className="text-ink block text-[0.8125rem] font-medium">Contract status</span>
             <Select
-              value={filters.status}
+              value={effectiveStatus ?? filters.status}
               onChange={(event) => onChange({ status: event.target.value as RentalStatusFilter })}
               options={STATUS_OPTIONS}
             />
+            {statusWidenedForDeposits ? (
+              /*
+               * The note lives HERE, beside the control whose value moved,
+               * rather than beside the deposit filter that moved it. The
+               * selector reads "Everything" when the desk chose nothing, and
+               * the one question that raises is "why", which is answered
+               * where it is asked.
+               *
+               * A deposit outlives the hire: money held against a completed
+               * rental is still the agency's to return. The board defaults to
+               * open contracts, so a deposit question would otherwise answer
+               * "only the ones still on the road" without saying so.
+               */
+              <span className="text-ink-subtle block text-[0.6875rem]">
+                Showing every contract status, because a deposit outlives the hire. Choose one here
+                to narrow it.
+              </span>
+            ) : null}
           </label>
 
           <label className="space-y-1.5">
@@ -155,18 +184,6 @@ export function RentalToolbar({
                 label: DEPOSIT_FILTER_LABELS[value],
               }))}
             />
-            {statusWidenedForDeposits ? (
-              /*
-               * A deposit outlives the hire: money held against a completed
-               * rental is still the agency's to return. The board defaults to
-               * open contracts, so a deposit question would otherwise answer
-               * "only the ones still on the road" without saying so.
-               */
-              <span className="text-ink-subtle block text-[0.6875rem]">
-                Showing every contract status, because a deposit outlives the hire. Choose a status
-                above to narrow it.
-              </span>
-            ) : null}
           </label>
 
           <label className="space-y-1.5">

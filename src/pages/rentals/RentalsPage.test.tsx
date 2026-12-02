@@ -287,6 +287,35 @@ describe('the six empty results', () => {
     expect(screen.getByText(/no contract matches .*return authorized/i)).toBeInTheDocument()
   })
 
+  it('names the available condition the same way', () => {
+    state.agencyCount = 7
+    renderPage('/rentals?deposit=available')
+
+    expect(screen.getByText(/no contract matches .*available deposit/i)).toBeInTheDocument()
+  })
+
+  it('offers a way out of the deposit filter alone from an empty deposit result', async () => {
+    state.agencyCount = 7
+    renderPage('/rentals?deposit=authorized&q=byrne')
+
+    const user = userEvent.setup()
+    await user.click(screen.getAllByRole('button', { name: /clear deposit filter/i })[0]!)
+
+    expect(state.lastListQuery?.deposit).toBe('all')
+    expect(state.lastListQuery?.search).toBe('byrne')
+  })
+
+  it('keeps clear-all as the separate way to reset everything', async () => {
+    state.agencyCount = 7
+    renderPage('/rentals?deposit=authorized&q=byrne')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /clear all filters/i }))
+
+    expect(state.lastListQuery?.deposit).toBe('all')
+    expect(state.lastListQuery?.search).toBe('')
+  })
+
   it('never reports a failed query as an empty one', () => {
     state.isError = true
     renderPage()
@@ -345,6 +374,70 @@ describe('a deposit question outlives the hire', () => {
     renderPage('/rentals?deposit=authorized')
     expect(state.lastListQuery?.deposit).toBe('authorized')
   })
+
+  it('widens the status for the available filter as well', () => {
+    renderPage('/rentals?deposit=available')
+    expect(state.lastListQuery?.status).toBe('all')
+    expect(state.lastListQuery?.deposit).toBe('available')
+  })
+
+  it('shows the status the query is actually running under', async () => {
+    /*
+     * The inconsistency owner acceptance reported: the selector said "Open
+     * contracts" while the deposit filter was quietly searching every status,
+     * so the control on screen described a query that was not being run.
+     */
+    renderPage('/rentals?deposit=held')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /filters/i }))
+
+    expect(screen.getByLabelText(/contract status/i)).toHaveValue('all')
+  })
+
+  it('shows the chosen status, not the widened one, when the desk chose', async () => {
+    renderPage('/rentals?deposit=held&status=completed')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /filters/i }))
+
+    expect(screen.getByLabelText(/contract status/i)).toHaveValue('completed')
+  })
+
+  it('shows the default status when no deposit question is being asked', async () => {
+    renderPage()
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /filters/i }))
+
+    expect(screen.getByLabelText(/contract status/i)).toHaveValue('live')
+  })
+
+  it('counts the widened status as part of the deposit filter, not as a second one', async () => {
+    /*
+     * One choice by the desk is one filter. Counting the widening it caused
+     * as another would tell somebody two filters are set when they set one,
+     * and leave them hunting for the second.
+     */
+    renderPage('/rentals?deposit=held')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /filters/i }))
+
+    expect(screen.getByLabelText(/contract status/i)).toHaveValue('all')
+    expect(screen.getByRole('button', { name: /^filters/i })).toHaveTextContent(/^Filters\s*1$/)
+  })
+
+  it('narrows back down when a status is chosen by hand', async () => {
+    renderPage('/rentals?deposit=held')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /filters/i }))
+    await user.selectOptions(screen.getByLabelText(/contract status/i), 'live')
+
+    expect(state.lastListQuery?.status).toBe('live')
+    expect(state.lastListQuery?.deposit).toBe('held')
+  })
 })
 
 describe('the agency deposit summary', () => {
@@ -402,12 +495,71 @@ describe('the agency deposit summary', () => {
     expect(state.lastListQuery?.deposit).toBe('held')
   })
 
-  it('does not make "available" a control, because it is a subtraction', () => {
+  it('opens the rentals behind the available figure', async () => {
+    /*
+     * Owner acceptance asked for this. "Available" was inert on the grounds
+     * that it is a subtraction; it is also a set of contracts -- the ones
+     * still holding money nobody has promised back -- and a manager looking
+     * at the figure wants to know which they are.
+     */
     state.depositRows = [summary()]
     renderPage()
 
-    const available = screen.getByText('Available').closest('button')
-    expect(available).toBeNull()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /available/i }))
+
+    expect(state.lastListQuery?.deposit).toBe('available')
+  })
+
+  it('marks the available card as the selected one while it is filtering', () => {
+    state.depositRows = [summary()]
+    renderPage('/rentals?deposit=available')
+
+    expect(screen.getByRole('button', { name: /available/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('leaves a zero available figure inert rather than opening an empty list', () => {
+    state.depositRows = [summary({ available_minor: 0 })]
+    renderPage()
+
+    expect(screen.getByText('Available').closest('button')).toBeNull()
+  })
+
+  it('offers to clear just the deposit filter, in those words', async () => {
+    state.depositRows = [summary()]
+    renderPage('/rentals?deposit=held&q=byrne')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /clear deposit filter/i }))
+
+    expect(state.lastListQuery?.deposit).toBe('all')
+    // An unrelated filter the desk set by hand survives it.
+    expect(state.lastListQuery?.search).toBe('byrne')
+  })
+
+  it('restores the default contract scope when the deposit filter is cleared', async () => {
+    state.depositRows = [summary()]
+    renderPage('/rentals?deposit=held')
+
+    expect(state.lastListQuery?.status).toBe('all')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /clear deposit filter/i }))
+
+    expect(state.lastListQuery?.status).toBe('live')
+  })
+
+  it('keeps an explicitly chosen status when the deposit filter is cleared', async () => {
+    state.depositRows = [summary()]
+    renderPage('/rentals?deposit=held&status=completed')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /clear deposit filter/i }))
+
+    expect(state.lastListQuery?.status).toBe('completed')
   })
 
   it('says plainly when there is nothing held anywhere', () => {

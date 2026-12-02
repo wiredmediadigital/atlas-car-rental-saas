@@ -201,9 +201,11 @@ interface DepositFilterable extends DeskFilterable {
  *
  * `matchesDepositFilter` states the same rules as a predicate over a row, and
  * the tests hold the two to each other — a filter whose query says one thing
- * and whose badge says another is worse than no filter.
+ * and whose badge says another is worse than no filter. Exported for exactly
+ * that: `deposit-query.test.ts` records what each filter asks the database
+ * for and requires it to agree with the predicate on every deposit shape.
  */
-function applyDepositFilter<Builder extends DepositFilterable>(
+export function applyDepositFilter<Builder extends DepositFilterable>(
   request: Builder,
   filter: RentalDepositFilter,
 ): Builder {
@@ -218,6 +220,10 @@ function applyDepositFilter<Builder extends DepositFilterable>(
       return request.gt('deposit_outstanding_minor', 0) as Builder
     case 'held':
       return request.gt('deposit_held_minor', 0) as Builder
+    // The column, not held minus pending. The database derived it; deriving
+    // it again in a query string would be the same arithmetic written twice.
+    case 'available':
+      return request.gt('deposit_available_minor', 0) as Builder
     case 'authorized':
       return request.gt('deposit_release_pending_minor', 0) as Builder
     case 'partially_settled':

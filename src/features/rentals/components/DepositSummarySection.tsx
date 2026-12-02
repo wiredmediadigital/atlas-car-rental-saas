@@ -19,6 +19,15 @@ export interface DepositSummarySectionProps {
   /** Which deposit filter the list is showing, so the matching card reads as selected. */
   active: RentalDepositFilter
   onSelect: (filter: RentalDepositFilter) => void
+  /**
+   * Drops the deposit condition and leaves every other filter alone.
+   *
+   * Distinct from `onSelect('all')`, which is a choice of condition and
+   * clears whatever else conflicts with it. This is the way back out, and
+   * taking the desk's search or status with it would be a second, unasked-for
+   * change wearing one button.
+   */
+  onClearFilter: () => void
   onRetry: () => void
 }
 
@@ -60,6 +69,7 @@ export function DepositSummarySection({
   locale,
   active,
   onSelect,
+  onClearFilter,
   onRetry,
 }: DepositSummarySectionProps) {
   if (error) {
@@ -119,8 +129,14 @@ export function DepositSummarySection({
         description="Across every contract in the agency, not just the ones listed below."
         actions={
           active !== 'all' ? (
-            <Button variant="ghost" size="sm" onClick={() => onSelect('all')}>
-              Show all contracts
+            /*
+             * Named for what it does. It used to read "Show all contracts",
+             * which describes a result it does not produce: the status,
+             * payment state and search stay exactly as they were, and only
+             * the deposit condition goes.
+             */
+            <Button variant="ghost" size="sm" onClick={onClearFilter}>
+              Clear deposit filter
             </Button>
           ) : null
         }
@@ -182,9 +198,15 @@ export function DepositSummarySection({
                   )
 
                   /*
-                   * Only a card with rentals behind it is a control. "Available"
-                   * is a subtraction rather than a set of contracts, and a card
-                   * with nothing in it would open an empty list.
+                   * Only a card with rentals behind it is a control. A card
+                   * reading zero would open an empty list, which is a worse
+                   * answer than not being clickable.
+                   *
+                   * Every figure here is a sum over per-rental figures, so a
+                   * positive total always has at least one contract behind
+                   * it — including "available", whose total is the sum of the
+                   * per-rental available balances rather than a subtraction
+                   * of two other totals.
                    */
                   return isActionable ? (
                     <button
