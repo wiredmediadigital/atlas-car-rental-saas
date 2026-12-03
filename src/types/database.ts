@@ -163,6 +163,7 @@ export type RentalChargeKind =
   | 'adjustment'
   | 'discount'
   | 'cancellation_fee'
+  | 'distance'
   | 'other'
 export const RENTAL_CHARGE_KINDS: readonly RentalChargeKind[] = [
   'base_rental',
@@ -178,8 +179,12 @@ export const RENTAL_CHARGE_KINDS: readonly RentalChargeKind[] = [
   'adjustment',
   'discount',
   'cancellation_fee',
+  'distance',
   'other',
 ]
+/** How a hire is priced. `daily` is what every existing vehicle and rental uses. */
+export type RentalPricingModel =
+  'daily' | 'base_distance' | 'daily_distance' | 'daily_included' | 'base_included'
 export type ExpenseAllocation = 'overhead' | 'vehicle' | 'rental'
 export type ExpenseStatus = 'recorded' | 'voided'
 export type ExpenseSource = 'manual' | 'import' | 'financing'
@@ -337,6 +342,10 @@ type VehicleRow = {
   odometer: number
   odometer_updated_at: string | null
   daily_rate_minor: number
+  pricing_model: RentalPricingModel
+  base_charge_minor: number
+  distance_rate_minor: number
+  included_distance: number
   currency: string
   status: VehicleOperationalStatus
   insurance_expires_on: string | null
@@ -477,6 +486,10 @@ type VehicleFleetRow = {
   seats: number | null
   odometer: number
   daily_rate_minor: number
+  pricing_model: RentalPricingModel
+  base_charge_minor: number
+  distance_rate_minor: number
+  included_distance: number
   currency: string
   insurance_expires_on: string | null
   inspection_expires_on: string | null
@@ -684,6 +697,12 @@ type RentalRow = {
   return_location: string | null
   currency: string
   daily_rate_minor: number
+  pricing_model: RentalPricingModel
+  base_charge_minor: number
+  distance_rate_minor: number
+  included_distance: number
+  distance_unit: string
+  estimated_distance: number | null
   billable_days: number | null
   subtotal_minor: number
   extras_minor: number
@@ -845,6 +864,22 @@ export type ContractSnapshot = {
     footer: string | null
   }
   units: { distance: string; volume: string }
+  /**
+   * How the hire is priced, as agreed.
+   *
+   * Optional because every contract issued before WP5A was signed without it.
+   * A missing block means a daily hire with unlimited distance, which is what
+   * those contracts were.
+   */
+  terms_pricing?: {
+    pricing_model: RentalPricingModel
+    base_charge_minor: number
+    distance_rate_minor: number
+    included_distance: number
+    distance_unit: string
+    estimated_distance: number | null
+    usage_based: boolean
+  }
 }
 
 /** One row of the rentals list, with the joined facts the screen shows. */

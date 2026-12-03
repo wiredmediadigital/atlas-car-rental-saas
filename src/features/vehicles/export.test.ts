@@ -192,7 +192,60 @@ describe('the Next service column', () => {
 
     expect(columns).toContain('Next service')
     expect(columns.indexOf('Next service')).toBe(columns.indexOf('Registration expires') + 1)
-    expect(columns).toHaveLength(33)
+    expect(columns).toHaveLength(37)
+  })
+
+  it('left every column that already existed exactly where it was', () => {
+    /*
+     * WP5A appended four pricing columns. Appending is the whole point: a
+     * pivot table built on a file exported last month addresses columns by
+     * position, so inserting one beside the daily rate — where it reads
+     * better — would silently shift twenty columns under somebody's formulas.
+     */
+    const lines = exportVehicles(context, resolved([entry()])).contents.split('\n')
+    const columns = (lines.find((line) => line.startsWith('Plate,')) ?? '').split(',')
+
+    expect(columns.slice(0, 33)).toEqual([
+      'Plate',
+      'Make',
+      'Model',
+      'Year',
+      'VIN',
+      'Colour',
+      'Category',
+      'Fuel',
+      'Transmission',
+      'Seats',
+      'Odometer',
+      'Daily rate',
+      'Currency',
+      'Status',
+      'Operational status',
+      'Available now',
+      'Insurance expires',
+      'Inspection expires',
+      'Registration expires',
+      'Next service',
+      'Current rental',
+      'Current rental ends',
+      'Next rental',
+      'Next rental starts',
+      'Acquisition method',
+      'Acquired on',
+      'Acquisition price',
+      'Acquisition currency',
+      'Acquisition supplier',
+      'Acquisition notes',
+      'Notes',
+      'Created',
+      'Archived',
+    ])
+    expect(columns.slice(33)).toEqual([
+      'Pricing model',
+      'Starting charge',
+      'Distance rate',
+      'Included distance',
+    ])
   })
 
   it('publishes the configured plan date rather than the legacy one', () => {

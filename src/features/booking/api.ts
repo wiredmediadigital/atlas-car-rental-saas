@@ -32,7 +32,17 @@ export interface PublicVehicle {
   currency: string
   dailyRateMinor: number
   billableDays: number
+  /**
+   * The TIME part of the hire only: a starting charge, or days at a rate.
+   * For anything but the daily model it is not the final price, because the
+   * distance is not known until the vehicle comes back.
+   */
   quotedTotalMinor: number
+  pricingModel: string
+  baseChargeMinor: number
+  distanceRateMinor: number
+  includedDistance: number
+  distanceUnit: string
   isAvailable: boolean
 }
 
@@ -90,6 +100,11 @@ function isVehicle(value: unknown): value is PublicVehicle {
     Number.isFinite(vehicle.dailyRateMinor) &&
     typeof vehicle.billableDays === 'number' &&
     Number.isFinite(vehicle.billableDays) &&
+    typeof vehicle.pricingModel === 'string' &&
+    typeof vehicle.baseChargeMinor === 'number' &&
+    typeof vehicle.distanceRateMinor === 'number' &&
+    typeof vehicle.includedDistance === 'number' &&
+    typeof vehicle.distanceUnit === 'string' &&
     typeof vehicle.quotedTotalMinor === 'number' &&
     Number.isFinite(vehicle.quotedTotalMinor) &&
     typeof vehicle.isAvailable === 'boolean'

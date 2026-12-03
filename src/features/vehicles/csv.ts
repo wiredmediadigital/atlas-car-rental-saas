@@ -11,7 +11,7 @@ import type {
 import { issuesFromZod, validateImportRows as validateRows } from '@/lib/import/validate'
 
 import { plateComparisonKey } from './normalise'
-import { buildVehicleSchema, type VehicleFormValues } from './schemas'
+import { buildVehicleSchema, type VehicleFormInput, type VehicleFormValues } from './schemas'
 
 /**
  * Vehicle CSV import: the field list and the entity-specific glue.
@@ -63,6 +63,50 @@ export const IMPORT_FIELDS = [
     label: 'Daily rate',
     required: false,
     aliases: ['daily rate', 'rate', 'price per day', 'daily price', 'price'],
+  },
+  /*
+   * The pricing model and its rates. All optional: a file that says nothing
+   * about pricing imports exactly as it did before, on the daily model.
+   */
+  {
+    key: 'pricingModel',
+    label: 'Pricing model',
+    required: false,
+    aliases: ['pricing model', 'pricing', 'rate type', 'price model'],
+  },
+  {
+    key: 'baseCharge',
+    label: 'Starting charge',
+    required: false,
+    aliases: ['starting charge', 'base charge', 'base rate', 'start charge'],
+  },
+  {
+    key: 'distanceRate',
+    label: 'Distance rate',
+    required: false,
+    aliases: [
+      'distance rate',
+      'mileage rate',
+      'rate per km',
+      'rate per mile',
+      'per km',
+      'per mile',
+      'excess rate',
+      'excess distance rate',
+    ],
+  },
+  {
+    key: 'includedDistance',
+    label: 'Included distance',
+    required: false,
+    aliases: [
+      'included distance',
+      'included mileage',
+      'mileage allowance',
+      'distance allowance',
+      'included km',
+      'included miles',
+    ],
   },
   { key: 'fuelType', label: 'Fuel type', required: false, aliases: ['fuel type', 'fuel'] },
   {
@@ -252,6 +296,10 @@ function buildAdapter(
           seats: read('seats'),
           odometer: odometerCell === '' ? '0' : odometerCell,
           dailyRate: read('dailyRate') || '0',
+          pricingModel: readPricingModel(read('pricingModel')),
+          baseCharge: read('baseCharge'),
+          distanceRate: read('distanceRate'),
+          includedDistance: read('includedDistance').replace(/[\s,]/g, ''),
           currency,
           insuranceExpiresOn: normaliseImportedDate(read('insuranceExpiresOn')) ?? '',
           inspectionExpiresOn: normaliseImportedDate(read('inspectionExpiresOn')) ?? '',
@@ -279,6 +327,45 @@ function buildAdapter(
   }
 }
 
+/**
+ * What somebody might reasonably type in a Pricing model column.
+ *
+ * Unrecognised text falls back to the daily model rather than failing the row.
+ * A fleet import that refuses two hundred vehicles over one unfamiliar word is
+ * worse than one that imports them on the model they already had and lets the
+ * operator correct the handful that needed something else — and the shape
+ * constraint still refuses a genuinely contradictory row.
+ */
+const PRICING_MODEL_SYNONYMS: Readonly<Record<string, VehicleFormInput['pricingModel']>> = {
+  daily: 'daily',
+  'daily rate': 'daily',
+  unlimited: 'daily',
+  'daily unlimited': 'daily',
+  'unlimited mileage': 'daily',
+  'unlimited distance': 'daily',
+  'base + distance': 'base_distance',
+  'base plus distance': 'base_distance',
+  'starting charge + distance': 'base_distance',
+  base_distance: 'base_distance',
+  'daily + distance': 'daily_distance',
+  'daily plus distance': 'daily_distance',
+  daily_distance: 'daily_distance',
+  'daily + included': 'daily_included',
+  'daily included': 'daily_included',
+  'included per day': 'daily_included',
+  daily_included: 'daily_included',
+  'base + included': 'base_included',
+  'base included': 'base_included',
+  'starting charge + included': 'base_included',
+  base_included: 'base_included',
+}
+
+function readPricingModel(cell: string): VehicleFormInput['pricingModel'] {
+  const key = cell.trim().toLowerCase()
+  if (key === '') return 'daily'
+  return PRICING_MODEL_SYNONYMS[key] ?? 'daily'
+}
+
 export function validateImportRows(
   parsed: ParsedCsv,
   mapping: ColumnMapping<ImportFieldKey>,
@@ -304,6 +391,10 @@ export function buildImportTemplate(): string {
         'Economy',
         '42150',
         '350',
+        'Daily',
+        '',
+        '',
+        '',
         'Diesel',
         'Manual',
         '5',

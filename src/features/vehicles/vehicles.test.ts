@@ -184,7 +184,7 @@ describe('CSV column mapping', () => {
     expect(mapping.make).toBe(0)
     expect(mapping.model).toBe(1)
     expect(mapping.registrationPlate).toBe(2)
-    expect(mapping.notes).toBe(16)
+    expect(mapping.notes).toBe(20)
   })
 
   it('recognises the names other systems use', () => {

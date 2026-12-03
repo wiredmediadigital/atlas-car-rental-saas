@@ -302,6 +302,17 @@ describe('the fleet for a date range', () => {
   })
 
   it('tells only what the page has to render', async () => {
+    /*
+     * An allow-list, not a snapshot. Every name here is something a stranger
+     * is entitled to see, and the test exists so that adding a column to the
+     * projection is a decision somebody makes on purpose.
+     *
+     * WP5A added five: the pricing model and its three figures, and the unit
+     * they are quoted in. They are on this list because without them the page
+     * cannot state the price — it would print "$0.00 per day" for a van hired
+     * on a starting charge. They are rates the agency publishes, not facts
+     * about the vehicle: no reading, no plate, no VIN.
+     */
     await createVehicle(`NAR-${seq}`, { vin: 'VF1234567890', odometer: 91000 })
     const [row] = await fleet()
     expect(Object.keys(row!).sort()).toEqual(
@@ -321,8 +332,23 @@ describe('the fleet for a date range', () => {
         'seats',
         'transmission',
         'vehicle_id',
+        'pricing_model',
+        'base_charge_minor',
+        'distance_rate_minor',
+        'included_distance',
+        'distance_unit',
       ].sort(),
     )
+  })
+
+  it('still publishes no odometer, plate or VIN after the pricing columns', async () => {
+    // The projection gained columns; it must not have gained facts.
+    await createVehicle(`PRV-${seq}`, { vin: 'VF9876543210', odometer: 123456 })
+    const [row] = await fleet()
+    const names = Object.keys(row!)
+    for (const forbidden of ['odometer', 'registration_plate', 'vin', 'acquisition_price_minor']) {
+      expect(names).not.toContain(forbidden)
+    }
   })
 
   it('answers with no rows once the master switch goes off', async () => {

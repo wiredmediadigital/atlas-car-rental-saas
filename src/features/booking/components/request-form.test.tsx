@@ -39,6 +39,11 @@ const VEHICLE: PublicVehicle = {
   billableDays: 3,
   quotedTotalMinor: 13500,
   isAvailable: true,
+  pricingModel: 'daily',
+  baseChargeMinor: 0,
+  distanceRateMinor: 0,
+  includedDistance: 0,
+  distanceUnit: 'km',
 }
 
 const PERIOD = { from: '2027-03-01T09:00:00.000Z', to: '2027-03-04T09:00:00.000Z' }

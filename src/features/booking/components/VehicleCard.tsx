@@ -1,4 +1,9 @@
 import { Button, Card } from '@/components/ui'
+import {
+  describePricing,
+  isRentalPricingModel,
+  usageCaveat,
+} from '@/features/rentals/distance-pricing'
 import { formatMoney } from '@/lib/money/money'
 
 import type { PublicVehicle } from '../api'
@@ -36,9 +41,30 @@ function specLine(vehicle: PublicVehicle): string {
 
 export function VehicleCard({ vehicle, onRequest }: VehicleCardProps) {
   const name = `${vehicle.make} ${vehicle.model}`
-  const perDay = formatMoney(vehicle.dailyRateMinor, vehicle.currency)
   const total = formatMoney(vehicle.quotedTotalMinor, vehicle.currency)
   const nights = vehicle.billableDays === 1 ? '1 day' : `${vehicle.billableDays} days`
+
+  /*
+   * How this vehicle is priced, in the words the agency set it up with.
+   *
+   * The card used to say "<total>" and "<rate> per day" for every vehicle.
+   * For a van hired on a starting charge that is a false statement twice
+   * over: the charge is not per day, and the total is not the total because
+   * the distance has not happened yet. Both are stated honestly now, and a
+   * usage-priced vehicle carries the caveat instead of a confident figure.
+   */
+  const model = isRentalPricingModel(vehicle.pricingModel) ? vehicle.pricingModel : 'daily'
+  const terms = {
+    pricingModel: model,
+    dailyRateMinor: vehicle.dailyRateMinor,
+    baseChargeMinor: vehicle.baseChargeMinor,
+    distanceRateMinor: vehicle.distanceRateMinor,
+    includedDistance: vehicle.includedDistance,
+  }
+  const priceLine = describePricing(terms, vehicle.distanceUnit, (minor) =>
+    formatMoney(minor, vehicle.currency),
+  )
+  const caveat = usageCaveat(model, vehicle.distanceUnit)
 
   return (
     <Card
@@ -67,10 +93,16 @@ export function VehicleCard({ vehicle, onRequest }: VehicleCardProps) {
         </div>
 
         <div className="space-y-0.5">
-          <p className="text-base font-semibold">{total}</p>
-          <p className="text-ink-muted text-[0.8125rem]">
-            {perDay} per day · {nights}
+          <p className="text-base font-semibold">
+            {total}
+            {caveat === null ? null : (
+              <span className="text-ink-muted ms-1 text-[0.8125rem] font-normal">+ distance</span>
+            )}
           </p>
+          <p className="text-ink-muted text-[0.8125rem]">
+            {priceLine} · {nights}
+          </p>
+          {caveat === null ? null : <p className="text-ink-subtle text-[0.75rem]">{caveat}</p>}
         </div>
 
         {vehicle.isAvailable ? (

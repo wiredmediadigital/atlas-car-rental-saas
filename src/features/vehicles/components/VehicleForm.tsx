@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 
 import {
   Alert,
@@ -14,8 +14,21 @@ import {
   Switch,
   Textarea,
 } from '@/components/ui'
+import {
+  PRICING_MODELS,
+  PRICING_MODEL_HINTS,
+  PRICING_MODEL_LABELS,
+  describePricing,
+  pricingModelUses,
+  suggestedPricingModel,
+} from '@/features/rentals/distance-pricing'
 import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
-import { getCurrencySymbol, minorToDecimalString } from '@/lib/money/money'
+import {
+  formatMoney,
+  getCurrencySymbol,
+  minorToDecimalString,
+  parseMoneyToMinor,
+} from '@/lib/money/money'
 
 import {
   FUEL_TYPE_OPTIONS,
@@ -58,11 +71,48 @@ export function VehicleForm({
   const {
     register,
     handleSubmit,
+    control,
+    setValue,
     formState: { errors },
   } = useForm<VehicleFormInput, unknown, VehicleFormValues>({
     resolver: zodResolver(schema),
     defaultValues: defaultValues ?? emptyVehicleForm(currency),
   })
+
+  /*
+   * The pricing model drives which fields are on screen, so it is watched
+   * rather than read once. Same pattern as CustomerForm's company/person
+   * switch.
+   */
+  const pricingModel = useWatch({ control, name: 'pricingModel' }) ?? 'daily'
+  const uses = pricingModelUses(pricingModel)
+
+  const category = useWatch({ control, name: 'category' }) ?? ''
+  /*
+   * A SUGGESTION, offered only while adding a vehicle and only as a sentence
+   * with a button. Changing a category never rewrites a model somebody chose:
+   * an agency that deliberately hires its vans by the day should not find
+   * that decision undone by an edit to a text field.
+   */
+  const suggestion = defaultValues === undefined ? suggestedPricingModel(category) : null
+
+  const watched = useWatch({ control }) as Partial<VehicleFormInput>
+  const toMinor = (value: string | undefined) =>
+    value === undefined || value.trim() === '' ? 0 : (parseMoneyToMinor(value, currency) ?? 0)
+  const toWhole = (value: string | undefined) =>
+    value === undefined || value.trim() === '' ? 0 : Number(value.replace(/\D/g, '') || 0)
+
+  const priceSummary = describePricing(
+    {
+      pricingModel,
+      dailyRateMinor: toMinor(watched.dailyRate),
+      baseChargeMinor: toMinor(watched.baseCharge),
+      distanceRateMinor: toMinor(watched.distanceRate),
+      includedDistance: toWhole(watched.includedDistance),
+    },
+    distanceUnit,
+    (minor) => formatMoney(minor, currency),
+  )
 
   const submit = handleSubmit(
     (values) => {
@@ -160,24 +210,138 @@ export function VehicleForm({
       </Card>
 
       <Card>
-        <CardHeader title="Hire and condition" description="What it costs and where it stands." />
+        <CardHeader
+          title="How this vehicle is priced"
+          description="A passenger car and a moving truck are not hired on the same terms."
+        />
+        <CardBody className="space-y-4">
+          <Field
+            label="Pricing model"
+            error={errors.pricingModel?.message}
+            hint={PRICING_MODEL_HINTS[pricingModel]}
+            required
+          >
+            <Select
+              {...register('pricingModel')}
+              options={PRICING_MODELS.map((value) => ({
+                value,
+                label: PRICING_MODEL_LABELS[value],
+              }))}
+            />
+          </Field>
+
+          {/*
+            Only the fields this model actually uses. The others are not
+            disabled or greyed, they are absent: a box that does not apply is
+            a question the operator should not have to decide not to answer,
+            and the database refuses a stale value in it anyway.
+          */}
+          <div className="grid gap-4 sm:grid-cols-3">
+            {uses.dailyRate ? (
+              <Field
+                label="Daily rate"
+                error={errors.dailyRate?.message}
+                hint={`Per day, in ${currency}.`}
+                required
+              >
+                <Input
+                  inputMode="decimal"
+                  numeric
+                  prefix={getCurrencySymbol(currency)}
+                  placeholder="0"
+                  {...register('dailyRate')}
+                />
+              </Field>
+            ) : null}
+
+            {uses.baseCharge ? (
+              <Field
+                label="Starting charge"
+                error={errors.baseCharge?.message}
+                hint="Charged once for the whole hire, however many days it runs."
+                required
+              >
+                <Input
+                  inputMode="decimal"
+                  numeric
+                  prefix={getCurrencySymbol(currency)}
+                  placeholder="0"
+                  {...register('baseCharge')}
+                />
+              </Field>
+            ) : null}
+
+            {uses.includedDistance ? (
+              <Field
+                label={
+                  pricingModel === 'daily_included'
+                    ? `Included each day (${distanceUnit})`
+                    : `Included in the hire (${distanceUnit})`
+                }
+                error={errors.includedDistance?.message}
+                hint={
+                  pricingModel === 'daily_included'
+                    ? 'Adds up across the hire: 200 a day over 2 days is 400.'
+                    : 'One allowance for the whole hire, however long it runs.'
+                }
+              >
+                <Input
+                  inputMode="numeric"
+                  numeric
+                  suffix={distanceUnit}
+                  placeholder="0"
+                  {...register('includedDistance')}
+                />
+              </Field>
+            ) : null}
+
+            {uses.distanceRate ? (
+              <Field
+                label={uses.includedDistance ? 'Rate beyond the allowance' : 'Distance rate'}
+                error={errors.distanceRate?.message}
+                hint={`Per ${distanceUnit}, in ${currency}.`}
+                required
+              >
+                <Input
+                  inputMode="decimal"
+                  numeric
+                  prefix={getCurrencySymbol(currency)}
+                  placeholder="0"
+                  {...register('distanceRate')}
+                />
+              </Field>
+            ) : null}
+          </div>
+
+          {/*
+            What a customer will be quoted, in the words they will see it in.
+            A starting charge advertised as a daily rate is the specific
+            mistake this line exists to make impossible to ship unnoticed.
+          */}
+          <p className="text-ink-subtle text-[0.8125rem]">
+            Customers will see: <span className="text-ink font-medium">{priceSummary}</span>
+          </p>
+
+          {suggestion !== null && suggestion !== pricingModel ? (
+            <Alert tone="info">
+              Vehicles in this category are usually hired on “{PRICING_MODEL_LABELS[suggestion]}”.{' '}
+              <button
+                type="button"
+                className="underline underline-offset-2"
+                onClick={() => setValue('pricingModel', suggestion, { shouldDirty: true })}
+              >
+                Use that instead
+              </button>
+              . This is a suggestion only — the model stays whatever you choose.
+            </Alert>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Condition and availability" description="Where it stands today." />
         <CardBody className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field
-              label="Daily rate"
-              error={errors.dailyRate?.message}
-              hint={`In ${currency}.`}
-              required
-            >
-              <Input
-                inputMode="decimal"
-                numeric
-                prefix={getCurrencySymbol(currency)}
-                placeholder="0"
-                {...register('dailyRate')}
-              />
-            </Field>
-
             <Field label="Odometer" error={errors.odometer?.message} required>
               <Input inputMode="numeric" numeric suffix={distanceUnit} {...register('odometer')} />
             </Field>
@@ -274,6 +438,10 @@ export function vehicleToFormInput(vehicle: {
   seats: number | null
   odometer: number
   daily_rate_minor: number
+  pricing_model?: VehicleFormInput['pricingModel']
+  base_charge_minor?: number
+  distance_rate_minor?: number
+  included_distance?: number
   currency: string
   public_booking_enabled: boolean
   insurance_expires_on: string | null
@@ -296,6 +464,18 @@ export function vehicleToFormInput(vehicle: {
     // Editing shows the amount the way it is stored, not a re-formatted string,
     // so saving without touching the field cannot round it.
     dailyRate: minorToDecimalString(vehicle.daily_rate_minor, vehicle.currency),
+    /*
+     * An existing vehicle with no model recorded is on the daily model, which
+     * is what it has always been. Editing one must never quietly move it.
+     */
+    pricingModel: vehicle.pricing_model ?? 'daily',
+    baseCharge: vehicle.base_charge_minor
+      ? minorToDecimalString(vehicle.base_charge_minor, vehicle.currency)
+      : '',
+    distanceRate: vehicle.distance_rate_minor
+      ? minorToDecimalString(vehicle.distance_rate_minor, vehicle.currency)
+      : '',
+    includedDistance: vehicle.included_distance ? String(vehicle.included_distance) : '',
     currency: vehicle.currency,
     publicBookingEnabled: vehicle.public_booking_enabled,
     insuranceExpiresOn: vehicle.insurance_expires_on ?? '',

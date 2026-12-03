@@ -14,6 +14,7 @@ import type {
   RentalConditionPhoto,
   RentalConflict,
   RentalContract,
+  RentalPricingModel,
   RentalDriver,
   RentalLineItem,
   RentalLineItemWithDeposit,
@@ -646,6 +647,22 @@ export interface CreateRentalInput {
   readonly taxRateBps: number
   readonly taxLabel: string | null
   readonly notes: string | null
+  /**
+   * The pricing terms AGREED for this contract, snapshotted from the vehicle.
+   *
+   * Sent explicitly rather than read from the vehicle by the database, because
+   * the desk may negotiate: the daily rate has always been overtypeable here
+   * and the distance terms are no different. What the snapshot guarantees is
+   * that once the contract is committed these figures stop moving, whatever
+   * the vehicle's price list does afterwards.
+   */
+  readonly pricingModel: RentalPricingModel
+  readonly baseChargeMinor: number
+  readonly distanceRateMinor: number
+  readonly includedDistance: number
+  readonly distanceUnit: string
+  /** What the customer thinks they will drive. Never charged. */
+  readonly estimatedDistance: number | null
   readonly lines: readonly QuoteLine[]
   /** Confirm immediately, which is what a booked reservation means. */
   readonly confirm: boolean
@@ -679,6 +696,12 @@ export async function createRental(input: CreateRentalInput): Promise<Rental> {
       tax_rate_bps: input.taxRateBps,
       tax_label: input.taxLabel,
       notes: input.notes,
+      pricing_model: input.pricingModel,
+      base_charge_minor: input.baseChargeMinor,
+      distance_rate_minor: input.distanceRateMinor,
+      included_distance: input.includedDistance,
+      distance_unit: input.distanceUnit,
+      estimated_distance: input.estimatedDistance,
       status: 'draft',
     })
     .select()

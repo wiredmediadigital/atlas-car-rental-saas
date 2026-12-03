@@ -20,6 +20,7 @@ import {
 import { DriverLicenceBadge } from '@/features/customers/components/CustomerBadges'
 import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
 import { CustomerPicker } from '@/features/rentals/components/CustomerPicker'
+import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
 import { QuoteSummary } from '@/features/rentals/components/QuoteSummary'
 import { VehiclePicker } from '@/features/rentals/components/VehiclePicker'
 import {
@@ -32,12 +33,22 @@ import {
   type QuoteLine,
 } from '@/features/rentals/pricing'
 import {
+  PRICING_MODEL_LABELS,
+  describePricing,
+  distancePosition,
+  pricingModelUses,
+  timeChargeMinor,
+  type DistancePricingTerms,
+} from '@/features/rentals/distance-pricing'
+import type { RentalPricingModel } from '@/types/database'
+import {
   useAvailableVehicles,
   useCreateRental,
   useDriverAvailability,
   usePeriodConflicts,
 } from '@/features/rentals/queries'
 import { useVehicle } from '@/features/vehicles/queries'
+import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import { useOrganizationSettings } from '@/features/workspace/useOrganizationSettings'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization } from '@/features/workspace/workspace-context'
@@ -109,6 +120,7 @@ export function RentalNewPage() {
   const organization = useOrganization()
   const compliance = useComplianceOptions()
   const settingsQuery = useOrganizationSettings()
+  const distanceUnit = useDistanceUnit()
   const navigate = useNavigate()
   const toast = useToast()
   const createRental = useCreateRental()
@@ -159,6 +171,12 @@ export function RentalNewPage() {
   const [additionalDrivers, setAdditionalDrivers] = useState<CustomerDirectoryEntry[]>([])
 
   const [dailyRate, setDailyRate] = useState('')
+  const [baseCharge, setBaseCharge] = useState('')
+  const [distanceRate, setDistanceRate] = useState('')
+  const [includedDistance, setIncludedDistance] = useState('')
+  const [pricingModel, setPricingModel] = useState<RentalPricingModel>('daily')
+  const [estimatedDistance, setEstimatedDistance] = useState('')
+  const [hasTouchedPricing, setHasTouchedPricing] = useState(false)
   const [deposit, setDeposit] = useState('')
   const [taxPercent, setTaxPercent] = useState('')
   const [taxLabel, setTaxLabel] = useState('')
@@ -187,18 +205,91 @@ export function RentalNewPage() {
   if (vehicle && !hasTouchedRate && dailyRate === '') {
     setDailyRate(minorToDecimalString(vehicle.daily_rate_minor, currency))
   }
+  /*
+   * The vehicle's pricing terms, copied once. Same latch as the rate above:
+   * the terms follow the chosen vehicle until the desk changes them, and then
+   * they stop following, because a negotiated figure must not be overwritten
+   * by the next re-render.
+   */
+  if (vehicle && !hasTouchedPricing && vehicle.pricing_model !== pricingModel) {
+    setPricingModel(vehicle.pricing_model)
+    setBaseCharge(
+      vehicle.base_charge_minor ? minorToDecimalString(vehicle.base_charge_minor, currency) : '',
+    )
+    setDistanceRate(
+      vehicle.distance_rate_minor
+        ? minorToDecimalString(vehicle.distance_rate_minor, currency)
+        : '',
+    )
+    setIncludedDistance(vehicle.included_distance ? String(vehicle.included_distance) : '')
+  }
 
   const days = periodIsValid && startsAt && endsAt ? billableDays(startsAt, endsAt) : 0
   const dailyRateMinor = parseMoneyToMinor(dailyRate || '0', currency) ?? 0
+  const baseChargeMinor = parseMoneyToMinor(baseCharge || '0', currency) ?? 0
+  const distanceRateMinor = parseMoneyToMinor(distanceRate || '0', currency) ?? 0
+  const includedDistanceUnits = Number(includedDistance.replace(/\D/g, '') || 0)
+  const estimatedDistanceUnits =
+    estimatedDistance.trim() === '' ? null : Number(estimatedDistance.replace(/\D/g, '') || 0)
   const depositMinor = parseMoneyToMinor(deposit || '0', currency) ?? 0
   const taxRateBps = parseTaxRatePercent(taxPercent) ?? 0
 
+  const terms: DistancePricingTerms = useMemo(
+    () => ({
+      pricingModel,
+      dailyRateMinor,
+      baseChargeMinor,
+      distanceRateMinor,
+      includedDistance: includedDistanceUnits,
+    }),
+    [pricingModel, dailyRateMinor, baseChargeMinor, distanceRateMinor, includedDistanceUnits],
+  )
+  const uses = pricingModelUses(pricingModel)
+
+  /*
+   * The hire charge: days at a rate, or one starting charge for the whole
+   * contract. A starting charge is written with a quantity of 1 deliberately —
+   * an extension adds days to this line's quantity, and multiplying a
+   * one-time charge by the days would bill it again.
+   */
+  const timeMinor = timeChargeMinor(terms, days)
+  const hireLine = useMemo<QuoteLine | null>(() => {
+    if (days <= 0 || timeMinor <= 0) return null
+    if (uses.baseCharge) {
+      return {
+        kind: 'base_rental',
+        description: 'Starting charge',
+        quantity: 1,
+        unitAmountMinor: timeMinor,
+        amountMinor: timeMinor,
+        isTaxable: true,
+      }
+    }
+    return baseRentalLine(days, dailyRateMinor)
+  }, [days, timeMinor, uses.baseCharge, dailyRateMinor])
+
   const lines = useMemo<QuoteLine[]>(
+    () => (hireLine ? [hireLine, ...extraLines] : [...extraLines]),
+    [hireLine, extraLines],
+  )
+
+  /*
+   * The distance position, for display only.
+   *
+   * It is NEVER added to `lines`. An estimate that became a quote line would
+   * be posted as a charge by `createRental`, and then posted again for real
+   * when the vehicle came back — the double count the work package warns
+   * about. The screen shows it beside the total, marked as an estimate.
+   */
+  const distance = useMemo(
     () =>
-      days > 0 && dailyRateMinor > 0
-        ? [baseRentalLine(days, dailyRateMinor), ...extraLines]
-        : [...extraLines],
-    [days, dailyRateMinor, extraLines],
+      distancePosition({
+        terms,
+        billableDays: days,
+        unit: distanceUnit,
+        estimatedDistance: estimatedDistanceUnits,
+      }),
+    [terms, days, distanceUnit, estimatedDistanceUnits],
   )
 
   const quote = useMemo(
@@ -317,6 +408,12 @@ export function RentalNewPage() {
         taxRateBps,
         taxLabel: taxLabel.trim() || null,
         notes: notes.trim() || null,
+        pricingModel,
+        baseChargeMinor: uses.baseCharge ? baseChargeMinor : 0,
+        distanceRateMinor: uses.distanceRate ? distanceRateMinor : 0,
+        includedDistance: uses.includedDistance ? includedDistanceUnits : 0,
+        distanceUnit,
+        estimatedDistance: estimatedDistanceUnits,
         lines,
         confirm,
       })
@@ -568,20 +665,115 @@ export function RentalNewPage() {
             <Card>
               <CardHeader
                 title="Pricing"
-                description="The hire is priced from the rate and the days. Everything else is a line you add."
+                description={
+                  uses.baseCharge
+                    ? 'This vehicle is hired on a starting charge. Everything else is a line you add.'
+                    : 'The hire is priced from the rate and the days. Everything else is a line you add.'
+                }
               />
               <CardBody className="space-y-4">
+                {/*
+                  The model comes from the vehicle and is shown, not chosen.
+                  Pricing a contract on terms the vehicle is not offered on is
+                  a decision for the fleet page, not for the booking desk.
+                */}
+                <div className="border-line bg-surface-muted rounded-md border px-3 py-2">
+                  <p className="text-ink-subtle text-[0.75rem]">How this vehicle is hired</p>
+                  <p className="text-ink text-[0.875rem] font-medium">
+                    {PRICING_MODEL_LABELS[pricingModel]}
+                  </p>
+                  <p className="text-ink-subtle mt-0.5 text-[0.75rem]">
+                    {describePricing(terms, distanceUnit, (minor) =>
+                      formatMoney(minor, currency, { locale: organization.locale }),
+                    )}
+                  </p>
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Daily rate" required>
-                    <Input
-                      value={dailyRate}
-                      inputMode="decimal"
-                      onChange={(event) => {
-                        setHasTouchedRate(true)
-                        setDailyRate(event.target.value)
-                      }}
-                    />
-                  </Field>
+                  {uses.dailyRate ? (
+                    <Field label="Daily rate" required>
+                      <Input
+                        value={dailyRate}
+                        inputMode="decimal"
+                        onChange={(event) => {
+                          setHasTouchedRate(true)
+                          setDailyRate(event.target.value)
+                        }}
+                      />
+                    </Field>
+                  ) : null}
+
+                  {uses.baseCharge ? (
+                    <Field
+                      label="Starting charge"
+                      hint="Charged once, however many days the hire runs."
+                      required
+                    >
+                      <Input
+                        value={baseCharge}
+                        inputMode="decimal"
+                        onChange={(event) => {
+                          setHasTouchedPricing(true)
+                          setBaseCharge(event.target.value)
+                        }}
+                      />
+                    </Field>
+                  ) : null}
+
+                  {uses.distanceRate ? (
+                    <Field
+                      label={uses.includedDistance ? 'Rate beyond the allowance' : 'Distance rate'}
+                      hint={`Per ${distanceUnit}.`}
+                      required
+                    >
+                      <Input
+                        value={distanceRate}
+                        inputMode="decimal"
+                        onChange={(event) => {
+                          setHasTouchedPricing(true)
+                          setDistanceRate(event.target.value)
+                        }}
+                      />
+                    </Field>
+                  ) : null}
+
+                  {uses.includedDistance ? (
+                    <Field
+                      label={
+                        pricingModel === 'daily_included'
+                          ? `Included each day (${distanceUnit})`
+                          : `Included in the hire (${distanceUnit})`
+                      }
+                      hint={
+                        pricingModel === 'daily_included' && days > 0
+                          ? `${includedDistanceUnits * days} ${distanceUnit} over ${days} ${days === 1 ? 'day' : 'days'}.`
+                          : 'One allowance for the whole hire.'
+                      }
+                    >
+                      <Input
+                        value={includedDistance}
+                        inputMode="numeric"
+                        onChange={(event) => {
+                          setHasTouchedPricing(true)
+                          setIncludedDistance(event.target.value)
+                        }}
+                      />
+                    </Field>
+                  ) : null}
+
+                  {uses.distanceRate ? (
+                    <Field
+                      label={`Estimated distance (${distanceUnit})`}
+                      hint="Optional. Used to show the customer a likely figure; never charged."
+                    >
+                      <Input
+                        value={estimatedDistance}
+                        inputMode="numeric"
+                        placeholder="Unknown"
+                        onChange={(event) => setEstimatedDistance(event.target.value)}
+                      />
+                    </Field>
+                  ) : null}
                   <Field label="Deposit" hint="Held, then returned. Never counted as revenue.">
                     <Input
                       value={deposit}
@@ -727,24 +919,41 @@ export function RentalNewPage() {
             <CardHeader title="Quote" />
             <CardBody>
               {days > 0 ? (
-                <QuoteSummary
-                  quote={quote}
-                  locale={locale}
-                  depositMinor={depositMinor}
-                  taxLabel={taxLabel || settings?.tax_label || null}
-                  onRemoveLine={(index) =>
-                    setExtraLines((current) =>
-                      current.filter((_, position) => position !== index - 1),
-                    )
-                  }
-                  // The hire itself is derived from the period and the rate;
-                  // removing it by hand would leave a contract that charges for
-                  // extras and nothing for the car.
-                  isRemovable={(index) => index > 0}
-                />
+                <>
+                  <QuoteSummary
+                    quote={quote}
+                    locale={locale}
+                    depositMinor={depositMinor}
+                    taxLabel={taxLabel || settings?.tax_label || null}
+                    onRemoveLine={(index) =>
+                      setExtraLines((current) =>
+                        current.filter((_, position) => position !== index - 1),
+                      )
+                    }
+                    // The hire itself is derived from the period and the rate;
+                    // removing it by hand would leave a contract that charges for
+                    // extras and nothing for the car.
+                    isRemovable={(index) => index > 0}
+                  />
+
+                  {/*
+                  Below the total, deliberately. The distance charge is not
+                  part of the total and must not look like it is: for a
+                  usage-based hire the total above is what is owed TODAY, and
+                  this is what the odometer will add.
+                */}
+                  <div className="mt-3">
+                    <DistanceSummary
+                      position={distance}
+                      locale={locale}
+                      currency={currency}
+                      showCaveat
+                    />
+                  </div>
+                </>
               ) : (
                 <p className="text-ink-subtle text-[0.8125rem]">
-                  Set the period and the daily rate to see what this contract comes to.
+                  Set the period and the rate to see what this contract comes to.
                 </p>
               )}
             </CardBody>

@@ -45,6 +45,11 @@ const VEHICLE: VehicleRow = {
   billable_days: 4,
   quoted_total_minor: 18000,
   is_available: true,
+  pricing_model: 'daily',
+  base_charge_minor: 0,
+  distance_rate_minor: 0,
+  included_distance: 0,
+  distance_unit: 'km',
 }
 
 function depsFor(

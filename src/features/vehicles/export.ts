@@ -1,3 +1,4 @@
+import { PRICING_MODEL_LABELS } from '@/features/rentals/distance-pricing'
 import { csvMoney, csvNumber, csvText } from '@/features/reports/csv'
 import {
   evaluateVehicleServicing,
@@ -146,6 +147,15 @@ const HEADERS = [
   'Notes',
   'Created',
   'Archived',
+  /*
+   * APPENDED, never inserted. A spreadsheet built on last month's export
+   * reads these columns by position, so a new one goes on the end even
+   * though it would read better beside the daily rate.
+   */
+  'Pricing model',
+  'Starting charge',
+  'Distance rate',
+  'Included distance',
 ] as const
 
 export function buildVehiclesCsv(
@@ -195,6 +205,10 @@ export function exportVehicles(
     csvText(row.notes),
     csvInstant(row.created_at),
     csvInstant(row.archived_at),
+    PRICING_MODEL_LABELS[row.pricing_model],
+    csvMoney(row.base_charge_minor, row.currency),
+    csvMoney(row.distance_rate_minor, row.currency),
+    row.included_distance === 0 ? '' : String(row.included_distance),
   ])
 
   return buildExportFile(context, 'vehicles', 'Fleet', HEADERS, body)

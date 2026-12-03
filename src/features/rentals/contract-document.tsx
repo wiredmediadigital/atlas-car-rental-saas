@@ -6,6 +6,7 @@ import { formatDate, formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import type { ContractSnapshot } from '@/types/database'
 
+import { describePricing, usageCaveat } from './distance-pricing'
 import { CHARGE_KIND_LABELS, formatTaxRate } from './pricing'
 
 /**
@@ -189,7 +190,50 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
   const zone = { locale, timeZone: agency.time_zone || 'UTC' }
   const cash = (minor: number) => formatMoney(minor, pricing.currency, { locale })
 
+  /*
+   * How the hire is priced, stated before the policies.
+   *
+   * It goes in front of the free-text policies deliberately: the mileage
+   * policy is prose somebody wrote once, and this is the arithmetic the
+   * customer will actually be billed on. A contract issued before WP5A has no
+   * pricing block, which is correct — it was a daily hire with unlimited
+   * distance, and that is what the fallback says.
+   */
+  const pricingTerms = snapshot.terms_pricing
+  const pricingDisclosure: ReadonlyArray<[string, string]> =
+    pricingTerms === undefined || !pricingTerms.usage_based
+      ? []
+      : [
+          [
+            'How this hire is priced',
+            describePricing(
+              {
+                pricingModel: pricingTerms.pricing_model,
+                dailyRateMinor: rental.daily_rate_minor,
+                baseChargeMinor: pricingTerms.base_charge_minor,
+                distanceRateMinor: pricingTerms.distance_rate_minor,
+                includedDistance: pricingTerms.included_distance,
+              },
+              pricingTerms.distance_unit,
+              cash,
+            ),
+          ],
+          ...(pricingTerms.estimated_distance === null
+            ? []
+            : ([
+                [
+                  'Estimated distance',
+                  `${pricingTerms.estimated_distance} ${pricingTerms.distance_unit}. An estimate only — the charge follows the odometer.`,
+                ],
+              ] as ReadonlyArray<[string, string]>)),
+          [
+            'Final distance charge',
+            usageCaveat(pricingTerms.pricing_model, pricingTerms.distance_unit) ?? '',
+          ],
+        ]
+
   const policies: ReadonlyArray<[string, string | null]> = [
+    ...pricingDisclosure,
     ['Fuel', terms.fuel_policy],
     ['Mileage', terms.mileage_policy],
     ['Late return', terms.late_return_policy],

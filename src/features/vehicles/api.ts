@@ -4,6 +4,7 @@ import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import type {
   FleetStatusCountsRow,
   FuelType,
+  RentalPricingModel,
   TablesInsert,
   TablesUpdate,
   Vehicle,
@@ -254,6 +255,10 @@ interface VehicleWritePayload {
   seats: number | null
   odometer: number
   daily_rate_minor: number
+  pricing_model: RentalPricingModel
+  base_charge_minor: number
+  distance_rate_minor: number
+  included_distance: number
   public_booking_enabled: boolean
   currency: string
   insurance_expires_on: string | null
@@ -288,6 +293,10 @@ function toRow(values: VehicleFormValues): VehicleWritePayload {
     seats: values.seats,
     odometer: values.odometer,
     daily_rate_minor: values.dailyRate,
+    pricing_model: values.pricingModel,
+    base_charge_minor: values.baseCharge,
+    distance_rate_minor: values.distanceRate,
+    included_distance: values.includedDistance,
     currency: values.currency,
     public_booking_enabled: values.publicBookingEnabled,
     insurance_expires_on: values.insuranceExpiresOn,

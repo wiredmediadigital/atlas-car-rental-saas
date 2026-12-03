@@ -84,6 +84,39 @@ export const TRANSMISSION_OPTIONS = [
 export function buildVehicleSchema(currency: string, now: Date = new Date()) {
   const years = modelYearRange(now)
 
+  /**
+   * An amount field, in the agency's currency.
+   *
+   * The daily rate had this inline; the pricing models added three more
+   * amounts, and three slightly different versions of the same validation is
+   * how one of them ends up accepting a negative.
+   *
+   * Blank reads as zero for the pricing fields. A model that does not use a
+   * field leaves it empty, and an empty box that means "not applicable" must
+   * not be an error the operator has to clear.
+   */
+  const amountField = (label: string, options: { blankIsZero?: boolean } = {}) =>
+    z
+      .string()
+      .trim()
+      .transform((value, ctx) => {
+        if (value === '') {
+          if (options.blankIsZero) return 0
+          ctx.addIssue({ code: 'custom', message: `Enter ${label}, or 0.` })
+          return z.NEVER
+        }
+        const minor = parseMoneyToMinor(value, currency)
+        if (minor === null) {
+          ctx.addIssue({ code: 'custom', message: 'Enter an amount, for example 450 or 450.00.' })
+          return z.NEVER
+        }
+        if (minor < 0) {
+          ctx.addIssue({ code: 'custom', message: `${label} cannot be negative.` })
+          return z.NEVER
+        }
+        return minor
+      })
+
   const dailyRate = z
     .string()
     .trim()
@@ -100,6 +133,24 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
       }
       return minor
     })
+
+  /** A whole number of distance units. Blank means none. */
+  const distanceField = (label: string) =>
+    z
+      .string()
+      .trim()
+      .transform((value, ctx) => {
+        if (value === '') return 0
+        if (!/^\d+$/.test(value)) {
+          ctx.addIssue({ code: 'custom', message: `${label} must be a whole number.` })
+          return z.NEVER
+        }
+        if (Number(value) > 9_999_999) {
+          ctx.addIssue({ code: 'custom', message: `${label} looks too large.` })
+          return z.NEVER
+        }
+        return Number(value)
+      })
 
   return z
     .object({
@@ -158,6 +209,21 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
       currency: z.string().refine(isValidCurrencyCode, 'Choose a currency.'),
 
       /*
+       * How this vehicle is hired. Per vehicle, deliberately: a fleet may run
+       * passenger cars on a daily rate and vans on distance at the same time,
+       * and an agency-wide setting would make that impossible.
+       *
+       * Defaulted so an import without the column, and every vehicle that
+       * already exists, keeps the behaviour Pevvy has always had.
+       */
+      pricingModel: z
+        .enum(['daily', 'base_distance', 'daily_distance', 'daily_included', 'base_included'])
+        .default('daily'),
+      baseCharge: amountField('a starting charge', { blankIsZero: true }),
+      distanceRate: amountField('a distance rate', { blankIsZero: true }),
+      includedDistance: distanceField('The included distance'),
+
+      /*
        * Whether this car may be requested from the agency's public booking
        * page. Off for every new vehicle: an agency that switches the page on
        * chooses what appears on it, one car at a time, and nothing is
@@ -186,6 +252,71 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
           message: 'A plate must contain at least one letter or digit.',
         })
       }
+
+      /*
+       * The same rule as the vehicles_pricing_model_shape constraint, said
+       * here so the operator gets it on the field rather than as a database
+       * refusal. The constraint is the trust boundary; this is the manners.
+       *
+       * A model that charges for distance needs a rate: without one the
+       * vehicle would look like it bills for mileage and silently never would,
+       * which is the sort of thing nobody notices until the month's takings
+       * are short.
+       */
+      const uses = {
+        dailyRate:
+          values.pricingModel === 'daily' ||
+          values.pricingModel === 'daily_distance' ||
+          values.pricingModel === 'daily_included',
+        baseCharge:
+          values.pricingModel === 'base_distance' || values.pricingModel === 'base_included',
+        distanceRate: values.pricingModel !== 'daily',
+        includedDistance:
+          values.pricingModel === 'daily_included' || values.pricingModel === 'base_included',
+      }
+
+      if (!uses.dailyRate && values.dailyRate > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['dailyRate'],
+          message: 'This pricing model charges a starting amount, not a daily rate.',
+        })
+      }
+      if (!uses.baseCharge && values.baseCharge > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseCharge'],
+          message: 'This pricing model does not use a starting charge.',
+        })
+      }
+      if (!uses.distanceRate && values.distanceRate > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['distanceRate'],
+          message: 'This pricing model includes unlimited distance.',
+        })
+      }
+      if (!uses.includedDistance && values.includedDistance > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['includedDistance'],
+          message: 'This pricing model has no included distance allowance.',
+        })
+      }
+      if (uses.distanceRate && values.distanceRate === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['distanceRate'],
+          message: 'Enter the rate charged for each unit of distance.',
+        })
+      }
+      if (uses.baseCharge && values.baseCharge === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['baseCharge'],
+          message: 'Enter the starting charge, or choose a daily pricing model.',
+        })
+      }
     })
 }
 
@@ -207,6 +338,10 @@ export function emptyVehicleForm(currency: string): VehicleFormInput {
     seats: '',
     odometer: '0',
     dailyRate: '',
+    pricingModel: 'daily',
+    baseCharge: '',
+    distanceRate: '',
+    includedDistance: '',
     currency,
     publicBookingEnabled: false,
     insuranceExpiresOn: '',

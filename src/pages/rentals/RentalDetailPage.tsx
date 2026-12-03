@@ -48,6 +48,8 @@ import { DepositPanel } from '@/features/rentals/components/DepositPanel'
 import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
 import { useTeamMembers } from '@/features/team/queries'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
+import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
+import { distancePosition } from '@/features/rentals/distance-pricing'
 import { QuoteTotals } from '@/features/rentals/components/QuoteSummary'
 import {
   OverdueBadge,
@@ -711,6 +713,36 @@ export function RentalDetailPage() {
                 locale={locale}
                 depositMinor={rental.deposit_minor}
                 taxLabel={rental.tax_label}
+              />
+
+              {/*
+                After the return this restates a charge that is already in the
+                total above, which is the point: the breakdown says how that
+                figure was reached — distance driven, what was included, the
+                agreed rate — so a customer querying it gets an answer rather
+                than a number.
+
+                Before the return it is an estimate and sits outside the
+                total, marked as one.
+              */}
+              <DistanceSummary
+                position={distancePosition({
+                  terms: {
+                    pricingModel: rental.pricing_model,
+                    dailyRateMinor: rental.daily_rate_minor,
+                    baseChargeMinor: rental.base_charge_minor,
+                    distanceRateMinor: rental.distance_rate_minor,
+                    includedDistance: rental.included_distance,
+                  },
+                  billableDays: rental.billable_days ?? 0,
+                  unit: rental.distance_unit,
+                  pickupOdometer: rental.pickup_odometer,
+                  returnOdometer: rental.return_odometer,
+                  estimatedDistance: rental.estimated_distance,
+                })}
+                locale={locale}
+                currency={rental.currency}
+                showCaveat={rental.return_odometer === null}
               />
 
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (

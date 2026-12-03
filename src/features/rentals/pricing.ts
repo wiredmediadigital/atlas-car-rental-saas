@@ -62,6 +62,7 @@ export const CHARGE_KIND_LABELS: Readonly<Record<RentalChargeKind, string>> = {
   adjustment: 'Adjustment',
   discount: 'Discount',
   cancellation_fee: 'Cancellation fee',
+  distance: 'Distance',
   other: 'Other',
 }
 
@@ -91,6 +92,9 @@ export const CHARGE_KIND_PLACEHOLDERS: Readonly<Record<RentalChargeKind, string>
   adjustment: 'Agreed reduction',
   discount: 'Returning customer',
   cancellation_fee: 'Kept when the booking was called off',
+  // Never typed by anybody: the posting trigger writes this line's description
+  // from the odometer. Present because the record must be total.
+  distance: 'Worked out from the odometer',
   other: 'Toll charges',
 }
 

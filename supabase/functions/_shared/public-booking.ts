@@ -98,6 +98,11 @@ export interface VehicleRow {
   billable_days: number
   quoted_total_minor: number
   is_available: boolean
+  pricing_model: string
+  base_charge_minor: number
+  distance_rate_minor: number
+  included_distance: number
+  distance_unit: string
 }
 
 export interface BookingDeps {
@@ -393,6 +398,18 @@ export interface PublicVehicle {
   billableDays: number
   quotedTotalMinor: number
   isAvailable: boolean
+  /**
+   * How the hire is priced, so the page can say so.
+   *
+   * `quotedTotalMinor` is the TIME part only — a starting charge, or days at
+   * a rate. For anything but `daily` it is not the final price and the page
+   * must not present it as one.
+   */
+  pricingModel: string
+  baseChargeMinor: number
+  distanceRateMinor: number
+  includedDistance: number
+  distanceUnit: string
 }
 
 /**
@@ -487,6 +504,11 @@ export async function serveBooking(
       billableDays: vehicle.billable_days,
       quotedTotalMinor: Number(vehicle.quoted_total_minor),
       isAvailable: vehicle.is_available,
+      pricingModel: vehicle.pricing_model ?? 'daily',
+      baseChargeMinor: Number(vehicle.base_charge_minor ?? 0),
+      distanceRateMinor: Number(vehicle.distance_rate_minor ?? 0),
+      includedDistance: Number(vehicle.included_distance ?? 0),
+      distanceUnit: vehicle.distance_unit ?? 'km',
     })),
   }
 

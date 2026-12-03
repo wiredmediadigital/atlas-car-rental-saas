@@ -32,6 +32,11 @@ const VEHICLE: PublicVehicle = {
   billableDays: 3,
   quotedTotalMinor: 13500,
   isAvailable: true,
+  pricingModel: 'daily',
+  baseChargeMinor: 0,
+  distanceRateMinor: 0,
+  includedDistance: 0,
+  distanceUnit: 'km',
 }
 
 function page(overrides: Partial<PublicBookingPage> = {}): PublicBookingPage {
