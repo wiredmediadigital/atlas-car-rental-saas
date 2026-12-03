@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { cpus } from 'node:os'
 import { fileURLToPath, URL } from 'node:url'
 
 import packageJson from './package.json' with { type: 'json' }
@@ -19,6 +20,35 @@ import { PRODUCT_BRAND } from './src/lib/config/brand.ts'
  * put a literal "%VITE_APP_NAME%" in the browser tab; this plugin applies the
  * same fallback `getAppName()` already uses in src/lib/config/env.ts instead.
  */
+/**
+ * How many test workers may run at once.
+ *
+ * 84 of the test files boot a PostgreSQL (WASM) instance and replay the whole
+ * migration chain, taking around thirty seconds and a lot of memory each.
+ * vitest's default is one worker per core bar one — eleven here — and under
+ * that much concurrent pressure a worker can miss vitest's hardcoded
+ * sixty-second start timeout. The file it was assigned then never runs, and
+ * vitest still exits 0.
+ *
+ * That happened twice in four runs during the WP5A cycle, each time taking
+ * different files out of a suite that reported every test passing.
+ * `scripts/check-test-files-ran.mjs` now makes it loud rather than silent; this
+ * cap makes it rare. Both, because a verification chain for a financial
+ * application should not be a coin toss.
+ *
+ * Half the cores, floor two. `VITEST_MAX_THREADS` overrides it for a machine
+ * or a CI runner shaped differently from this one.
+ *
+ * Set through the pool-agnostic `maxWorkers` rather than `poolOptions.threads`,
+ * because vitest's default pool is forks and a threads-only cap would be
+ * silently ignored — which reads as solved while changing nothing.
+ */
+function maxTestThreads(): number {
+  const override = Number(process.env.VITEST_MAX_THREADS)
+  if (Number.isInteger(override) && override > 0) return override
+  return Math.max(2, Math.floor(cpus().length / 2))
+}
+
 function htmlAppNamePlugin(appName: string): Plugin {
   return {
     name: 'atlas-html-app-name',
@@ -109,6 +139,7 @@ export default defineConfig(({ mode }) => {
       testTimeout: 30_000,
       hookTimeout: 180_000,
       restoreMocks: true,
+      maxWorkers: maxTestThreads(),
     },
   }
 })

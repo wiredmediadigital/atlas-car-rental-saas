@@ -92,3 +92,147 @@ export function describeMissingFiles(missing) {
     'it is too heavy to start alongside the others.',
   ].join('\n')
 }
+
+/* ------------------------------------------------------------------------ *
+ * Three more ways a green run can be hiding something.
+ *
+ * The check above answers "did every file run". These answer "did every file
+ * that ran actually execute anything", "does the run's own report contradict
+ * its passing count", and "did coverage change without anyone saying so".
+ * ------------------------------------------------------------------------ */
+
+/** An assertion status that means the test was not executed. */
+const NOT_EXECUTED = new Set(['skipped', 'pending', 'todo'])
+
+/** The run's shape, counted from the reporter rather than from its own totals. */
+export function summarizeRun(report) {
+  const files = Array.isArray(report?.testResults) ? report.testResults : []
+  return {
+    files: files.length,
+    tests: Number(report?.numTotalTests ?? 0),
+    passed: Number(report?.numPassedTests ?? 0),
+    failed: Number(report?.numFailedTests ?? 0),
+    pending: Number(report?.numPendingTests ?? 0),
+    todo: Number(report?.numTodoTests ?? 0),
+  }
+}
+
+/**
+ * Files the reporter listed but which executed no test: empty files, and files
+ * whose every test is skipped or todo. Such a file passes the did-it-run check
+ * and the suite still goes green, so it has to be named separately.
+ *
+ * `allowed` are the paths the baseline records as deliberately silent.
+ */
+export function findSilentTestFiles(report, root, allowed = []) {
+  const files = Array.isArray(report?.testResults) ? report.testResults : []
+  const windows = /^[a-zA-Z]:[\/]/.test(root)
+  const key = (path) => {
+    const normal = normalizeTestPath(path, root)
+    return windows ? normal.toLowerCase() : normal
+  }
+  const permitted = new Set(allowed.map(key))
+  return files
+    .filter((file) => {
+      const results = Array.isArray(file?.assertionResults) ? file.assertionResults : []
+      const executed = results.filter((r) => !NOT_EXECUTED.has(r?.status))
+      return executed.length === 0 && !permitted.has(key(file?.name ?? ''))
+    })
+    .map((file) => normalizeTestPath(file?.name ?? '', root))
+    .sort()
+}
+
+/**
+ * Everything wrong with the run that its passing count does not reveal: a run
+ * vitest did not call successful, a failed file whose assertions all passed
+ * (an error raised outside any test), and totals that do not add up.
+ */
+export function findRunProblems(report) {
+  if (!Array.isArray(report?.testResults)) {
+    return ['The report has no "testResults" array, so nothing about the run can be trusted.']
+  }
+  const problems = []
+  const summary = summarizeRun(report)
+
+  if (report.success !== true) {
+    problems.push('vitest did not report the run as successful.')
+  }
+  if (summary.failed > 0) {
+    problems.push(`${summary.failed} test${summary.failed === 1 ? '' : 's'} failed.`)
+  }
+  if (summary.files === 0 || summary.tests === 0) {
+    problems.push('No tests ran at all.')
+  }
+
+  const failedWholeFiles = report.testResults
+    .filter((file) => {
+      if (file?.status !== 'failed') return false
+      const results = Array.isArray(file?.assertionResults) ? file.assertionResults : []
+      return results.every((r) => r?.status !== 'failed')
+    })
+    .map((file) => file?.name)
+  for (const name of failedWholeFiles) {
+    problems.push(
+      `${name} failed as a whole while every test in it passed — an error was raised outside the tests.`,
+    )
+  }
+
+  const accounted = summary.passed + summary.failed + summary.pending + summary.todo
+  if (summary.tests > 0 && accounted !== summary.tests) {
+    problems.push(
+      `The test counts do not add up: ${accounted} accounted for against ${summary.tests} reported.`,
+    )
+  }
+  return problems
+}
+
+/** How far the run is from the recorded baseline, in either direction. */
+export function findBaselineDrift(summary, baseline) {
+  if (!baseline) return []
+  const drift = []
+  for (const what of ['files', 'tests']) {
+    const expected = Number(baseline[what])
+    if (!Number.isFinite(expected)) continue
+    if (summary[what] !== expected) drift.push({ what, expected, actual: summary[what] })
+  }
+  return drift
+}
+
+/** The failure message for silent files: names each and says how to allow one. */
+export function describeSilentTestFiles(silent) {
+  const noun = silent.length === 1 ? 'test file' : 'test files'
+  return [
+    `${silent.length} ${noun} executed no test, so the gate cannot call this a pass:`,
+    ...silent.map((file) => `  - ${file}`),
+    '',
+    'The file ran, but every test in it was skipped or todo, or it contains none.',
+    'A suite goes green either way, which is exactly the case this check exists for.',
+    'If the skip is deliberate, record the path in "filesAllowedToSkipEveryTest" in',
+    'scripts/test-baseline.json, so the decision is written down rather than inferred.',
+  ].join('\n')
+}
+
+/** The failure message for run problems. */
+export function describeRunProblems(problems) {
+  return [
+    `The test run reported ${problems.length} problem${problems.length === 1 ? '' : 's'} that its passing count does not show:`,
+    ...problems.map((problem) => `  - ${problem}`),
+    '',
+    'A passing count answers "did anything fail", not "did the run hold together".',
+  ].join('\n')
+}
+
+/** The failure message for baseline drift, in whichever direction it moved. */
+export function describeBaselineDrift(drift, baselinePath) {
+  return [
+    'The size of the suite has changed and nothing accounts for it:',
+    ...drift.map(
+      ({ what, expected, actual }) =>
+        `  - ${what}: ${expected} recorded, ${actual} in this run (${actual > expected ? '+' : ''}${actual - expected})`,
+    ),
+    '',
+    'Growth is not a failure, but it has to be deliberate. If this change is intended,',
+    `update ${baselinePath} in the same commit that makes it, so every change in how`,
+    'much is covered is accounted for by someone rather than discovered later.',
+  ].join('\n')
+}

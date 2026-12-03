@@ -1,9 +1,20 @@
 /**
- * Fails when a test file that exists did not run.
+ * Fails when a green test run is hiding something.
  *
- * Reads the JSON report vitest wrote (see scripts/run-tests.mjs) and compares
- * it with the files TEST_INCLUDE matches. Exit codes: 0 all ran, 1 some did
- * not, 2 the report is missing or unreadable (the check cannot vouch for the run).
+ * Reads the JSON report vitest wrote (see scripts/run-tests.mjs) and asks four
+ * questions a passing count cannot answer:
+ *
+ *   1. Did every test file that exists actually run?   (a worker can fail to
+ *      start, taking its file out of the run, while vitest still exits 0)
+ *   2. Did every file that ran execute at least one test?  (a wholly skipped
+ *      or empty file still goes green)
+ *   3. Does the report contradict itself?  (a file failed as a whole, counts
+ *      that do not add up, a run vitest did not call successful)
+ *   4. Has the size of the suite changed without anyone accounting for it?
+ *      (scripts/test-baseline.json)
+ *
+ * Exit codes: 0 all four pass, 1 one or more failed, 2 the report is missing
+ * or unreadable (the check cannot vouch for the run either way).
  *
  *   node scripts/check-test-files-ran.mjs
  */
@@ -13,10 +24,22 @@ import { fileURLToPath } from 'node:url'
 
 import { globSync } from 'tinyglobby'
 
-import { describeMissingFiles, findMissingTestFiles, RESULTS_FILE } from './test-files-ran-lib.mjs'
+import {
+  describeBaselineDrift,
+  describeMissingFiles,
+  describeRunProblems,
+  describeSilentTestFiles,
+  findBaselineDrift,
+  findMissingTestFiles,
+  findRunProblems,
+  findSilentTestFiles,
+  RESULTS_FILE,
+  summarizeRun,
+} from './test-files-ran-lib.mjs'
 import { TEST_EXCLUDE, TEST_INCLUDE } from './test-include.mjs'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const BASELINE_FILE = 'scripts/test-baseline.json'
 
 /** Files on disk that match the include globs, as the root-relative paths vitest would pick up. */
 function existingTestFiles() {
@@ -26,13 +49,16 @@ function existingTestFiles() {
   })
 }
 
-/** Files the JSON reporter says it reported on. */
-function ranTestFiles(resultsPath) {
-  const report = JSON.parse(readFileSync(resultsPath, 'utf8'))
-  if (!Array.isArray(report.testResults)) {
-    throw new Error('no "testResults" array')
+/** The recorded baseline, or null when there is none to compare against. */
+function readBaseline() {
+  const path = resolve(ROOT, BASELINE_FILE)
+  if (!existsSync(path)) return null
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch (error) {
+    console.error(`Test-run check: could not read ${BASELINE_FILE} (${error.message}).`)
+    return null
   }
-  return report.testResults.map((result) => result.name)
 }
 
 export function checkTestFilesRan() {
@@ -43,20 +69,53 @@ export function checkTestFilesRan() {
     )
     return 2
   }
-  let ran
+  let report
   try {
-    ran = ranTestFiles(resultsPath)
+    report = JSON.parse(readFileSync(resultsPath, 'utf8'))
+    if (!Array.isArray(report.testResults)) throw new Error('no "testResults" array')
   } catch (error) {
     console.error(`Test-file check: could not read ${RESULTS_FILE} (${error.message}).`)
     return 2
   }
+
+  const baseline = readBaseline()
   const existing = existingTestFiles()
-  const missing = findMissingTestFiles(existing, ran, ROOT)
+  const summary = summarizeRun(report)
+  let failed = false
+
+  const missing = findMissingTestFiles(
+    existing,
+    report.testResults.map((result) => result.name),
+    ROOT,
+  )
   if (missing.length > 0) {
     console.error(`\n${describeMissingFiles(missing)}`)
-    return 1
+    failed = true
   }
-  console.log(`Test-file check: all ${existing.length} test files ran.`)
+
+  const silent = findSilentTestFiles(report, ROOT, baseline?.filesAllowedToSkipEveryTest ?? [])
+  if (silent.length > 0) {
+    console.error(`\n${describeSilentTestFiles(silent)}`)
+    failed = true
+  }
+
+  const problems = findRunProblems(report)
+  if (problems.length > 0) {
+    console.error(`\n${describeRunProblems(problems)}`)
+    failed = true
+  }
+
+  const drift = findBaselineDrift(summary, baseline)
+  if (drift.length > 0) {
+    console.error(`\n${describeBaselineDrift(drift, BASELINE_FILE)}`)
+    failed = true
+  }
+
+  if (failed) return 1
+  console.log(
+    `Test-run check: all ${existing.length} test files ran, ${summary.tests} tests executed, ` +
+      `report consistent, baseline accounted for.`,
+  )
   return 0
 }
 

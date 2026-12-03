@@ -325,10 +325,13 @@ describe('posting the actual usage charge', () => {
     )
     await driveIt(rental, 10_000, 10_150)
 
-    const [row] = await db.sql<{ subtotal_minor: string; extras_minor: string; total_minor: string }>(
-      `select subtotal_minor, extras_minor, total_minor from public.rentals where id = $1`,
-      [rental],
-    )
+    const [row] = await db.sql<{
+      subtotal_minor: string
+      extras_minor: string
+      total_minor: string
+    }>(`select subtotal_minor, extras_minor, total_minor from public.rentals where id = $1`, [
+      rental,
+    ])
     expect(Number(row!.subtotal_minor)).toBe(5_000)
     expect(Number(row!.extras_minor)).toBe(16_350)
     expect(Number(row!.total_minor)).toBe(21_350)
@@ -424,7 +427,10 @@ describe('nobody writes a distance charge by hand', () => {
         /worked out from the odometer/i,
       )
       await s.expectRejection(
-        () => s.sql(`update public.rental_line_items set amount_minor = 1 where id = $1`, [existing!.id]),
+        () =>
+          s.sql(`update public.rental_line_items set amount_minor = 1 where id = $1`, [
+            existing!.id,
+          ]),
         /worked out from the odometer/i,
       )
       await s.expectRejection(
@@ -560,9 +566,10 @@ describe('the agreed pricing snapshot', () => {
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
 
-    await db.sql(`update public.organization_settings set distance_unit = 'mi' where organization_id = $1`, [
-      organizationId,
-    ])
+    await db.sql(
+      `update public.organization_settings set distance_unit = 'mi' where organization_id = $1`,
+      [organizationId],
+    )
 
     const [row] = await db.sql<{ distance_unit: string }>(
       `select distance_unit from public.rentals where id = $1`,
@@ -574,10 +581,32 @@ describe('the agreed pricing snapshot', () => {
 
 describe('the vehicle price list refuses a configuration that means nothing', () => {
   it.each([
-    ['a daily vehicle carrying a distance rate', { model: 'daily', dailyRateMinor: 7_500, distanceRateMinor: 109 }],
-    ['a daily vehicle carrying an allowance', { model: 'daily', dailyRateMinor: 7_500, includedDistance: 200 }],
-    ['a starting-charge vehicle also charging a daily rate', { model: 'base_distance', dailyRateMinor: 7_500, baseChargeMinor: 2_500, distanceRateMinor: 109 }],
-    ['a daily-plus-distance vehicle carrying a starting charge', { model: 'daily_distance', dailyRateMinor: 2_500, baseChargeMinor: 2_500, distanceRateMinor: 109 }],
+    [
+      'a daily vehicle carrying a distance rate',
+      { model: 'daily', dailyRateMinor: 7_500, distanceRateMinor: 109 },
+    ],
+    [
+      'a daily vehicle carrying an allowance',
+      { model: 'daily', dailyRateMinor: 7_500, includedDistance: 200 },
+    ],
+    [
+      'a starting-charge vehicle also charging a daily rate',
+      {
+        model: 'base_distance',
+        dailyRateMinor: 7_500,
+        baseChargeMinor: 2_500,
+        distanceRateMinor: 109,
+      },
+    ],
+    [
+      'a daily-plus-distance vehicle carrying a starting charge',
+      {
+        model: 'daily_distance',
+        dailyRateMinor: 2_500,
+        baseChargeMinor: 2_500,
+        distanceRateMinor: 109,
+      },
+    ],
   ])('refuses %s', async (_label, t) => {
     await db.expectRejection(() => makeVehicle(t as Terms), /vehicles_pricing_model_shape/i)
   })
@@ -588,7 +617,13 @@ describe('the vehicle price list refuses a configuration that means nothing', ()
       /check constraint/i,
     )
     await db.expectRejection(
-      () => makeVehicle({ model: 'base_included', baseChargeMinor: 100, distanceRateMinor: 1, includedDistance: -5 }),
+      () =>
+        makeVehicle({
+          model: 'base_included',
+          baseChargeMinor: 100,
+          distanceRateMinor: 1,
+          includedDistance: -5,
+        }),
       /check constraint/i,
     )
   })
