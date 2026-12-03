@@ -571,12 +571,20 @@ export function useCancelRental(rentalId: string) {
  * organization prefix is invalidated rather than the rentals subtree: the
  * customer's money section is reading the other half of this.
  */
+export interface MoveToAccountVariables {
+  readonly amountMinor: number
+  readonly idempotencyKey: string
+}
+
 export function useMoveToAccount(rentalId: string) {
   const organization = useOrganization()
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (amountMinor: number) => moveRentalMoneyToAccount(rentalId, amountMinor),
+    // The key travels in the variables so a react-query retry reuses it;
+    // minting one inside would be new each attempt, which is the same as none.
+    mutationFn: ({ amountMinor, idempotencyKey }: MoveToAccountVariables) =>
+      moveRentalMoneyToAccount(rentalId, amountMinor, idempotencyKey),
     onSuccess: () => client.invalidateQueries({ queryKey: ['organization', organization.id] }),
   })
 }

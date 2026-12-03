@@ -259,14 +259,22 @@ export function useRecordCustomerCredit(customerId: string) {
 }
 
 export function useApplyCustomerCredit(customerId: string) {
-  return useCustomerMoneyMutation(({ rentalId, amountMinor }: ApplyCreditVariables) =>
-    applyCustomerCredit(customerId, rentalId, amountMinor),
+  return useCustomerMoneyMutation(
+    ({ rentalId, amountMinor, idempotencyKey }: ApplyCreditVariables) =>
+      applyCustomerCredit(customerId, rentalId, amountMinor, idempotencyKey),
   )
 }
 
 export interface ApplyCreditVariables {
   readonly rentalId: string
   readonly amountMinor: number
+  /*
+   * Minted once per attempt by the caller, not here. A key generated inside
+   * the mutation would be new on every retry, which is the same as having
+   * none — and react-query retries with the variables it was given, so a key
+   * placed here survives exactly as long as it should.
+   */
+  readonly idempotencyKey: string
 }
 
 export function useCreateCustomer() {

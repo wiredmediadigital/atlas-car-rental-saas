@@ -1180,6 +1180,40 @@ type RentalInvoiceRow = {
   updated_at: string
 }
 
+/**
+ * Which invoice a payment was for.
+ *
+ * Records a decision; the money itself moves through `customer_apply_credit`,
+ * so an invoice's paid figure still comes from its rental and nothing is
+ * counted twice. A reversal is a second row with a negative amount naming
+ * the first — there is no update and no delete.
+ */
+type PaymentAllocationRow = {
+  id: string
+  organization_id: string
+  payment_id: string
+  invoice_id: string
+  /** Positive on an allocation, negative on a reversal. Never zero. */
+  amount_minor: number
+  currency: string
+  reverses_allocation_id: string | null
+  reversal_reason: string | null
+  idempotency_key: string | null
+  created_by: string | null
+  created_at: string
+}
+
+/** One payment, and how much of it is still looking for an invoice. */
+type PaymentReconciliationRow = {
+  payment_id: string
+  customer_id: string | null
+  currency: string
+  amount_minor: number
+  allocated_minor: number
+  unallocated_minor: number
+  status: 'void' | 'unallocated' | 'part_allocated' | 'allocated'
+}
+
 /** One document with its settlement worked out from live payments. */
 type RentalInvoiceDetailRow = {
   id: string
@@ -2801,6 +2835,25 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      payment_allocations: {
+        Row: PaymentAllocationRow
+        // No `updated_at` on this table, so ManagedColumns does not apply:
+        // a row that can never be updated has nothing to stamp.
+        Insert: Insertable<
+          PaymentAllocationRow,
+          'organization_id' | 'payment_id' | 'invoice_id' | 'amount_minor' | 'currency',
+          | 'id'
+          | 'created_at'
+          | 'created_by'
+          | 'reverses_allocation_id'
+          | 'reversal_reason'
+          | 'idempotency_key'
+        >
+        // There is no update path: a trigger refuses every one. The type says
+        // so rather than describing a shape the database will not accept.
+        Update: never
+        Relationships: []
+      }
       rental_invoices: {
         Row: RentalInvoiceRow
         Insert: Insertable<
@@ -3154,6 +3207,27 @@ export interface Database {
       }
     }
     Functions: {
+      payment_allocate: {
+        Args: {
+          p_payment_id: string
+          p_invoice_id: string
+          p_amount_minor: number
+          p_idempotency_key: string | null
+        }
+        Returns: PaymentAllocationRow
+      }
+      payment_allocation_reverse: {
+        Args: { p_allocation_id: string; p_reason: string }
+        Returns: PaymentAllocationRow
+      }
+      payment_reconciliation: {
+        Args: { p_payment_id: string }
+        Returns: PaymentReconciliationRow[]
+      }
+      invoice_allocations: {
+        Args: { p_invoice_id: string }
+        Returns: PaymentAllocationRow[]
+      }
       rental_invoice_draft: {
         Args: { p_rental_id: string }
         Returns: RentalInvoiceRow
@@ -3307,7 +3381,12 @@ export interface Database {
         Returns: PaymentRow
       }
       customer_apply_credit: {
-        Args: { p_customer_id: string; p_rental_id: string; p_amount_minor: number }
+        Args: {
+          p_customer_id: string
+          p_rental_id: string
+          p_amount_minor: number
+          p_idempotency_key: string | null
+        }
         Returns: PaymentRow
       }
       find_customer_duplicates: {
@@ -3834,7 +3913,7 @@ export interface Database {
         Returns: RentalRow
       }
       rental_move_to_account: {
-        Args: { p_rental_id: string; p_amount_minor: number }
+        Args: { p_rental_id: string; p_amount_minor: number; p_idempotency_key: string | null }
         Returns: PaymentRow
       }
       rental_set_cancellation_fee: {
@@ -4059,6 +4138,7 @@ export type RentalLineItemWithDeposit =
 export type RentalPricingAmendment = Tables<'rental_pricing_amendments'>
 export type RentalContract = Tables<'rental_contracts'>
 export type RentalInvoice = Tables<'rental_invoices'>
+export type PaymentAllocation = Tables<'payment_allocations'>
 export type RentalConditionPhoto = Tables<'rental_condition_photos'>
 export type RentalDriver = Tables<'rental_drivers'>
 export type RentalBoardEntry = Database['public']['Views']['rental_board']['Row']

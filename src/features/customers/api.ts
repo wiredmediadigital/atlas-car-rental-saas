@@ -475,16 +475,25 @@ export async function recordCustomerCredit(
   return firstPayment(data)
 }
 
-/** Puts money held on the account against one of the customer's bookings. */
+/**
+ * Puts money held on the account against one of the customer's bookings.
+ *
+ * The key is required rather than optional. Without one this call failed
+ * closed on its own balance cap when retried, so an operator who lost the
+ * connection was shown an error for a credit that had in fact been applied —
+ * and the obvious response, doing it again by hand, applied it twice.
+ */
 export async function applyCustomerCredit(
   customerId: string,
   rentalId: string,
   amountMinor: number,
+  idempotencyKey: string,
 ): Promise<Payment> {
   const { data, error } = await getSupabaseClient().rpc('customer_apply_credit', {
     p_customer_id: customerId,
     p_rental_id: rentalId,
     p_amount_minor: amountMinor,
+    p_idempotency_key: idempotencyKey,
   })
 
   if (error) throw toAppError(error)

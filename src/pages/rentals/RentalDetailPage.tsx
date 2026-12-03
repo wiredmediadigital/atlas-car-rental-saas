@@ -372,7 +372,7 @@ export function RentalDetailPage() {
     }
 
     try {
-      await moveToAccount.mutateAsync(minor)
+      await moveToAccount.mutateAsync({ amountMinor: minor, idempotencyKey: crypto.randomUUID() })
       toast.success(
         `${money(minor)} kept on account`,
         'It is off this booking and against this customer, ready for their next hire.',

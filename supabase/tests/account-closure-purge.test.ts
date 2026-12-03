@@ -286,16 +286,31 @@ async function seed(agency: Agency): Promise<Seeded> {
     ],
   )
 
-  // An issued invoice, so the purge is asked to empty a table whose delete
-  // trigger refuses every non-draft document. The exemption it relies on is
-  // the transaction-local `app.account_purge` setting, which only
-  // app.organization_purge_data sets and no client can manufacture.
-  await db.sql(
+  // An issued invoice and an allocation against it, so the purge is asked to
+  // empty two tables whose triggers refuse every ordinary delete. Both rely
+  // on the same exemption: the transaction-local `app.account_purge`
+  // setting, which only app.organization_purge_data sets and no client can
+  // manufacture. Inserted directly rather than through the RPCs, because
+  // what is under test is the purge, not how the rows came to exist.
+  const invoice = await one<{ id: string }>(
     `insert into public.rental_invoices
        (organization_id, rental_id, kind, status, version, document_number,
         snapshot, currency, subtotal_minor, tax_minor, total_minor, issued_at)
-     values ($1, $2, 'invoice', 'issued', 1, $3, '{}'::jsonb, 'EUR', 1000, 0, 1000, now())`,
+     values ($1, $2, 'invoice', 'issued', 1, $3, '{}'::jsonb, 'EUR', 1000, 0, 1000, now())
+     returning id`,
     [org, rental.id, `INV-${org.slice(0, 8)}`],
+  )
+  const allocated = await one<{ id: string }>(
+    `insert into public.payments
+       (organization_id, rental_id, customer_id, amount_minor, currency)
+     values ($1, null, $2, 1000, 'EUR') returning id`,
+    [org, customer.id],
+  )
+  await db.sql(
+    `insert into public.payment_allocations
+       (organization_id, payment_id, invoice_id, amount_minor, currency)
+     values ($1, $2, $3, 1000, 'EUR')`,
+    [org, allocated.id, invoice.id],
   )
 
   const category = await one<{ id: string }>(

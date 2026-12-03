@@ -892,10 +892,12 @@ export async function setCancellationFee(rentalId: string, feeMinor: number): Pr
 export async function moveRentalMoneyToAccount(
   rentalId: string,
   amountMinor: number,
+  idempotencyKey: string,
 ): Promise<Payment> {
   const { data, error } = await getSupabaseClient().rpc('rental_move_to_account', {
     p_rental_id: rentalId,
     p_amount_minor: amountMinor,
+    p_idempotency_key: idempotencyKey,
   })
   if (error) throw toAppError(error)
   return firstRow(data)

@@ -131,7 +131,11 @@ export function CustomerCreditDialog({
 
     try {
       if (isApply) {
-        await applyCredit.mutateAsync({ rentalId, amountMinor: minor })
+        await applyCredit.mutateAsync({
+          rentalId,
+          amountMinor: minor,
+          idempotencyKey: crypto.randomUUID(),
+        })
         toast.success('Put against the booking', formatMoney(minor, currency, { locale }))
       } else {
         await record.mutateAsync({

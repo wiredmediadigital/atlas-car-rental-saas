@@ -674,13 +674,18 @@ describe('the gate, structurally', () => {
   // three carry the gate: a restricted agency may read the invoices it has
   // already issued, and may raise no new ones — billing is precisely the
   // subject an unpaid agency must not be able to act on.
-  it('covers 59 write policies and no fewer', async () => {
+  //
+  // Then payment_allocations_insert (20261203100100). There is no update or
+  // delete policy to gate: an allocation is immutable, and the only way to
+  // undo one is a second, negative allocation — which is an insert, and so
+  // is gated by the same policy.
+  it('covers 60 write policies and no fewer', async () => {
     const [row] = await db.sql<{ n: number }>(`
       select count(*)::int as n from pg_policies
       where schemaname = 'public' and cmd <> 'SELECT'
         and coalesce(qual, '') || coalesce(with_check, '') like '%billing_may_write%'
     `)
-    expect(row!.n).toBe(59)
+    expect(row!.n).toBe(60)
   })
 
   it('is not inside app.has_min_role, which guards reads too', async () => {

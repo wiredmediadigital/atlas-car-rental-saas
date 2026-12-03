@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-03. Was 217 files / 4682 tests at d370316; added test-run-integrity (31), qa-totp (24), qa-e2e-target (18), qa-pg-target (13); then the authenticated QA provisioning tools: qa-staging-env (20), qa-auth-admin (17), qa-checkout-target (10); then WP6 rental invoicing: the database layer (47), the PDF documents (15) and the panel (9), plus three generated cases in permission-matrix because PERMISSION_TARGETS gained three invoice entries and that suite runs one test per entry. The concurrency suite under concurrency/ is deliberately outside TEST_INCLUDE and is not counted here.",
-  "files": 227,
-  "tests": 4889,
+  "_recordedFor": "integration/master-roadmap, 2026-12-03. Was 217 files / 4682 tests at d370316. Added the verification-chain tests (31), the QA second factor (24), the browser target (18) and the PostgreSQL target (13); then the authenticated QA provisioning tools (20 + 17 + 10); then WP6 rental invoicing, being the database layer (47), the PDF documents (15) and the panel (9), plus three generated cases in permission-matrix because PERMISSION_TARGETS gained three invoice entries; then WP7 payment reconciliation (33). The concurrency suite under concurrency/ is deliberately outside TEST_INCLUDE and is not counted here.",
+  "files": 228,
+  "tests": 4922,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

@@ -341,7 +341,7 @@ describe('two people spending the same balance', () => {
   })
 
   it('locks the customer before spending the account on a booking', async () => {
-    const src = await bodyOf('public.customer_apply_credit(uuid, uuid, bigint)')
+    const src = await bodyOf('public.customer_apply_credit(uuid, uuid, bigint, uuid)')
     expect(src).toMatch(/from public\.customers[\s\S]*?for update/)
   })
 
@@ -350,7 +350,7 @@ describe('two people spending the same balance', () => {
     // function that needs both has to take them in this order.
     // The two locking statements, not the declare block above them -- which
     // names public.rentals first and says nothing about order.
-    const src = await bodyOf('public.customer_apply_credit(uuid, uuid, bigint)')
+    const src = await bodyOf('public.customer_apply_credit(uuid, uuid, bigint, uuid)')
     expect(src.indexOf('from public.customers')).toBeLessThan(src.indexOf('from public.rentals'))
   })
 
