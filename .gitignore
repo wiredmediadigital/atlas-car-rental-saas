@@ -57,3 +57,7 @@ supabase/.env
 
 # Screenshots dropped in the repository root while debugging.
 Screenshot*.png
+
+# Playwright: report and per-run evidence (traces, screenshots, video).
+e2e-report/
+e2e-artifacts/
