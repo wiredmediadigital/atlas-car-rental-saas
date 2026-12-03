@@ -39,7 +39,8 @@ export function base32Decode(secret) {
   const out = []
   for (const character of clean) {
     const index = BASE32_ALPHABET.indexOf(character)
-    if (index === -1) throw new Error(`TOTP secret has a character that is not base32: ${character}`)
+    if (index === -1)
+      throw new Error(`TOTP secret has a character that is not base32: ${character}`)
     value = (value << 5) | index
     bits += 5
     if (bits >= 8) {

@@ -35,6 +35,7 @@ import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
 import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory'
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
 import { ConditionPhotos } from '@/features/rentals/components/ConditionPhotos'
+import { InvoicePanel } from '@/features/invoices/components/InvoicePanel'
 import { ContractPanel } from '@/features/rentals/components/ContractPanel'
 import { ExtendDialog } from '@/features/rentals/components/ExtendDialog'
 import { HandoverDialog } from '@/features/rentals/components/HandoverDialog'
@@ -117,6 +118,8 @@ export function RentalDetailPage() {
   const canRemovePhotos = usePermission('rentals.delete')
   const canViewExpenses = usePermission('expenses.view')
   const canReverseCharge = usePermission('rentals.reverse_charge')
+  const canIssueInvoice = usePermission('invoices.issue')
+  const canCorrectInvoice = usePermission('invoices.void')
   /*
    * Applying, authorizing and refunding deposit money all ask for manager in
    * the database. Reversing a charge is the existing manager-level permission
@@ -909,12 +912,27 @@ export function RentalDetailPage() {
       ) : null}
 
       {tab === 'documents' ? (
-        <div className="max-w-2xl">
+        <div className="max-w-2xl space-y-4">
           <ContractPanel
             rentalId={rentalId}
             organizationId={organization.id}
             canIssue={canUpdate && state('issue-contract').available}
             canIssueReason={state('issue-contract').reason}
+            locale={locale}
+            timeZone={timeZone}
+          />
+          {/*
+            Beside the contract rather than on the money tab: both are
+            documents the agency issues and freezes, and somebody looking for
+            "what did we send the customer" looks in one place.
+          */}
+          <InvoicePanel
+            rentalId={rentalId}
+            canIssue={canIssueInvoice}
+            canCorrect={canCorrectInvoice}
+            unavailableReason={
+              canIssueInvoice ? undefined : 'Your role cannot issue invoices for this agency.'
+            }
             locale={locale}
             timeZone={timeZone}
           />

@@ -145,6 +145,22 @@ export const PERMISSIONS = {
    */
   'rentals.reverse_charge': 'manager',
 
+  /*
+   * Invoicing mirrors the database, which mirrors the money.
+   *
+   * Anyone at the desk may look at an invoice and raise a draft; issuing one
+   * is also the desk's job, because the desk is who hands a customer their
+   * bill. Voiding and crediting are a manager's, because both change what the
+   * agency has already told a customer they owe — and both leave a permanent
+   * document behind either way. `rental_invoices_insert` and `_update` draw
+   * the same line at staff, `_delete` at manager, and this mirrors them so
+   * the desk is told before it acts rather than refused afterwards.
+   */
+  'invoices.view': 'staff',
+  'invoices.issue': 'staff',
+  'invoices.void': 'manager',
+  'invoices.credit': 'manager',
+
   'payments.view': 'staff',
   'payments.create': 'staff',
   'payments.update': 'manager',

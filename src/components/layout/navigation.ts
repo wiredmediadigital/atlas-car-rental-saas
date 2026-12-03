@@ -14,6 +14,7 @@ import {
   TrendingUp,
   Users,
   UsersRound,
+  Receipt,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 
@@ -119,6 +120,13 @@ export const navigationGroups: readonly NavigationGroup[] = [
   {
     label: 'Finance',
     items: [
+      {
+        label: 'Invoices',
+        to: paths.invoices,
+        icon: Receipt,
+        permission: 'invoices.view',
+        isAvailable: true,
+      },
       {
         label: 'Expenses',
         to: paths.expenses,

@@ -72,15 +72,28 @@ export async function startDisposablePostgres({ label = 'concurrency' } = {}) {
   const password = 'harness-only-not-a-secret'
 
   await run('docker', [
-    'run', '--rm', '--detach',
-    '--name', name,
-    '--publish', `127.0.0.1:${port}:5432`,
-    '--env', `POSTGRES_PASSWORD=${password}`,
-    '--env', 'POSTGRES_DB=pevvy',
+    'run',
+    '--rm',
+    '--detach',
+    '--name',
+    name,
+    '--publish',
+    `127.0.0.1:${port}:5432`,
+    '--env',
+    `POSTGRES_PASSWORD=${password}`,
+    '--env',
+    'POSTGRES_DB=pevvy',
     // Durability is pointless for a database that is destroyed at the end, and
     // fsync dominates the runtime of a migration replay.
-    POSTGRES_IMAGE, '-c', 'fsync=off', '-c', 'full_page_writes=off',
-    '-c', 'synchronous_commit=off', '-c', 'max_connections=50',
+    POSTGRES_IMAGE,
+    '-c',
+    'fsync=off',
+    '-c',
+    'full_page_writes=off',
+    '-c',
+    'synchronous_commit=off',
+    '-c',
+    'max_connections=50',
   ])
 
   const connectionString = `postgres://postgres:${password}@127.0.0.1:${port}/pevvy`
@@ -160,8 +173,22 @@ function psql(containerName, sql) {
   return new Promise((ok, fail) => {
     const child = spawn(
       'docker',
-      ['exec', '--interactive', containerName, 'psql', '-U', 'postgres', '-d', 'pevvy',
-       '--quiet', '--no-psqlrc', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+      [
+        'exec',
+        '--interactive',
+        containerName,
+        'psql',
+        '-U',
+        'postgres',
+        '-d',
+        'pevvy',
+        '--quiet',
+        '--no-psqlrc',
+        '-v',
+        'ON_ERROR_STOP=1',
+        '-f',
+        '-',
+      ],
       { stdio: ['pipe', 'pipe', 'pipe'] },
     )
     let stderr = ''
@@ -169,7 +196,11 @@ function psql(containerName, sql) {
     child.stdout.on('data', (d) => (stdout += d))
     child.stderr.on('data', (d) => (stderr += d))
     child.on('error', fail)
-    child.on('close', (code) => (code === 0 ? ok(stdout) : fail(Object.assign(new Error(`psql exited ${code}`), { stderr, stdout }))))
+    child.on('close', (code) =>
+      code === 0
+        ? ok(stdout)
+        : fail(Object.assign(new Error(`psql exited ${code}`), { stderr, stdout })),
+    )
     child.stdin.end(sql)
   })
 }
@@ -184,7 +215,11 @@ export { psql }
  * and a sleep long enough to be reliable is long enough to be slow, while a
  * sleep short enough to be quick passes for the wrong reason on a fast machine.
  */
-export async function waitUntilBlocked(client, backendPid, { timeoutMs = BLOCKED_TIMEOUT_MS } = {}) {
+export async function waitUntilBlocked(
+  client,
+  backendPid,
+  { timeoutMs = BLOCKED_TIMEOUT_MS } = {},
+) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const { rows } = await client.query(
@@ -204,7 +239,11 @@ export async function waitUntilBlocked(client, backendPid, { timeoutMs = BLOCKED
 }
 
 /** True once `backendPid` is no longer waiting on a lock. */
-export async function waitUntilUnblocked(client, backendPid, { timeoutMs = BLOCKED_TIMEOUT_MS } = {}) {
+export async function waitUntilUnblocked(
+  client,
+  backendPid,
+  { timeoutMs = BLOCKED_TIMEOUT_MS } = {},
+) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const { rows } = await client.query(

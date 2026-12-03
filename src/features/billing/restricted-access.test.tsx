@@ -149,6 +149,14 @@ describe('what the interface offers a restricted agency', () => {
       // about it, stays legible after the subscription stops paying for the
       // ability to change it.
       'incidents.view',
+      // A restricted agency may still read the invoices it has already issued.
+      // Those documents were sent to customers and may be needed to collect
+      // money the agency is owed — withdrawing them would make an unpaid
+      // subscription the reason an agency cannot chase its own debtors.
+      // Issuing, voiding and crediting are all withdrawn by the convention,
+      // and the database agrees: rental_invoices_insert, _update and _delete
+      // each carry app.billing_may_write.
+      'invoices.view',
       // Reading an enquiry costs nothing, and erasing one is an obligation
       // that does not lapse with the subscription: see AVAILABLE_WHEN_RESTRICTED.
       'leads.delete',

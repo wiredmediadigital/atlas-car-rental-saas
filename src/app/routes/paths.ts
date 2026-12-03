@@ -26,6 +26,7 @@ export const paths = {
   vehicleDetail: '/vehicles/:vehicleId',
   gpsTracking: '/gps-tracking',
 
+  invoices: '/invoices',
   expenses: '/expenses',
   expenseNew: '/expenses/new',
   /** Detail route; build with `expenseDetailPath(id)`. */

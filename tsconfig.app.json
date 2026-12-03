@@ -37,7 +37,8 @@
     }
   },
   "include": ["src"],
-  /* Node-environment tests are checked by tsconfig.test.json, which has the
-     Node types they need. */
-  "exclude": ["src/**/*.node.test.ts"]
+  /* Node-environment tests, and the helpers they share, are checked by
+     tsconfig.test.json, which has the Node types they need. `.node.` in a
+     filename means exactly that: this runs in Node, never in the browser. */
+  "exclude": ["src/**/*.node.test.ts", "src/**/*.node.ts"]
 }

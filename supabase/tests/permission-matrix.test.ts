@@ -69,6 +69,16 @@ const PERMISSION_TARGETS: Partial<
    */
   'rentals.reverse_charge': { table: 'rental_line_items', command: 'insert' },
 
+  /*
+   * Invoicing. `issue` maps to the insert policy because issuing is what
+   * creates the document; `credit` maps to insert too, since a credit note is
+   * a new document rather than an edit of the one it corrects, and the
+   * manager rank it needs is enforced by the function, not by the policy.
+   */
+  'invoices.view': { table: 'rental_invoices', command: 'select' },
+  'invoices.issue': { table: 'rental_invoices', command: 'insert' },
+  'invoices.void': { table: 'rental_invoices', command: 'delete' },
+
   'payments.view': { table: 'payments', command: 'select' },
   'payments.create': { table: 'payments', command: 'insert' },
   'payments.update': { table: 'payments', command: 'update' },
@@ -118,6 +128,15 @@ const PERMISSIONS_WITHOUT_A_TABLE: readonly Permission[] = [
   'expenses.void',
   // Archiving is an UPDATE on customers, already covered by 'customers.update'.
   'customers.archive',
+  /*
+   * Raising a credit note is an INSERT into rental_invoices through
+   * rental_credit_note_issue(), which is SECURITY INVOKER — so the insert
+   * policy already mapped to 'invoices.issue' is the one that applies. The
+   * manager rank this permission carries is the interface drawing a line the
+   * policy deliberately does not: a staff member may bill a customer, and
+   * deciding to un-bill them is a manager's call.
+   */
+  'invoices.credit',
   /*
    * Tracking's two administration permissions have no table policy of their own,
    * and deliberately so: connecting a provider and synchronising it happen

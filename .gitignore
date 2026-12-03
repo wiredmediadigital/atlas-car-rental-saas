@@ -61,3 +61,8 @@ Screenshot*.png
 # Playwright: report and per-run evidence (traces, screenshots, video).
 e2e-report/
 e2e-artifacts/
+
+# QA provisioning scratch and credentials — never committed, never deployed.
+.qa-scratch/
+.qa-identities.local.json
+qa-storage-state/

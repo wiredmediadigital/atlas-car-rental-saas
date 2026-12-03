@@ -286,6 +286,18 @@ async function seed(agency: Agency): Promise<Seeded> {
     ],
   )
 
+  // An issued invoice, so the purge is asked to empty a table whose delete
+  // trigger refuses every non-draft document. The exemption it relies on is
+  // the transaction-local `app.account_purge` setting, which only
+  // app.organization_purge_data sets and no client can manufacture.
+  await db.sql(
+    `insert into public.rental_invoices
+       (organization_id, rental_id, kind, status, version, document_number,
+        snapshot, currency, subtotal_minor, tax_minor, total_minor, issued_at)
+     values ($1, $2, 'invoice', 'issued', 1, $3, '{}'::jsonb, 'EUR', 1000, 0, 1000, now())`,
+    [org, rental.id, `INV-${org.slice(0, 8)}`],
+  )
+
   const category = await one<{ id: string }>(
     `select id from public.expense_categories where organization_id = $1 limit 1`,
     [org],

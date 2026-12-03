@@ -596,6 +596,11 @@ describe('what the rest of the product offers a closing agency', () => {
       // about it, stays legible after the subscription stops paying for the
       // ability to change it.
       'incidents.view',
+      // A closing agency keeps its invoices readable for the same reason it
+      // keeps everything else on this list: the records stay legible while
+      // the agency winds down, and an invoice is often the last thing anyone
+      // needs from it. Raising a new one is withdrawn.
+      'invoices.view',
       // Reading an enquiry costs nothing, and erasing one is an obligation
       // that does not lapse with the subscription: see AVAILABLE_WHEN_RESTRICTED.
       'leads.delete',

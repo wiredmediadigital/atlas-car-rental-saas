@@ -130,6 +130,8 @@ export type FinancingInstallmentState =
 /** A deposit is the customer's money held; only a rental charge is revenue. */
 export type PaymentPurpose = 'rental_charge' | 'deposit'
 export type ContractStatus = 'issued' | 'signed' | 'superseded' | 'voided'
+export type InvoiceKind = 'invoice' | 'credit_note'
+export type InvoiceStatus = 'draft' | 'issued' | 'void'
 export type RentalConditionPhase = 'pickup' | 'return'
 export type RentalAssignmentReason =
   | 'initial'
@@ -1135,6 +1137,70 @@ type RentalContractRow = {
   supersede_reason: string | null
   created_at: string
   updated_at: string
+}
+
+/**
+ * An invoice or a credit note.
+ *
+ * One table for both, because a credit note is the same document with the
+ * opposite sign and its own number series. `snapshot` is the authority for
+ * what the document says; the `*_minor` columns beside it are mirrored out of
+ * it so a list can be sorted and filtered without unpacking jsonb per row.
+ */
+type RentalInvoiceRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  kind: InvoiceKind
+  status: InvoiceStatus
+  /** Null while a draft. Taken at issue, from the agency own counter, once. */
+  document_number: string | null
+  /** Only ever set on a credit note. */
+  credits_invoice_id: string | null
+  version: number
+  /** The frozen document. Rendered from this alone; never rewritten. */
+  snapshot: Json
+  currency: string
+  subtotal_minor: number
+  discount_minor: number
+  tax_minor: number
+  total_minor: number
+  tax_rate_bps: number
+  tax_label: string | null
+  /** Stated on the document, never counted as settlement. */
+  deposit_held_minor: number
+  issue_idempotency_key: string | null
+  issued_at: string | null
+  issued_by: string | null
+  voided_at: string | null
+  voided_by: string | null
+  void_reason: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** One document with its settlement worked out from live payments. */
+type RentalInvoiceDetailRow = {
+  id: string
+  rental_id: string
+  kind: InvoiceKind
+  status: InvoiceStatus
+  document_number: string | null
+  version: number
+  currency: string
+  subtotal_minor: number
+  discount_minor: number
+  tax_minor: number
+  total_minor: number
+  deposit_held_minor: number
+  issued_at: string | null
+  credited_minor: number
+  /** Rental charges only. A deposit is money held, not money earned. */
+  paid_minor: number
+  outstanding_minor: number
+  settlement: 'draft' | 'void' | 'outstanding' | 'part_settled' | 'settled'
+  snapshot: Json
 }
 
 type RentalConditionPhotoRow = {
@@ -2735,6 +2801,31 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      rental_invoices: {
+        Row: RentalInvoiceRow
+        Insert: Insertable<
+          RentalInvoiceRow,
+          'organization_id' | 'rental_id' | 'version' | 'currency',
+          'id' | ManagedColumns
+        >
+        // Everything that identifies an issued document is restored by a
+        // trigger on update; only the void fields are meant to be written.
+        Update: Updatable<
+          RentalInvoiceRow,
+          | 'id'
+          | 'organization_id'
+          | 'rental_id'
+          | 'kind'
+          | 'version'
+          | 'document_number'
+          | 'snapshot'
+          | 'issue_idempotency_key'
+          | 'issued_at'
+          | 'issued_by'
+          | ManagedColumns
+        >
+        Relationships: []
+      }
       rental_contracts: {
         Row: RentalContractRow
         Insert: Insertable<
@@ -3063,6 +3154,31 @@ export interface Database {
       }
     }
     Functions: {
+      rental_invoice_draft: {
+        Args: { p_rental_id: string }
+        Returns: RentalInvoiceRow
+      }
+      rental_invoice_issue: {
+        Args: { p_rental_id: string; p_idempotency_key: string | null }
+        Returns: RentalInvoiceRow
+      }
+      rental_invoice_void: {
+        Args: { p_invoice_id: string; p_reason: string }
+        Returns: RentalInvoiceRow
+      }
+      rental_credit_note_issue: {
+        Args: {
+          p_invoice_id: string
+          p_reason: string
+          p_amount_minor: number | null
+          p_idempotency_key: string | null
+        }
+        Returns: RentalInvoiceRow
+      }
+      rental_invoice_detail: {
+        Args: { p_invoice_id: string }
+        Returns: RentalInvoiceDetailRow[]
+      }
       assignment_feature_eligibility: {
         Args: { p_organization_id: string }
         Returns: AssignmentFeatureEligibilityRow[]
@@ -3862,6 +3978,8 @@ export interface Database {
       rental_charge_kind: RentalChargeKind
       rental_condition_phase: RentalConditionPhase
       contract_status: ContractStatus
+      invoice_kind: InvoiceKind
+      invoice_status: InvoiceStatus
       expense_category: ExpenseCategory
       expense_allocation: ExpenseAllocation
       expense_status: ExpenseStatus
@@ -3940,6 +4058,7 @@ export type RentalLineItemWithDeposit =
   Database['public']['Views']['rental_line_item_deposits']['Row']
 export type RentalPricingAmendment = Tables<'rental_pricing_amendments'>
 export type RentalContract = Tables<'rental_contracts'>
+export type RentalInvoice = Tables<'rental_invoices'>
 export type RentalConditionPhoto = Tables<'rental_condition_photos'>
 export type RentalDriver = Tables<'rental_drivers'>
 export type RentalBoardEntry = Database['public']['Views']['rental_board']['Row']

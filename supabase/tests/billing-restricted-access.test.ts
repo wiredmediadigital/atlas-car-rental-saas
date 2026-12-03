@@ -669,13 +669,18 @@ describe('the gate, structurally', () => {
   // 54 at the time the gate shipped, plus booking_leads_insert and
   // booking_leads_update (20261113100200). booking_leads_delete is deliberately
   // not among them: a restricted agency still owes a renter an erasure.
-  it('covers 56 write policies and no fewer', async () => {
+  //
+  // Then rental_invoices_insert, _update and _delete (20261203100000). All
+  // three carry the gate: a restricted agency may read the invoices it has
+  // already issued, and may raise no new ones — billing is precisely the
+  // subject an unpaid agency must not be able to act on.
+  it('covers 59 write policies and no fewer', async () => {
     const [row] = await db.sql<{ n: number }>(`
       select count(*)::int as n from pg_policies
       where schemaname = 'public' and cmd <> 'SELECT'
         and coalesce(qual, '') || coalesce(with_check, '') like '%billing_may_write%'
     `)
-    expect(row!.n).toBe(56)
+    expect(row!.n).toBe(59)
   })
 
   it('is not inside app.has_min_role, which guards reads too', async () => {

@@ -13,6 +13,10 @@ export default tseslint.config(
       'coverage/**',
       'supabase/.temp/**',
       'scripts/**',
+      // Throwaway probes written while investigating staging. Git-ignored,
+      // never shipped, and deliberately not held to the project's rules.
+      '.qa-scratch/**',
+
       // Deno entry points: `jsr:` specifiers and the `Deno` global are outside
       // any tsconfig here, so the type-aware rules have no program to work from.
       // Each function's runtime-independent logic lives in

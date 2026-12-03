@@ -1,0 +1,282 @@
+// @vitest-environment node
+/**
+ * The invoice PDF is rendered here, in Node, into real bytes.
+ *
+ * "The invoice works" becomes a checkable claim rather than something seen
+ * once in a browser: the file is produced, its header and trailer inspected,
+ * and the figures a customer would reconcile against are found inside the
+ * decompressed content streams. It is the discipline the contract PDF already
+ * keeps.
+ *
+ * Two of these are the ones worth having. A document that quietly drops a
+ * reversal, or that folds a refundable deposit into "paid", looks perfectly
+ * fine on screen and is wrong in a way the customer finds first.
+ */
+import { renderToBuffer } from '@react-pdf/renderer'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+import { compact, extractText } from '@/test/pdf-text.node'
+
+import { creditNoteElement, invoiceElement, invoiceFileName } from './invoice-pdf'
+import type { CreditNoteSnapshot, InvoiceSnapshot } from './snapshot'
+
+function snapshot(overrides: Partial<InvoiceSnapshot> = {}): InvoiceSnapshot {
+  return {
+    document_version: 1,
+    captured_at: '2041-02-02T10:00:00.000Z',
+    agency: {
+      name: 'Harbour Car Hire',
+      legal_name: 'Harbour Car Hire Ltd',
+      tax_identifier: 'GB-5567123',
+      email: 'accounts@harbour.example',
+      address: {
+        line1: '4 Dock Road',
+        city: 'Bristol',
+        postal_code: 'BS1 4AA',
+        country_code: 'GB',
+      },
+      footer: 'Harbour Car Hire Ltd — registered in England',
+    },
+    customer: {
+      customer_type: 'individual',
+      display_name: 'Priya Raman',
+      email: 'priya@example.test',
+      address: { line1: '12 Elm Walk', city: 'Bath', postal_code: 'BA1 2PQ', country_code: 'GB' },
+    },
+    vehicle: {
+      make: 'Volvo',
+      model: 'XC40',
+      model_year: 2039,
+      registration_plate: 'HB41-XCV',
+    },
+    rental: {
+      reference: 'RNT-00318',
+      starts_at: '2041-01-20T09:00:00.000Z',
+      ends_at: '2041-01-24T09:00:00.000Z',
+      billable_days: 4,
+      pricing_model: 'daily',
+      daily_rate_minor: 6500,
+    },
+    lines: [
+      {
+        kind: 'base_rental',
+        description: 'Hire, 4 days',
+        quantity: 4,
+        unit_amount_minor: 6500,
+        amount_minor: 26000,
+        is_taxable: true,
+      },
+      {
+        kind: 'delivery',
+        description: 'Delivery to the station',
+        quantity: 1,
+        unit_amount_minor: 2500,
+        amount_minor: 2500,
+        is_taxable: true,
+      },
+    ],
+    totals: {
+      currency: 'GBP',
+      subtotal_minor: 28500,
+      extras_minor: 2500,
+      discount_minor: 0,
+      tax_rate_bps: 2000,
+      tax_label: 'VAT',
+      tax_minor: 5700,
+      total_minor: 34200,
+    },
+    deposit: { agreed_minor: 20000, held_minor: 20000 },
+    payments_at_issue: { amount_paid_minor: 0, balance_due_minor: 34200, payment_status: 'unpaid' },
+    ...overrides,
+  }
+}
+
+describe('an issued invoice renders', () => {
+  let pdf: Buffer
+  let text: string
+
+  beforeAll(async () => {
+    pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot(),
+        documentNumber: 'INV-00042',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+      }),
+    )
+    text = compact(extractText(pdf))
+  }, 60_000)
+
+  it('produces a real PDF file', () => {
+    expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-')
+    expect(pdf.subarray(-6).toString('latin1')).toContain('EOF')
+    expect(pdf.byteLength).toBeGreaterThan(1000)
+  })
+
+  it('carries the document number and the agency', () => {
+    expect(text).toContain('INV-00042')
+    expect(text).toContain('HarbourCarHire')
+  })
+
+  it('carries the customer and the rental it is for', () => {
+    expect(text).toContain('PriyaRaman')
+    expect(text).toContain('RNT-00318')
+    expect(text).toContain('HB41-XCV')
+  })
+
+  it('itemises the charges', () => {
+    expect(text).toContain('Hire,4days')
+    expect(text).toContain('Deliverytothestation')
+  })
+
+  it('states the tax by the agency own label and rate', () => {
+    expect(text).toContain('VAT')
+    expect(text).toContain('20')
+  })
+
+  it('states the total the snapshot froze, not one it recomputed', () => {
+    // 34200 minor in GBP.
+    expect(text).toContain('342.00')
+  })
+})
+
+describe('what the document must not get wrong', () => {
+  it('says a deposit is held separately rather than counting it as paid', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot(),
+        documentNumber: 'INV-00043',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+        paidMinor: 0,
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('refundabledeposit')
+    // The deposit is 200.00 and the amount due is still the full 342.00.
+    expect(text).toContain('200.00')
+    expect(text).toContain('342.00')
+  }, 60_000)
+
+  it('shows a reversal as a reversal instead of a bare negative number', async () => {
+    const withReversal = snapshot({
+      lines: [
+        {
+          kind: 'base_rental',
+          description: 'Hire, 4 days',
+          quantity: 4,
+          amount_minor: 26000,
+        },
+        {
+          kind: 'damage',
+          description: 'Damage to the nearside wing',
+          quantity: 1,
+          amount_minor: 9000,
+        },
+        {
+          kind: 'damage',
+          description: 'Damage charge reversed',
+          quantity: 1,
+          amount_minor: -9000,
+          reverses_line_item_id: '0f4b8e2a-0000-4000-8000-000000000001',
+          reversal_reason: 'Assessed as fair wear',
+        },
+      ],
+    })
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: withReversal,
+        documentNumber: 'INV-00044',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('Reversesanearliercharge')
+    expect(text).toContain('Assessedasfairwear')
+  }, 60_000)
+
+  it('stamps a voided invoice so a printed copy cannot be mistaken for a live one', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot(),
+        documentNumber: 'INV-00045',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+        isVoid: true,
+      }),
+    )
+    expect(compact(extractText(pdf))).toContain('VOID')
+  }, 60_000)
+
+  it('subtracts a credit and a payment from what is due', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot(),
+        documentNumber: 'INV-00046',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+        creditedMinor: 4200,
+        paidMinor: 10000,
+      }),
+    )
+    const text = compact(extractText(pdf))
+    // 342.00 less 42.00 credited and 100.00 paid leaves 200.00 due.
+    expect(text).toContain('200.00')
+  }, 60_000)
+})
+
+describe('a credit note renders', () => {
+  it('names the invoice it corrects, the amount and the reason', async () => {
+    const note: CreditNoteSnapshot = {
+      document_version: 1,
+      captured_at: '2041-02-10T10:00:00.000Z',
+      credits: {
+        document_number: 'INV-00042',
+        issued_at: '2041-02-02T10:00:00.000Z',
+        total_minor: 34200,
+      },
+      reason: 'Vehicle was delivered a day late',
+      amount_minor: 6500,
+      invoice_snapshot: snapshot(),
+    }
+    const pdf = await renderToBuffer(
+      await creditNoteElement({
+        snapshot: note,
+        documentNumber: 'CRN-00007',
+        issuedAt: '2041-02-10T10:00:00.000Z',
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('CRN-00007')
+    expect(text).toContain('INV-00042')
+    expect(text).toContain('Vehiclewasdeliveredadaylate')
+    expect(text).toContain('65.00')
+  }, 60_000)
+
+  it('says the invoice it credits is unchanged', async () => {
+    const pdf = await renderToBuffer(
+      await creditNoteElement({
+        snapshot: {
+          credits: { document_number: 'INV-00050', total_minor: 10000 },
+          reason: 'Goodwill',
+          amount_minor: 2500,
+          invoice_snapshot: snapshot(),
+        },
+        documentNumber: 'CRN-00008',
+        issuedAt: '2041-02-11T10:00:00.000Z',
+      }),
+    )
+    expect(compact(extractText(pdf))).toContain('Thatinvoiceisunchanged')
+  }, 60_000)
+})
+
+describe('the download filename', () => {
+  it('is the document number, so a second download is the same file', () => {
+    expect(invoiceFileName('INV-00042')).toBe('INV-00042.pdf')
+    expect(invoiceFileName('INV-2041-00042')).toBe('INV-2041-00042.pdf')
+  })
+
+  it('strips anything a filesystem would object to', () => {
+    expect(invoiceFileName('INV/00042 ../etc')).toBe('INV00042etc.pdf')
+  })
+
+  it('never produces a nameless file', () => {
+    expect(invoiceFileName('///')).toBe('invoice.pdf')
+  })
+})

@@ -40,6 +40,7 @@
     "supabase/tests",
     "supabase/functions/tests",
     "supabase/functions/_shared",
-    "src/**/*.node.test.ts"
+    "src/**/*.node.test.ts",
+    "src/**/*.node.ts"
   ]
 }

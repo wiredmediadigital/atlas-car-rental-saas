@@ -64,6 +64,9 @@ const CalendarPage = lazy(() =>
   import('@/pages/calendar/CalendarPage').then((module) => ({ default: module.CalendarPage })),
 )
 
+const InvoicesPage = lazy(() =>
+  import('@/pages/invoices/InvoicesPage').then((module) => ({ default: module.InvoicesPage })),
+)
 const ExpensesPage = lazy(() =>
   import('@/pages/expenses/ExpensesPage').then((module) => ({ default: module.ExpensesPage })),
 )
@@ -428,6 +431,10 @@ export function AppRouter() {
 
                     {/* Costs. Reading the ledger is what most of the desk needs;
                       recording one is a separate permission again. */}
+                    <Route element={<RequirePermission permission="invoices.view" />}>
+                      <Route path={paths.invoices} element={<InvoicesPage />} />
+                    </Route>
+
                     <Route element={<RequirePermission permission="expenses.view" />}>
                       <Route path={paths.expenses} element={<ExpensesPage />} />
                       <Route path={paths.expenseDetail} element={<ExpenseDetailPage />} />

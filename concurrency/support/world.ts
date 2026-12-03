@@ -162,3 +162,94 @@ export async function seedFixture(session: Session, label: string): Promise<Fixt
     rentalId: rental!.id,
   }
 }
+
+/**
+ * Gives a fixture agency a live subscription, the way Pevvy's Stripe webhook
+ * does.
+ *
+ * Without one, `app.billing_may_write` is false and every write is correctly
+ * refused — which is right, and is tested elsewhere. A concurrency test about
+ * numbering would otherwise be measuring the billing gate instead.
+ */
+export async function subscribeFixture(session: Session, organizationId: string): Promise<void> {
+  await session.reset()
+  await session.query(
+    `select app.billing_report_platform_state(true, 'test', 'Stripe is configured.')`,
+  )
+  await session.query(`select app.billing_replace_catalogue($1::jsonb)`, [
+    JSON.stringify([
+      {
+        plan_key: 'standard',
+        display_name: 'Standard',
+        stripe_price_id: 'price_test_standard',
+        currency: 'USD',
+        amount_minor: 4900,
+        interval: 'month',
+        interval_count: 1,
+        mode: 'test',
+        sort_order: 0,
+      },
+    ]),
+  ])
+  await session.query(`select app.billing_claim_customer($1, $2, 'test', $3)`, [
+    organizationId,
+    `cus_test_${organizationId.slice(0, 8)}`,
+    'billing@concurrency.invalid',
+  ])
+  await session.query(
+    `select app.billing_apply_subscription(
+       $1, $2, 'test', 'active'::public.stripe_subscription_status, 'price_test_standard',
+       'USD', 4900, 'month', 1, 1,
+       now() - interval '5 days', now() + interval '25 days',
+       false, null, null, null, null, null,
+       now(), $3
+     )`,
+    [
+      `sub_test_${organizationId.slice(0, 8)}`,
+      `cus_test_${organizationId.slice(0, 8)}`,
+      `evt_${organizationId.slice(0, 8)}`,
+    ],
+  )
+}
+
+/** Puts a charge on a rental so there is something to invoice. */
+export async function addCharge(
+  session: Session,
+  organizationId: string,
+  rentalId: string,
+  amountMinor: number,
+): Promise<void> {
+  await session.reset()
+  await session.query(
+    `insert into public.rental_line_items
+       (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
+        amount_minor, currency, is_taxable, sort_order)
+     values ($1,$2,'base_rental','Hire',1,$3,$3,'USD',true,1)`,
+    [organizationId, rentalId, amountMinor],
+  )
+  await session.query(`select app.recalculate_rental_totals($1)`, [rentalId])
+}
+
+/** Another rental in the same agency, so two sessions can invoice at once. */
+export async function addRental(
+  session: Session,
+  fixture: Fixture,
+  label: string,
+): Promise<string> {
+  await session.reset()
+  const [rental] = await session.query<{ id: string }>(
+    `insert into public.rentals
+       (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+        deposit_minor, tax_rate_bps, daily_rate_minor)
+     values ($1, $2, $3, $4::timestamptz, $5::timestamptz, 'USD', 'reserved', 0, 0, 5000)
+     returning id`,
+    [
+      fixture.organizationId,
+      fixture.vehicleId,
+      fixture.customerId,
+      `2029-05-${label}T09:00:00Z`,
+      `2029-05-${label}T18:00:00Z`,
+    ],
+  )
+  return rental!.id
+}
