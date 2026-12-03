@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-03. Was 217 files / 4682 tests at d370316; added test-run-integrity (31), qa-totp (24), qa-e2e-target (18).",
-  "files": 220,
-  "tests": 4755,
+  "_recordedFor": "integration/master-roadmap, 2026-12-03. Was 217 files / 4682 tests at d370316; added test-run-integrity (31), qa-totp (24), qa-e2e-target (18), qa-pg-target (13). The concurrency suite under concurrency/ is deliberately outside TEST_INCLUDE and is not counted here.",
+  "files": 221,
+  "tests": 4768,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

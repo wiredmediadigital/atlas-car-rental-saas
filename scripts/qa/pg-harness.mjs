@@ -1,0 +1,218 @@
+/**
+ * A disposable real PostgreSQL, for concurrency tests PGlite cannot run.
+ *
+ * PGlite is single-connection. That is fine for schema and logic tests and it
+ * is what `supabase/tests/` uses, but it means a lock test there can only
+ * assert that `select … for update` appears in a function body — it can never
+ * watch two sessions contend. Directive §23 asks for the real thing:
+ * "real PostgreSQL with independent sessions", and explicitly refuses PGlite,
+ * mocks and source inspection as substitutes.
+ *
+ * So this starts a throwaway PostgreSQL in Docker, replays every migration into
+ * it, and hands out as many independent connections as a test asks for. It is
+ * destructive by design and `scripts/qa/pg-target.mjs` keeps it on this machine.
+ *
+ * Coordination is deterministic: `waitUntilBlocked` watches `pg_stat_activity`
+ * for a backend that is genuinely waiting on a lock, rather than sleeping and
+ * hoping. A test that sleeps is a test that passes on a fast machine.
+ */
+import { execFile, spawn } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+import { assertLocalPostgres } from './pg-target.mjs'
+
+const run = promisify(execFile)
+const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+const MIGRATIONS = join(ROOT, 'supabase', 'migrations')
+/** The same doubles the PGlite suite applies, so both replay identically. */
+const DOUBLES = join(ROOT, 'supabase', 'tests', 'support', 'supabase-doubles.sql')
+
+/** The image to run. Pinned major so a host upgrade cannot silently change behaviour. */
+export const POSTGRES_IMAGE = process.env.PEVVY_PG_IMAGE ?? 'postgres:17'
+
+/** How long to wait for the server to accept connections before giving up. */
+const READY_TIMEOUT_MS = 90_000
+
+/** How long to wait for a backend to show as blocked before calling it a failure. */
+const BLOCKED_TIMEOUT_MS = 15_000
+
+/** A TCP port nothing is listening on, asked of the OS rather than guessed. */
+async function freePort() {
+  return new Promise((ok, fail) => {
+    const server = createServer()
+    server.on('error', fail)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => ok(port))
+    })
+  })
+}
+
+/** Every migration file, in the order the ledger applies them. */
+export function migrationFiles(directory = MIGRATIONS) {
+  return readdirSync(directory)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .map((name) => join(directory, name))
+}
+
+/**
+ * Starts a disposable PostgreSQL and returns how to reach it and how to stop it.
+ *
+ * The container is named for this process so a leftover from a crashed run is
+ * identifiable, and `--rm` means Docker removes it even if `stop()` never runs.
+ */
+export async function startDisposablePostgres({ label = 'concurrency' } = {}) {
+  const port = await freePort()
+  const name = `pevvy-${label}-${process.pid}-${port}`
+  const password = 'harness-only-not-a-secret'
+
+  await run('docker', [
+    'run', '--rm', '--detach',
+    '--name', name,
+    '--publish', `127.0.0.1:${port}:5432`,
+    '--env', `POSTGRES_PASSWORD=${password}`,
+    '--env', 'POSTGRES_DB=pevvy',
+    // Durability is pointless for a database that is destroyed at the end, and
+    // fsync dominates the runtime of a migration replay.
+    POSTGRES_IMAGE, '-c', 'fsync=off', '-c', 'full_page_writes=off',
+    '-c', 'synchronous_commit=off', '-c', 'max_connections=50',
+  ])
+
+  const connectionString = `postgres://postgres:${password}@127.0.0.1:${port}/pevvy`
+  assertLocalPostgres(connectionString)
+
+  const stop = async () => {
+    try {
+      await run('docker', ['rm', '--force', name])
+    } catch {
+      // Already gone, which is the outcome we wanted.
+    }
+  }
+
+  try {
+    await waitForReady(name)
+  } catch (error) {
+    await stop()
+    throw error
+  }
+  return { connectionString, containerName: name, port, stop }
+}
+
+/** Polls `pg_isready` inside the container until the server accepts connections. */
+async function waitForReady(containerName) {
+  const deadline = Date.now() + READY_TIMEOUT_MS
+  let last = 'never ran'
+  while (Date.now() < deadline) {
+    try {
+      await run('docker', ['exec', containerName, 'pg_isready', '-U', 'postgres', '-d', 'pevvy'])
+      return
+    } catch (error) {
+      last = error.stdout?.trim() || error.message
+      await new Promise((ok) => setTimeout(ok, 250))
+    }
+  }
+  throw new Error(
+    `PostgreSQL in ${containerName} did not accept connections within ${READY_TIMEOUT_MS}ms (${last}).`,
+  )
+}
+
+/**
+ * Applies every migration in order, each in its own transaction, through psql
+ * inside the container — the same path `supabase db push` uses, rather than a
+ * driver that might tolerate something the server would not.
+ *
+ * Returns the number applied. Throws naming the first file that failed, because
+ * "migration 134 failed" is a diagnosis and "replay failed" is not.
+ */
+export async function replayMigrations(containerName, { files = migrationFiles() } = {}) {
+  // A bare PostgreSQL has no `extensions` schema, no anon/authenticated/
+  // service_role, and no auth or storage. Supabase provides those, and
+  // `supabase/tests/support/supabase-doubles.sql` is the repository's existing
+  // stand-in for them. Reused here rather than reinvented, so this harness and
+  // the PGlite suite replay the same chain onto the same foundation.
+  try {
+    await psql(containerName, readFileSync(DOUBLES, 'utf8'))
+  } catch (error) {
+    throw new Error(`Supabase doubles failed to apply: ${error.stderr?.trim() || error.message}`)
+  }
+
+  for (const [index, file] of files.entries()) {
+    const sql = readFileSync(file, 'utf8')
+    try {
+      await psql(containerName, sql)
+    } catch (error) {
+      throw new Error(
+        `Migration ${index + 1} of ${files.length} failed (${file.split(/[\\/]/).pop()}): ` +
+          `${error.stderr?.trim() || error.message}`,
+      )
+    }
+  }
+  return files.length
+}
+
+/** Runs SQL inside the container, with the statement text on stdin. */
+function psql(containerName, sql) {
+  return new Promise((ok, fail) => {
+    const child = spawn(
+      'docker',
+      ['exec', '--interactive', containerName, 'psql', '-U', 'postgres', '-d', 'pevvy',
+       '--quiet', '--no-psqlrc', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+      { stdio: ['pipe', 'pipe', 'pipe'] },
+    )
+    let stderr = ''
+    let stdout = ''
+    child.stdout.on('data', (d) => (stdout += d))
+    child.stderr.on('data', (d) => (stderr += d))
+    child.on('error', fail)
+    child.on('close', (code) => (code === 0 ? ok(stdout) : fail(Object.assign(new Error(`psql exited ${code}`), { stderr, stdout }))))
+    child.stdin.end(sql)
+  })
+}
+
+export { psql }
+
+/**
+ * Waits until `backendPid` is genuinely waiting on a lock, and returns what it
+ * is waiting for.
+ *
+ * This is what makes a contention test deterministic. Without it a test sleeps,
+ * and a sleep long enough to be reliable is long enough to be slow, while a
+ * sleep short enough to be quick passes for the wrong reason on a fast machine.
+ */
+export async function waitUntilBlocked(client, backendPid, { timeoutMs = BLOCKED_TIMEOUT_MS } = {}) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const { rows } = await client.query(
+      `select wait_event_type, wait_event, state, left(query, 80) as query
+         from pg_stat_activity
+        where pid = $1`,
+      [backendPid],
+    )
+    const row = rows[0]
+    if (row && row.wait_event_type === 'Lock') return row
+    await new Promise((ok) => setTimeout(ok, 20))
+  }
+  throw new Error(
+    `Backend ${backendPid} never blocked on a lock within ${timeoutMs}ms. ` +
+      'Either the lock being tested is not taken, or it is not the lock the test thinks it is.',
+  )
+}
+
+/** True once `backendPid` is no longer waiting on a lock. */
+export async function waitUntilUnblocked(client, backendPid, { timeoutMs = BLOCKED_TIMEOUT_MS } = {}) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const { rows } = await client.query(
+      `select wait_event_type from pg_stat_activity where pid = $1`,
+      [backendPid],
+    )
+    if (!rows[0] || rows[0].wait_event_type !== 'Lock') return true
+    await new Promise((ok) => setTimeout(ok, 20))
+  }
+  throw new Error(`Backend ${backendPid} was still blocked after ${timeoutMs}ms.`)
+}

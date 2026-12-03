@@ -36,8 +36,19 @@ import { PRODUCT_BRAND } from './src/lib/config/brand.ts'
  * cap makes it rare. Both, because a verification chain for a financial
  * application should not be a coin toss.
  *
- * Half the cores, floor two. `VITEST_MAX_THREADS` overrides it for a machine
- * or a CI runner shaped differently from this one.
+ * A quarter of the cores, floor two. `VITEST_MAX_THREADS` overrides it for a
+ * machine or a CI runner shaped differently from this one.
+ *
+ * It was half the cores first. That survived two runs and then lost 25 files
+ * in one, with every test that did run still passing — the binding constraint
+ * is memory at worker *start*, not CPU, so a CPU-shaped cap was always going
+ * to be marginal. Six concurrent PGlite instances plus whatever else the
+ * machine is doing (a Docker daemon, in the run that failed) is enough to miss
+ * the handshake.
+ *
+ * The cap is a mitigation and not the guarantee. The guarantee is
+ * scripts/check-test-files-ran.mjs, which is what turned that run from a green
+ * "4,570 passed" into a failure naming all 25 files.
  *
  * Set through the pool-agnostic `maxWorkers` rather than `poolOptions.threads`,
  * because vitest's default pool is forks and a threads-only cap would be
@@ -46,7 +57,7 @@ import { PRODUCT_BRAND } from './src/lib/config/brand.ts'
 function maxTestThreads(): number {
   const override = Number(process.env.VITEST_MAX_THREADS)
   if (Number.isInteger(override) && override > 0) return override
-  return Math.max(2, Math.floor(cpus().length / 2))
+  return Math.max(2, Math.floor(cpus().length / 4))
 }
 
 function htmlAppNamePlugin(appName: string): Plugin {
