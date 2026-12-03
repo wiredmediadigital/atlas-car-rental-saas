@@ -74,6 +74,30 @@ function isPostgresLikeError(error: unknown): error is PostgresLikeError {
  */
 const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [RegExp, string, AppErrorKind]> = [
   /*
+   * Flexible pricing (WP5A).
+   *
+   * All three are check constraints, so without an entry here the generic
+   * 23514 fallback answers "some of the values entered are not valid" — which
+   * for the booking one in particular sends somebody hunting through a vehicle
+   * form for a typo that is not there. The constraint is the boundary; these
+   * are the sentences that explain it.
+   */
+  [
+    /vehicles_public_booking_daily_only/i,
+    'This vehicle is hired by distance, and the public booking page can only quote a daily rate. Switch it to a daily rate, or leave it off the booking page.',
+    'validation',
+  ],
+  [
+    /vehicles_pricing_model_shape/i,
+    'Those pricing figures do not go together. Each pricing model uses only its own fields — a daily rate or a starting charge, not both.',
+    'validation',
+  ],
+  [
+    /rentals_pricing_model_shape/i,
+    'The agreed pricing on this contract does not add up. Each pricing model uses only its own fields — a daily rate or a starting charge, not both.',
+    'validation',
+  ],
+  /*
    * Booking requests (20261113100500).
    *
    * These four sentences are raised by public.convert_booking_lead, and they

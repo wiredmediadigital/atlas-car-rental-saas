@@ -96,6 +96,14 @@ export function VehicleForm({
    */
   const suggestion = defaultValues === undefined ? suggestedPricingModel(category) : null
 
+  /*
+   * The public booking page renders a per-day rate and a total. For a vehicle
+   * hired on a starting charge or by distance that is a false statement, so
+   * the database refuses to publish one until the booking Edge Function can
+   * say what it actually costs.
+   */
+  const canPublish = pricingModel === 'daily'
+
   const watched = useWatch({ control }) as Partial<VehicleFormInput>
   const toMinor = (value: string | undefined) =>
     value === undefined || value.trim() === '' ? 0 : (parseMoneyToMinor(value, currency) ?? 0)
@@ -358,15 +366,26 @@ export function VehicleForm({
             <Field
               label="Show on the public booking page"
               error={errors.publicBookingEnabled?.message}
-              hint="Off unless you choose it. The page itself is switched on in Settings."
+              hint={
+                canPublish
+                  ? 'Off unless you choose it. The page itself is switched on in Settings.'
+                  : 'Not available yet for a vehicle hired by distance: the booking page can only quote a daily rate, and quoting a starting charge as one would be a false price.'
+              }
             >
               {/*
                * Two switches stand between a car and a stranger: this one and
                * the agency's. Both start off, and neither implies the other --
                * an agency can prepare its page before publishing it, and can
                * take the page down without un-ticking every vehicle.
+               *
+               * A third thing stands between a USAGE-PRICED vehicle and that
+               * page, and it is not this control: `vehicles_public_booking_
+               * daily_only` refuses the write. Disabling the switch here is
+               * courtesy, so nobody sets it and then reads a refusal — it is
+               * not the safeguard, because a manager can reach PostgREST
+               * directly and the database has to be the one saying no.
                */}
-              <Switch {...register('publicBookingEnabled')} />
+              <Switch {...register('publicBookingEnabled')} disabled={!canPublish} />
             </Field>
           </div>
         </CardBody>

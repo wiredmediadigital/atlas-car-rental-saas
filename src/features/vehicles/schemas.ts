@@ -310,6 +310,21 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
           message: 'Enter the rate charged for each unit of distance.',
         })
       }
+      /*
+       * The booking page can only quote a daily rate, so publishing a vehicle
+       * hired by distance would advertise a price that is not its price. The
+       * database refuses it outright; this says so on the field instead of
+       * letting somebody submit and read a constraint violation.
+       */
+      if (values.publicBookingEnabled && values.pricingModel !== 'daily') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['publicBookingEnabled'],
+          message:
+            'The public booking page can only quote a daily rate. Take this vehicle off the page, or price it per day.',
+        })
+      }
+
       if (uses.baseCharge && values.baseCharge === 0) {
         ctx.addIssue({
           code: 'custom',

@@ -839,3 +839,157 @@ describe('tenant isolation', () => {
     }
   })
 })
+
+describe('pricing authorization and public booking containment', () => {
+  it('refuses an agreed contract that contradicts itself', async () => {
+    /*
+     * The rental is written by the browser through PostgREST -- there is no
+     * create RPC -- so without this a staff member could agree terms that say
+     * `daily` while carrying a distance rate, and `rental_reprice` would then
+     * read the half nobody meant.
+     */
+    const period = nextPeriod(2)
+    const vehicleId = await makeVehicle({ model: 'daily', dailyRateMinor: 7_500 })
+    await db.expectRejection(
+      () =>
+        db.sql(
+          `insert into public.rentals
+             (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+              daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
+              pricing_model, base_charge_minor, distance_rate_minor, included_distance)
+           values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','draft',7500,2,0,0,
+                   'daily',0,9999,50)`,
+          [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+        ),
+      /rentals_pricing_model_shape/i,
+    )
+  })
+
+  it('stamps the agency unit on a rental rather than believing the caller', async () => {
+    const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
+    const period = nextPeriod(2)
+    const vehicleId = await makeVehicle(t)
+    const [row] = await db.sql<{ distance_unit: string }>(
+      `insert into public.rentals
+         (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+          daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
+          pricing_model, base_charge_minor, distance_rate_minor, included_distance, distance_unit)
+       values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','draft',0,2,0,0,
+               'daily_distance',0,100,0,'mi')
+       returning distance_unit`,
+      [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+    )
+    // The caller asked for miles. The agency works in kilometres.
+    expect(row!.distance_unit).toBe('km')
+  })
+
+  it('does not zero a starting charge when the rental is repriced', async () => {
+    /*
+     * The defect this exists for. `rental_reprice` restated the hire as
+     * daily_rate x days; a starting-charge vehicle has a daily rate of zero,
+     * so a 2500 contract became free through an ordinary supported action.
+     */
+    const t: Terms = { model: 'base_distance', baseChargeMinor: 2_500, distanceRateMinor: 109 }
+    const vehicleId = await makeVehicle(t)
+    const rental = await makeRental(vehicleId, t, { status: 'draft' })
+    await db.sql(
+      `insert into public.rental_line_items
+         (organization_id, rental_id, kind, description, quantity, unit_amount_minor, amount_minor, currency, sort_order)
+       values ($1,$2,'base_rental','Starting charge',1,2500,2500,'USD',0)`,
+      [organizationId, rental],
+    )
+
+    await db.asUser(ownerId, (s) => s.sql(`select public.rental_reprice($1)`, [rental]))
+
+    const [row] = await db.sql<{
+      subtotal_minor: string
+      amount_minor: string
+      quantity: string
+      description: string
+    }>(
+      `select r.subtotal_minor, l.amount_minor, l.quantity, l.description
+         from public.rentals r
+         join public.rental_line_items l on l.rental_id = r.id and l.kind = 'base_rental'
+        where r.id = $1`,
+      [rental],
+    )
+    expect(Number(row!.subtotal_minor)).toBe(2_500)
+    expect(Number(row!.quantity)).toBe(1)
+    expect(row!.description).toBe('Starting charge')
+  })
+
+  it('still reprices a daily rental by the day', async () => {
+    const t: Terms = { model: 'daily', dailyRateMinor: 7_500 }
+    const vehicleId = await makeVehicle(t)
+    const rental = await makeRental(vehicleId, t, { days: 2, status: 'draft' })
+    await db.sql(
+      `insert into public.rental_line_items
+         (organization_id, rental_id, kind, description, quantity, unit_amount_minor, amount_minor, currency, sort_order)
+       values ($1,$2,'base_rental','2 day hire',2,100,200,'USD',0)`,
+      [organizationId, rental],
+    )
+
+    await db.asUser(ownerId, (s) => s.sql(`select public.rental_reprice($1)`, [rental]))
+
+    const [row] = await db.sql<{ subtotal_minor: string; description: string }>(
+      `select r.subtotal_minor, l.description
+         from public.rentals r
+         join public.rental_line_items l on l.rental_id = r.id and l.kind = 'base_rental'
+        where r.id = $1`,
+      [rental],
+    )
+    expect(Number(row!.subtotal_minor)).toBe(15_000)
+    expect(row!.description).toBe('2 day hire')
+  })
+
+  it('refuses to publish a usage-priced vehicle to the booking page', async () => {
+    const vehicleId = await makeVehicle({
+      model: 'base_distance',
+      baseChargeMinor: 2_500,
+      distanceRateMinor: 109,
+    })
+    await db.expectRejection(
+      () =>
+        db.sql(`update public.vehicles set public_booking_enabled = true where id = $1`, [
+          vehicleId,
+        ]),
+      /vehicles_public_booking_daily_only/i,
+    )
+  })
+
+  it('refuses to switch a published vehicle onto a usage model', async () => {
+    const vehicleId = await makeVehicle({ model: 'daily', dailyRateMinor: 7_500 })
+    await db.sql(`update public.vehicles set public_booking_enabled = true where id = $1`, [
+      vehicleId,
+    ])
+
+    await db.expectRejection(
+      () =>
+        db.sql(
+          `update public.vehicles
+              set pricing_model = 'base_distance', daily_rate_minor = 0,
+                  base_charge_minor = 2500, distance_rate_minor = 109
+            where id = $1`,
+          [vehicleId],
+        ),
+      /vehicles_public_booking_daily_only/i,
+    )
+
+    // The legitimate route stays open: take it off the page, then reprice it.
+    await db.sql(`update public.vehicles set public_booking_enabled = false where id = $1`, [
+      vehicleId,
+    ])
+    await db.sql(
+      `update public.vehicles
+          set pricing_model = 'base_distance', daily_rate_minor = 0,
+              base_charge_minor = 2500, distance_rate_minor = 109
+        where id = $1`,
+      [vehicleId],
+    )
+    const [row] = await db.sql<{ pricing_model: string }>(
+      `select pricing_model from public.vehicles where id = $1`,
+      [vehicleId],
+    )
+    expect(row!.pricing_model).toBe('base_distance')
+  })
+})
