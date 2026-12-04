@@ -23,6 +23,7 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 import type { InvoiceRow } from '../api'
 import { useCreditInvoice, useIssueInvoice, useRentalInvoices, useVoidInvoice } from '../queries'
 import { downloadDocument } from '../download'
+import { InvoicePositionNotice } from './InvoicePositionNotice'
 
 export interface InvoicePanelProps {
   rentalId: string
@@ -176,6 +177,11 @@ export function InvoicePanel({
             {unavailableReason}
           </Alert>
         ) : null}
+
+        {/* An issued document is frozen and the rental is not. This says so
+            when the two have drifted, rather than leaving the customer to
+            notice. */}
+        <InvoicePositionNotice rentalId={rentalId} canCorrect={canCorrect} />
 
         {invoices.length === 0 ? (
           <EmptyState

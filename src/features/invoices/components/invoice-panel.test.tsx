@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { ToastProvider } from '@/components/ui'
+
+import type { RentalInvoicePosition } from '@/types/database'
 
 import type { InvoiceRow } from '../api'
 
@@ -16,15 +19,48 @@ import type { InvoiceRow } from '../api'
  */
 
 const issueMutate = vi.fn()
+const reissueMutate = vi.fn()
 
 vi.mock('../queries', () => ({
   useRentalInvoices: () => ({ data: invoices, isPending: false }),
   useIssueInvoice: () => ({ mutateAsync: issueMutate, isPending: false }),
   useVoidInvoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreditInvoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useInvoicePosition: () => ({ data: position, isPending: false }),
+  useReissueInvoice: () => ({ mutateAsync: reissueMutate, isPending: false }),
 }))
 
 let invoices: InvoiceRow[] = []
+
+/**
+ * Where the rental stands against its document.
+ *
+ * `current` by default, because most of these cases are about rendering a
+ * document rather than about the two having drifted. The drift cases set it
+ * deliberately.
+ */
+let position: RentalInvoicePosition | undefined = undefined
+
+function makePosition(overrides: Partial<RentalInvoicePosition> = {}): RentalInvoicePosition {
+  return {
+    rental_id: 'rental-1',
+    currency: 'EUR',
+    rental_total_minor: 24000,
+    live_invoice_id: 'invoice-1',
+    live_invoice_number: 'INV-00042',
+    live_invoice_issued_at: '2041-03-01T10:00:00Z',
+    invoiced_total_minor: 24000,
+    credited_minor: 0,
+    net_invoiced_minor: 24000,
+    difference_minor: 0,
+    state: 'current',
+    amendments_since: 0,
+    extensions_since: 0,
+    charges_added_minor: 0,
+    distance_reconciled: false,
+    ...overrides,
+  }
+}
 
 function makeInvoice(overrides: Partial<InvoiceRow> = {}): InvoiceRow {
   return {
@@ -167,5 +203,102 @@ describe('what a role is not offered', () => {
 
     expect(screen.queryByRole('button', { name: /^Credit$/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Void$/i })).not.toBeInTheDocument()
+  })
+})
+
+/**
+ * When the rental has moved on and the document has not.
+ *
+ * This is WP6's missing half. An issued invoice is frozen on purpose and a
+ * rental is not, so extending a hire or settling the distance at return
+ * leaves the customer holding a figure that is no longer the agency's
+ * position — and before this notice existed, nothing in the product said so.
+ */
+describe('the drift between a rental and its invoice', () => {
+  it('says nothing while the two agree', async () => {
+    invoices = [makeInvoice()]
+    position = makePosition()
+    await renderPanel()
+
+    expect(screen.queryByText(/no longer|now charges/i)).not.toBeInTheDocument()
+  })
+
+  it('says nothing before an invoice exists', async () => {
+    invoices = []
+    position = makePosition({
+      state: 'not_invoiced',
+      live_invoice_id: null,
+      live_invoice_number: null,
+      invoiced_total_minor: 0,
+      net_invoiced_minor: 0,
+      difference_minor: 24000,
+    })
+    await renderPanel()
+
+    expect(screen.getByText(/No invoice yet/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Replace this invoice/i })).not.toBeInTheDocument()
+  })
+
+  it('names the difference and what caused it', async () => {
+    invoices = [makeInvoice()]
+    position = makePosition({
+      state: 'understated',
+      rental_total_minor: 34000,
+      difference_minor: 10000,
+      charges_added_minor: 10000,
+      amendments_since: 1,
+      extensions_since: 1,
+    })
+    await renderPanel()
+
+    expect(screen.getByText(/now charges more than its invoice says/i)).toBeInTheDocument()
+    expect(screen.getByText(/the hire was extended/i)).toBeInTheDocument()
+    expect(screen.getByText(/100\.00/)).toBeInTheDocument()
+  })
+
+  it('says it the other way round when a charge was taken back', async () => {
+    invoices = [makeInvoice()]
+    position = makePosition({
+      state: 'overstated',
+      rental_total_minor: 20000,
+      difference_minor: -4000,
+    })
+    await renderPanel()
+
+    expect(screen.getByText(/now charges less than its invoice says/i)).toBeInTheDocument()
+  })
+
+  it('offers the replacement only to somebody who may credit', async () => {
+    invoices = [makeInvoice()]
+    position = makePosition({ state: 'understated', difference_minor: 10000 })
+    await renderPanel({ canCorrect: false })
+
+    // The difference is still stated: knowing is not a manager's privilege.
+    expect(screen.getByText(/now charges more than its invoice says/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Replace this invoice/i })).not.toBeInTheDocument()
+  })
+
+  it('will not re-issue without a reason, and sends the one given', async () => {
+    const user = userEvent.setup()
+    invoices = [makeInvoice()]
+    position = makePosition({ state: 'understated', difference_minor: 10000 })
+    reissueMutate.mockReset()
+    reissueMutate.mockResolvedValue(makeInvoice({ document_number: 'INV-00043' }))
+
+    await renderPanel()
+    await user.click(screen.getByRole('button', { name: /Replace this invoice/i }))
+
+    const confirm = screen.getByRole('button', { name: /Credit and re-issue/i })
+    expect(confirm).toBeDisabled()
+    expect(reissueMutate).not.toHaveBeenCalled()
+
+    await user.type(screen.getByLabelText('Why'), 'Extended by two days')
+    await user.click(screen.getByRole('button', { name: /Credit and re-issue/i }))
+
+    expect(reissueMutate).toHaveBeenCalledTimes(1)
+    const sent = reissueMutate.mock.calls[0]![0] as Record<string, unknown>
+    expect(sent.rentalId).toBe('rental-1')
+    expect(sent.reason).toBe('Extended by two days')
+    expect(typeof sent.idempotencyKey).toBe('string')
   })
 })

@@ -9,8 +9,10 @@ import {
   draftInvoice,
   fetchInvoiceDetail,
   fetchInvoices,
+  fetchInvoicePosition,
   fetchRentalInvoices,
   issueInvoice,
+  reissueInvoice,
   voidInvoice,
   type InvoiceQuery,
 } from './api'
@@ -30,6 +32,8 @@ export const invoiceKeys = {
     ['organization', organizationId, 'invoices', 'rental', rentalId] as const,
   detail: (organizationId: string, invoiceId: string) =>
     ['organization', organizationId, 'invoices', 'detail', invoiceId] as const,
+  position: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'invoices', 'position', rentalId] as const,
 }
 
 /**
@@ -145,6 +149,33 @@ export function useDiscardDraft() {
 
   return useMutation({
     mutationFn: (invoiceId: string) => discardDraft(invoiceId),
+    onSuccess: () => invalidateInvoices(client, organization.id),
+  })
+}
+
+/**
+ * Where the rental stands against the invoice it issued.
+ *
+ * Keyed on the rental rather than the invoice, because the question survives
+ * the document: a rental whose invoice was credited in full still has a
+ * position, and it is "nothing stands for this any more".
+ */
+export function useInvoicePosition(rentalId: string) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: invoiceKeys.position(organization.id, rentalId),
+    queryFn: () => fetchInvoicePosition(rentalId),
+  })
+}
+
+export function useReissueInvoice() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { rentalId: string; reason: string; idempotencyKey: string }) =>
+      reissueInvoice(input),
     onSuccess: () => invalidateInvoices(client, organization.id),
   })
 }

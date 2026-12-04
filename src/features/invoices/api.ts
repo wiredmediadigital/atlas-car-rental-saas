@@ -1,6 +1,11 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
-import type { InvoiceKind, InvoiceStatus, RentalInvoice } from '@/types/database'
+import type {
+  InvoiceKind,
+  InvoiceStatus,
+  RentalInvoice,
+  RentalInvoicePosition,
+} from '@/types/database'
 
 import type { CreditNoteSnapshot, InvoiceSnapshot } from './snapshot'
 
@@ -23,7 +28,7 @@ import type { CreditNoteSnapshot, InvoiceSnapshot } from './snapshot'
  * guard it.
  */
 
-export type { InvoiceKind, InvoiceStatus } from '@/types/database'
+export type { InvoiceKind, InvoiceStatus, RentalInvoicePosition } from '@/types/database'
 export type InvoiceSettlement = 'draft' | 'void' | 'outstanding' | 'part_settled' | 'settled'
 
 /**
@@ -207,4 +212,53 @@ export async function creditInvoice(input: CreditInvoiceInput): Promise<InvoiceR
 export async function discardDraft(invoiceId: string): Promise<void> {
   const { error } = await getSupabaseClient().from('rental_invoices').delete().eq('id', invoiceId)
   if (error) throw toAppError(error)
+}
+
+/**
+ * Where the rental stands against the document it has issued.
+ *
+ * An issued invoice is frozen and a rental is not, so the two drift the
+ * moment the hire is extended, a charge is added or the distance is settled
+ * at return. Before this existed, nothing in the product put the two figures
+ * beside each other, and the only way to notice was to do it by hand.
+ *
+ * Derived in the database on read. Nothing is stored, so this cannot
+ * disagree with the rental or with the document.
+ */
+export async function fetchInvoicePosition(rentalId: string): Promise<RentalInvoicePosition> {
+  const { data, error } = await getSupabaseClient()
+    .rpc('rental_invoice_position', { p_rental_id: rentalId })
+    .single()
+
+  if (error) throw toAppError(error)
+  return data
+}
+
+export interface ReissueInvoiceInput {
+  rentalId: string
+  /** Required: the credit note that precedes the new invoice has to say why. */
+  reason: string
+  idempotencyKey: string
+}
+
+/**
+ * Credits the live invoice in full and issues a replacement, in one step.
+ *
+ * Not a way to amend a frozen document — the correction is still a credit
+ * note followed by a new invoice, which is what tax authorities expect. What
+ * the single call buys is that the two halves cannot come apart: as separate
+ * requests, a dropped connection between them leaves a credited invoice with
+ * no replacement and a number series somebody has to explain.
+ */
+export async function reissueInvoice(input: ReissueInvoiceInput): Promise<InvoiceRow> {
+  const { data, error } = await getSupabaseClient()
+    .rpc('rental_invoice_reissue', {
+      p_rental_id: input.rentalId,
+      p_reason: input.reason,
+      p_idempotency_key: input.idempotencyKey,
+    })
+    .single()
+
+  if (error) throw toAppError(error)
+  return data
 }
