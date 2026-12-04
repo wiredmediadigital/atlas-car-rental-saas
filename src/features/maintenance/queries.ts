@@ -189,11 +189,18 @@ export function useMaintenanceActualCost(maintenanceId: string | undefined) {
  * cost refreshes it through `invalidateMaintenance` — an expense that has just
  * been attached has to leave this list, or the picker keeps offering it.
  */
-export function useLinkableMaintenanceExpenses(vehicleId: string | undefined, enabled = true) {
+export function useLinkableMaintenanceExpenses(
+  vehicleId: string | undefined,
+  currency: string,
+  enabled = true,
+) {
   const organization = useOrganization()
   return useQuery({
-    queryKey: maintenanceKeys.linkable(organization.id, vehicleId ?? ''),
-    queryFn: () => fetchLinkableExpenses(organization.id, vehicleId ?? ''),
+    // The currency is in the key as well as the query: a record in another
+    // currency is a different list, and serving one from the other's cache
+    // would offer costs the link refuses.
+    queryKey: [...maintenanceKeys.linkable(organization.id, vehicleId ?? ''), currency],
+    queryFn: () => fetchLinkableExpenses(organization.id, vehicleId ?? '', currency),
     enabled: enabled && Boolean(vehicleId),
   })
 }

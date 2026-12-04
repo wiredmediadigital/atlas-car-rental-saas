@@ -354,8 +354,9 @@ export async function fetchMaintenanceSpend(
  * record's own page are the same figure.
  *
  * Totals are summed per record without regard to currency, matching
- * `maintenance_actual_cost`; a record's costs are in the record's currency in
- * every case this product can produce.
+ * `maintenance_actual_cost`. A record's costs really are in the record's
+ * currency: MP-015 found that claim was being made here while nothing
+ * enforced it, and `20261203101400` made it true at link time and afterwards.
  */
 export async function fetchMaintenanceCostsByRecord(
   organizationId: string,
@@ -475,15 +476,22 @@ const LINKABLE_EXPENSE_LIMIT = 50
  * Read from `expenses` rather than the `expense_ledger` view, which predates
  * maintenance and does not carry `maintenance_id`. The filters are the ones
  * `maintenance_link_expense` enforces — same vehicle, vehicle allocation, same
- * tenant — plus two the RPC has no opinion about. A cost already attached to a
- * record is left out, so linking cannot quietly move one off another
- * maintenance record or re-offer one already listed below. A voided cost is
- * left out too, because `maintenance_actual_cost` ignores it and linking it
- * would add nothing to the figure the operator is looking at.
+ * tenant, and **the record's currency** — plus two the RPC has no opinion
+ * about. A cost already attached to a record is left out, so linking cannot
+ * quietly move one off another maintenance record or re-offer one already
+ * listed below. A voided cost is left out too, because
+ * `maintenance_actual_cost` ignores it and linking it would add nothing to
+ * the figure the operator is looking at.
+ *
+ * The currency filter is MP-015. `maintenance_actual_cost` returns one
+ * bigint, so every cost on a record has to be in the record's currency, and
+ * the database now holds them to it. Offering a cost here that the link will
+ * refuse would be a picker that exists to produce an error.
  */
 export async function fetchLinkableExpenses(
   organizationId: string,
   vehicleId: string,
+  currency: string,
 ): Promise<LinkableExpense[]> {
   const { data, error } = await db
     .from('expenses')
@@ -492,6 +500,7 @@ export async function fetchLinkableExpenses(
     .eq('vehicle_id', vehicleId)
     .eq('allocation', 'vehicle')
     .eq('status', 'recorded')
+    .eq('currency', currency)
     .is('maintenance_id', null)
     .order('incurred_on', { ascending: false })
     .limit(LINKABLE_EXPENSE_LIMIT)

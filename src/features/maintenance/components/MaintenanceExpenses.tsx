@@ -79,7 +79,7 @@ export function MaintenanceExpenses({
 
   const expenses = useMaintenanceExpenses(maintenanceId)
   const cost = useMaintenanceActualCost(maintenanceId)
-  const linkable = useLinkableMaintenanceExpenses(vehicleId, canManage)
+  const linkable = useLinkableMaintenanceExpenses(vehicleId, currency, canManage)
   const link = useLinkMaintenanceExpense(maintenanceId)
   const unlink = useUnlinkMaintenanceExpense(maintenanceId)
 

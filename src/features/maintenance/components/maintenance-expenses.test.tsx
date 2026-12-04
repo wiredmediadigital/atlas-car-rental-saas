@@ -163,7 +163,10 @@ describe('the Costs section', () => {
     renderCard()
 
     expect(await screen.findByLabelText(/Link an existing vehicle expense/i)).toBeInTheDocument()
-    expect(fetchLinkableExpenses).toHaveBeenCalledWith('org-1', 'vehicle-1')
+    // The record's currency travels with the request: MP-015 holds every cost
+    // on a record to it, so offering one in another currency would be a
+    // picker that exists to produce an error.
+    expect(fetchLinkableExpenses).toHaveBeenCalledWith('org-1', 'vehicle-1', 'MAD')
     expect(screen.getByRole('option', { name: /INV-184/ })).toBeInTheDocument()
   })
 
