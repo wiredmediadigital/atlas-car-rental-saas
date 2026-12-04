@@ -312,6 +312,106 @@ describe('the events that owe a customer a message', () => {
   })
 })
 
+describe('a deposit going back', () => {
+  /** A booking with a deposit taken and an authorized release against it. */
+  async function withHeldDeposit(customer = customerId) {
+    const rentalId = await makeRental({ customer, status: 'reserved' })
+    await asOwner((session) =>
+      session.sql(`select public.rental_record_payment($1, 20000, 'inbound', 'deposit')`, [
+        rentalId,
+      ]),
+    )
+    const releaseId = await asOwner(async (session) => {
+      const [row] = await session.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 20000, 'Returned clean')`,
+        [rentalId],
+      )
+      return row!.id
+    })
+    return { rentalId, releaseId }
+  }
+
+  it('says nothing while the release is only authorized', async () => {
+    const { rentalId } = await withHeldDeposit()
+
+    /*
+     * An authorization is a decision, not a transfer, and it can still be
+     * cancelled. Telling a customer their deposit has been released at the
+     * moment somebody decided it should be is telling them about an intention.
+     */
+    expect((await messages(rentalId)).map((row) => row.kind)).not.toContain('deposit_released')
+  })
+
+  it('tells the customer once the money actually goes', async () => {
+    const { rentalId, releaseId } = await withHeldDeposit()
+
+    await asOwner((session) =>
+      session.sql(`select id from public.rental_settle_deposit_release($1, 'bank_transfer')`, [
+        releaseId,
+      ]),
+    )
+
+    const released = (await messages(rentalId)).find((row) => row.kind === 'deposit_released')
+    expect(released).toBeDefined()
+    expect(released!.state).toBe('pending')
+  })
+
+  it('does not also receipt it, because a refund is not a payment they made', async () => {
+    const { rentalId, releaseId } = await withHeldDeposit()
+    await asOwner((session) =>
+      session.sql(`select id from public.rental_settle_deposit_release($1, 'bank_transfer')`, [
+        releaseId,
+      ]),
+    )
+
+    const kinds = (await messages(rentalId)).map((row) => row.kind)
+    expect(kinds).toContain('deposit_released')
+    expect(kinds).not.toContain('payment_receipt')
+  })
+
+  it('queues one message however many times the settlement is written', async () => {
+    const { rentalId, releaseId } = await withHeldDeposit()
+
+    await asOwner((session) =>
+      session.sql(`select id from public.rental_settle_deposit_release($1, 'bank_transfer')`, [
+        releaseId,
+      ]),
+    )
+    // The trigger fires on the transition, so a second write of the same
+    // settlement — a retry, a touched row — produces nothing new.
+    await db.sql(
+      `update public.rental_deposit_releases set settled_at = settled_at where id = $1`,
+      [releaseId],
+    )
+
+    const released = (await messages(rentalId)).filter((row) => row.kind === 'deposit_released')
+    expect(released).toHaveLength(1)
+  })
+
+  it('leaves no message kind that nothing can produce', async () => {
+    /*
+     * The defect this closes was a kind that was defined, rendered and tested
+     * — and had no trigger behind it. A kind that can never be queued is not a
+     * deferred decision; it is a gap with a comment over it.
+     */
+    const [row] = await db.sql<{ unreachable: string[] }>(
+      `select array(
+         select e.enumlabel::text
+           from pg_enum e join pg_type t on t.oid = e.enumtypid
+          where t.typname = 'customer_message_kind'
+            and not exists (
+              select 1 from pg_proc p
+               join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'app'
+                and pg_get_functiondef(p.oid) like '%''' || e.enumlabel || '''%'
+            )
+         order by e.enumlabel
+       ) as unreachable`,
+    )
+    expect(row!.unreachable).toEqual([])
+  })
+})
+
 describe('saying a thing once', () => {
   it('queues one message however many times the same event is enqueued', async () => {
     const rentalId = await makeRental({ status: 'reserved' })
