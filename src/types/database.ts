@@ -166,6 +166,10 @@ export type RentalChargeKind =
   | 'discount'
   | 'cancellation_fee'
   | 'distance'
+  /** WP9: three charges an agency has to explain weeks after the hire ended. */
+  | 'toll'
+  | 'traffic_violation'
+  | 'administrative_fee'
   | 'other'
 export const RENTAL_CHARGE_KINDS: readonly RentalChargeKind[] = [
   'base_rental',
@@ -434,6 +438,14 @@ type CustomerRow = {
   /** Nationality, distinct from the address country. */
   nationality_country_code: string | null
   preferred_locale: string | null
+  /**
+   * When this customer asked not to receive reminders.
+   *
+   * Reminders only. An invoice, a receipt and a completion record are what
+   * the agency owes them, and a preference that silenced those would make the
+   * product a way to bill people without telling them.
+   */
+  reminders_opted_out_at: string | null
   /** Generated: digits only, for matching. Never displayed. */
   phone_normalized: string
   /** Generated: lowercased and trimmed. */
@@ -751,6 +763,13 @@ type RentalRow = {
   cancelled_at: string | null
   cancelled_by: string | null
   cancellation_reason: string | null
+  /**
+   * When the agency recorded that the customer never collected the vehicle.
+   *
+   * Outside the column-level update grant, so only public.rental_record_no_show
+   * can write it. A fact a client could set is a fact nobody can rely on.
+   */
+  no_show_at: string | null
   completed_at: string | null
   created_by: string | null
   created_at: string
@@ -1271,6 +1290,107 @@ type PaymentAllocationRow = {
 }
 
 /** One payment, and how much of it is still looking for an invoice. */
+/**
+ * Where a rental stands against the invoice it has issued.
+ *
+ * An issued document is frozen; a rental is not. This is the comparison —
+ * derived on read, never stored, so it cannot disagree with either.
+ */
+export type RentalInvoicePositionState =
+  'not_invoiced' | 'current' | 'understated' | 'overstated' | 'fully_credited'
+
+type RentalInvoicePositionRow = {
+  rental_id: string
+  currency: string
+  /** What the rental charges now. */
+  rental_total_minor: number
+  live_invoice_id: string | null
+  live_invoice_number: string | null
+  live_invoice_issued_at: string | null
+  /** What the document said on the day it was issued. */
+  invoiced_total_minor: number
+  credited_minor: number
+  net_invoiced_minor: number
+  /** Positive when the rental now charges more than the document states. */
+  difference_minor: number
+  state: RentalInvoicePositionState
+  amendments_since: number
+  extensions_since: number
+  charges_added_minor: number
+  distance_reconciled: boolean
+}
+
+/** What one incident has cost, one row per currency. Never a single sum. */
+type IncidentCostRow = {
+  currency: string
+  amount_minor: number
+}
+
+/** What a rental's return reading was before somebody put it right. */
+type RentalOdometerCorrectionRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  previous_odometer: number
+  corrected_odometer: number
+  /** Signed, stored, so every reader gets the same number. */
+  difference: number
+  /** The correction line this produced, where the rental charges for distance. */
+  line_item_id: string | null
+  amount_minor: number
+  currency: string
+  reason: string
+  idempotency_key: string | null
+  corrected_by: string | null
+  corrected_at: string
+}
+
+/** What the agency owes a customer, and what became of it. */
+export type CustomerMessageKind =
+  | 'booking_confirmed'
+  | 'rental_started'
+  | 'pickup_reminder'
+  | 'return_reminder'
+  | 'rental_overdue'
+  | 'rental_extended'
+  | 'invoice_issued'
+  | 'payment_receipt'
+  | 'balance_reminder'
+  | 'deposit_released'
+  | 'rental_completed'
+
+export type CustomerMessageState =
+  | 'pending'
+  | 'sent'
+  | 'failed'
+  /** Never sent, on purpose, with the reason in `last_detail`. */
+  | 'suppressed'
+  /** Tried enough times. A person has to decide what happens now. */
+  | 'abandoned'
+
+type CustomerMessageLogRow = {
+  id: string
+  organization_id: string
+  customer_id: string | null
+  customer_name: string | null
+  rental_id: string | null
+  rental_reference: string | null
+  kind: CustomerMessageKind
+  state: CustomerMessageState
+  /** The address as it was when the event happened, not as it is now. */
+  to_email: string
+  to_name: string
+  context: Json
+  attempts: number
+  next_attempt_at: string
+  /** A short category, never a provider payload and never a key. */
+  last_detail: string | null
+  created_at: string
+  sent_at: string | null
+  /** Whether the customer could have declined this one. */
+  is_reminder: boolean
+}
+
 type PaymentReconciliationRow = {
   payment_id: string
   customer_id: string | null
@@ -1385,6 +1505,116 @@ type CustomerPaymentLedgerRow = {
   /** Null for money held against the customer rather than a booking. */
   rental_reference: string | null
   rental_status: RentalStatus | null
+}
+
+/** How much of a payment is still looking for an invoice. */
+export type PaymentAllocationStatus =
+  'void' | 'not_allocatable' | 'unallocated' | 'part_allocated' | 'allocated'
+
+/**
+ * Every payment the agency has taken — see payment_ledger.
+ *
+ * A projection of `payments`, not a second record of it. `allocated_minor`
+ * and the status are derived at read time from `payment_allocations`.
+ */
+type PaymentLedgerRow = {
+  id: string
+  organization_id: string
+  customer_id: string | null
+  customer_name: string | null
+  customer_type: CustomerType | null
+  rental_id: string | null
+  rental_reference: string | null
+  rental_status: RentalStatus | null
+  direction: PaymentDirection
+  purpose: PaymentPurpose
+  method: PaymentMethod
+  amount_minor: number
+  currency: string
+  paid_at: string
+  reference: string | null
+  notes: string | null
+  voided_at: string | null
+  void_reason: string | null
+  /** An internal deposit transfer: neither money received nor money refunded. */
+  deposit_transfer_id: string | null
+  settles_line_item_id: string | null
+  allocated_minor: number
+  unallocated_minor: number
+  /** Whether `payment_allocate` would accept this payment at all. */
+  is_allocatable: boolean
+  allocation_status: PaymentAllocationStatus
+  recorded_by: string | null
+  created_at: string
+}
+
+/** Which invoice each payment was assigned to — see allocation_ledger. */
+type AllocationLedgerRow = {
+  id: string
+  organization_id: string
+  payment_id: string
+  invoice_id: string
+  /** Positive on an allocation, negative on a reversal. Never zero. */
+  amount_minor: number
+  currency: string
+  reverses_allocation_id: string | null
+  reversal_reason: string | null
+  is_reversal: boolean
+  reversed_by_allocation_id: string | null
+  reversed_at: string | null
+  /** An original decision that has not since been reversed. */
+  is_effective: boolean
+  invoice_number: string | null
+  invoice_kind: InvoiceKind
+  invoice_status: InvoiceStatus
+  invoice_total_minor: number
+  rental_id: string | null
+  rental_reference: string | null
+  rental_status: RentalStatus | null
+  customer_id: string | null
+  customer_name: string | null
+  paid_at: string
+  method: PaymentMethod
+  payment_reference: string | null
+  created_by: string | null
+  created_at: string
+}
+
+/**
+ * Every booking still owing money — see outstanding_balances.
+ *
+ * Completed and cancelled hires are included deliberately: an unpaid balance
+ * never blocks a return, so the finished ones are exactly the bookings most
+ * likely to go uncollected.
+ */
+type OutstandingBalanceRow = {
+  rental_id: string
+  organization_id: string
+  reference: string
+  status: RentalStatus
+  currency: string
+  total_minor: number
+  amount_paid_minor: number
+  balance_due_minor: number
+  payment_status: RentalPaymentStatus
+  starts_at: string
+  ends_at: string
+  returned_at: string | null
+  is_finished: boolean
+  is_overdue: boolean
+  /** Days since the money fell due. Never negative. */
+  days_outstanding: number
+  customer_id: string
+  customer_name: string
+  customer_type: CustomerType
+  customer_email: string | null
+  customer_phone: string | null
+  invoice_id: string | null
+  invoice_number: string | null
+  invoice_status: InvoiceStatus | null
+  invoice_issued_at: string | null
+  vehicle_id: string
+  vehicle_plate: string
 }
 
 type ExpenseRow = {
@@ -1557,6 +1787,14 @@ type ExpenseLedgerRow = {
    * refusal the interface cannot explain is worse than no refusal at all.
    */
   maintenance_id: string | null
+  /**
+   * The incident this cost came from, where it did not become maintenance
+   * work — MP-006. Exposed for the same reason `maintenance_id` is: the
+   * database refuses to move a linked cost off the incident's vehicle, and a
+   * refusal the interface cannot explain is worse than no refusal at all.
+   */
+  incident_id: string | null
+  incident_reference: string | null
 }
 
 /** One row per currency: this product never adds two together. */
@@ -2465,6 +2703,33 @@ export type ReportSeriesRow = {
   financing_cash_minor: number
 }
 
+/**
+ * What each vehicle earned from distance — see report_distance_revenue.
+ *
+ * From the charge ledger, because only the charge ledger knows what a figure
+ * was FOR. An up-front estimate and its reconciliation at return are two rows
+ * of one charge and are summed, never added as though they were two charges.
+ */
+export type ReportDistanceRevenueRow = {
+  vehicle_id: string
+  registration_plate: string
+  make: string
+  model: string
+  currency: string
+  pricing_model: RentalPricingModel
+  distance_unit: string
+  /** Net of reconciliations and reversals. */
+  distance_revenue_minor: number
+  /** The hire charge over the same contracts, for comparison. */
+  hire_revenue_minor: number
+  /** Units billed, which is not units driven when an allowance applies. */
+  billed_units: number
+  estimated_minor: number
+  reconciled_minor: number
+  upfront_contracts: number
+  contracts: number
+}
+
 export type ReportFleetRow = {
   vehicle_id: string
   registration_plate: string
@@ -3286,6 +3551,22 @@ export interface Database {
         Row: GpsUnitInventoryRow
         Relationships: []
       }
+      payment_ledger: {
+        Row: PaymentLedgerRow
+        Relationships: []
+      }
+      customer_message_log: {
+        Row: CustomerMessageLogRow
+        Relationships: []
+      }
+      allocation_ledger: {
+        Row: AllocationLedgerRow
+        Relationships: []
+      }
+      outstanding_balances: {
+        Row: OutstandingBalanceRow
+        Relationships: []
+      }
     }
     Functions: {
       payment_allocate: {
@@ -3333,6 +3614,18 @@ export interface Database {
       rental_invoice_detail: {
         Args: { p_invoice_id: string }
         Returns: RentalInvoiceDetailRow[]
+      }
+      incident_cost: {
+        Args: { p_incident_id: string }
+        Returns: IncidentCostRow[]
+      }
+      rental_invoice_position: {
+        Args: { p_rental_id: string }
+        Returns: RentalInvoicePositionRow[]
+      }
+      rental_invoice_reissue: {
+        Args: { p_rental_id: string; p_reason: string; p_idempotency_key: string | null }
+        Returns: RentalInvoiceRow
       }
       assignment_feature_eligibility: {
         Args: { p_organization_id: string }
@@ -3868,6 +4161,10 @@ export interface Database {
         Args: { p_organization_id: string; p_from: string; p_to: string }
         Returns: ReportFleetRow[]
       }
+      report_distance_revenue: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: ReportDistanceRevenueRow[]
+      }
       report_utilisation_series: {
         Args: {
           p_organization_id: string
@@ -4032,6 +4329,19 @@ export interface Database {
       rental_set_cancellation_fee: {
         Args: { p_rental_id: string; p_fee_minor: number }
         Returns: RentalRow
+      }
+      rental_record_no_show: {
+        Args: { p_rental_id: string; p_fee_minor: number; p_reason: string | null }
+        Returns: RentalRow
+      }
+      rental_correct_return_odometer: {
+        Args: {
+          p_rental_id: string
+          p_return_odometer: number
+          p_reason: string
+          p_idempotency_key: string | null
+        }
+        Returns: RentalOdometerCorrectionRow
       }
       rental_extend: {
         Args: {
@@ -4235,6 +4545,10 @@ export type GpsPosition = Tables<'gps_positions'>
 export type GpsSyncRun = Tables<'gps_sync_runs'>
 export type GpsFleetEntry = Database['public']['Views']['gps_fleet']['Row']
 export type GpsUnitInventory = Database['public']['Views']['gps_unit_inventory']['Row']
+export type PaymentLedgerEntry = Database['public']['Views']['payment_ledger']['Row']
+export type CustomerMessageLogEntry = Database['public']['Views']['customer_message_log']['Row']
+export type AllocationLedgerEntry = Database['public']['Views']['allocation_ledger']['Row']
+export type OutstandingBalance = Database['public']['Views']['outstanding_balances']['Row']
 export type VehicleDocument = Tables<'vehicle_documents'>
 export type VehicleImage = Tables<'vehicle_images'>
 export type VehicleFleetEntry = Database['public']['Views']['vehicle_fleet']['Row']
@@ -4250,7 +4564,12 @@ export type RentalLineItemWithDeposit =
   Database['public']['Views']['rental_line_item_deposits']['Row']
 export type RentalPricingAmendment = Tables<'rental_pricing_amendments'>
 export type RentalContract = Tables<'rental_contracts'>
+export type IncidentCost = Database['public']['Functions']['incident_cost']['Returns'][number]
+export type RentalOdometerCorrection =
+  Database['public']['Functions']['rental_correct_return_odometer']['Returns']
 export type RentalInvoice = Tables<'rental_invoices'>
+export type RentalInvoicePosition =
+  Database['public']['Functions']['rental_invoice_position']['Returns'][number]
 export type PaymentAllocation = Tables<'payment_allocations'>
 export type RentalConditionPhoto = Tables<'rental_condition_photos'>
 export type RentalDriver = Tables<'rental_drivers'>

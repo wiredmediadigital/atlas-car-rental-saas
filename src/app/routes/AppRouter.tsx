@@ -67,6 +67,9 @@ const CalendarPage = lazy(() =>
 const InvoicesPage = lazy(() =>
   import('@/pages/invoices/InvoicesPage').then((module) => ({ default: module.InvoicesPage })),
 )
+const PaymentsPage = lazy(() =>
+  import('@/pages/payments/PaymentsPage').then((module) => ({ default: module.PaymentsPage })),
+)
 const ExpensesPage = lazy(() =>
   import('@/pages/expenses/ExpensesPage').then((module) => ({ default: module.ExpensesPage })),
 )
@@ -433,6 +436,14 @@ export function AppRouter() {
                       recording one is a separate permission again. */}
                     <Route element={<RequirePermission permission="invoices.view" />}>
                       <Route path={paths.invoices} element={<InvoicesPage />} />
+                    </Route>
+
+                    {/* The agency's money. Reading it is the front desk's
+                      business; assigning and reversing are gated inside the
+                      page by payments.create and payments.update, which is
+                      where the database draws the same lines. */}
+                    <Route element={<RequirePermission permission="payments.view" />}>
+                      <Route path={paths.payments} element={<PaymentsPage />} />
                     </Route>
 
                     <Route element={<RequirePermission permission="expenses.view" />}>

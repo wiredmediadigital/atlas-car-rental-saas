@@ -15,6 +15,7 @@ import {
   Users,
   UsersRound,
   Receipt,
+  Wallet,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 
@@ -125,6 +126,13 @@ export const navigationGroups: readonly NavigationGroup[] = [
         to: paths.invoices,
         icon: Receipt,
         permission: 'invoices.view',
+        isAvailable: true,
+      },
+      {
+        label: 'Money',
+        to: paths.payments,
+        icon: Wallet,
+        permission: 'payments.view',
         isAvailable: true,
       },
       {
