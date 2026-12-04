@@ -116,19 +116,64 @@ export async function startDisposablePostgres({ label = 'concurrency' } = {}) {
   return { connectionString, containerName: name, port, stop }
 }
 
-/** Polls `pg_isready` inside the container until the server accepts connections. */
+/**
+ * Waits for the server that will still be there afterwards.
+ *
+ * THE FLAKE THIS FIXES, which cost two of four concurrency suites on a loaded
+ * machine. The official postgres image runs initdb and then starts a
+ * TEMPORARY server, on the socket only, so the entrypoint can create the
+ * database and run any init scripts. It shuts that server down and starts the
+ * real one. `pg_isready` cannot tell the two apart: it answers "accepting
+ * connections" for the temporary one, this function returned, the migration
+ * replay connected — and then the temporary server stopped underneath it,
+ * which surfaced as "connection to server on socket ... failed: No such file
+ * or directory" from the very first statement.
+ *
+ * It is a race, so it looked like load-related flakiness and it was not: it is
+ * a question asked of the wrong server. The entrypoint announces the handover
+ * in one line, so this waits for that line and only then asks pg_isready.
+ */
 async function waitForReady(containerName) {
   const deadline = Date.now() + READY_TIMEOUT_MS
   let last = 'never ran'
+
+  // 1. The entrypoint's own handover line. Printed once initdb and the init
+  // scripts are done and the temporary server has been stopped.
   while (Date.now() < deadline) {
     try {
-      await run('docker', ['exec', containerName, 'pg_isready', '-U', 'postgres', '-d', 'pevvy'])
+      const { stdout, stderr } = await run('docker', ['logs', containerName], {
+        maxBuffer: 10 * 1024 * 1024,
+      })
+      if (/PostgreSQL init process complete/.test(stdout + stderr)) break
+      last = 'the entrypoint has not finished initialising'
+    } catch (error) {
+      last = error.stderr?.trim() || error.message
+    }
+    await new Promise((ok) => setTimeout(ok, 250))
+  }
+
+  // 2. And only now, the real server. Over TCP rather than the socket: the
+  // socket is what the temporary server used, and the tests connect over TCP.
+  while (Date.now() < deadline) {
+    try {
+      await run('docker', [
+        'exec',
+        containerName,
+        'pg_isready',
+        '-h',
+        '127.0.0.1',
+        '-U',
+        'postgres',
+        '-d',
+        'pevvy',
+      ])
       return
     } catch (error) {
       last = error.stdout?.trim() || error.message
       await new Promise((ok) => setTimeout(ok, 250))
     }
   }
+
   throw new Error(
     `PostgreSQL in ${containerName} did not accept connections within ${READY_TIMEOUT_MS}ms (${last}).`,
   )
