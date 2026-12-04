@@ -705,6 +705,16 @@ type RentalRow = {
   included_distance: number
   distance_unit: string
   estimated_distance: number | null
+  /**
+   * When this rental's distance is charged.
+   *
+   * `upfront_estimate` means the estimate was billed with the contract and is
+   * reconciled against the odometer at return; `on_return` means the whole of
+   * the distance is charged when the vehicle comes back. A property of the
+   * agreement, not of the pricing model: every rental agreed before WP5A reads
+   * `on_return`, and a later change of policy must never restate one.
+   */
+  distance_billing: RentalDistanceBilling
   billable_days: number | null
   subtotal_minor: number
   extras_minor: number
@@ -1074,6 +1084,8 @@ type RentalLineItemRow = {
   currency: string
   is_taxable: boolean
   sort_order: number
+  /** For a distance line, which of the three it is. Null for every other kind. */
+  distance_role: RentalDistanceRole | null
   /**
    * The charge this line reverses, or null for an ordinary charge.
    *
@@ -1087,6 +1099,61 @@ type RentalLineItemRow = {
   created_by: string | null
   created_at: string
   updated_at: string
+}
+
+/** When the distance on a rental is charged. See `rentals.distance_billing`. */
+export type RentalDistanceBilling = 'on_return' | 'upfront_estimate'
+
+/**
+ * What a distance line is.
+ *
+ * `actual` is the whole charge worked out at return. `estimate` is what was
+ * billed with the contract, and `reconciliation` is the difference settled
+ * against it — so the effective distance charge is the pair added together,
+ * and nothing anywhere adds the actual charge on top of the estimate.
+ */
+export type RentalDistanceRole = 'actual' | 'estimate' | 'reconciliation'
+
+/**
+ * What recording a return reading would do to the money.
+ *
+ * Every figure comes from the server, including the tax, because working the
+ * tax out in the browser as a percentage of the adjustment drifts from the
+ * recalculated total by a minor unit now and again — and a preview that
+ * disagrees with the result by a cent is a preview nobody trusts.
+ *
+ * The distance fields are null until both odometer readings exist: before the
+ * vehicle is handed over there is nothing to reconcile, and showing zero
+ * would read as "nothing was driven" rather than "nobody knows yet".
+ */
+export interface RentalDistanceReconciliationRow {
+  pricing_model: RentalPricingModel
+  distance_billing: RentalDistanceBilling
+  distance_unit: string
+  currency: string
+  tax_rate_bps: number
+  pickup_odometer: number | null
+  return_odometer: number | null
+  estimated_distance: number | null
+  actual_distance: number | null
+  /** Actual less estimated. Negative when less was driven than expected. */
+  distance_difference: number | null
+  allowance: number
+  billable_distance: number | null
+  distance_rate_minor: number
+  /** What the estimate actually put on the contract. Zero when none was billed. */
+  estimated_charge_minor: number
+  actual_charge_minor: number | null
+  /** Signed: what the settlement adds to, or takes off, the charges. */
+  adjustment_minor: number | null
+  tax_adjustment_minor: number | null
+  total_adjustment_minor: number | null
+  total_before_minor: number
+  total_after_minor: number
+  /** Received, not invoiced. */
+  payments_minor: number
+  /** Negative means the customer has overpaid. */
+  balance_after_minor: number
 }
 
 export type RentalAmendmentKind = 'reprice' | 'extension'
@@ -2754,14 +2821,19 @@ export interface Database {
         Insert: Insertable<
           RentalRow,
           'organization_id' | 'vehicle_id' | 'customer_id' | 'starts_at' | 'ends_at' | 'currency',
-          'id' | 'reference' | GeneratedRentalColumns | ManagedColumns
+          'id' | 'reference' | 'distance_billing' | GeneratedRentalColumns | ManagedColumns
         >
+        // `distance_billing` is decided by the database when the rental is
+        // created and frozen afterwards: `authenticated` holds UPDATE on the
+        // rental's columns one at a time and that one is not among them, so a
+        // type that offered it would be describing a write that cannot happen.
         Update: Updatable<
           RentalRow,
           | 'id'
           | 'organization_id'
           | 'reference'
           | 'created_by'
+          | 'distance_billing'
           | GeneratedRentalColumns
           | ManagedColumns
         >
@@ -2811,11 +2883,20 @@ export interface Database {
         Insert: Insertable<
           RentalLineItemRow,
           'organization_id' | 'rental_id' | 'description' | 'amount_minor',
-          'id' | 'currency' | ManagedColumns
+          'id' | 'currency' | 'distance_role' | ManagedColumns
         >
+        // A distance line is written by the posting functions and by nothing
+        // else — the guard refuses one from any other writer — so the role is
+        // not offered to a client that could not post the line anyway.
         Update: Updatable<
           RentalLineItemRow,
-          'id' | 'organization_id' | 'rental_id' | 'currency' | 'created_by' | ManagedColumns
+          | 'id'
+          | 'organization_id'
+          | 'rental_id'
+          | 'currency'
+          | 'created_by'
+          | 'distance_role'
+          | ManagedColumns
         >
         Relationships: []
       }
@@ -3903,6 +3984,38 @@ export interface Database {
           p_returned_at?: string | null
         }
         Returns: RentalRow
+      }
+      rental_create: {
+        Args: {
+          p_vehicle_id: string
+          p_customer_id: string
+          p_primary_driver_id: string
+          p_starts_at: string
+          p_ends_at: string
+          p_billable_days: number
+          p_tax_rate_bps: number
+          p_additional_driver_ids?: string[]
+          p_pickup_location?: string | null
+          p_return_location?: string | null
+          p_tax_label?: string | null
+          p_notes?: string | null
+          p_deposit_minor?: number
+          p_pricing_model?: RentalPricingModel
+          p_daily_rate_minor?: number
+          p_base_charge_minor?: number
+          p_distance_rate_minor?: number
+          p_included_distance?: number
+          p_estimated_distance?: number | null
+          /** The extras only. The hire charge is the database's to work out. */
+          p_extras?: unknown
+          p_confirm?: boolean
+          p_idempotency_key?: string | null
+        }
+        Returns: RentalRow
+      }
+      rental_distance_reconciliation: {
+        Args: { p_rental_id: string; p_return_odometer?: number | null }
+        Returns: RentalDistanceReconciliationRow[]
       }
       rental_complete: {
         Args: { p_rental_id: string }

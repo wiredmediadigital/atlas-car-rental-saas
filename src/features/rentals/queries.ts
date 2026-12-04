@@ -54,6 +54,7 @@ import {
   moveRentalMoneyToAccount,
   fetchRentalAssignmentHistory,
   setCancellationFee,
+  fetchDistanceReconciliation,
   fetchRentalLineItems,
   fetchRentalPricingAmendments,
   fetchRentalPayments,
@@ -104,6 +105,17 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'deposit-releases', rentalId] as const,
   contracts: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'contracts', rentalId] as const,
+  // The reading is part of the key: a different reading is a different
+  // question, and the answer to the last one must not be shown against it.
+  reconciliation: (organizationId: string, rentalId: string, returnOdometer: number | null) =>
+    [
+      'organization',
+      organizationId,
+      'rentals',
+      'reconciliation',
+      rentalId,
+      returnOdometer,
+    ] as const,
   photos: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'photos', rentalId] as const,
   summary: (organizationId: string, day: string) =>
@@ -279,6 +291,26 @@ export function useRentalLineItems(rentalId: string | undefined) {
   })
 }
 
+/**
+ * The financial consequence of a proposed return reading.
+ *
+ * Disabled until there is a reading to ask about: before then the answer is
+ * "nobody knows yet", and a panel full of zeroes says something else.
+ */
+export function useDistanceReconciliation(
+  rentalId: string | undefined,
+  returnOdometer: number | null,
+) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.reconciliation(organization.id, rentalId ?? 'none', returnOdometer),
+    queryFn: () => fetchDistanceReconciliation(rentalId!, returnOdometer),
+    enabled: Boolean(rentalId) && returnOdometer !== null,
+    retry: false,
+  })
+}
+
 export function useRentalPricingAmendments(rentalId: string | undefined) {
   const organization = useOrganization()
 
@@ -442,8 +474,11 @@ export function useCreateRental() {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: Omit<CreateRentalInput, 'organizationId'>) =>
-      createRental({ ...input, organizationId: organization.id }),
+    // The agency and the currency are the database's to derive, from the
+    // vehicle the booking is for. A caller that stated them could state them
+    // wrongly, and a contract quoting a currency its vehicle is not priced in
+    // is a different quantity of money.
+    mutationFn: (input: CreateRentalInput) => createRental(input),
     onSuccess: () => invalidateRentals(client, organization.id),
   })
 }

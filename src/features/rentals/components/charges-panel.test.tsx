@@ -30,6 +30,7 @@ function charge(over: Partial<RentalLineItemWithDeposit> = {}): RentalLineItemWi
     currency: 'EUR',
     is_taxable: true,
     sort_order: 0,
+    distance_role: null,
     reverses_line_item_id: null,
     reversal_reason: null,
     created_by: null,

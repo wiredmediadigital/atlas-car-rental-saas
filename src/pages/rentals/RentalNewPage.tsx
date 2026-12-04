@@ -11,6 +11,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  ConfirmDialog,
   Field,
   Input,
   PageHeader,
@@ -40,6 +41,13 @@ import {
   timeChargeMinor,
   type DistancePricingTerms,
 } from '@/features/rentals/distance-pricing'
+import {
+  PRICING_MODEL_EXPLANATIONS,
+  inheritedPricingTerms,
+  normalisePricingTerms,
+  pricingTermsDiffer,
+  requiresEstimatedDistance,
+} from '@/features/rentals/vehicle-pricing'
 import type { RentalPricingModel } from '@/types/database'
 import {
   useAvailableVehicles,
@@ -51,7 +59,7 @@ import { useVehicle } from '@/features/vehicles/queries'
 import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import { useOrganizationSettings } from '@/features/workspace/useOrganizationSettings'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
-import { useOrganization } from '@/features/workspace/workspace-context'
+import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { formatDateTime } from '@/lib/datetime/format'
 import {
   addDaysInTimeZone,
@@ -170,19 +178,40 @@ export function RentalNewPage() {
   >(undefined)
   const [additionalDrivers, setAdditionalDrivers] = useState<CustomerDirectoryEntry[]>([])
 
+  /*
+   * THE AGREED TERMS COME FROM THE VEHICLE, AS ONE VALUE.
+   *
+   * These five fields used to be five pieces of state with two different
+   * "has somebody touched this" latches between them, and the latches
+   * disagreed: changing the chosen vehicle reloaded the pricing model and the
+   * figures that belong to it, but left the previous vehicle's day rate
+   * behind. A starting-charge hire does not show a day-rate box, so the stale
+   * figure was invisible — and the contract refuses a starting-charge rental
+   * carrying a day rate. The desk met "the agreed pricing does not add up"
+   * with nothing on the screen to correct. Switching between two vehicles on
+   * the SAME model reloaded nothing at all and booked the second vehicle at
+   * the first one's rates, silently, which is worse.
+   *
+   * So: one seed, keyed on which vehicle the figures came from, and an
+   * explicit decision to negotiate. `pricedFromVehicleId` is that key — not a
+   * boolean, because the question is never "has this been touched" but
+   * "whose price list is this".
+   */
   const [dailyRate, setDailyRate] = useState('')
   const [baseCharge, setBaseCharge] = useState('')
   const [distanceRate, setDistanceRate] = useState('')
   const [includedDistance, setIncludedDistance] = useState('')
   const [pricingModel, setPricingModel] = useState<RentalPricingModel>('daily')
   const [estimatedDistance, setEstimatedDistance] = useState('')
-  const [hasTouchedPricing, setHasTouchedPricing] = useState(false)
+  const [pricedFromVehicleId, setPricedFromVehicleId] = useState<string | null>(null)
+  const [isNegotiating, setIsNegotiating] = useState(false)
+  const [vehicleAwaitingConfirmation, setVehicleAwaitingConfirmation] =
+    useState<VehicleFleetEntry | null>(null)
   const [deposit, setDeposit] = useState('')
   const [taxPercent, setTaxPercent] = useState('')
   const [taxLabel, setTaxLabel] = useState('')
   const [extraLines, setExtraLines] = useState<QuoteLine[]>([])
   const [notes, setNotes] = useState('')
-  const [hasTouchedRate, setHasTouchedRate] = useState(false)
   const [hasTouchedDeposit, setHasTouchedDeposit] = useState(false)
   const [hasTouchedTax, setHasTouchedTax] = useState(false)
   const [prefillResolved, setPrefillResolved] = useState(prefill.vehicleId === null)
@@ -202,26 +231,38 @@ export function RentalNewPage() {
     setTaxPercent(String(settings.tax_rate_bps / 100))
     if (settings.tax_label) setTaxLabel(settings.tax_label)
   }
-  if (vehicle && !hasTouchedRate && dailyRate === '') {
-    setDailyRate(minorToDecimalString(vehicle.daily_rate_minor, currency))
-  }
-  /*
-   * The vehicle's pricing terms, copied once. Same latch as the rate above:
-   * the terms follow the chosen vehicle until the desk changes them, and then
-   * they stop following, because a negotiated figure must not be overwritten
-   * by the next re-render.
+  /**
+   * Loads a vehicle's own price list into the form, whole.
+   *
+   * All five figures together, every time, so the form can never hold a
+   * mixture of two vehicles' terms. A figure the model does not use is
+   * cleared rather than left: `app.set_rental_pricing_terms` clears it on the
+   * way into the database too, and the screen should show what will be
+   * agreed.
    */
-  if (vehicle && !hasTouchedPricing && vehicle.pricing_model !== pricingModel) {
-    setPricingModel(vehicle.pricing_model)
+  const loadVehiclePricing = (source: VehicleFleetEntry) => {
+    const inherited = inheritedPricingTerms(source)
+    setPricingModel(inherited.pricingModel)
+    setDailyRate(
+      inherited.dailyRateMinor ? minorToDecimalString(inherited.dailyRateMinor, currency) : '',
+    )
     setBaseCharge(
-      vehicle.base_charge_minor ? minorToDecimalString(vehicle.base_charge_minor, currency) : '',
+      inherited.baseChargeMinor ? minorToDecimalString(inherited.baseChargeMinor, currency) : '',
     )
     setDistanceRate(
-      vehicle.distance_rate_minor
-        ? minorToDecimalString(vehicle.distance_rate_minor, currency)
+      inherited.distanceRateMinor
+        ? minorToDecimalString(inherited.distanceRateMinor, currency)
         : '',
     )
-    setIncludedDistance(vehicle.included_distance ? String(vehicle.included_distance) : '')
+    setIncludedDistance(inherited.includedDistance ? String(inherited.includedDistance) : '')
+  }
+
+  // The chosen vehicle's price list, reloaded whenever the chosen vehicle
+  // changes. Nothing survives the change: that is the whole correction.
+  if (vehicle && vehicle.vehicle_id !== pricedFromVehicleId) {
+    loadVehiclePricing(vehicle)
+    setPricedFromVehicleId(vehicle.vehicle_id)
+    setIsNegotiating(false)
   }
 
   const days = periodIsValid && startsAt && endsAt ? billableDays(startsAt, endsAt) : 0
@@ -234,17 +275,60 @@ export function RentalNewPage() {
   const depositMinor = parseMoneyToMinor(deposit || '0', currency) ?? 0
   const taxRateBps = parseTaxRatePercent(taxPercent) ?? 0
 
+  /*
+   * Normalised here, not only at the point of submission, so the quote on the
+   * screen is arithmetic on the terms that will actually be agreed. A figure
+   * belonging to another model is zero everywhere or nowhere.
+   */
   const terms: DistancePricingTerms = useMemo(
-    () => ({
-      pricingModel,
-      dailyRateMinor,
-      baseChargeMinor,
-      distanceRateMinor,
-      includedDistance: includedDistanceUnits,
-    }),
+    () =>
+      normalisePricingTerms({
+        pricingModel,
+        dailyRateMinor,
+        baseChargeMinor,
+        distanceRateMinor,
+        includedDistance: includedDistanceUnits,
+      }),
     [pricingModel, dailyRateMinor, baseChargeMinor, distanceRateMinor, includedDistanceUnits],
   )
   const uses = pricingModelUses(pricingModel)
+
+  /** The vehicle's own price list, for comparison and for resetting back to. */
+  const vehicleTerms = useMemo(() => (vehicle ? inheritedPricingTerms(vehicle) : null), [vehicle])
+  const canNegotiate = usePermission('rentals.negotiate_pricing')
+  const isNegotiated = vehicleTerms !== null && pricingTermsDiffer(terms, vehicleTerms)
+
+  /*
+   * A Model C hire bills the estimate up front, so confirming without one
+   * would charge nothing for distance and surprise the customer with all of
+   * it at return. A deliberate zero is an answer; a blank is not.
+   */
+  const needsEstimate = requiresEstimatedDistance(pricingModel)
+  const estimateMissing = needsEstimate && estimatedDistanceUnits === null
+
+  /*
+   * The vehicle is priced in a currency this agency does not quote in.
+   * Nothing in Pevvy converts between currencies, so the figures on the
+   * contract would be a different quantity of money from the ones on the
+   * fleet page.
+   */
+  const currencyMismatch = vehicle !== null && vehicle.currency !== currency
+
+  /**
+   * Choosing a vehicle, with one question asked first.
+   *
+   * A different vehicle brings its own price list, and the form reloads
+   * wholesale — which is the correction, and which also throws away anything
+   * negotiated. Thrown away silently it would be a rate somebody agreed with
+   * a customer disappearing between two clicks, so it is asked about.
+   */
+  const chooseVehicle = (next: VehicleFleetEntry) => {
+    if (vehicle && next.vehicle_id !== vehicle.vehicle_id && isNegotiated) {
+      setVehicleAwaitingConfirmation(next)
+      return
+    }
+    setVehicle(next)
+  }
 
   /*
    * The hire charge: days at a rate, or one starting charge for the whole
@@ -368,7 +452,7 @@ export function RentalNewPage() {
   )
 
   const canLeavePeriod = periodIsValid
-  const canLeaveVehicle = vehicle !== null
+  const canLeaveVehicle = vehicle !== null && !currencyMismatch
   const canLeavePeople =
     renter !== null &&
     primaryDriver !== null &&
@@ -391,6 +475,15 @@ export function RentalNewPage() {
   const submit = async (confirm: boolean) => {
     if (!startsAt || !endsAt || !vehicle || !renter || !primaryDriver) return
 
+    /*
+     * One key per attempt, minted here rather than inside the mutation: a key
+     * generated there would be new on every retry, which is the same as
+     * having none. A customer who clicks twice, or a connection that drops
+     * after the contract was written, gets the booking that already exists
+     * rather than a second one for the same hire.
+     */
+    const idempotencyKey = crypto.randomUUID()
+
     try {
       const rental = await createRental.mutateAsync({
         vehicleId: vehicle.vehicle_id,
@@ -401,21 +494,23 @@ export function RentalNewPage() {
         endsAt: endsAt.toISOString(),
         pickupLocation: pickupLocation.trim() || null,
         returnLocation: returnLocation.trim() || null,
-        currency,
-        dailyRateMinor,
+        dailyRateMinor: terms.dailyRateMinor,
         billableDays: days,
         depositMinor,
         taxRateBps,
         taxLabel: taxLabel.trim() || null,
         notes: notes.trim() || null,
-        pricingModel,
-        baseChargeMinor: uses.baseCharge ? baseChargeMinor : 0,
-        distanceRateMinor: uses.distanceRate ? distanceRateMinor : 0,
-        includedDistance: uses.includedDistance ? includedDistanceUnits : 0,
-        distanceUnit,
+        pricingModel: terms.pricingModel,
+        baseChargeMinor: terms.baseChargeMinor,
+        distanceRateMinor: terms.distanceRateMinor,
+        includedDistance: terms.includedDistance,
         estimatedDistance: estimatedDistanceUnits,
-        lines,
+        // The extras only. The hire charge is worked out by the database from
+        // the agreed terms, so there is no second pricing engine here to
+        // disagree with it.
+        lines: extraLines,
         confirm,
+        idempotencyKey,
       })
 
       toast.success(
@@ -547,11 +642,20 @@ export function RentalNewPage() {
                   </Alert>
                 ) : null}
 
+                {currencyMismatch && vehicle ? (
+                  <Alert tone="critical" title="This vehicle is priced in another currency">
+                    {vehicle.registration_plate} is priced in {vehicle.currency}, and this agency
+                    quotes in {currency}. Nothing in Pevvy converts between the two, so a contract
+                    would state a different quantity of money from the fleet page. Price the vehicle
+                    in {currency}, or choose another one.
+                  </Alert>
+                ) : null}
+
                 <VehiclePicker
                   from={startsAt?.toISOString() ?? null}
                   to={endsAt?.toISOString() ?? null}
                   selectedId={vehicle?.vehicle_id ?? null}
-                  onSelect={setVehicle}
+                  onSelect={chooseVehicle}
                   locale={locale}
                 />
               </CardBody>
@@ -673,103 +777,197 @@ export function RentalNewPage() {
               />
               <CardBody className="space-y-4">
                 {/*
-                  The model comes from the vehicle and is shown, not chosen.
-                  Pricing a contract on terms the vehicle is not offered on is
-                  a decision for the fleet page, not for the booking desk.
+                  WHAT THE VEHICLE COSTS IS SHOWN, NOT RETYPED.
+
+                  Pricing is configured once, on the vehicle. The desk reads
+                  it here and fills in only what is particular to this hire —
+                  how far it is expected to go, the deposit, the tax. Rate
+                  boxes appear when somebody deliberately negotiates, and the
+                  figures they start from are the vehicle's own.
                 */}
-                <div className="border-line bg-surface-muted rounded-md border px-3 py-2">
-                  <p className="text-ink-subtle text-[0.75rem]">How this vehicle is hired</p>
-                  <p className="text-ink text-[0.875rem] font-medium">
-                    {PRICING_MODEL_LABELS[pricingModel]}
-                  </p>
-                  <p className="text-ink-subtle mt-0.5 text-[0.75rem]">
+                <div className="border-line bg-surface-muted space-y-2 rounded-md border px-3 py-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-ink-subtle text-[0.75rem]">How this vehicle is hired</p>
+                      <p className="text-ink text-[0.875rem] font-medium">
+                        {PRICING_MODEL_LABELS[pricingModel]}
+                      </p>
+                    </div>
+                    {isNegotiated ? (
+                      <span className="border-caution-300 bg-caution-50 text-caution-700 rounded-full border px-2 py-0.5 text-[0.6875rem] font-medium">
+                        Negotiated for this rental
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <p className="text-ink text-[0.8125rem]">
                     {describePricing(terms, distanceUnit, (minor) =>
                       formatMoney(minor, currency, { locale: organization.locale }),
                     )}
                   </p>
+                  <p className="text-ink-subtle text-[0.75rem]">
+                    {PRICING_MODEL_EXPLANATIONS[pricingModel]}
+                  </p>
+
+                  {vehicle ? (
+                    <dl className="text-[0.75rem]">
+                      <div className="flex gap-2">
+                        <dt className="text-ink-subtle">Vehicle</dt>
+                        <dd className="text-ink">
+                          {vehicle.make} {vehicle.model} — {vehicle.registration_plate}
+                        </dd>
+                      </div>
+                      <div className="flex gap-2">
+                        <dt className="text-ink-subtle">Rental duration</dt>
+                        <dd className="text-ink" data-numeric="">
+                          {days} {days === 1 ? 'day' : 'days'}
+                        </dd>
+                      </div>
+                      {isNegotiated && vehicleTerms ? (
+                        <div className="flex gap-2">
+                          <dt className="text-ink-subtle">Configured on the vehicle</dt>
+                          <dd className="text-ink">
+                            {describePricing(vehicleTerms, distanceUnit, (minor) =>
+                              formatMoney(minor, currency, { locale: organization.locale }),
+                            )}
+                          </dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    {!isNegotiating && canNegotiate ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsNegotiating(true)}
+                      >
+                        Override pricing for this rental
+                      </Button>
+                    ) : null}
+                    {isNegotiating && vehicle ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          loadVehiclePricing(vehicle)
+                          setIsNegotiating(false)
+                        }}
+                      >
+                        Reset to vehicle pricing
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
 
+                {!canNegotiate && !isNegotiating ? (
+                  <p className="text-ink-subtle text-[0.75rem]">
+                    Rates come from the vehicle. A manager can agree a different price for one
+                    rental.
+                  </p>
+                ) : null}
+
+                {isNegotiating ? (
+                  <div className="border-caution-200 bg-caution-50/40 space-y-3 rounded-md border border-dashed p-3">
+                    <p className="text-ink text-[0.8125rem] font-medium">
+                      Negotiated pricing for this rental
+                    </p>
+                    <p className="text-ink-subtle text-[0.75rem]">
+                      Only this contract is changed. The vehicle keeps the rates it is configured
+                      with, and the next booking starts from those again.
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      {uses.dailyRate ? (
+                        <Field
+                          label="Daily rate"
+                          hint="Charged for every day of the hire."
+                          required
+                        >
+                          <Input
+                            value={dailyRate}
+                            inputMode="decimal"
+                            onChange={(event) => setDailyRate(event.target.value)}
+                          />
+                        </Field>
+                      ) : null}
+
+                      {uses.baseCharge ? (
+                        <Field
+                          label="Starting charge"
+                          hint="Charged once, however many days the hire runs."
+                          required
+                        >
+                          <Input
+                            value={baseCharge}
+                            inputMode="decimal"
+                            onChange={(event) => setBaseCharge(event.target.value)}
+                          />
+                        </Field>
+                      ) : null}
+
+                      {uses.distanceRate ? (
+                        <Field
+                          label={
+                            uses.includedDistance ? 'Rate beyond the allowance' : 'Distance rate'
+                          }
+                          hint={`Per ${distanceUnit}.`}
+                          required
+                        >
+                          <Input
+                            value={distanceRate}
+                            inputMode="decimal"
+                            onChange={(event) => setDistanceRate(event.target.value)}
+                          />
+                        </Field>
+                      ) : null}
+
+                      {uses.includedDistance ? (
+                        <Field
+                          label={
+                            pricingModel === 'daily_included'
+                              ? `Included each day (${distanceUnit})`
+                              : `Included in the hire (${distanceUnit})`
+                          }
+                          hint={
+                            pricingModel === 'daily_included' && days > 0
+                              ? `${includedDistanceUnits * days} ${distanceUnit} over ${days} ${days === 1 ? 'day' : 'days'}.`
+                              : 'One allowance for the whole hire.'
+                          }
+                        >
+                          <Input
+                            value={includedDistance}
+                            inputMode="numeric"
+                            onChange={(event) => setIncludedDistance(event.target.value)}
+                          />
+                        </Field>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="grid gap-4 sm:grid-cols-3">
-                  {uses.dailyRate ? (
-                    <Field label="Daily rate" required>
-                      <Input
-                        value={dailyRate}
-                        inputMode="decimal"
-                        onChange={(event) => {
-                          setHasTouchedRate(true)
-                          setDailyRate(event.target.value)
-                        }}
-                      />
-                    </Field>
-                  ) : null}
-
-                  {uses.baseCharge ? (
-                    <Field
-                      label="Starting charge"
-                      hint="Charged once, however many days the hire runs."
-                      required
-                    >
-                      <Input
-                        value={baseCharge}
-                        inputMode="decimal"
-                        onChange={(event) => {
-                          setHasTouchedPricing(true)
-                          setBaseCharge(event.target.value)
-                        }}
-                      />
-                    </Field>
-                  ) : null}
-
-                  {uses.distanceRate ? (
-                    <Field
-                      label={uses.includedDistance ? 'Rate beyond the allowance' : 'Distance rate'}
-                      hint={`Per ${distanceUnit}.`}
-                      required
-                    >
-                      <Input
-                        value={distanceRate}
-                        inputMode="decimal"
-                        onChange={(event) => {
-                          setHasTouchedPricing(true)
-                          setDistanceRate(event.target.value)
-                        }}
-                      />
-                    </Field>
-                  ) : null}
-
-                  {uses.includedDistance ? (
-                    <Field
-                      label={
-                        pricingModel === 'daily_included'
-                          ? `Included each day (${distanceUnit})`
-                          : `Included in the hire (${distanceUnit})`
-                      }
-                      hint={
-                        pricingModel === 'daily_included' && days > 0
-                          ? `${includedDistanceUnits * days} ${distanceUnit} over ${days} ${days === 1 ? 'day' : 'days'}.`
-                          : 'One allowance for the whole hire.'
-                      }
-                    >
-                      <Input
-                        value={includedDistance}
-                        inputMode="numeric"
-                        onChange={(event) => {
-                          setHasTouchedPricing(true)
-                          setIncludedDistance(event.target.value)
-                        }}
-                      />
-                    </Field>
-                  ) : null}
-
                   {uses.distanceRate ? (
                     <Field
                       label={`Estimated distance (${distanceUnit})`}
-                      hint="Optional. Used to show the customer a likely figure; never charged."
+                      hint={
+                        needsEstimate
+                          ? 'Billed with the hire, then reconciled against the odometer when the vehicle comes back.'
+                          : 'Shows the customer a likely figure. Distance is charged from the odometer at return.'
+                      }
+                      required={needsEstimate}
+                      error={
+                        estimateMissing
+                          ? 'This hire bills the estimate up front, so it needs one. Enter 0 if none is expected.'
+                          : undefined
+                      }
                     >
                       <Input
                         value={estimatedDistance}
                         inputMode="numeric"
-                        placeholder="Unknown"
+                        placeholder={needsEstimate ? '0' : 'Unknown'}
                         onChange={(event) => setEstimatedDistance(event.target.value)}
                       />
                     </Field>
@@ -839,6 +1037,37 @@ export function RentalNewPage() {
                       : '—'}
                   </Detail>
                   <Detail label="Days charged">{days}</Detail>
+                  {/*
+                    The model, on the last screen before somebody commits.
+                    Which of the five was agreed decides what the customer
+                    owes at return as much as the figures do, and it was the
+                    one thing the review never said.
+                  */}
+                  <Detail label="How it is priced">
+                    <span className="block">{PRICING_MODEL_LABELS[pricingModel]}</span>
+                    <span className="text-ink-subtle block text-[0.75rem]">
+                      {describePricing(terms, distanceUnit, (minor) =>
+                        formatMoney(minor, currency, { locale }),
+                      )}
+                      {isNegotiated ? ' — negotiated for this rental' : ''}
+                    </span>
+                  </Detail>
+                  {uses.distanceRate ? (
+                    <Detail label={`Estimated distance (${distanceUnit})`}>
+                      {estimatedDistanceUnits === null ? (
+                        'Not given'
+                      ) : (
+                        <>
+                          <span data-numeric="">{estimatedDistanceUnits}</span>
+                          <span className="text-ink-subtle block text-[0.75rem]">
+                            {needsEstimate
+                              ? 'Billed with this contract, then reconciled at return.'
+                              : 'Charged from the odometer when the vehicle comes back.'}
+                          </span>
+                        </>
+                      )}
+                    </Detail>
+                  ) : null}
                   <Detail label="Renter">{renter?.display_name ?? '—'}</Detail>
                   <Detail label="Primary driver">{primaryDriver?.display_name ?? '—'}</Detail>
                   {additionalDrivers.length > 0 ? (
@@ -857,6 +1086,14 @@ export function RentalNewPage() {
                         to {formatDateTime(new Date(conflict.ends_at), { locale, timeZone: zone })}.
                       </p>
                     ))}
+                  </Alert>
+                ) : null}
+
+                {estimateMissing ? (
+                  <Alert tone="critical" title="This hire needs an estimated distance">
+                    A hire priced on a daily rate plus distance bills the estimate with the
+                    contract. Go back to Pricing and enter one — zero is a valid answer where no
+                    distance is expected.
                   </Alert>
                 ) : null}
 
@@ -890,6 +1127,7 @@ export function RentalNewPage() {
                 <Button
                   variant="primary"
                   leadingIcon={<Check />}
+                  disabled={estimateMissing}
                   onClick={() => void submit(true)}
                   isLoading={createRental.isPending}
                 >
@@ -970,8 +1208,9 @@ export function RentalNewPage() {
                   {vehicle.registration_plate}
                 </p>
                 <p className="text-ink-muted text-[0.75rem]">
-                  Listed at {formatMoney(vehicle.daily_rate_minor, vehicle.currency, { locale })} a
-                  day
+                  {describePricing(inheritedPricingTerms(vehicle), distanceUnit, (minor) =>
+                    formatMoney(minor, vehicle.currency, { locale }),
+                  )}
                 </p>
               </CardBody>
             </Card>
@@ -997,6 +1236,25 @@ export function RentalNewPage() {
           ) : null}
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={vehicleAwaitingConfirmation !== null}
+        onOpenChange={(open) => {
+          if (!open) setVehicleAwaitingConfirmation(null)
+        }}
+        title="Change vehicle and discard the negotiated pricing?"
+        description={
+          vehicleAwaitingConfirmation
+            ? `This contract is priced on terms agreed for ${vehicle?.registration_plate ?? 'the current vehicle'}. Choosing ${vehicleAwaitingConfirmation.registration_plate} replaces them with that vehicle's own rates.`
+            : undefined
+        }
+        confirmLabel="Change vehicle"
+        tone="danger"
+        onConfirm={() => {
+          if (vehicleAwaitingConfirmation) setVehicle(vehicleAwaitingConfirmation)
+          setVehicleAwaitingConfirmation(null)
+        }}
+      />
     </div>
   )
 }

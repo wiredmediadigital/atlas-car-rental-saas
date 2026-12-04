@@ -134,10 +134,15 @@ async function addCharge(
 ): Promise<string> {
   seq += 1
   const [row] = await db.sql<{ id: string }>(
+    // A distance line has to say which of the three it is (20261203100300).
+    // Here it is the whole charge worked out at return, which is what a
+    // distance charge was before the up-front estimate existed.
     `insert into public.rental_line_items
-       (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
-        amount_minor, currency, is_taxable, sort_order)
-     values ($1,$2,$3::public.rental_charge_kind,$4,1,$5,$5,'USD',$6,$7)
+       (organization_id, rental_id, kind, distance_role, description, quantity,
+        unit_amount_minor, amount_minor, currency, is_taxable, sort_order)
+     values ($1,$2,$3::public.rental_charge_kind,
+             case when $3 = 'distance' then 'actual'::public.rental_distance_role end,
+             $4,1,$5,$5,'USD',$6,$7)
      returning id`,
     [
       organizationId,

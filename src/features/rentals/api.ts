@@ -14,6 +14,7 @@ import type {
   RentalConditionPhoto,
   RentalConflict,
   RentalContract,
+  RentalDistanceReconciliationRow,
   RentalPricingModel,
   RentalDriver,
   RentalLineItem,
@@ -631,7 +632,6 @@ export async function fetchDriverAvailability(
 // -----------------------------------------------------------------------------
 
 export interface CreateRentalInput {
-  readonly organizationId: string
   readonly vehicleId: string
   readonly customerId: string
   readonly primaryDriverId: string
@@ -640,7 +640,6 @@ export interface CreateRentalInput {
   readonly endsAt: string
   readonly pickupLocation: string | null
   readonly returnLocation: string | null
-  readonly currency: string
   readonly dailyRateMinor: number
   readonly billableDays: number
   readonly depositMinor: number
@@ -660,7 +659,15 @@ export interface CreateRentalInput {
   readonly baseChargeMinor: number
   readonly distanceRateMinor: number
   readonly includedDistance: number
-  readonly distanceUnit: string
+  /**
+   * Minted once per attempt by the caller.
+   *
+   * At the call site, deliberately: a key generated inside the mutation would
+   * be new on every retry, which is the same as having none — and react-query
+   * retries with the variables it was given, so a key placed there survives
+   * exactly as long as it should.
+   */
+  readonly idempotencyKey: string
   /** What the customer thinks they will drive. Never charged. */
   readonly estimatedDistance: number | null
   readonly lines: readonly QuoteLine[]
@@ -676,84 +683,63 @@ export interface CreateRentalInput {
  * leaves no half-built contract behind — and because a draft holds no vehicle,
  * a failure here never blocks anyone else's booking in the meantime.
  */
+/**
+ * Creates a reservation.
+ *
+ * ONE CALL, ONE TRANSACTION. This used to be four requests — the rental, the
+ * drivers, the charges, the confirmation — with a fifth that deleted the
+ * rental if any of the later ones failed. That compensation is not a
+ * transaction: it fails when the connection drops, when the tab is closed and
+ * when the delete is itself refused, and what it leaves behind is a rental
+ * with no driver and no charges, holding a vehicle nobody booked. A retry made
+ * it worse, because nothing tied the second attempt to the first and a
+ * customer who clicked twice got two contracts for one hire.
+ *
+ * `public.rental_create` is SECURITY INVOKER, so every check that applied to
+ * those four requests applies to this one: row level security, the billing
+ * gate, and the manager rule for a rate other than the vehicle's. What changed
+ * is atomicity, not authority.
+ *
+ * THE HIRE CHARGE IS NOT SENT. The database works it out from the agreed
+ * terms — days at a rate, or one starting charge — so there is no second
+ * pricing engine in the browser to disagree with it. `lines` carries the
+ * extras the desk added, and nothing else.
+ */
 export async function createRental(input: CreateRentalInput): Promise<Rental> {
-  const supabase = getSupabaseClient()
-
-  const { data: rental, error } = await supabase
-    .from('rentals')
-    .insert({
-      organization_id: input.organizationId,
-      vehicle_id: input.vehicleId,
-      customer_id: input.customerId,
-      starts_at: input.startsAt,
-      ends_at: input.endsAt,
-      pickup_location: input.pickupLocation,
-      return_location: input.returnLocation,
-      currency: input.currency,
-      daily_rate_minor: input.dailyRateMinor,
-      billable_days: input.billableDays,
-      deposit_minor: input.depositMinor,
-      tax_rate_bps: input.taxRateBps,
-      tax_label: input.taxLabel,
-      notes: input.notes,
-      pricing_model: input.pricingModel,
-      base_charge_minor: input.baseChargeMinor,
-      distance_rate_minor: input.distanceRateMinor,
-      included_distance: input.includedDistance,
-      distance_unit: input.distanceUnit,
-      estimated_distance: input.estimatedDistance,
-      status: 'draft',
-    })
-    .select()
-    .single()
+  const { data, error } = await getSupabaseClient().rpc('rental_create', {
+    p_vehicle_id: input.vehicleId,
+    p_customer_id: input.customerId,
+    p_primary_driver_id: input.primaryDriverId,
+    p_starts_at: input.startsAt,
+    p_ends_at: input.endsAt,
+    p_billable_days: input.billableDays,
+    p_tax_rate_bps: input.taxRateBps,
+    p_additional_driver_ids: input.additionalDriverIds.filter((id) => id !== input.primaryDriverId),
+    p_pickup_location: input.pickupLocation,
+    p_return_location: input.returnLocation,
+    p_tax_label: input.taxLabel,
+    p_notes: input.notes,
+    p_deposit_minor: input.depositMinor,
+    p_pricing_model: input.pricingModel,
+    p_daily_rate_minor: input.dailyRateMinor,
+    p_base_charge_minor: input.baseChargeMinor,
+    p_distance_rate_minor: input.distanceRateMinor,
+    p_included_distance: input.includedDistance,
+    p_estimated_distance: input.estimatedDistance,
+    p_extras: input.lines.map((line) => ({
+      kind: line.kind,
+      description: line.description,
+      quantity: line.quantity,
+      unit_amount_minor: line.unitAmountMinor,
+      amount_minor: line.amountMinor,
+      is_taxable: line.isTaxable,
+    })),
+    p_confirm: input.confirm,
+    p_idempotency_key: input.idempotencyKey,
+  })
 
   if (error) throw toAppError(error)
-
-  try {
-    const drivers = [
-      { customer_id: input.primaryDriverId, driver_role: 'primary' as const },
-      ...input.additionalDriverIds
-        .filter((id) => id !== input.primaryDriverId)
-        .map((id) => ({ customer_id: id, driver_role: 'additional' as const })),
-    ]
-
-    const { error: driverError } = await supabase.from('rental_drivers').insert(
-      drivers.map((driver) => ({
-        organization_id: input.organizationId,
-        rental_id: rental.id,
-        customer_id: driver.customer_id,
-        driver_role: driver.driver_role,
-      })),
-    )
-    if (driverError) throw toAppError(driverError)
-
-    if (input.lines.length > 0) {
-      const { error: lineError } = await supabase.from('rental_line_items').insert(
-        input.lines.map((line, index) => ({
-          organization_id: input.organizationId,
-          rental_id: rental.id,
-          kind: line.kind,
-          description: line.description,
-          quantity: line.quantity,
-          unit_amount_minor: line.unitAmountMinor,
-          amount_minor: line.amountMinor,
-          is_taxable: line.isTaxable,
-          sort_order: index,
-        })),
-      )
-      if (lineError) throw toAppError(lineError)
-    }
-
-    if (input.confirm) {
-      return await confirmRental(rental.id)
-    }
-
-    return rental
-  } catch (failure) {
-    // A draft with nothing attached is noise, not history.
-    await supabase.from('rentals').delete().eq('id', rental.id)
-    throw toAppError(failure)
-  }
+  return firstRow(data)
 }
 
 export interface UpdateRentalInput {
@@ -803,6 +789,26 @@ function firstRow<T>(data: T | T[] | null): T {
   if (data === null)
     throw toAppError(new Error('The database returned nothing for that operation.'))
   return data
+}
+
+/**
+ * What recording this return reading would do to the money.
+ *
+ * Asked of the server rather than worked out here, and with a reading that
+ * has not been recorded yet, so the desk sees the consequence of what it is
+ * about to type — and sees the arithmetic that will actually be performed
+ * rather than a second implementation of it that agrees most of the time.
+ */
+export async function fetchDistanceReconciliation(
+  rentalId: string,
+  returnOdometer: number | null,
+): Promise<RentalDistanceReconciliationRow> {
+  const { data, error } = await getSupabaseClient().rpc('rental_distance_reconciliation', {
+    p_rental_id: rentalId,
+    p_return_odometer: returnOdometer,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data)
 }
 
 export async function confirmRental(rentalId: string): Promise<Rental> {

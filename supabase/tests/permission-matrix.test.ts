@@ -138,6 +138,17 @@ const PERMISSIONS_WITHOUT_A_TABLE: readonly Permission[] = [
    */
   'invoices.credit',
   /*
+   * Negotiating a rate away from the vehicle's price list is refused by
+   * `app.set_rental_pricing_terms`, a BEFORE INSERT trigger, rather than by a
+   * policy. It has to be: the rental's INSERT policy decides whether this
+   * member may create a rental at all, and every member of staff may. What is
+   * being authorized here is not the row but one property of it, compared
+   * against a second table — which is a question a WITH CHECK expression
+   * cannot ask. `upfront-distance-billing.test.ts` proves both halves: staff
+   * refused, manager allowed, and the vehicle's own rates still staff work.
+   */
+  'rentals.negotiate_pricing',
+  /*
    * Tracking's two administration permissions have no table policy of their own,
    * and deliberately so: connecting a provider and synchronising it happen
    * inside the `gps-provider` Edge Function, which checks the caller's role

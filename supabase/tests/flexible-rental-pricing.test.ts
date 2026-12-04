@@ -396,11 +396,16 @@ describe('exactly once', () => {
       () =>
         db.sql(
           `insert into public.rental_line_items
-             (organization_id, rental_id, kind, description, quantity, unit_amount_minor, amount_minor, currency, sort_order)
-           values ($1,$2,'distance','a second one',100,100,10000,'USD',101)`,
+             (organization_id, rental_id, kind, distance_role, description, quantity,
+              unit_amount_minor, amount_minor, currency, sort_order)
+           values ($1,$2,'distance','actual'::public.rental_distance_role,'a second one',
+                   100,100,10000,'USD',101)`,
           [organizationId, rental],
         ),
-      /rental_line_items_one_distance_charge|duplicate key/i,
+      // 20261203100300 split the index by role, so that an estimate and the
+      // settlement that follows it can both exist. The guarantee this test
+      // was written for is unchanged: one of each, and no more.
+      /rental_line_items_one_distance_line_per_role|duplicate key/i,
     )
   })
 })
@@ -876,26 +881,52 @@ describe('tenant isolation', () => {
 })
 
 describe('pricing authorization and public booking containment', () => {
-  it('refuses an agreed contract that contradicts itself', async () => {
+  it('corrects an agreed contract that contradicts itself', async () => {
     /*
      * The rental is written by the browser through PostgREST -- there is no
      * create RPC -- so without this a staff member could agree terms that say
      * `daily` while carrying a distance rate, and `rental_reprice` would then
      * read the half nobody meant.
+     *
+     * WP5A (20261203100200) CHANGED THE ANSWER FROM "NO" TO "NOT THAT".
+     * Refusing was right while the only way to send a stray figure was to
+     * state one on purpose. It was not right once the booking wizard was found
+     * to be sending a figure nobody had stated -- a day rate left behind by a
+     * vehicle the desk had moved on from -- because the desk then met a
+     * refusal about figures that do not go together with no field on the
+     * screen to correct. The contract is what the model says it is, so the
+     * figures the model does not use are cleared on the way in. What this test
+     * guarantees is unchanged and is asserted below: no rental is ever STORED
+     * contradicting itself.
      */
     const period = nextPeriod(2)
     const vehicleId = await makeVehicle({ model: 'daily', dailyRateMinor: 7_500 })
+    const corrected = await db.sql<{
+      distance_rate_minor: string
+      included_distance: number
+    }>(
+      `insert into public.rentals
+         (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+          daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
+          pricing_model, base_charge_minor, distance_rate_minor, included_distance)
+       values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','draft',7500,2,0,0,
+               'daily',0,9999,50)
+       returning distance_rate_minor, included_distance`,
+      [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+    )
+
+    expect(Number(corrected[0]!.distance_rate_minor)).toBe(0)
+    expect(corrected[0]!.included_distance).toBe(0)
+
+    // And the constraint that used to answer this is still in force, for a
+    // contradiction the normaliser cannot reach: an UPDATE, which it does not
+    // touch, because a committed rental's terms are governed elsewhere.
+    const [row] = await db.sql<{ id: string }>(
+      `select id from public.rentals where vehicle_id = $1 limit 1`,
+      [vehicleId],
+    )
     await db.expectRejection(
-      () =>
-        db.sql(
-          `insert into public.rentals
-             (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
-              daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
-              pricing_model, base_charge_minor, distance_rate_minor, included_distance)
-           values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','draft',7500,2,0,0,
-                   'daily',0,9999,50)`,
-          [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
-        ),
+      () => db.sql(`update public.rentals set distance_rate_minor = 9999 where id = $1`, [row!.id]),
       /rentals_pricing_model_shape/i,
     )
   })

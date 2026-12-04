@@ -13,8 +13,10 @@ import {
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/datetime/timezone'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
-import { useCheckInRental, useCheckOutRental } from '../queries'
+import { useCheckInRental, useCheckOutRental, useDistanceReconciliation } from '../queries'
 import { handoverSchema } from '../schemas'
+
+import { ReturnReconciliation } from './ReturnReconciliation'
 
 export interface HandoverDialogProps {
   open: boolean
@@ -25,6 +27,8 @@ export interface HandoverDialogProps {
   distanceUnit: 'km' | 'mi'
   /** The last known reading, so the desk can see what it is starting from. */
   currentOdometer: number | null
+  /** For the money the return settles. The agency's, not the browser's. */
+  locale: string
 }
 
 /**
@@ -45,6 +49,7 @@ export function HandoverDialog({
   timeZone,
   distanceUnit,
   currentOdometer,
+  locale,
 }: HandoverDialogProps) {
   const toast = useToast()
   const checkOut = useCheckOutRental(rentalId)
@@ -56,6 +61,21 @@ export function HandoverDialog({
   const [notes, setNotes] = useState('')
   const [at, setAt] = useState(() => toDateTimeLocalValue(new Date(), timeZone))
   const [errors, setErrors] = useState<Record<string, string>>({})
+
+  /*
+   * The financial consequence of the reading as it is typed.
+   *
+   * Only a whole number is asked about: a half-typed "5" on the way to
+   * "54570" is a reading, arithmetically, and showing the desk what a
+   * 5-kilometre return would cost is noise. Anything that is not a plain
+   * number asks nothing at all.
+   */
+  const proposedOdometer =
+    phase === 'return' && /^\d+$/.test(odometer.trim()) ? Number(odometer.trim()) : null
+  const reconciliation = useDistanceReconciliation(
+    phase === 'return' ? rentalId : undefined,
+    proposedOdometer,
+  )
 
   const submit = async () => {
     const parsed = handoverSchema.safeParse({ odometer, fuelPercent, notes, at })
@@ -170,6 +190,14 @@ export function HandoverDialog({
               onChange={(event) => setNotes(event.target.value)}
             />
           </Field>
+
+          {phase === 'return' ? (
+            <ReturnReconciliation
+              data={reconciliation.data}
+              isPending={proposedOdometer !== null && reconciliation.isPending}
+              locale={locale}
+            />
+          ) : null}
 
           {phase === 'pickup' ? (
             <Alert tone="info" title="The vehicle's mileage moves with this">

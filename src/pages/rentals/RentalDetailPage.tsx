@@ -948,6 +948,7 @@ export function RentalDetailPage() {
           timeZone={timeZone}
           distanceUnit={distanceUnit}
           currentOdometer={handover === 'pickup' ? null : rental.pickup_odometer}
+          locale={locale}
         />
       ) : null}
 

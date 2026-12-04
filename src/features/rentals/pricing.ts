@@ -251,9 +251,20 @@ export function quoteFromRows(
       unitAmountMinor: row.unit_amount_minor,
       amountMinor: row.amount_minor,
       isTaxable: row.is_taxable,
-      // The column the database already keeps: a line that reverses another
-      // names it. Nothing here guesses from the sign.
-      isReversal: row.reverses_line_item_id !== null,
+      /*
+       * The column the database already keeps: a line that reverses another
+       * names it. Nothing here guesses from the sign.
+       *
+       * A distance reconciliation that came out BELOW the estimate is counted
+       * with the reversals too, and for the reason this field documents: it
+       * is a correction to a charge already recorded, not a discount somebody
+       * agreed. `app.recalculate_rental_totals` draws the same line, so the
+       * screen and the books report the same thing. The total is identical
+       * either way; what the agency is told about its own pricing is not.
+       */
+      isReversal:
+        row.reverses_line_item_id !== null ||
+        (row.distance_role === 'reconciliation' && row.amount_minor < 0),
     })),
     currency,
     taxRateBps,

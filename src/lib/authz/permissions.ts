@@ -146,6 +146,17 @@ export const PERMISSIONS = {
   'rentals.reverse_charge': 'manager',
 
   /*
+   * Agreeing pricing other than the vehicle's own.
+   *
+   * The vehicle is where pricing is configured, and booking at its price list
+   * is the desk's ordinary work. Negotiating away from it is a commercial
+   * decision about what the agency earns, so it sits with the people who make
+   * those: `app.set_rental_pricing_terms` refuses the write itself, and this
+   * mirrors the rule so the desk is told before it acts rather than after.
+   */
+  'rentals.negotiate_pricing': 'manager',
+
+  /*
    * Invoicing mirrors the database, which mirrors the money.
    *
    * Anyone at the desk may look at an invoice and raise a draft; issuing one
