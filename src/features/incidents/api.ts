@@ -1,6 +1,7 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import type {
   IncidentAttachmentRow,
+  IncidentCost,
   IncidentResponsibility,
   IncidentRow,
   IncidentStatus,
@@ -575,4 +576,22 @@ export async function fetchIncidentMaintenanceLinks(
   )
 
   return links
+}
+
+/**
+ * What this incident has cost the agency so far.
+ *
+ * One row per currency, because the database returns one row per currency:
+ * an excess paid abroad and a third party settled at home are both costs of
+ * the same accident, and their sum is not a number anybody can use.
+ *
+ * Both routes are counted — a cost linked straight to the incident and a cost
+ * on maintenance work raised from it — and a cost reachable both ways is
+ * counted once. Before MP-006 was closed only the second route existed, so an
+ * excess or a fine could not be attributed at all.
+ */
+export async function fetchIncidentCost(incidentId: string): Promise<IncidentCost[]> {
+  const { data, error } = await client().rpc('incident_cost', { p_incident_id: incidentId })
+  if (error) throw error
+  return data ?? []
 }

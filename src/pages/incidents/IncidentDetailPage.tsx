@@ -34,6 +34,7 @@ import {
   vehicleLabel,
 } from '@/features/incidents/presentation'
 import { maintenanceStatusLabels } from '@/features/maintenance/presentation'
+import { IncidentCostPanel } from '@/features/incidents/components/IncidentCostPanel'
 import { RelatedMaintenance } from '@/features/maintenance/components/RelatedMaintenance'
 import { useMaintenanceForIncident } from '@/features/maintenance/queries'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
@@ -364,6 +365,10 @@ export function IncidentDetailPage() {
             ) : null}
           </CardBody>
         </Card>
+        {/* MP-006: a cost can now name the incident it came from, so what the
+            incident cost is a figure the agency can actually see. */}
+        {incidentId ? <IncidentCostPanel incidentId={incidentId} /> : null}
+
         <Card>
           <CardBody className="space-y-4">
             <h2 className="font-semibold">Supporting files</h2>

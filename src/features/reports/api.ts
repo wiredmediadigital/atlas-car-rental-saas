@@ -9,6 +9,7 @@ import type {
   ReportExpenseDimension,
   ReportExpenseRow,
   ReportFinancingRow,
+  ReportDistanceRevenueRow,
   ReportFleetRow,
   ReportGpsCoverageRow,
   ReportPositionSummaryRow,
@@ -79,6 +80,27 @@ export async function fetchFinancialSeries(
 
 export async function fetchFleetPerformance(args: ReportPeriodArgs): Promise<ReportFleetRow[]> {
   const { data, error } = await getSupabaseClient().rpc('report_fleet_performance', {
+    p_organization_id: args.organizationId,
+    p_from: args.from,
+    p_to: args.to,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
+}
+
+/**
+ * What each vehicle earned from distance.
+ *
+ * A separate read from the fleet report rather than another column on it.
+ * Fleet revenue is measured from payments, which is the right basis for cash
+ * and cannot be split by what was charged: a payment carries an amount, not a
+ * reason. This comes from the charge ledger, which is the only place that
+ * knows.
+ */
+export async function fetchDistanceRevenue(
+  args: ReportPeriodArgs,
+): Promise<ReportDistanceRevenueRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('report_distance_revenue', {
     p_organization_id: args.organizationId,
     p_from: args.from,
     p_to: args.to,

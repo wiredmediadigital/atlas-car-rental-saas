@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import { Alert, PageHeader, useToast } from '@/components/ui'
 import { BusinessSection } from '@/features/reports/components/BusinessSection'
+import { DistanceRevenueSection } from '@/features/reports/components/DistanceRevenueSection'
 import { FleetSection } from '@/features/reports/components/FleetSection'
 import {
   CostsSection,
@@ -49,6 +50,7 @@ import {
   useCustomerRevenue,
   useExpenseBreakdown,
   useFinancingPosition,
+  useDistanceRevenue,
   useFleetPerformance,
   useGpsCoverage,
   usePositionSummary,
@@ -176,6 +178,7 @@ export function ReportsPage() {
   const scopeCurrency = scope.currency
 
   const fleet = useFleetPerformance(window, section === 'fleet')
+  const distance = useDistanceRevenue(window, section === 'fleet')
   const utilisation = useUtilisationSeries(window, period.granularity, section === 'fleet')
   const compliance = useComplianceSummary(section === 'fleet')
   const rentalOps = useRentalOperations(window, section === 'rentals')
@@ -448,6 +451,10 @@ export function ReportsPage() {
             isLoading={fleet.isPending}
             utilisationLoading={utilisation.isPending}
           />
+          {/* WP8: fleet revenue comes from payments, which cannot be split by
+              what was charged. This comes from the charge ledger, which is the
+              only place that knows. */}
+          <DistanceRevenueSection rows={distance.data ?? []} isLoading={distance.isPending} />
           <ComplianceCard
             rows={compliance.data ?? []}
             locale={locale}

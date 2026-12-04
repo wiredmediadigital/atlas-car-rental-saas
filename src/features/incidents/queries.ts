@@ -4,6 +4,7 @@ import {
   createIncident,
   fetchIncident,
   fetchIncidentAttachments,
+  fetchIncidentCost,
   fetchIncidentDashboard,
   fetchIncidentMaintenanceLinks,
   fetchIncidentRentalOption,
@@ -23,6 +24,7 @@ export const incidentKeys = {
   dashboard: (org: string) => ['organization', org, 'incidents', 'dashboard'] as const,
   maintenanceLinks: (org: string) =>
     ['organization', org, 'incidents', 'maintenance-links'] as const,
+  cost: (org: string, id: string) => ['organization', org, 'incidents', 'cost', id] as const,
 }
 
 /**
@@ -67,6 +69,22 @@ export function useIncident(id: string | undefined) {
     retry: false,
   })
 }
+/**
+ * What this incident has cost, one row per currency.
+ *
+ * Under `incidentKeys.all`, so recording a cost against the incident or
+ * against maintenance work raised from it refreshes this through the
+ * invalidation those mutations already perform.
+ */
+export function useIncidentCost(id: string | undefined) {
+  const org = useOrganization()
+  return useQuery({
+    queryKey: incidentKeys.cost(org.id, id ?? 'none'),
+    queryFn: () => fetchIncidentCost(id!),
+    enabled: Boolean(id),
+  })
+}
+
 export function useIncidentAttachments(id: string | undefined) {
   const org = useOrganization()
   return useQuery({

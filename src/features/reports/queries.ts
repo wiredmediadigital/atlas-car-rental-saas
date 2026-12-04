@@ -12,6 +12,7 @@ import {
   fetchExpenseBreakdown,
   fetchFinancialSeries,
   fetchFinancingPosition,
+  fetchDistanceRevenue,
   fetchFleetPerformance,
   fetchGpsCoverage,
   fetchPositionSummary,
@@ -50,6 +51,8 @@ export const reportKeys = {
     ['organization', organizationId, 'reports', 'series', from, to, granularity, currency] as const,
   fleet: (organizationId: string, from: string, to: string) =>
     ['organization', organizationId, 'reports', 'fleet', from, to] as const,
+  distance: (organizationId: string, from: string, to: string) =>
+    ['organization', organizationId, 'reports', 'distance', from, to] as const,
   utilisation: (organizationId: string, from: string, to: string, granularity: string) =>
     ['organization', organizationId, 'reports', 'utilisation', from, to, granularity] as const,
   expenses: (organizationId: string, from: string, to: string, dimension: string) =>
@@ -145,6 +148,18 @@ export function useFleetPerformance(window: Window, enabled = true) {
     queryKey: reportKeys.fleet(organization.id, window.from, window.to),
     queryFn: () =>
       fetchFleetPerformance({ organizationId: organization.id, from: window.from, to: window.to }),
+    enabled,
+    staleTime: REPORT_STALE_MS,
+  })
+}
+
+export function useDistanceRevenue(window: Window, enabled = true) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: reportKeys.distance(organization.id, window.from, window.to),
+    queryFn: () =>
+      fetchDistanceRevenue({ organizationId: organization.id, from: window.from, to: window.to }),
     enabled,
     staleTime: REPORT_STALE_MS,
   })
