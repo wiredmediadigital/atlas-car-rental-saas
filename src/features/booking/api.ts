@@ -214,6 +214,16 @@ export interface BookingRequestInput {
   email: string
   phone: string | null
   note: string | null
+  /**
+   * How far the visitor expects to drive, where the vehicle is hired on a
+   * daily rate plus distance and the estimate is billed with the contract.
+   * Null for every other model.
+   *
+   * A distance, never an amount. The boundary has no price parameter at all,
+   * so a forged request has nothing to put a rate in; what it costs is worked
+   * out from the vehicle inside the database.
+   */
+  estimatedDistance: number | null
   /** The honeypot, named as the field a machine would expect to find. */
   company: string
   /**

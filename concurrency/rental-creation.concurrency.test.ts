@@ -12,7 +12,13 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { seedFixture, startWorld, subscribeFixture, type Fixture, type World } from './support/world'
+import {
+  seedFixture,
+  startWorld,
+  subscribeFixture,
+  type Fixture,
+  type World,
+} from './support/world'
 
 let world: World
 let fixture: Fixture

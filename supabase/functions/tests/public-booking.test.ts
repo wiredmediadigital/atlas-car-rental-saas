@@ -98,6 +98,7 @@ const submission = (overrides: Record<string, unknown> = {}) => ({
   email: 'grace@example.test',
   phone: null,
   note: null,
+  estimatedDistance: null,
   honeypot: null,
   startedAt: NOW - 30_000,
   ...overrides,
@@ -289,6 +290,55 @@ describe('reading a submission', () => {
   it('refuses a note or a name longer than the column will take', () => {
     expect(isError(parseRequestBody({ ...submission(), fullName: 'a'.repeat(121) }))).toBe(true)
     expect(isError(parseRequestBody({ ...submission(), note: 'a'.repeat(2001) }))).toBe(true)
+  })
+
+  /*
+   * The estimated distance (WP5A). The ONLY figure a stranger supplies, and
+   * deliberately a distance rather than an amount: there is still no price
+   * parameter on this boundary, so a forged request has nothing to put a rate
+   * in. The database decides whether the model needs one; what is checked here
+   * is that nothing but a whole, bounded, non-negative number gets through.
+   */
+  it('carries a whole estimated distance', () => {
+    const parsed = parseRequestBody({ ...submission(), estimatedDistance: 40 })
+    expect(isError(parsed)).toBe(false)
+    if (!isError(parsed)) expect(parsed.estimatedDistance).toBe(40)
+  })
+
+  it('reads a deliberate zero as zero, and an absent one as absent', () => {
+    for (const [value, expected] of [
+      [0, 0],
+      ['0', 0],
+      [undefined, null],
+      [null, null],
+      ['', null],
+    ] as const) {
+      const parsed = parseRequestBody({ ...submission(), estimatedDistance: value })
+      expect(isError(parsed)).toBe(false)
+      if (!isError(parsed)) expect(parsed.estimatedDistance).toBe(expected)
+    }
+  })
+
+  it('refuses a distance that is not one', () => {
+    for (const value of [-1, 1.5, 'forty', 2_000_000, {}, true]) {
+      expect(isError(parseRequestBody({ ...submission(), estimatedDistance: value }))).toBe(true)
+    }
+  })
+
+  it('still takes no price of any kind', () => {
+    const parsed = parseRequestBody({
+      ...submission(),
+      quotedTotalMinor: 1,
+      dailyRateMinor: 1,
+      distanceRateMinor: 1,
+    })
+    expect(isError(parsed)).toBe(false)
+    if (!isError(parsed)) {
+      // Whatever a forged body carries, none of it survives the parse.
+      expect(Object.keys(parsed)).not.toContain('quotedTotalMinor')
+      expect(Object.keys(parsed)).not.toContain('dailyRateMinor')
+      expect(Object.keys(parsed)).not.toContain('distanceRateMinor')
+    }
   })
 })
 

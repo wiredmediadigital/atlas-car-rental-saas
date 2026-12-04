@@ -61,6 +61,20 @@ export interface RequestSubmission {
   email: string
   phone: string | null
   note: string | null
+  /**
+   * How far the visitor expects to drive, where the vehicle is hired on a
+   * daily rate plus distance.
+   *
+   * THE ONLY FIGURE A STRANGER SUPPLIES, and it is deliberately a distance
+   * rather than an amount: there is still no price parameter anywhere on this
+   * boundary, so a forged request has nothing to put a rate in. What it costs
+   * is worked out from the vehicle inside the database.
+   *
+   * Null for every other model, where it would mean nothing — those hires
+   * charge distance from the odometer at return, and a visitor cannot commit
+   * to a figure that is not part of their contract.
+   */
+  estimatedDistance: number | null
   honeypot: string | null
   startedAt: number | null
 }
@@ -117,6 +131,7 @@ export interface BookingDeps {
     email: string
     phone: string | null
     note: string | null
+    estimatedDistance: number | null
   }): Promise<{ leadId: string; reference: string; created: boolean }>
   /**
    * Tells both sides a request arrived. Called only for a lead this call
@@ -239,6 +254,18 @@ export function parseBookingQuery(url: URL): BookingQuery | BookingError {
   return { slug, from, to }
 }
 
+/** The largest distance this boundary will carry. Mirrors the database's. */
+const MAX_DISTANCE = 1_000_000
+
+/** A whole, non-negative distance, `null` for absent, `TOO_LONG` for refused. */
+function distance(value: unknown): number | null | typeof TOO_LONG {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'number' && typeof value !== 'string') return TOO_LONG
+  const parsed = typeof value === 'number' ? value : Number(value.trim())
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_DISTANCE) return TOO_LONG
+  return parsed
+}
+
 export function parseRequestBody(raw: unknown): RequestSubmission | BookingError {
   if (typeof raw !== 'object' || raw === null) return fail(400, BAD_DETAILS)
   const body = raw as Record<string, unknown>
@@ -262,6 +289,15 @@ export function parseRequestBody(raw: unknown): RequestSubmission | BookingError
   const note = optional(body.note, MAX_NOTE)
   if (phone === TOO_LONG || note === TOO_LONG) return fail(400, BAD_DETAILS)
 
+  /*
+   * A whole number of distance units, or nothing. A decimal, a negative, a
+   * string, or a figure nobody drives is refused here rather than carried to
+   * the database to be refused there — the database refuses it too, and says
+   * so in a sentence meant for a log rather than for a stranger.
+   */
+  const estimatedDistance = distance(body.estimatedDistance)
+  if (estimatedDistance === TOO_LONG) return fail(400, BAD_DETAILS)
+
   return {
     slug,
     vehicleId,
@@ -271,6 +307,7 @@ export function parseRequestBody(raw: unknown): RequestSubmission | BookingError
     email,
     phone,
     note,
+    estimatedDistance,
     honeypot: typeof body.company === 'string' ? body.company : null,
     startedAt: typeof body.startedAt === 'number' ? body.startedAt : null,
   }
@@ -575,6 +612,7 @@ export async function serveRequest(
       email: submission.email,
       phone: submission.phone,
       note: submission.note,
+      estimatedDistance: submission.estimatedDistance,
     })
 
     /*

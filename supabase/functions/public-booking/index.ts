@@ -139,6 +139,7 @@ function depsFor(service: SupabaseClient, request: Request): BookingDeps {
           p_email: input.email,
           p_phone: input.phone,
           p_note: input.note,
+          p_estimated_distance: input.estimatedDistance,
         }),
       ) as { lead_id: string; reference: string; created: boolean }[] | null
       const created = rows !== null && rows.length > 0 ? rows[0]! : null

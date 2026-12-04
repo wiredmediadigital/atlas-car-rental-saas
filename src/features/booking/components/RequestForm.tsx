@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
 import { Alert, Button, Field, Input, Textarea } from '@/components/ui'
+import { requiresEstimatedDistance } from '@/features/rentals/vehicle-pricing'
+import { isRentalPricingModel } from '@/features/rentals/distance-pricing'
 import { formatMoney } from '@/lib/money/money'
 
 import { submitBookingRequest, type PublicAgency, type PublicVehicle } from '../api'
@@ -56,6 +58,7 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [note, setNote] = useState('')
+  const [estimatedDistance, setEstimatedDistance] = useState('')
   const [honeypot, setHoneypot] = useState('')
 
   const [isSending, setIsSending] = useState(false)
@@ -69,9 +72,35 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
   )
   const total = formatMoney(vehicle.quotedTotalMinor, vehicle.currency)
 
+  /*
+   * THE ONE FIGURE A VISITOR IS ASKED FOR, and only for the one model that
+   * bills it. A hire priced on a daily rate plus distance charges the estimate
+   * with the contract and reconciles it against the odometer at return, so
+   * without one there is nothing to bill and the agency cannot confirm the
+   * request. Every other model charges distance from the odometer, where an
+   * estimate would be a number nobody is held to — so it is not asked for, and
+   * the policy is stated instead.
+   */
+  const model = isRentalPricingModel(vehicle.pricingModel) ? vehicle.pricingModel : 'daily'
+  const needsEstimate = requiresEstimatedDistance(model)
+  const unit = vehicle.distanceUnit
+  const estimate =
+    estimatedDistance.trim() === '' ? null : Number(estimatedDistance.replace(/\D/g, ''))
+  const estimateMissing = needsEstimate && estimate === null
+  const distanceCharge =
+    needsEstimate && estimate !== null ? estimate * vehicle.distanceRateMinor : 0
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
+
+    if (estimateMissing) {
+      setError(
+        `This car is hired on a daily rate plus distance, so the agency needs to know roughly how far you expect to drive. Enter 0 if you do not expect to drive it.`,
+      )
+      return
+    }
+
     setIsSending(true)
 
     const result = await submitBookingRequest({
@@ -83,6 +112,7 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
       email,
       phone: phone.trim() === '' ? null : phone,
       note: note.trim() === '' ? null : note,
+      estimatedDistance: estimate,
       company: honeypot,
       startedAt: startedAt.current,
     })
@@ -192,6 +222,60 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
           maxLength={40}
         />
       </Field>
+
+      {needsEstimate ? (
+        <Field
+          label={`Roughly how far will you drive? (${unit})`}
+          required
+          hint={`This car is charged by the day and by distance. The estimate is part of what you are quoted, and ${agency.name} works out the real figure from the odometer when you bring it back.`}
+        >
+          <Input
+            value={estimatedDistance}
+            inputMode="numeric"
+            placeholder="0"
+            onChange={(event) => setEstimatedDistance(event.target.value)}
+            maxLength={7}
+            required
+          />
+        </Field>
+      ) : null}
+
+      {needsEstimate && estimate !== null ? (
+        <dl className="border-line space-y-1 rounded-md border px-3 py-2.5 text-sm">
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">Hire</dt>
+            <dd>{formatMoney(vehicle.dailyRateMinor * vehicle.billableDays, vehicle.currency)}</dd>
+          </div>
+          <div className="flex justify-between gap-4">
+            <dt className="text-ink-muted">
+              {estimate} {unit} at {formatMoney(vehicle.distanceRateMinor, vehicle.currency)} per{' '}
+              {unit}
+            </dt>
+            <dd>{formatMoney(distanceCharge, vehicle.currency)}</dd>
+          </div>
+          <div className="flex justify-between gap-4 font-medium">
+            <dt>Estimated total</dt>
+            <dd>
+              {formatMoney(
+                vehicle.dailyRateMinor * vehicle.billableDays + distanceCharge,
+                vehicle.currency,
+              )}
+            </dd>
+          </div>
+          <p className="text-ink-subtle pt-1 text-[0.75rem]">
+            Before any tax {agency.name} applies. The distance is settled against the odometer when
+            the car comes back, so the final figure may be higher or lower than this.
+          </p>
+        </dl>
+      ) : null}
+
+      {!needsEstimate && model !== 'daily' ? (
+        <p className="text-ink-muted text-sm">
+          {model === 'base_distance'
+            ? `The charge above is for taking the car. Distance is charged at ${formatMoney(vehicle.distanceRateMinor, vehicle.currency)} per ${unit}, worked out from the odometer when you bring it back.`
+            : `The charge above includes ${vehicle.includedDistance} ${unit}${model === 'daily_included' ? ' a day' : ' for the whole hire'}. Anything beyond that is charged at ${formatMoney(vehicle.distanceRateMinor, vehicle.currency)} per ${unit}, worked out from the odometer when you bring it back.`}
+        </p>
+      ) : null}
 
       <Field label="Anything the agency should know" hint="Optional.">
         <Textarea

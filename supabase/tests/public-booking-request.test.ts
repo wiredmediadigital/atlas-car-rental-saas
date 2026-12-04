@@ -437,7 +437,7 @@ describe('the same request at the same instant', () => {
     const [row] = await db.sql<{ src: string }>(
       `select pg_get_functiondef(
          'app.public_booking_create_lead(uuid, uuid, timestamptz, timestamptz,
-                                         text, text, text, text)'::regprocedure) as src`,
+                                         text, text, text, text, integer)'::regprocedure) as src`,
     )
     return row!.src.toLowerCase()
   }
@@ -472,7 +472,7 @@ describe('the lock key', () => {
     const [row] = await db.sql<{ src: string }>(
       `select pg_get_functiondef(
          'app.public_booking_create_lead(uuid, uuid, timestamptz, timestamptz,
-                                         text, text, text, text)'::regprocedure) as src`,
+                                         text, text, text, text, integer)'::regprocedure) as src`,
     )
     return row!.src.toLowerCase()
   }

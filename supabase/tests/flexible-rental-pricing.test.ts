@@ -1008,43 +1008,46 @@ describe('pricing authorization and public booking containment', () => {
     expect(row!.description).toBe('2 day hire')
   })
 
-  it('refuses to publish a usage-priced vehicle to the booking page', async () => {
+  /*
+   * THE CONTAINMENT THESE TWO TESTS GUARDED IS GONE, deliberately, and they
+   * are rewritten rather than deleted.
+   *
+   * `vehicles_public_booking_daily_only` kept every usage-priced vehicle off
+   * the public booking page from 20261202100600, because the page quoted a
+   * per-day rate and a total -- a false statement about a vehicle hired on a
+   * starting charge. 20261203100500 taught the quote and the conversion all
+   * five models, and 20261203100600 lifted the constraint once they had.
+   *
+   * What replaced the refusal is not "nothing". It is
+   * `public-booking-pricing.test.ts`, which holds the quote, the conversion
+   * and the estimated distance to the figures the work package states. A
+   * deleted test leaves no trace of why the rule existed; this says where the
+   * guarantee moved to.
+   */
+  it('now allows a usage-priced vehicle onto the booking page', async () => {
     const vehicleId = await makeVehicle({
       model: 'base_distance',
       baseChargeMinor: 2_500,
       distanceRateMinor: 109,
     })
-    await db.expectRejection(
-      () =>
-        db.sql(`update public.vehicles set public_booking_enabled = true where id = $1`, [
-          vehicleId,
-        ]),
-      /vehicles_public_booking_daily_only/i,
+    await db.sql(`update public.vehicles set public_booking_enabled = true where id = $1`, [
+      vehicleId,
+    ])
+    const [row] = await db.sql<{ public_booking_enabled: boolean }>(
+      `select public_booking_enabled from public.vehicles where id = $1`,
+      [vehicleId],
     )
+    expect(row!.public_booking_enabled).toBe(true)
   })
 
-  it('refuses to switch a published vehicle onto a usage model', async () => {
+  it('now allows a published vehicle to be switched onto a usage model', async () => {
     const vehicleId = await makeVehicle({ model: 'daily', dailyRateMinor: 7_500 })
     await db.sql(`update public.vehicles set public_booking_enabled = true where id = $1`, [
       vehicleId,
     ])
 
-    await db.expectRejection(
-      () =>
-        db.sql(
-          `update public.vehicles
-              set pricing_model = 'base_distance', daily_rate_minor = 0,
-                  base_charge_minor = 2500, distance_rate_minor = 109
-            where id = $1`,
-          [vehicleId],
-        ),
-      /vehicles_public_booking_daily_only/i,
-    )
-
-    // The legitimate route stays open: take it off the page, then reprice it.
-    await db.sql(`update public.vehicles set public_booking_enabled = false where id = $1`, [
-      vehicleId,
-    ])
+    // This used to require taking the car off the page first, repricing it,
+    // and putting it back. The page can quote it either way now.
     await db.sql(
       `update public.vehicles
           set pricing_model = 'base_distance', daily_rate_minor = 0,
@@ -1052,10 +1055,22 @@ describe('pricing authorization and public booking containment', () => {
         where id = $1`,
       [vehicleId],
     )
-    const [row] = await db.sql<{ pricing_model: string }>(
-      `select pricing_model from public.vehicles where id = $1`,
+    const [row] = await db.sql<{ pricing_model: string; public_booking_enabled: boolean }>(
+      `select pricing_model, public_booking_enabled from public.vehicles where id = $1`,
       [vehicleId],
     )
     expect(row!.pricing_model).toBe('base_distance')
+    expect(row!.public_booking_enabled).toBe(true)
+  })
+
+  it('still refuses a vehicle whose figures contradict its model', async () => {
+    // The shape constraint is a different rule and is untouched by any of
+    // this: it is what keeps a published price list meaning one thing.
+    const vehicleId = await makeVehicle({ model: 'daily', dailyRateMinor: 7_500 })
+    await db.expectRejection(
+      () =>
+        db.sql(`update public.vehicles set distance_rate_minor = 109 where id = $1`, [vehicleId]),
+      /vehicles_pricing_model_shape/i,
+    )
   })
 })

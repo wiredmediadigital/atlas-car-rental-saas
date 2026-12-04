@@ -48,17 +48,27 @@ const VEHICLE: PublicVehicle = {
 
 const PERIOD = { from: '2027-03-01T09:00:00.000Z', to: '2027-03-04T09:00:00.000Z' }
 
-function renderForm(onClose = vi.fn()) {
+function renderForm(onClose = vi.fn(), vehicle: PublicVehicle = VEHICLE) {
   render(
     <RequestForm
       agency={AGENCY}
-      vehicle={VEHICLE}
+      vehicle={vehicle}
       slug="atlas-cars"
       period={PERIOD}
       onClose={onClose}
     />,
   )
   return { onClose }
+}
+
+/** A van hired on a daily rate plus distance: $24 a day, $1.95 a kilometre. */
+const USAGE_PRICED: PublicVehicle = {
+  ...VEHICLE,
+  pricingModel: 'daily_distance',
+  dailyRateMinor: 2400,
+  distanceRateMinor: 195,
+  quotedTotalMinor: 7200,
+  billableDays: 3,
 }
 
 async function fillIn(user: ReturnType<typeof userEvent.setup>) {
@@ -257,5 +267,114 @@ describe('leaving the form', () => {
     const { onClose } = renderForm()
     await user.click(screen.getByRole('button', { name: /cancel/i }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+/**
+ * The estimated distance (WP5A).
+ *
+ * A hire priced on a daily rate plus distance charges the estimate with the
+ * contract and settles it against the odometer at return, so a request without
+ * one cannot be confirmed. Every other model charges distance from the
+ * odometer, where an estimate is a figure nobody is held to — so the page does
+ * not ask for one, and says what the policy is instead.
+ */
+describe('a car hired by the day and by distance', () => {
+  it('asks how far, and says what the figure is for', () => {
+    renderForm(vi.fn(), USAGE_PRICED)
+    expect(screen.getByLabelText(/how far will you drive/i)).toBeInTheDocument()
+    expect(screen.getByText(/works out the real figure from the odometer/i)).toBeInTheDocument()
+  })
+
+  it('will not send without one, and says why', async () => {
+    const user = userEvent.setup()
+    renderForm(vi.fn(), USAGE_PRICED)
+    await fillIn(user)
+    await user.click(screen.getByRole('button', { name: /send request/i }))
+
+    expect(submitBookingRequest).not.toHaveBeenCalled()
+    expect(screen.getByText(/roughly how far you expect to drive/i)).toBeInTheDocument()
+  })
+
+  it('sends a deliberate zero', async () => {
+    const user = userEvent.setup()
+    submitBookingRequest.mockResolvedValue({ status: 'sent', reference: 'ABC123' })
+    renderForm(vi.fn(), USAGE_PRICED)
+    await fillIn(user)
+    await user.type(screen.getByLabelText(/how far will you drive/i), '0')
+    await user.click(screen.getByRole('button', { name: /send request/i }))
+
+    expect(submitBookingRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ estimatedDistance: 0 }),
+    )
+  })
+
+  it('shows what the estimate adds, before it is sent', async () => {
+    const user = userEvent.setup()
+    renderForm(vi.fn(), USAGE_PRICED)
+    await user.type(screen.getByLabelText(/how far will you drive/i), '40')
+
+    // 3 × €24 of hire, 40 × €1.95 of distance, €150 together.
+    expect(screen.getByText('€72.00')).toBeInTheDocument()
+    expect(screen.getByText('€78.00')).toBeInTheDocument()
+    expect(screen.getByText('€150.00')).toBeInTheDocument()
+    expect(screen.getByText(/may be higher or lower/i)).toBeInTheDocument()
+  })
+
+  it('sends the figure that was shown', async () => {
+    const user = userEvent.setup()
+    submitBookingRequest.mockResolvedValue({ status: 'sent', reference: 'ABC123' })
+    renderForm(vi.fn(), USAGE_PRICED)
+    await fillIn(user)
+    await user.type(screen.getByLabelText(/how far will you drive/i), '40')
+    await user.click(screen.getByRole('button', { name: /send request/i }))
+
+    expect(submitBookingRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ estimatedDistance: 40 }),
+    )
+  })
+})
+
+describe('a car hired on any other model', () => {
+  it('is not asked for an estimate at all', () => {
+    renderForm()
+    expect(screen.queryByLabelText(/how far will you drive/i)).not.toBeInTheDocument()
+  })
+
+  it('sends no estimate', async () => {
+    const user = userEvent.setup()
+    submitBookingRequest.mockResolvedValue({ status: 'sent', reference: 'ABC123' })
+    renderForm()
+    await fillIn(user)
+    await user.click(screen.getByRole('button', { name: /send request/i }))
+
+    expect(submitBookingRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ estimatedDistance: null }),
+    )
+  })
+
+  it('states the distance policy of a starting-charge hire', () => {
+    renderForm(vi.fn(), {
+      ...VEHICLE,
+      pricingModel: 'base_distance',
+      dailyRateMinor: 0,
+      baseChargeMinor: 2500,
+      distanceRateMinor: 109,
+      quotedTotalMinor: 2500,
+    })
+    expect(screen.getByText(/charge above is for taking the car/i)).toBeInTheDocument()
+    expect(screen.getByText(/worked out from the odometer/i)).toBeInTheDocument()
+  })
+
+  it('states the allowance of an included-distance hire', () => {
+    renderForm(vi.fn(), {
+      ...VEHICLE,
+      pricingModel: 'daily_included',
+      dailyRateMinor: 7500,
+      distanceRateMinor: 35,
+      includedDistance: 200,
+      quotedTotalMinor: 15000,
+    })
+    expect(screen.getByText(/includes 200 km a day/i)).toBeInTheDocument()
   })
 })
