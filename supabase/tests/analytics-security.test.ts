@@ -224,6 +224,16 @@ describe('nothing in the schema can bypass RLS', () => {
      * They are definer for the same reason the lifecycle functions are:
      * public.payments carries no insert grant that would let a browser write
      * half of a deposit deduction, and that is the point.
+     *
+     * And the two WP9 exception entry points.
+     * rental_correct_return_odometer writes rentals.return_odometer, which is
+     * outside the column-level update grant, and posts a distance line past
+     * app.guard_rental_distance_charge -- both deliberate, because being the
+     * only way to change a finalised reading is what the operation is for.
+     * rental_record_no_show writes rentals.no_show_at, which no client may set,
+     * because a fact a client could write is a fact nobody can rely on.
+     * Each restates, by hand, every check an invoker would have had applied to
+     * it: membership, MANAGER role, and app.billing_require_write.
      */
     expect(definerFunctions.map((row) => row.proname).sort()).toEqual([
       'accept_team_invitation',
@@ -285,8 +295,10 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_check_out',
       'rental_complete',
       'rental_confirm',
+      'rental_correct_return_odometer',
       'rental_deposit_position',
       'rental_extend',
+      'rental_record_no_show',
       'rental_reprice',
       'rental_reschedule',
       'rental_reverse_deposit_application',

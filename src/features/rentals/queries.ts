@@ -53,6 +53,8 @@ import {
   fetchRentalDrivers,
   moveRentalMoneyToAccount,
   fetchRentalAssignmentHistory,
+  recordNoShow,
+  correctReturnOdometer,
   setCancellationFee,
   fetchDistanceReconciliation,
   fetchRentalLineItems,
@@ -631,6 +633,43 @@ export function useSetCancellationFee(rentalId: string) {
   return useMutation({
     mutationFn: (feeMinor: number) => setCancellationFee(rentalId, feeMinor),
     onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+/**
+ * Recording a no-show.
+ *
+ * Invalidates everything under the organization rather than only the rentals:
+ * the booking closes, the vehicle is released onto the calendar, and the
+ * customer's account position changes with whatever the agency kept.
+ */
+export function useRecordNoShow(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { feeMinor: number; reason: string | null }) =>
+      recordNoShow(rentalId, input.feeMinor, input.reason),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['organization', organization.id] }),
+  })
+}
+
+/**
+ * Putting a finalised return reading right.
+ *
+ * The key is minted by the caller per attempt-set, for the reason every money
+ * path in this product does it: a lost response is indistinguishable from a
+ * failure, and the obvious reaction to a failure is to press the button
+ * again.
+ */
+export function useCorrectReturnOdometer(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { returnOdometer: number; reason: string; idempotencyKey: string }) =>
+      correctReturnOdometer({ ...input, rentalId }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['organization', organization.id] }),
   })
 }
 

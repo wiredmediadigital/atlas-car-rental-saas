@@ -152,6 +152,9 @@ export const CHARGE_KIND_VALUES = [
   'damage',
   'adjustment',
   'discount',
+  'toll',
+  'traffic_violation',
+  'administrative_fee',
   'other',
 ] as const
 

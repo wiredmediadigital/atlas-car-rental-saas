@@ -15,6 +15,7 @@ import type {
   RentalConflict,
   RentalContract,
   RentalDistanceReconciliationRow,
+  RentalOdometerCorrection,
   RentalPricingModel,
   RentalDriver,
   RentalLineItem,
@@ -1258,4 +1259,60 @@ export async function settleDepositRelease(input: {
   })
   if (error) throw toAppError(error)
   return firstRow(data as unknown as DepositRelease | DepositRelease[])
+}
+
+/**
+ * Records that a customer never collected the vehicle.
+ *
+ * One call rather than "cancel, then keep a fee", because the two halves must
+ * not come apart: the car is released and whatever the policy keeps is
+ * settled, or neither happens.
+ *
+ * The fee is an ordinary cancellation fee, deliberately. What distinguishes a
+ * no-show is a fact about the booking, not a different kind of money —
+ * `app.settle_cancelled_rental` zeroes every other line on a cancelled
+ * booking, so a fee posted under its own name would be reversed the instant
+ * the booking closed.
+ */
+export async function recordNoShow(
+  rentalId: string,
+  feeMinor: number,
+  reason: string | null,
+): Promise<Rental> {
+  const { data, error } = await getSupabaseClient().rpc('rental_record_no_show', {
+    p_rental_id: rentalId,
+    p_fee_minor: feeMinor,
+    p_reason: reason,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data)
+}
+
+export interface CorrectOdometerInput {
+  rentalId: string
+  returnOdometer: number
+  reason: string
+  /** Minted per attempt: a retry must return the first correction, not make a second. */
+  idempotencyKey: string
+}
+
+/**
+ * Puts a finalised return reading right.
+ *
+ * The original charge is left exactly as it stands — an invoice may already
+ * state it — and the difference is posted beside it as a signed correction.
+ * The previous reading is preserved, so the contract shows both what was
+ * charged and what was put right.
+ */
+export async function correctReturnOdometer(
+  input: CorrectOdometerInput,
+): Promise<RentalOdometerCorrection> {
+  const { data, error } = await getSupabaseClient().rpc('rental_correct_return_odometer', {
+    p_rental_id: input.rentalId,
+    p_return_odometer: input.returnOdometer,
+    p_reason: input.reason,
+    p_idempotency_key: input.idempotencyKey,
+  })
+  if (error) throw toAppError(error)
+  return data
 }

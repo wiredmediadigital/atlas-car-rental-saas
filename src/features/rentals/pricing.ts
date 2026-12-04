@@ -63,6 +63,9 @@ export const CHARGE_KIND_LABELS: Readonly<Record<RentalChargeKind, string>> = {
   discount: 'Discount',
   cancellation_fee: 'Cancellation fee',
   distance: 'Distance',
+  toll: 'Toll',
+  traffic_violation: 'Traffic fine',
+  administrative_fee: 'Administrative fee',
   other: 'Other',
 }
 
@@ -95,7 +98,10 @@ export const CHARGE_KIND_PLACEHOLDERS: Readonly<Record<RentalChargeKind, string>
   // Never typed by anybody: the posting trigger writes this line's description
   // from the odometer. Present because the record must be total.
   distance: 'Worked out from the odometer',
-  other: 'Toll charges',
+  toll: 'Motorway toll, 14 March',
+  traffic_violation: 'Speeding, 14 March, notice 88213',
+  administrative_fee: 'Handling the fine notice',
+  other: 'Anything the list above does not cover',
 }
 
 /**
@@ -129,6 +135,12 @@ export const ADDABLE_CHARGE_KINDS: readonly RentalChargeKind[] = [
   'fuel',
   'damage',
   'adjustment',
+  // WP9: a toll, a fine and the agency's fee for handling one. These used to
+  // be 'other', which is why the old placeholder for 'other' was "Toll
+  // charges" — the product knew the gap was there.
+  'toll',
+  'traffic_violation',
+  'administrative_fee',
   'other',
 ]
 

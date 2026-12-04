@@ -200,6 +200,22 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, 1000, 'EUR', 'Closure fixture', $3)`,
     [org, rental.id, agency.owner],
   )
+  /*
+   * A corrected return reading, for the same reason: WP9 preserves what the
+   * odometer said before somebody put it right, and a closing agency's
+   * records include that.
+   *
+   * Written directly, like the two above: the table has no insert grant for
+   * anybody, only public.rental_correct_return_odometer writes it, and this
+   * fixture runs as the owner.
+   */
+  await db.sql(
+    `insert into public.rental_odometer_corrections
+       (organization_id, rental_id, previous_odometer, corrected_odometer,
+        line_item_id, amount_minor, currency, reason, corrected_by)
+     values ($1, $2, 51000, 50600, $3, -1000, 'EUR', 'Closure fixture', $4)`,
+    [org, rental.id, line.id, agency.owner],
+  )
 
   /*
    * An incident and the repair it led to, each with a private document.
