@@ -32,6 +32,7 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
+import { ReminderPreference } from '@/features/communications/components/ReminderPreference'
 import { CustomerActivityPanel } from '@/features/customers/components/CustomerActivityPanel'
 import { ArchivedBadge, DriverLicenceBadge } from '@/features/customers/components/CustomerBadges'
 import { CustomerDocumentsPanel } from '@/features/customers/components/CustomerDocumentsPanel'
@@ -307,6 +308,10 @@ export function CustomerDetailPage() {
               locale={organization.locale}
             />
           </Card>
+
+          {/* WP10: a courtesy the customer may decline. Invoices, receipts
+              and completion records are not in scope and cannot be. */}
+          <ReminderPreference customerId={customer.customer_id} canEdit={canEdit && !isArchived} />
 
           <Card>
             <CardHeader

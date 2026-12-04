@@ -582,3 +582,24 @@ verify_jwt = false
 # mode member requires aal2, read from the verified JWT inside the function.
 [functions.mfa-reset]
 verify_jwt = true
+
+# The customer-message sender is called by a scheduler, not a signed-in user.
+# verify_jwt is off for the same reason as the account-closure runner above:
+# this project's API keys are the sb_publishable_ / sb_secret_ format, which are
+# not JWTs and could not satisfy the platform check for any caller. What
+# replaces it is a check inside the function -- the bearer must equal
+# CUSTOMER_MESSAGE_RUNNER_SECRET, compared in constant time, and a secret that
+# is unset or shorter than 24 characters never matches, so a project that has
+# not configured one cannot be driven by anybody.
+#
+# There is deliberately NO user path. A signed-in member calling this would
+# decide, by the timing of their click, which customers heard from the agency
+# and when; app.customer_messages_claim is granted to service_role alone for the
+# same reason.
+#
+# It also refuses every recipient by default. CUSTOMER_EMAIL_MODE must be `live`
+# or the address must appear in CUSTOMER_EMAIL_ALLOWLIST, and a held message is
+# recorded as held rather than dropped. A guard that has to be switched on to
+# protect anybody is a guard that will be off on the day it matters.
+[functions.customer-messages]
+verify_jwt = false

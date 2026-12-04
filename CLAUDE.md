@@ -1,7 +1,7 @@
 # Pevvy — notes for Claude
 
 Pevvy is a multi-tenant car rental SaaS: Vite + React 19 + TypeScript in `src/`, a Supabase
-backend in `supabase/` (ordered migrations and nine Edge Functions), deployed as a static
+backend in `supabase/` (ordered migrations and ten Edge Functions), deployed as a static
 build from `dist/`. `npm run setup:check` prints the migration count; a number written here
 is one more thing to keep true, and this one had been wrong by 45 migrations and four
 functions before anybody noticed.

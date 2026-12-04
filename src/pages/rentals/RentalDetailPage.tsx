@@ -36,6 +36,8 @@ import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
 import { ConditionPhotos } from '@/features/rentals/components/ConditionPhotos'
 import { InvoicePanel } from '@/features/invoices/components/InvoicePanel'
+import { RentalMessageLog } from '@/features/communications/components/RentalMessageLog'
+import { RentalExceptions } from '@/features/rentals/components/RentalExceptions'
 import { ContractPanel } from '@/features/rentals/components/ContractPanel'
 import { ExtendDialog } from '@/features/rentals/components/ExtendDialog'
 import { HandoverDialog } from '@/features/rentals/components/HandoverDialog'
@@ -936,6 +938,18 @@ export function RentalDetailPage() {
             locale={locale}
             timeZone={timeZone}
           />
+
+          {/* WP9: the two exceptions a booking can run into that the product
+              had no honest way to record. Both are manager decisions, and the
+              controls are hidden rather than shown-and-refused. */}
+          <RentalExceptions
+            rental={rental}
+            canRecord={canReverseCharge}
+            distanceUnit={distanceUnit}
+          />
+
+          {/* WP10: "did they get the invoice?" used to have no answer. */}
+          <RentalMessageLog rentalId={rentalId} locale={locale} timeZone={timeZone} />
         </div>
       ) : null}
 

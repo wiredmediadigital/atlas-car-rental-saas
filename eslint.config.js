@@ -32,6 +32,7 @@ export default tseslint.config(
       'supabase/functions/account-closure-notice/**',
       'supabase/functions/mfa-reset/**',
       'supabase/functions/public-booking/**',
+      'supabase/functions/customer-messages/**',
     ],
   },
   js.configs.recommended,

@@ -108,6 +108,17 @@ npx supabase functions deploy <name>
 | `account-closure`        | on           | `Authorization: Bearer <ACCOUNT_CLOSURE_RUNNER_SECRET>`                                                                      |
 | `account-closure-notice` | **off**      | Either the runner secret, or a user session scoped to one agency                                                             |
 | `mfa-reset`              | on           | The caller's own session; `mode: 'member'` additionally needs a verified second factor, `mode: 'self'` deliberately does not |
+| `public-booking`         | **off**      | Public: an agency's booking page is read, and a request sent, by visitors who have no session and never will                 |
+| `customer-messages`      | **off**      | `Authorization: Bearer <CUSTOMER_MESSAGE_RUNNER_SECRET>`, constant time. No user path at all                                 |
+| `gps-provider`           | on           | The caller's own session                                                                                                     |
+
+**`customer-messages` sends nothing until it is told who it may write to.**
+`CUSTOMER_EMAIL_MODE=live` sends to whoever the booking names;
+`CUSTOMER_EMAIL_ALLOWLIST` takes addresses or `@domain` suffixes. With neither
+set it writes to nobody and records each message as held, which is the default
+on purpose: a guard that has to be switched **on** to protect anybody is a
+guard that will be off on the day it matters. A message held this way is still
+a row, so nothing goes missing.
 
 `verify_jwt` comes from `supabase/config.toml` and is applied on deploy, so a
 redeploy preserves it. **Do not run `supabase config push`** — it pushes far
