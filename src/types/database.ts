@@ -1515,7 +1515,15 @@ type CustomerPaymentLedgerRow = {
  * booking, paid back, moved. See MP-022.
  */
 export type PaymentAllocationStatus =
-  'void' | 'not_allocatable' | 'unallocated' | 'part_allocated' | 'allocated' | 'spent_elsewhere'
+  | 'void'
+  | 'not_allocatable'
+  | 'unallocated'
+  | 'part_allocated'
+  | 'allocated'
+  /** Received, but the account it sat on has since been emptied another way. MP-022. */
+  | 'spent_elsewhere'
+  /** Received and still held, but an earlier receipt carries the claim on it. MP-024. */
+  | 'counted_elsewhere'
 
 /**
  * Every payment the agency has taken — see payment_ledger.

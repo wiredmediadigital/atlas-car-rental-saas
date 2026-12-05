@@ -42,6 +42,8 @@ const STATUS_TONE: Record<string, BadgeTone> = {
   unallocated: 'caution',
   part_allocated: 'caution',
   allocated: 'positive',
+  spent_elsewhere: 'neutral',
+  counted_elsewhere: 'neutral',
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -50,6 +52,25 @@ const STATUS_LABEL: Record<string, string> = {
   unallocated: 'To assign',
   part_allocated: 'Part assigned',
   allocated: 'Assigned',
+  spent_elsewhere: 'Money moved on',
+  counted_elsewhere: 'Counted on another receipt',
+}
+
+/**
+ * Why a received payment is offering nothing. Both of these are receipts an
+ * agency can see and would otherwise have to guess about.
+ *
+ * `spent_elsewhere` (MP-022): the money left the account by a path that writes
+ * no allocation row — applied to a booking, paid back out, moved.
+ *
+ * `counted_elsewhere` (MP-024): the money is still there, and is offered on an
+ * earlier receipt. A reversal writes a fresh pair of legs rather than deleting
+ * the original, so one balance can have several receipts pointing at it. Only
+ * one of them carries the claim, or the list would offer the same money twice.
+ */
+const STATUS_NOTE: Record<string, string> = {
+  spent_elsewhere: 'the money has since been applied, refunded or moved',
+  counted_elsewhere: 'this balance is offered on an earlier receipt',
 }
 
 export function PaymentLedgerTab() {
@@ -184,8 +205,18 @@ export function PaymentLedgerTab() {
                   <p className="text-ink-subtle text-sm">
                     {row.customer_name ?? 'No customer'} ·{' '}
                     {formatDateTime(new Date(row.paid_at), zone)}
+                    {/*
+                      What can actually be assigned, not what was never
+                      allocated. For a receipt drawing on a shared customer
+                      balance those are different figures, and showing the
+                      larger one is how the same money came to be offered twice
+                      (MP-024).
+                    */}
                     {row.allocation_status === 'part_allocated'
-                      ? ` · ${formatMoney(row.unallocated_minor, row.currency)} still unassigned`
+                      ? ` · ${formatMoney(row.allocatable_minor, row.currency)} available to assign`
+                      : ''}
+                    {STATUS_NOTE[row.allocation_status]
+                      ? ` · ${STATUS_NOTE[row.allocation_status]}`
                       : ''}
                     {row.reference ? ` · ${row.reference}` : ''}
                   </p>
@@ -200,7 +231,15 @@ export function PaymentLedgerTab() {
                       {row.rental_reference ?? 'Booking'}
                     </Link>
                   ) : null}
-                  {canAllocate && row.is_allocatable && row.unallocated_minor > 0 ? (
+                  {/*
+                    One figure decides this, and it is the same one the dialog
+                    caps the amount at. `is_allocatable` is now a reading of
+                    `allocatable_minor`, and `unallocated_minor` is a property
+                    of the payment rather than of the balance — testing it here
+                    would put an Assign button on money another receipt is
+                    already offering.
+                  */}
+                  {canAllocate && row.allocatable_minor > 0 ? (
                     <Button variant="secondary" size="sm" onClick={() => setAllocating(row)}>
                       Assign
                     </Button>

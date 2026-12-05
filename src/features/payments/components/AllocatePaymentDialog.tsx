@@ -65,9 +65,19 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
   const unallocated = payment?.unallocated_minor ?? 0
   const spendable = payment?.allocatable_minor ?? 0
 
-  // Nothing was assigned, and there is nothing to assign: the money went out
-  // another way. Worth saying outright rather than leaving a dead button.
-  const spentElsewhere = payment !== null && unallocated > 0 && spendable === 0
+  /*
+   * Nothing was assigned, and there is nothing this receipt can assign. Worth
+   * saying outright rather than leaving a dead button — but the two reasons
+   * are different and an operator needs to know which one they are looking at.
+   *
+   * `spent_elsewhere` (MP-022): the money is gone from the account.
+   * `counted_elsewhere` (MP-024): the money is still there, and an earlier
+   * receipt is the one offering it. Telling somebody their money has "been
+   * applied, paid back out or moved" when it is sitting on the account under a
+   * different receipt would send them looking for a problem that is not there.
+   */
+  const nothingToAssign = payment !== null && unallocated > 0 && spendable === 0
+  const countedElsewhere = payment?.allocation_status === 'counted_elsewhere'
 
   const options = useMemo(
     () => (invoices.data ?? []).filter((row) => row.invoice_id !== null),
@@ -160,7 +170,7 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
             </Button>
             <Button
               onClick={() => void submit()}
-              disabled={problem !== null || spentElsewhere}
+              disabled={problem !== null || nothingToAssign}
               isLoading={allocate.isPending}
             >
               Assign
@@ -171,7 +181,15 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
         <div className="space-y-4">
           {invoices.isPending ? <Spinner label="Loading this customer's bookings" /> : null}
 
-          {spentElsewhere ? (
+          {nothingToAssign && countedElsewhere ? (
+            <Alert tone="caution" title="This balance is offered on an earlier receipt">
+              The customer’s account still holds this money. It is offered against the earliest
+              receipt that can carry it, so that the same balance is never listed twice — assign it
+              from there. This receipt stays on the record with its own history.
+            </Alert>
+          ) : null}
+
+          {nothingToAssign && !countedElsewhere ? (
             <Alert tone="caution" title="There is nothing left to assign">
               {formatMoney(unallocated, currency)} of this payment was never assigned to an invoice,
               but the customer’s account no longer holds it: the money has been applied to a

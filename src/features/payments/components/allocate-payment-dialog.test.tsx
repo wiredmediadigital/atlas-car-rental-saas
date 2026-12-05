@@ -114,6 +114,33 @@ describe('money the account no longer holds', () => {
     expect(screen.getByRole('button', { name: 'Assign' })).toBeDisabled()
   })
 
+  /**
+   * MP-024. The same money, reachable through two receipts. The dialog must
+   * not tell somebody their balance has gone when it is sitting on the account
+   * under an earlier receipt — that sends them looking for a problem that is
+   * not there.
+   */
+  it('says the balance is on an earlier receipt, rather than that it has gone', async () => {
+    show(
+      payment({
+        allocatable_minor: 0,
+        is_allocatable: false,
+        allocation_status: 'counted_elsewhere',
+      }),
+    )
+
+    expect(
+      await screen.findByText(/this balance is offered on an earlier receipt/i),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/the customer’s account still holds this money/i)).toBeInTheDocument()
+
+    // And not the sentence for money that really has left the account.
+    expect(
+      screen.queryByText(/the money has been applied to a booking, paid back out, or moved/i),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Assign' })).toBeDisabled()
+  })
+
   it('describes the payment by what can be assigned, not by what was never allocated', async () => {
     show(payment({ allocatable_minor: 1_400 }))
 

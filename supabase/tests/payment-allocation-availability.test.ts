@@ -321,10 +321,18 @@ describe('what the ledger says while the money is genuinely there', () => {
     await freshCustomer()
 
     /*
-     * Two payments, one pool. Half the pool is spent; neither payment may
-     * offer more than the pool still holds, because the pool is what moves.
-     * Both rows showing the same ceiling is the honest answer for a shared
-     * balance -- the first allocation to use it lowers it for the other.
+     * Two payments, one pool, and $40.00 of the $60.00 paid back out.
+     *
+     * THIS TEST SAID SOMETHING ELSE WHEN MP-022 SHIPPED. It asserted 2000 on
+     * BOTH rows, and called that "the honest answer for a shared balance --
+     * the first allocation to use it lowers it for the other". It is not
+     * honest, and MP-024 is what that cost: a list whose rows each name the
+     * whole balance reads as a list of separate monies, and the owner was
+     * shown $168.00 of assignable funds against an account holding $84.00.
+     *
+     * One balance, claimed once. The earliest receipt takes what the balance
+     * can give it; the next finds nothing left. Between them they offer
+     * exactly what is there.
      */
     const first = await receiveOnAccount(3_000)
     const second = await receiveOnAccount(3_000)
@@ -332,7 +340,11 @@ describe('what the ledger says while the money is genuinely there', () => {
 
     expect(await accountMinor()).toBe(2_000)
     expect((await ledger(first)).allocatable_minor).toBe(2_000)
-    expect((await ledger(second)).allocatable_minor).toBe(2_000)
+    expect((await ledger(second)).allocatable_minor).toBe(0)
+
+    // Neither row lost what it is worth, only its claim on the balance.
+    expect((await ledger(second)).unallocated_minor).toBe(3_000)
+    expect((await ledger(second)).allocation_status).toBe('counted_elsewhere')
   })
 
   it('allocates, and the money is gone from the account afterwards', async () => {
