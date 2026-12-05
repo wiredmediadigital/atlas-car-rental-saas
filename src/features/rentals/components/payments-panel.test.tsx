@@ -9,11 +9,13 @@ import { PaymentsPanel, type PaymentsPanelProps } from './PaymentsPanel'
 const useRentalPayments = vi.hoisted(() => vi.fn())
 const useVoidPayment = vi.hoisted(() => vi.fn())
 const useReverseDepositApplication = vi.hoisted(() => vi.fn())
+const useRentalAllocationPosition = vi.hoisted(() => vi.fn())
 
 vi.mock('../queries', () => ({
   useRentalPayments,
   useVoidPayment,
   useReverseDepositApplication,
+  useRentalAllocationPosition,
 }))
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -77,12 +79,24 @@ function renderPanel(
   overrides: Partial<PaymentsPanelProps> & {
     payments?: Payment[]
     reverse?: ReturnType<typeof vi.fn>
+    allocatedMinor?: number
+    reversedMinor?: number
   } = {},
 ) {
-  const { payments = [], reverse = vi.fn(), ...props } = overrides
+  const {
+    payments = [],
+    reverse = vi.fn(),
+    allocatedMinor = 0,
+    reversedMinor = 0,
+    ...props
+  } = overrides
   useRentalPayments.mockReturnValue({ data: payments, isPending: false })
   useVoidPayment.mockReturnValue({ mutateAsync: vi.fn(), isPending: false })
   useReverseDepositApplication.mockReturnValue({ mutateAsync: reverse, isPending: false })
+  useRentalAllocationPosition.mockReturnValue({
+    data: { allocatedMinor, reversedMinor },
+    isPending: false,
+  })
 
   return render(
     <PaymentsPanel
@@ -112,6 +126,7 @@ beforeEach(() => {
   useRentalPayments.mockReset()
   useVoidPayment.mockReset()
   useReverseDepositApplication.mockReset()
+  useRentalAllocationPosition.mockReset()
 })
 
 describe('money on a booking that was called off', () => {
@@ -328,5 +343,36 @@ describe('a deposit deduction in the transaction history', () => {
     renderPanel({ payments: [paid(33_000)], canVoid: true })
     expect(screen.getByText(/^Rental$/)).toBeInTheDocument()
     expect(button(/^void$/i)).toBeInTheDocument()
+  })
+})
+
+describe('money that came from the customer’s account', () => {
+  /*
+   * MP-025. Voiding one leg of an allocation took the money off the booking
+   * while leaving it off the account and still allocated against the invoice.
+   * The database refuses it now; the screen must stop offering it, and say
+   * what to do instead rather than leaving a dead button.
+   */
+  it('withholds Void from the payment that carries a live allocation', () => {
+    renderPanel({ payments: [paid(8_400)], allocatedMinor: 8_400 })
+
+    expect(button(/^Void$/)).toBeNull()
+    expect(screen.getByText(/Reverse the allocation on the Money page/)).toBeInTheDocument()
+  })
+
+  it('still offers Void on a payment taken at the desk beside one', () => {
+    renderPanel({
+      payments: [paid(8_400, { id: 'allocated' }), paid(5_000, { id: 'cash' })],
+      allocatedMinor: 8_400,
+    })
+
+    expect(button(/^Void$/)).not.toBeNull()
+  })
+
+  it('offers Void as before when nothing is allocated', () => {
+    renderPanel({ payments: [paid(8_400)] })
+
+    expect(button(/^Void$/)).not.toBeNull()
+    expect(screen.queryByText(/Reverse the allocation/)).toBeNull()
   })
 })

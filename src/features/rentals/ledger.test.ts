@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Payment } from '@/types/database'
 
-import { groupLedger, type TransferEntry } from './ledger'
+import { groupLedger, voidBlockedReason, type TransferEntry } from './ledger'
 
 function payment(over: Partial<Payment> = {}): Payment {
   return {
@@ -145,5 +145,76 @@ describe('groupLedger', () => {
 
   it('returns nothing for nothing', () => {
     expect(groupLedger([])).toEqual([])
+  })
+})
+
+describe('voidBlockedReason', () => {
+  const allocated = (minor: number) => ({ allocatedMinor: minor, reversedMinor: 0 })
+  const reversed = (minor: number) => ({ allocatedMinor: 0, reversedMinor: minor })
+  const nothing = { allocatedMinor: 0, reversedMinor: 0 }
+
+  it('allows voiding a payment on a booking with nothing allocated', () => {
+    const cash = payment({ id: 'cash', amount_minor: 8_400 })
+    expect(voidBlockedReason(cash, [cash], nothing)).toBeNull()
+  })
+
+  it('refuses the only payment covering a live allocation', () => {
+    const leg = payment({ id: 'leg', amount_minor: 8_400 })
+    expect(voidBlockedReason(leg, [leg], allocated(8_400))).toContain('Reverse the allocation')
+  })
+
+  it('allows a genuine payment taken beside a live allocation', () => {
+    const leg = payment({ id: 'leg', amount_minor: 8_400 })
+    const cash = payment({ id: 'cash', amount_minor: 5_000 })
+    expect(voidBlockedReason(cash, [leg, cash], allocated(8_400))).toBeNull()
+  })
+
+  it('refuses the refund leg of a reversed allocation', () => {
+    const leg = payment({ id: 'leg', amount_minor: 8_400 })
+    const back = payment({ id: 'back', amount_minor: 8_400, direction: 'outbound' })
+    expect(voidBlockedReason(back, [leg, back], reversed(8_400))).toContain('reversed')
+  })
+
+  it('allows a genuine refund beside a reversal', () => {
+    const leg = payment({ id: 'leg', amount_minor: 17_400 })
+    const back = payment({ id: 'back', amount_minor: 8_400, direction: 'outbound' })
+    const refund = payment({ id: 'refund', amount_minor: 2_000, direction: 'outbound' })
+    expect(voidBlockedReason(refund, [leg, back, refund], reversed(8_400))).toBeNull()
+  })
+
+  it('ignores entries that are already voided', () => {
+    const leg = payment({ id: 'leg', amount_minor: 8_400, voided_at: '2026-12-05T10:00:00Z' })
+    const cash = payment({ id: 'cash', amount_minor: 8_400 })
+    expect(voidBlockedReason(cash, [leg, cash], allocated(8_400))).toContain(
+      'Reverse the allocation',
+    )
+  })
+
+  it('says so when the payment is already voided', () => {
+    const voided = payment({ id: 'voided', voided_at: '2026-12-05T10:00:00Z' })
+    expect(voidBlockedReason(voided, [voided], nothing)).toContain('already voided')
+  })
+
+  it('refuses a receipt a refund was drawn from', () => {
+    const cash = payment({ id: 'cash', amount_minor: 8_400 })
+    const refund = payment({ id: 'refund', amount_minor: 8_400, direction: 'outbound' })
+    expect(voidBlockedReason(cash, [cash, refund], nothing)).toContain('more than was received')
+  })
+
+  it('refuses a deposit a return was drawn from', () => {
+    const taken = payment({ id: 'taken', amount_minor: 20_000, purpose: 'deposit' })
+    const back = payment({
+      id: 'back',
+      amount_minor: 20_000,
+      purpose: 'deposit',
+      direction: 'outbound',
+    })
+    expect(voidBlockedReason(taken, [taken, back], nothing)).toContain('more than was taken')
+  })
+
+  it('counts only this booking’s deposit rows against the deposit question', () => {
+    const taken = payment({ id: 'taken', amount_minor: 20_000, purpose: 'deposit' })
+    const cash = payment({ id: 'cash', amount_minor: 8_400 })
+    expect(voidBlockedReason(taken, [taken, cash], nothing)).toBeNull()
   })
 })

@@ -1600,6 +1600,101 @@ type AllocationLedgerRow = {
   created_at: string
 }
 
+/** How an invoice's settlement figure was arrived at — see invoice_ledger. */
+export type InvoiceSettlementBasis =
+  /** Allocations naming this document. Used where a booking has several. */
+  | 'allocations'
+  /** The booking's own payments. Used where it has one issued invoice. */
+  | 'rental_payments'
+  /** Nothing to settle: a credit note, a draft, or a voided document. */
+  | 'none'
+
+/** Whether a document has been credited, and by how much — see invoice_ledger. */
+export type InvoiceCreditStatus = 'none' | 'partly_credited' | 'fully_credited' | 'credit_note'
+
+/** Where a document stands as money to collect — see invoice_ledger. */
+export type InvoiceSettlementStatus =
+  | 'paid'
+  | 'part_paid'
+  | 'unpaid'
+  /** Credited in full: still a document, no longer money anybody will collect. */
+  | 'not_collectible'
+  /** A credit note, a draft or a voided document. */
+  | 'not_applicable'
+
+/**
+ * Every invoice and credit note with where it stands — see invoice_ledger.
+ *
+ * Three separate statuses, deliberately: `status` is the document's own
+ * lifecycle, `credit_status` is what has been credited against it, and
+ * `settlement` is what is left to collect. A single badge answering all three
+ * is how a fully credited invoice ends up reading as paid.
+ *
+ * `settled_minor` follows `settlement_basis`, which says what the records
+ * actually support. See the migration for why a booking with two issued
+ * invoices cannot attribute its payments to either.
+ */
+type InvoiceLedgerRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  kind: InvoiceKind
+  status: InvoiceStatus
+  document_number: string | null
+  credits_invoice_id: string | null
+  version: number
+  currency: string
+  subtotal_minor: number
+  discount_minor: number
+  tax_minor: number
+  total_minor: number
+  deposit_held_minor: number
+  issued_at: string | null
+  voided_at: string | null
+  void_reason: string | null
+  created_at: string
+  rental_reference: string | null
+  rental_status: RentalStatus | null
+  customer_id: string | null
+  customer_name: string | null
+  customer_type: CustomerType | null
+  /** Issued credit notes against this document. */
+  credited_minor: number
+  /** Allocations naming this document, net of reversals. */
+  allocated_minor: number
+  /** What the booking has received in rental charges, however many documents it has. */
+  rental_paid_minor: number
+  settlement_basis: InvoiceSettlementBasis
+  settled_minor: number
+  outstanding_minor: number
+  credit_status: InvoiceCreditStatus
+  settlement: InvoiceSettlementStatus
+}
+
+/** One currency's worth of an agency's invoicing — see invoice_summary. */
+export interface InvoiceSummaryRow {
+  currency: string
+  invoices_issued: number
+  invoices_total_minor: number
+  credit_notes_issued: number
+  credit_notes_total_minor: number
+  net_invoiced_minor: number
+  outstanding_minor: number
+  outstanding_documents: number
+}
+
+/** One currency's worth of an agency's money — see money_summary. */
+export interface MoneySummaryRow {
+  currency: string
+  assignable_minor: number
+  assignable_payments: number
+  assignable_customers: number
+  outstanding_minor: number
+  outstanding_rentals: number
+  allocated_minor: number
+  allocation_count: number
+}
+
 /**
  * Every booking still owing money — see outstanding_balances.
  *
@@ -3587,6 +3682,10 @@ export interface Database {
         Row: OutstandingBalanceRow
         Relationships: []
       }
+      invoice_ledger: {
+        Row: InvoiceLedgerRow
+        Relationships: []
+      }
     }
     Functions: {
       payment_allocate: {
@@ -3825,6 +3924,18 @@ export interface Database {
       }
       rental_deposit_position: {
         Args: { p_rental_id: string }
+        Returns: Json
+      }
+      rental_allocation_position: {
+        Args: { p_rental_id: string }
+        Returns: Json
+      }
+      invoice_summary: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
+      money_summary: {
+        Args: { p_organization_id: string }
         Returns: Json
       }
       rental_reverse_deposit_application: {
@@ -4569,6 +4680,7 @@ export type PaymentLedgerEntry = Database['public']['Views']['payment_ledger']['
 export type CustomerMessageLogEntry = Database['public']['Views']['customer_message_log']['Row']
 export type AllocationLedgerEntry = Database['public']['Views']['allocation_ledger']['Row']
 export type OutstandingBalance = Database['public']['Views']['outstanding_balances']['Row']
+export type InvoiceLedgerEntry = Database['public']['Views']['invoice_ledger']['Row']
 export type VehicleDocument = Tables<'vehicle_documents'>
 export type VehicleImage = Tables<'vehicle_images'>
 export type VehicleFleetEntry = Database['public']['Views']['vehicle_fleet']['Row']

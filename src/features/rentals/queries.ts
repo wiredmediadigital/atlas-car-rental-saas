@@ -60,6 +60,7 @@ import {
   fetchRentalLineItems,
   fetchRentalPricingAmendments,
   fetchRentalPayments,
+  fetchRentalAllocationPosition,
   fetchRentalUsage,
   fetchDepositSummary,
   fetchRentalCount,
@@ -101,6 +102,8 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'drivers', rentalId] as const,
   payments: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'payments', rentalId] as const,
+  allocationPosition: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'rentals', 'allocation-position', rentalId] as const,
   depositPosition: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'deposit', rentalId] as const,
   depositReleases: (organizationId: string, rentalId: string) =>
@@ -339,6 +342,22 @@ export function useRentalPayments(rentalId: string | undefined) {
   return useQuery({
     queryKey: rentalKeys.payments(organization.id, rentalId ?? 'none'),
     queryFn: () => fetchRentalPayments(rentalId!),
+    enabled: Boolean(rentalId),
+  })
+}
+
+/**
+ * What stands allocated against this booking.
+ *
+ * Read beside the payments because the payments alone cannot answer it, and
+ * the Void control on each of them depends on the answer.
+ */
+export function useRentalAllocationPosition(rentalId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.allocationPosition(organization.id, rentalId ?? 'none'),
+    queryFn: () => fetchRentalAllocationPosition(rentalId!),
     enabled: Boolean(rentalId),
   })
 }

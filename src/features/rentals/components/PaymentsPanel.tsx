@@ -20,8 +20,18 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 import { cn } from '@/lib/utils/cn'
 import type { Payment } from '@/types/database'
 
-import { groupLedger, type TransferEntry } from '../ledger'
-import { useRentalPayments, useReverseDepositApplication, useVoidPayment } from '../queries'
+import {
+  groupLedger,
+  voidBlockedReason,
+  NO_ALLOCATION_POSITION,
+  type TransferEntry,
+} from '../ledger'
+import {
+  useRentalAllocationPosition,
+  useRentalPayments,
+  useReverseDepositApplication,
+  useVoidPayment,
+} from '../queries'
 import { PAYMENT_METHOD_LABELS } from '../schemas'
 
 const NO_PAYMENTS: readonly Payment[] = []
@@ -83,6 +93,7 @@ export function PaymentsPanel({
 }: PaymentsPanelProps) {
   const toast = useToast()
   const paymentsQuery = useRentalPayments(rentalId)
+  const allocationQuery = useRentalAllocationPosition(rentalId)
   const voidPayment = useVoidPayment()
   const reverseDeduction = useReverseDepositApplication(rentalId)
   const [voiding, setVoiding] = useState<Payment | null>(null)
@@ -93,6 +104,15 @@ export function PaymentsPanel({
   // below would rebuild the list each time and never be a memo at all.
   const payments = paymentsQuery.data ?? NO_PAYMENTS
   const entries = useMemo(() => groupLedger(payments), [payments])
+
+  /*
+   * Money allocated to this booking from the customer's account is not the
+   * booking's to void: the database refuses it, because voiding one leg of an
+   * allocation leaves the money off the account, off the booking and still
+   * recorded as allocated. The control is withheld and the reason given, the
+   * same way the deposit pair above is treated.
+   */
+  const allocation = allocationQuery.data ?? NO_ALLOCATION_POSITION
 
   const confirmVoid = async () => {
     if (!voiding) return
@@ -262,6 +282,9 @@ export function PaymentsPanel({
               const payment = entry.payment
               const isVoided = payment.voided_at !== null
               const isOut = payment.direction === 'outbound'
+              const blockedReason = isVoided
+                ? null
+                : voidBlockedReason(payment, payments, allocation)
 
               return (
                 <li
@@ -294,9 +317,12 @@ export function PaymentsPanel({
                         {payment.void_reason}
                       </p>
                     ) : null}
+                    {canVoid && blockedReason !== null ? (
+                      <p className="text-ink-subtle mt-0.5 text-[0.75rem]">{blockedReason}</p>
+                    ) : null}
                   </div>
 
-                  {canVoid && !isVoided ? (
+                  {canVoid && !isVoided && blockedReason === null ? (
                     <Button
                       variant="ghost"
                       size="sm"

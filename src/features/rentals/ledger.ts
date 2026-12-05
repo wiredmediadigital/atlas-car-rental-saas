@@ -107,3 +107,78 @@ function transferEntry(transferId: string, legs: readonly Payment[]): TransferEn
     legs,
   }
 }
+
+/**
+ * What the allocation ledger says stands against this booking.
+ *
+ * Both figures come from `public.rental_allocation_position`, which reads
+ * `payment_allocations` directly. Neither is worked out from the payment rows:
+ * inferring them from the payments is precisely how MP-025 was possible.
+ */
+export interface AllocationPosition {
+  readonly allocatedMinor: number
+  readonly reversedMinor: number
+}
+
+export const NO_ALLOCATION_POSITION: AllocationPosition = {
+  allocatedMinor: 0,
+  reversedMinor: 0,
+}
+
+/**
+ * Why the database would refuse to void this payment, or null if it would not.
+ *
+ * The database is the authority — `public.rental_void_payment` refuses on its
+ * own figures and would refuse this call however the screen were drawn. This
+ * restates the same four questions so the screen can stop offering an action
+ * that can only ever fail, which is the lesson the deposit pair above already
+ * taught, and so it can say why instead of leaving a dead button.
+ *
+ * The four, in the database's order:
+ *
+ *   - refunds would exceed what the booking received;
+ *   - deposit returns would exceed what was taken;
+ *   - what is left would no longer cover the allocations standing against the
+ *     booking's invoices — the voided entry was allocated money;
+ *   - what is left would no longer cover the reversals — the voided entry was
+ *     the booking's side of a reversal.
+ *
+ * `payments` must be this booking's own payments, which is the set the
+ * database counts.
+ */
+export function voidBlockedReason(
+  payment: Payment,
+  payments: readonly Payment[],
+  position: AllocationPosition,
+): string | null {
+  if (payment.voided_at !== null) return 'This payment is already voided.'
+
+  const remaining = payments.filter((row) => row.voided_at === null && row.id !== payment.id)
+  const charges = remaining.filter((row) => row.purpose === 'rental_charge')
+
+  const signed = (rows: readonly Payment[]) =>
+    rows.reduce(
+      (sum, row) => sum + (row.direction === 'inbound' ? row.amount_minor : -row.amount_minor),
+      0,
+    )
+
+  const paidAfter = signed(charges)
+  const depositAfter = signed(remaining.filter((row) => row.purpose === 'deposit'))
+  const refundedAfter = charges
+    .filter((row) => row.direction === 'outbound')
+    .reduce((sum, row) => sum + row.amount_minor, 0)
+
+  if (paidAfter < 0) {
+    return 'Refunds on this contract would be more than was received. Void the refund first.'
+  }
+  if (depositAfter < 0) {
+    return 'Deposit returns on this contract would be more than was taken. Void the return first.'
+  }
+  if (paidAfter < position.allocatedMinor) {
+    return 'This is money allocated from the customer’s account. Reverse the allocation on the Money page, so it goes back to the account with a reason.'
+  }
+  if (refundedAfter < position.reversedMinor) {
+    return 'This is the booking’s side of an allocation that was reversed. Voiding it would take the money off twice.'
+  }
+  return null
+}

@@ -1,12 +1,21 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
+import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import type {
   InvoiceKind,
+  InvoiceLedgerEntry,
   InvoiceStatus,
+  InvoiceSummaryRow,
   RentalInvoice,
   RentalInvoicePosition,
 } from '@/types/database'
 
+import {
+  searchClause,
+  type InvoiceKindFilter,
+  type InvoiceSettlementFilter,
+  type InvoiceStatusFilter,
+} from './ledger'
 import type { CreditNoteSnapshot, InvoiceSnapshot } from './snapshot'
 
 /**
@@ -261,4 +270,139 @@ export async function reissueInvoice(input: ReissueInvoiceInput): Promise<Invoic
 
   if (error) throw toAppError(error)
   return data
+}
+
+/* -------------------------------------------------------------------------- */
+/* The document ledger                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One row per document, with where it stands — the `invoice_ledger` view.
+ *
+ * Separate from `fetchInvoices` above, which reads the table and carries the
+ * frozen snapshot the PDF renderer needs. This reads the view, which carries
+ * the customer, the booking reference and the three statuses already worked
+ * out in the database. Asking the table for those would mean a request per row
+ * for the rental and another for the payments, and the settlement arithmetic
+ * would then exist twice — once in SQL and once here, disagreeing.
+ *
+ * The view is SECURITY INVOKER, so RLS scopes it. The organization filter
+ * narrows a result; it does not guard one.
+ */
+export interface InvoiceLedgerQuery {
+  readonly organizationId: string
+  /** Free text over document number, customer name and booking reference. */
+  readonly search?: string
+  readonly kind?: InvoiceKindFilter
+  readonly status?: InvoiceStatusFilter
+  readonly settlement?: InvoiceSettlementFilter
+  /** Inclusive issue-date bounds as `YYYY-MM-DD`. */
+  readonly issuedFrom?: string
+  readonly issuedTo?: string
+  readonly page?: number
+  readonly pageSize?: number
+}
+
+export interface InvoiceLedgerPage {
+  readonly rows: InvoiceLedgerEntry[]
+  readonly total: number
+  readonly page: number
+  readonly pageSize: number
+  readonly pageCount: number
+}
+
+export async function fetchInvoiceLedger(query: InvoiceLedgerQuery): Promise<InvoiceLedgerPage> {
+  const page = Math.max(1, query.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, query.pageSize ?? INVOICE_PAGE_SIZE))
+
+  let request = getSupabaseClient()
+    .from('invoice_ledger')
+    .select('*', { count: 'exact' })
+    .eq('organization_id', query.organizationId)
+
+  if (query.kind && query.kind !== 'all') request = request.eq('kind', query.kind)
+  if (query.status && query.status !== 'all') request = request.eq('status', query.status)
+  if (query.settlement && query.settlement !== 'all') {
+    request = request.eq('settlement', query.settlement)
+  }
+
+  const clause = searchClause(query.search ?? '')
+  if (clause !== null) request = request.or(clause)
+
+  if (query.issuedFrom) request = request.gte('issued_at', query.issuedFrom)
+  if (query.issuedTo) {
+    // `issued_at` is an instant, so a bare date as the upper bound means
+    // midnight and excludes everything issued during the day the person asked
+    // for — which is, reliably, the day they most wanted.
+    request = request.lte('issued_at', `${query.issuedTo}T23:59:59.999Z`)
+  }
+
+  const from = (page - 1) * pageSize
+  const { data, error, count } = await request
+    .order('created_at', { ascending: false })
+    // Stable tiebreaker: two documents created in the same transaction can
+    // otherwise swap between pages and appear twice, or not at all.
+    .order('id', { ascending: true })
+    .range(from, from + pageSize - 1)
+
+  if (error) throw toAppError(error)
+
+  const total = count ?? 0
+  return {
+    rows: data ?? [],
+    total,
+    page,
+    pageSize,
+    pageCount: Math.max(1, Math.ceil(total / pageSize)),
+  }
+}
+
+/**
+ * Agency-wide invoicing totals, one row per currency.
+ *
+ * Computed in the database over the whole view rather than from the page on
+ * screen, because a summary that only counts twenty-five rows is not a
+ * summary. One row per currency and never a combined figure: this product
+ * holds no exchange rate, and inventing one in a total somebody reconciles
+ * against is the worst place to start.
+ */
+export async function fetchInvoiceSummary(organizationId: string): Promise<InvoiceSummaryRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('invoice_summary', {
+    p_organization_id: organizationId,
+  })
+
+  if (error) throw toAppError(error)
+  return (data ?? []) as unknown as InvoiceSummaryRow[]
+}
+
+/**
+ * Every document matching a query, for the export.
+ *
+ * Pages through the same fetch the list uses, so a file cannot disagree with
+ * the screen it was started from. The ceiling and the truncation flag live in
+ * `collectForExport`, shared with the other exports.
+ */
+export async function fetchInvoiceLedgerForExport(
+  query: InvoiceLedgerQuery,
+): Promise<CollectedRows<InvoiceLedgerEntry>> {
+  return collectForExport((page, pageSize) => fetchInvoiceLedger({ ...query, page, pageSize }))
+}
+
+/**
+ * One document with its frozen snapshot, for the PDF.
+ *
+ * The ledger view deliberately does not carry the snapshot — it is a large
+ * jsonb column and a list of twenty-five would drag it along for rows nobody
+ * downloads. The renderer needs it, so it is fetched for the one document the
+ * person actually asked for.
+ */
+export async function fetchInvoiceDocument(invoiceId: string): Promise<InvoiceRow> {
+  const { data, error } = await getSupabaseClient()
+    .from('rental_invoices')
+    .select(ROW_COLUMNS)
+    .eq('id', invoiceId)
+    .single()
+
+  if (error) throw toAppError(error)
+  return data as unknown as InvoiceRow
 }

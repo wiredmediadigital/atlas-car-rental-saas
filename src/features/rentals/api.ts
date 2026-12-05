@@ -33,6 +33,7 @@ import {
   type RentalDepositFilter,
 } from './deposit-board'
 import { EMPTY_DEPOSIT_POSITION, type DepositPosition } from './deposits'
+import { NO_ALLOCATION_POSITION, type AllocationPosition } from './ledger'
 import type { QuoteLine } from './pricing'
 
 /**
@@ -513,6 +514,30 @@ export async function fetchRentalPayments(rentalId: string): Promise<Payment[]> 
 
   if (error) throw toAppError(error)
   return data ?? []
+}
+
+/**
+ * What the allocation ledger holds against this booking.
+ *
+ * Asked of `public.rental_allocation_position`, which reads
+ * `payment_allocations` under row level security. The booking screen needs it
+ * to know which of its payments the database will refuse to void; working the
+ * figure out from the payment rows instead is what let an allocation be
+ * undone without a reversal.
+ */
+export async function fetchRentalAllocationPosition(rentalId: string): Promise<AllocationPosition> {
+  const { data, error } = await getSupabaseClient().rpc('rental_allocation_position', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+
+  const row = (data as unknown as { allocated_minor: number; reversed_minor: number }[] | null)?.[0]
+  if (!row) return NO_ALLOCATION_POSITION
+
+  return {
+    allocatedMinor: Number(row.allocated_minor),
+    reversedMinor: Number(row.reversed_minor),
+  }
 }
 
 export async function fetchRentalContracts(rentalId: string): Promise<RentalContract[]> {

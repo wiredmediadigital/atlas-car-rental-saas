@@ -1,290 +1,213 @@
+import { csvDate, csvMoney, csvNumber, csvText } from '@/features/reports/csv'
+import { PAYMENT_METHOD_LABELS } from '@/features/rentals/schemas'
 import {
-  buildReportCsv,
-  csvDate,
-  csvMoney,
-  csvNumber,
-  csvText,
-  type ReportCsvContext,
-} from '@/features/reports/csv'
+  buildExportFile,
+  csvBoolean,
+  csvInstant,
+  type ExportContext,
+  type ExportFile,
+} from '@/lib/export/csv-export'
+import type {
+  AllocationLedgerEntry,
+  OutstandingBalance,
+  PaymentLedgerEntry,
+} from '@/types/database'
 
-import {
-  fetchAllocationLedger,
-  fetchOutstandingBalances,
-  fetchPaymentLedger,
-  type AllocationLedgerQuery,
-  type OutstandingQuery,
-  type PaymentLedgerQuery,
-} from './api'
+import { allocationState, allocationStatusLabel } from './status'
+import { describeTransaction } from './transaction-type'
 
 /**
  * The accounting exports.
  *
  * WHY THESE ARE NOT "DOWNLOAD WHAT IS ON SCREEN". A bookkeeper reconciling a
  * month does not want page three of twenty-five; they want every row that
- * matched. So each export pages through the same query the screen is showing
- * until the result is exhausted, and the figures come from the same views —
- * one definition of what was received and what it was assigned to, whether it
- * is being read in a browser or in a spreadsheet.
- *
- * THE CAP IS DECLARED, NOT SILENT. An agency with a quarter of a million
- * payments would otherwise sit watching a spinner while the browser filled
- * with rows. The export stops at `EXPORT_ROW_LIMIT` and says so in its own
- * provenance block, because a truncated ledger that does not admit it is
- * worse than no ledger: somebody will add up the column.
+ * matched. The paging happens in `collectForExport`, against the same fetch
+ * the screen used, so a file cannot disagree with the list it was started
+ * from — and the cap, when it is reached, is written into the file rather
+ * than only into a toast that is gone by the time anybody opens it.
  *
  * MONEY IS A PLAIN DECIMAL with the currency in its own column, never through
  * a locale formatter — `1.234,56` and `1,234.56` are the same amount and
  * different files. Every free-text cell goes through `csvText`, which
  * neutralises the formula characters a spreadsheet would otherwise execute.
+ *
+ * THE AVAILABLE COLUMN IS `allocatable_minor`, THE SAME FIGURE THE SCREEN
+ * SHOWS. `unallocated_minor` is a property of one receipt and can be larger
+ * than the balance behind it; a file carrying both would let somebody add a
+ * column and find money the agency does not have (MP-024).
  */
 
-export const EXPORT_ROW_LIMIT = 5_000
-const EXPORT_PAGE_SIZE = 100
-
-export interface ExportResult {
-  readonly csv: string
-  readonly rowCount: number
-  /** True when the agency has more matching rows than the cap allows. */
-  readonly truncated: boolean
-}
-
-interface Page<T> {
-  readonly rows: T[]
-  readonly total: number
-}
-
-/** Walks a paged read to the cap, then stops and says it stopped. */
-async function collect<T>(read: (page: number, pageSize: number) => Promise<Page<T>>) {
-  const rows: T[] = []
-  let page = 1
-  let total: number
-
-  for (;;) {
-    const result = await read(page, EXPORT_PAGE_SIZE)
-    total = result.total
-    rows.push(...result.rows)
-
-    if (result.rows.length < EXPORT_PAGE_SIZE) break
-    if (rows.length >= EXPORT_ROW_LIMIT) break
-    page += 1
-  }
-
-  return { rows: rows.slice(0, EXPORT_ROW_LIMIT), truncated: total > EXPORT_ROW_LIMIT }
-}
-
-interface ExportContext {
-  readonly agencyName: string
-  readonly generatedAt: string
-  readonly from?: string
-  readonly to?: string
-  readonly currency?: string | null
-  readonly filters?: readonly string[]
-}
-
-function context(
-  reportName: string,
-  given: ExportContext,
-  truncated: boolean,
-  rowCount: number,
-): ReportCsvContext {
-  const filters = [...(given.filters ?? [])]
-  if (truncated) {
-    filters.push(
-      `TRUNCATED: the first ${EXPORT_ROW_LIMIT} rows of a larger result. Narrow the dates or the filters for the rest.`,
-    )
-  }
-  filters.push(`Rows in this file: ${rowCount}`)
-
-  return {
-    agencyName: given.agencyName,
-    reportName,
-    periodLabel:
-      given.from || given.to
-        ? `${given.from ?? 'the beginning'} to ${given.to ?? 'today'}`
-        : 'All dates',
-    from: given.from ?? '',
-    to: given.to ?? '',
-    currency: given.currency ?? null,
-    generatedAt: given.generatedAt,
-    filters,
-  }
-}
-
-// -----------------------------------------------------------------------------
-// Payments received and refunded
-// -----------------------------------------------------------------------------
+/* -------------------------------------------------------------------------- */
+/* Payments received, refunded and moved                                      */
+/* -------------------------------------------------------------------------- */
 
 const PAYMENT_HEADERS = [
+  'Customer',
   'Date',
   'Payment reference',
+  'Method',
+  'Booking',
+  'Transaction type',
+  'Movement',
   'Direction',
   'Purpose',
-  'Method',
-  'Customer',
-  'Booking',
   'Amount',
   'Currency',
   'Allocated',
-  'Unallocated',
+  'Available to assign',
   'Status',
   'Voided',
   'Void reason',
-  'Internal transfer',
   'Notes',
 ] as const
 
-export async function exportPaymentLedger(
-  query: PaymentLedgerQuery,
-  given: ExportContext,
-): Promise<ExportResult> {
-  const { rows, truncated } = await collect((page, pageSize) =>
-    fetchPaymentLedger({ ...query, page, pageSize }),
-  )
+export function exportPaymentLedger(
+  context: ExportContext,
+  rows: readonly PaymentLedgerEntry[],
+): ExportFile {
+  const body = rows.map((row) => {
+    const transaction = describeTransaction(row)
 
-  const body = rows.map((row) => [
-    csvText(row.paid_at),
-    csvText(row.reference),
-    csvText(row.direction === 'inbound' ? 'Received' : 'Refunded'),
-    csvText(row.purpose === 'deposit' ? 'Deposit' : 'Rental charge'),
-    csvText(row.method),
-    csvText(row.customer_name),
-    csvText(row.rental_reference),
-    csvMoney(row.amount_minor, row.currency),
-    csvText(row.currency),
-    csvMoney(row.allocated_minor, row.currency),
-    csvMoney(row.unallocated_minor, row.currency),
-    csvText(row.allocation_status),
-    row.voided_at ? csvText(row.voided_at) : '',
-    csvText(row.void_reason),
-    // An internal deposit transfer is neither money received nor money
-    // refunded, and an accountant adding the amount column needs to know.
-    row.deposit_transfer_id ? 'Yes' : 'No',
-    csvText(row.notes),
-  ])
+    return [
+      csvText(row.customer_name),
+      csvInstant(row.paid_at),
+      csvText(row.reference),
+      csvText(PAYMENT_METHOD_LABELS[row.method] ?? row.method),
+      csvText(row.rental_reference),
+      csvText(transaction.label),
+      // An accountant adding the amount column needs the internal movements
+      // out of it: a deposit applied to a bill is a record-keeping entry, not
+      // money the agency took.
+      csvText(transaction.group === 'cash' ? 'Cash' : 'Internal'),
+      csvText(row.direction === 'inbound' ? 'Received' : 'Refunded'),
+      csvText(row.purpose === 'deposit' ? 'Deposit' : 'Rental charge'),
+      csvMoney(row.amount_minor, row.currency),
+      csvText(row.currency),
+      csvMoney(row.allocated_minor, row.currency),
+      csvMoney(row.allocatable_minor, row.currency),
+      csvText(allocationStatusLabel(row.allocation_status)),
+      csvBoolean(row.voided_at !== null),
+      csvText(row.void_reason),
+      csvText(row.notes),
+    ]
+  })
 
-  return {
-    csv: buildReportCsv(context('Payments', given, truncated, body.length), PAYMENT_HEADERS, body),
-    rowCount: body.length,
-    truncated,
-  }
+  return buildExportFile(context, 'payments', 'Payments', PAYMENT_HEADERS, body)
 }
 
-// -----------------------------------------------------------------------------
-// Allocation decisions
-// -----------------------------------------------------------------------------
+/* -------------------------------------------------------------------------- */
+/* Allocation decisions                                                       */
+/* -------------------------------------------------------------------------- */
 
 const ALLOCATION_HEADERS = [
-  'Decided',
+  'Customer',
   'Invoice',
   'Invoice kind',
   'Booking',
-  'Customer',
+  'Allocated at',
+  'Amount',
+  'Currency',
+  'Status',
+  'Reversal reason',
+  'Reversed at',
   'Payment reference',
   'Payment date',
   'Method',
-  'Amount',
-  'Currency',
-  'Kind',
-  'Still stands',
-  'Reversed',
-  'Reason',
 ] as const
 
-export async function exportAllocationLedger(
-  query: AllocationLedgerQuery,
-  given: ExportContext,
-): Promise<ExportResult> {
-  const { rows, truncated } = await collect((page, pageSize) =>
-    fetchAllocationLedger({ ...query, page, pageSize }),
-  )
-
+export function exportAllocationLedger(
+  context: ExportContext,
+  rows: readonly AllocationLedgerEntry[],
+): ExportFile {
   const body = rows.map((row) => [
-    csvText(row.created_at),
+    csvText(row.customer_name),
     csvText(row.invoice_number),
     csvText(row.invoice_kind === 'credit_note' ? 'Credit note' : 'Invoice'),
     csvText(row.rental_reference),
-    csvText(row.customer_name),
-    csvText(row.payment_reference),
-    csvText(row.paid_at),
-    csvText(row.method),
+    csvInstant(row.created_at),
     // Negative on a reversal, deliberately: the pair sums to nothing, which
     // is the whole point of recording a reversal rather than deleting a row.
     csvMoney(row.amount_minor, row.currency),
     csvText(row.currency),
-    row.is_reversal ? 'Reversal' : 'Allocation',
-    row.is_effective ? 'Yes' : 'No',
-    row.reversed_at ? csvText(row.reversed_at) : '',
+    csvText(allocationState(row).label),
     csvText(row.reversal_reason),
+    row.reversed_at ? csvInstant(row.reversed_at) : '',
+    csvText(row.payment_reference),
+    csvInstant(row.paid_at),
+    csvText(PAYMENT_METHOD_LABELS[row.method] ?? row.method),
   ])
 
-  return {
-    csv: buildReportCsv(
-      context('Payment allocations', given, truncated, body.length),
-      ALLOCATION_HEADERS,
-      body,
-    ),
-    rowCount: body.length,
-    truncated,
-  }
+  return buildExportFile(
+    context,
+    'payment-allocations',
+    'Payment allocations',
+    ALLOCATION_HEADERS,
+    body,
+  )
 }
 
-// -----------------------------------------------------------------------------
-// What is still owed
-// -----------------------------------------------------------------------------
+/* -------------------------------------------------------------------------- */
+/* What is still owed                                                         */
+/* -------------------------------------------------------------------------- */
 
 const OUTSTANDING_HEADERS = [
-  'Booking',
-  'Status',
   'Customer',
-  'Email',
-  'Phone',
+  'Booking',
   'Vehicle',
-  'Starts',
-  'Ends',
-  'Returned',
+  'Invoice',
+  'Rental status',
+  'Outstanding',
+  'Currency',
+  'Due date',
   'Days outstanding',
   'Charged',
   'Paid',
-  'Outstanding',
-  'Currency',
-  'Invoice',
+  'Payment status',
+  'Email',
+  'Phone',
+  'Starts',
+  'Ends',
+  'Returned',
   'Invoice issued',
 ] as const
 
-export async function exportOutstandingBalances(
-  query: OutstandingQuery,
-  given: ExportContext,
-): Promise<ExportResult> {
-  const { rows, truncated } = await collect((page, pageSize) =>
-    fetchOutstandingBalances({ ...query, page, pageSize }),
-  )
+/**
+ * The product records no payment due date, so the column says that rather
+ * than deriving one from the end of the hire. A date somebody chases a debt
+ * on has to come from an agreement, not from arithmetic on a return time.
+ */
+export const NO_DUE_DATE = 'Not recorded'
 
+export function exportOutstandingBalances(
+  context: ExportContext,
+  rows: readonly OutstandingBalance[],
+): ExportFile {
   const body = rows.map((row) => [
-    csvText(row.reference),
-    csvText(row.status),
     csvText(row.customer_name),
-    csvText(row.customer_email),
-    csvText(row.customer_phone),
+    csvText(row.reference),
     csvText(row.vehicle_plate),
-    csvDate(row.starts_at),
-    csvDate(row.ends_at),
-    row.returned_at ? csvDate(row.returned_at) : '',
+    csvText(row.invoice_number ?? 'Not invoiced'),
+    csvText(row.status),
+    csvMoney(row.balance_due_minor, row.currency),
+    csvText(row.currency),
+    csvText(NO_DUE_DATE),
     csvNumber(row.days_outstanding),
     csvMoney(row.total_minor, row.currency),
     csvMoney(row.amount_paid_minor, row.currency),
-    csvMoney(row.balance_due_minor, row.currency),
-    csvText(row.currency),
-    csvText(row.invoice_number),
+    csvText(row.payment_status),
+    csvText(row.customer_email),
+    csvText(row.customer_phone),
+    csvDate(row.starts_at),
+    csvDate(row.ends_at),
+    row.returned_at ? csvDate(row.returned_at) : '',
     row.invoice_issued_at ? csvDate(row.invoice_issued_at) : '',
   ])
 
-  return {
-    csv: buildReportCsv(
-      context('Outstanding balances', given, truncated, body.length),
-      OUTSTANDING_HEADERS,
-      body,
-    ),
-    rowCount: body.length,
-    truncated,
-  }
+  return buildExportFile(
+    context,
+    'outstanding-balances',
+    'Outstanding balances',
+    OUTSTANDING_HEADERS,
+    body,
+  )
 }

@@ -1,27 +1,18 @@
 import { CircleCheck, Download, Search } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useMemo } from 'react'
 
-import { rentalDetailPath } from '@/app/routes/paths'
-import {
-  Badge,
-  Button,
-  Card,
-  CardBody,
-  EmptyState,
-  Input,
-  ListPagination,
-  Select,
-  Spinner,
-  useToast,
-} from '@/components/ui'
+import { ErrorState } from '@/components/feedback/ErrorState'
+import { Button, Card, CardBody, EmptyState, Input, ListPagination, Select } from '@/components/ui'
+import { useCsvExport } from '@/features/exports/useCsvExport'
+import { fetchOutstandingBalancesForExport } from '@/features/payments/api'
 import type { OutstandingScope } from '@/features/payments/api'
+import { OutstandingCardList } from '@/features/payments/components/OutstandingCardList'
+import { OutstandingTable } from '@/features/payments/components/OutstandingTable'
 import { exportOutstandingBalances } from '@/features/payments/export'
+import { readEnum, useMoneyFilters } from '@/features/payments/money-filters'
 import { useOutstandingBalances } from '@/features/payments/queries'
-import { downloadCsv, reportFilename } from '@/features/reports/csv'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { formatMoney } from '@/lib/money/money'
-import { toErrorMessage } from '@/lib/supabase/errors'
 
 /**
  * What is still owed, finished hires included.
@@ -34,53 +25,56 @@ import { toErrorMessage } from '@/lib/supabase/errors'
  *
  * Sorted by how long it has been outstanding rather than by size: the oldest
  * debt is the one that becomes uncollectable, whatever its amount.
+ *
+ * THE SUBTOTAL BELOW THE TABLE IS THIS PAGE'S, AND SAYS SO. The agency's own
+ * total is the card above the tabs, which the database works out over every
+ * booking that owes. Two figures that differ by an order of magnitude and are
+ * both labelled "outstanding" is how a product loses an operator's trust.
  */
 
-const SCOPES: ReadonlyArray<[OutstandingScope, string]> = [
-  ['all', 'Everything owing'],
-  ['finished', 'Finished hires'],
-  ['live', 'Current hires'],
-  ['overdue', 'Overdue returns'],
-]
+const SCOPES: ReadonlyArray<OutstandingScope> = ['all', 'finished', 'live', 'overdue']
+
+const SCOPE_LABELS: Readonly<Record<OutstandingScope, string>> = {
+  all: 'Everything owing',
+  finished: 'Finished hires',
+  live: 'Current hires',
+  overdue: 'Overdue returns',
+}
 
 export function OutstandingTab() {
-  const toast = useToast()
   const organization = useOrganization()
+  const { params, page, setFilters, setPage } = useMoneyFilters()
 
-  const [search, setSearch] = useState('')
-  const [scope, setScope] = useState<OutstandingScope>('all')
-  const [page, setPage] = useState(1)
-  const [exporting, setExporting] = useState(false)
+  const search = params.get('q') ?? ''
+  const scope = readEnum(params.get('scope'), SCOPES, 'all')
 
-  const balances = useOutstandingBalances({ search, scope, page })
+  const query = useMemo(() => ({ search, scope }), [search, scope])
+
+  const balances = useOutstandingBalances({ ...query, page })
   const rows = balances.data?.rows ?? []
+  const total = balances.data?.total ?? 0
 
-  const owed = rows.reduce((sum, row) => sum + row.balance_due_minor, 0)
-  const currency = rows[0]?.currency ?? organization.default_currency
-  const oneCurrency = rows.every((row) => row.currency === currency)
+  const pageCurrency = rows[0]?.currency ?? organization.default_currency
+  const isOneCurrency = rows.every((row) => row.currency === pageCurrency)
+  const owedOnThisPage = rows.reduce((sum, row) => sum + row.balance_due_minor, 0)
 
-  const download = async () => {
-    setExporting(true)
-    try {
-      const result = await exportOutstandingBalances(
-        { organizationId: organization.id, search, scope },
-        { agencyName: organization.name, generatedAt: new Date().toISOString() },
-      )
-      downloadCsv(reportFilename('outstanding-balances', '', ''), result.csv)
-      if (result.truncated) {
-        toast.toast({
-          tone: 'caution',
-          title: 'Only part of the list',
-          description:
-            'The file holds the first rows of a larger result. Narrow the filters for the rest.',
-        })
-      }
-    } catch (error) {
-      toast.error('Could not build that export', toErrorMessage(error))
-    } finally {
-      setExporting(false)
-    }
-  }
+  const filterLabel = useMemo(() => {
+    const parts = [SCOPE_LABELS[scope].toLowerCase()]
+    if (search) parts.push(`matching "${search}"`)
+    return `Outstanding balances: ${parts.join(', ')}`
+  }, [scope, search])
+
+  const { exportNow, isExporting } = useCsvExport({
+    fetchRows: useCallback(
+      () => fetchOutstandingBalancesForExport({ ...query, organizationId: organization.id }),
+      [query, organization.id],
+    ),
+    build: exportOutstandingBalances,
+    filterLabel,
+    noun: 'bookings',
+  })
+
+  const isFiltered = search.length > 0 || scope !== 'all'
 
   return (
     <div className="space-y-4">
@@ -88,104 +82,77 @@ export function OutstandingTab() {
         <CardBody className="flex flex-wrap items-end gap-3">
           <Input
             value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
+            onChange={(event) => setFilters({ q: event.target.value || null })}
             placeholder="Booking, customer, plate or invoice"
             prefix={<Search className="size-4" />}
             aria-label="Search outstanding balances"
           />
           <Select
             value={scope}
-            onChange={(event) => {
-              setScope(event.target.value as OutstandingScope)
-              setPage(1)
-            }}
+            onChange={(event) => setFilters({ scope: event.target.value })}
             aria-label="Which bookings"
-            options={SCOPES.map(([value, label]) => ({ value, label }))}
+            options={SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
           />
           <Button
             variant="secondary"
             leadingIcon={<Download />}
-            onClick={() => void download()}
-            isLoading={exporting}
+            onClick={() => void exportNow()}
+            isLoading={isExporting}
+            disabled={isExporting}
           >
             Export
           </Button>
         </CardBody>
       </Card>
 
-      <Card>
-        <CardBody>
-          {balances.isPending ? <Spinner label="Loading balances" /> : null}
-
-          {!balances.isPending && rows.length === 0 ? (
-            <EmptyState
-              icon={CircleCheck}
-              title="Nothing is owing"
-              description="Every booking that matches has been settled in full."
-            />
-          ) : null}
-
-          {rows.length > 0 ? (
-            <p className="text-ink-subtle pb-3 text-sm">
-              {oneCurrency
-                ? `${formatMoney(owed, currency)} owing on this page`
-                : 'This page mixes currencies, so no total is shown.'}
-            </p>
-          ) : null}
-
-          <ul className="divide-line divide-y">
-            {rows.map((row) => (
-              <li
-                key={row.rental_id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">
-                      {formatMoney(row.balance_due_minor, row.currency)}
-                    </span>
-                    {row.is_finished ? (
-                      <Badge tone="caution">Hire finished</Badge>
-                    ) : row.is_overdue ? (
-                      <Badge tone="critical">Overdue return</Badge>
-                    ) : (
-                      <Badge tone="neutral">Current</Badge>
-                    )}
-                    {row.invoice_number ? (
-                      <span className="text-ink-subtle text-sm">{row.invoice_number}</span>
-                    ) : (
-                      <Badge tone="neutral">Not invoiced</Badge>
-                    )}
-                  </div>
-                  <p className="text-ink-subtle text-sm">
-                    {row.customer_name} · {row.reference} · {row.vehicle_plate} ·{' '}
-                    {row.days_outstanding === 0
-                      ? 'not yet due'
-                      : `${row.days_outstanding} days outstanding`}
-                  </p>
-                </div>
-
-                <Link
-                  to={rentalDetailPath(row.rental_id)}
-                  className="text-sm underline underline-offset-2"
+      <Card className="overflow-hidden">
+        {balances.isError ? (
+          <ErrorState error={balances.error} onRetry={() => void balances.refetch()} />
+        ) : balances.isPending ? (
+          <>
+            <OutstandingTable balances={[]} locale={organization.locale} isLoading />
+            <OutstandingCardList balances={[]} locale={organization.locale} isLoading />
+          </>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={CircleCheck}
+            title={isFiltered ? 'Nothing owing matches these filters' : 'Nothing is owing'}
+            description={
+              isFiltered
+                ? 'Try a different search term, or widen which bookings are shown.'
+                : 'Every booking that matches has been settled in full.'
+            }
+            action={
+              isFiltered ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setFilters({ q: null, scope: null })}
                 >
-                  Open booking
-                </Link>
-              </li>
-            ))}
-          </ul>
-
-          <ListPagination
-            page={page}
-            pageCount={balances.data?.pageCount ?? 1}
-            total={balances.data?.total ?? 0}
-            noun="booking"
-            onPageChange={setPage}
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
           />
-        </CardBody>
+        ) : (
+          <>
+            <OutstandingTable balances={rows} locale={organization.locale} />
+            <OutstandingCardList balances={rows} locale={organization.locale} />
+            <p className="border-line text-ink-subtle border-t px-5 py-2.5 text-[0.75rem]">
+              {isOneCurrency
+                ? `${formatMoney(owedOnThisPage, pageCurrency, { locale: organization.locale })} owing on this page. The cards above cover the whole agency.`
+                : 'This page mixes currencies, so no page total is shown. The cards above give the whole agency a total for each currency.'}
+            </p>
+          </>
+        )}
+
+        <ListPagination
+          page={page}
+          pageCount={balances.data?.pageCount ?? 1}
+          total={total}
+          noun="booking"
+          onPageChange={setPage}
+        />
       </Card>
     </div>
   )

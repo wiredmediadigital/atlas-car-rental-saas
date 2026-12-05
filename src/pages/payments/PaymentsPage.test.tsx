@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
   AllocationLedgerEntry,
+  MoneySummaryRow,
   OutstandingBalance,
   PaymentLedgerEntry,
 } from '@/types/database'
@@ -23,11 +24,26 @@ import { PaymentsPage } from './PaymentsPage'
  * committed is still a broken screen.
  *
  * So these drive the real components and read what they send.
+ *
+ * WHY THE COMPACT LISTS ARE MOCKED AWAY. Each tab renders a table and a card
+ * list, and the breakpoint that hides one of them is CSS a test environment
+ * does not apply. Both would mount, every figure would appear twice, and the
+ * assertions would become about which copy a query found rather than about
+ * the screen. The compact lists have their own tests.
+ *
+ * WHY MOST TESTS RENDER NO SUMMARY CARDS. The cards carry the same amounts as
+ * the tables, which is the point of them; leaving them out of the table tests
+ * keeps each assertion about one place the figure appears.
  */
 
 const state = vi.hoisted(() => ({
   canCreate: true,
   canUpdate: true,
+  isPending: false,
+  isError: false,
+  summary: [] as MoneySummaryRow[],
+  payments: [] as PaymentLedgerEntry[],
+  outstanding: [] as OutstandingBalance[],
 }))
 
 const allocate = vi.hoisted(() => vi.fn().mockResolvedValue('allocation-1'))
@@ -152,21 +168,65 @@ const ALLOCATIONS: AllocationLedgerEntry[] = [
   },
 ]
 
-function page<T>(rows: T[]) {
+const SUMMARY_USD: MoneySummaryRow = {
+  currency: 'USD',
+  assignable_minor: 30_000,
+  assignable_payments: 1,
+  assignable_customers: 1,
+  outstanding_minor: 18_000,
+  outstanding_rentals: 1,
+  allocated_minor: 18_000,
+  allocation_count: 1,
+}
+
+const SUMMARY_EUR: MoneySummaryRow = {
+  currency: 'EUR',
+  assignable_minor: 10_000,
+  assignable_payments: 2,
+  assignable_customers: 2,
+  outstanding_minor: 4_000,
+  outstanding_rentals: 3,
+  allocated_minor: 2_500,
+  allocation_count: 4,
+}
+
+function query<T>(rows: T[]) {
   return {
-    data: { rows, total: rows.length, page: 1, pageSize: 25, pageCount: 1 },
-    isPending: false,
+    data: state.isPending
+      ? undefined
+      : { rows, total: rows.length, page: 1, pageSize: 25, pageCount: 1 },
+    isPending: state.isPending,
+    isError: state.isError,
+    error: state.isError ? new Error('The connection was lost.') : null,
+    refetch: vi.fn(),
   }
 }
 
 vi.mock('@/features/payments/queries', () => ({
-  usePaymentLedger: () => page([PAYMENT]),
-  useAllocationLedger: () => page(ALLOCATIONS),
-  useOutstandingBalances: () => page([OWING]),
+  usePaymentLedger: () => query(state.payments),
+  useAllocationLedger: () => query(ALLOCATIONS),
+  useOutstandingBalances: () => query(state.outstanding),
+  useMoneySummary: () => ({
+    data: state.isPending ? undefined : state.summary,
+    isPending: state.isPending,
+    isError: state.isError,
+    error: state.isError ? new Error('The connection was lost.') : null,
+    refetch: vi.fn(),
+  }),
   useAllocatableInvoices: () => ({ data: [OWING], isPending: false }),
   useAccountBalance: () => ({ data: [], isPending: false }),
   useAllocatePayment: () => ({ mutateAsync: allocate, isPending: false }),
   useReverseAllocation: () => ({ mutateAsync: reverse, isPending: false }),
+}))
+
+vi.mock('@/features/payments/components/PaymentLedgerCardList', () => ({
+  PaymentLedgerCardList: () => null,
+}))
+vi.mock('@/features/payments/components/AllocationLedgerCardList', () => ({
+  AllocationLedgerCardList: () => null,
+}))
+vi.mock('@/features/payments/components/OutstandingCardList', () => ({
+  OutstandingCardList: () => null,
 }))
 
 vi.mock('@/features/workspace/workspace-context', () => ({
@@ -181,12 +241,21 @@ vi.mock('@/features/workspace/workspace-context', () => ({
     permission === 'payments.create' ? state.canCreate : state.canUpdate,
 }))
 
+const toastApi = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  toast: vi.fn(),
+  dismiss: vi.fn(),
+}))
+
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return {
-    ...actual,
-    useToast: () => ({ success: vi.fn(), error: vi.fn(), toast: vi.fn(), dismiss: vi.fn() }),
-  }
+  return { ...actual, useToast: () => toastApi }
+})
+
+vi.mock('@/components/ui/toast/toast-context', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, useToast: () => toastApi }
 })
 
 function renderPage() {
@@ -197,20 +266,158 @@ function renderPage() {
   )
 }
 
+async function openTab(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('tab', { name }))
+}
+
 beforeEach(() => {
   state.canCreate = true
   state.canUpdate = true
+  state.isPending = false
+  state.isError = false
+  state.summary = []
+  state.payments = [PAYMENT]
+  state.outstanding = [OWING]
   allocate.mockClear()
   reverse.mockClear()
+})
+
+describe('the summary cards', () => {
+  it('states the agency total for each currency and never adds them together', () => {
+    state.summary = [SUMMARY_USD, SUMMARY_EUR]
+    renderPage()
+
+    expect(screen.getByText('Across the agency · USD')).toBeInTheDocument()
+    expect(screen.getByText('Across the agency · EUR')).toBeInTheDocument()
+    expect(screen.getByText('€100.00')).toBeInTheDocument()
+
+    // $400.00 — the two assignable totals added — is the figure that must
+    // never appear. The product holds no exchange rate, so there is no such
+    // amount of money.
+    expect(screen.queryByText('$400.00')).not.toBeInTheDocument()
+  })
+
+  it('counts the payments and customers behind the money available to assign', () => {
+    state.summary = [SUMMARY_USD]
+    renderPage()
+
+    expect(screen.getByText('1 payment · 1 customer')).toBeInTheDocument()
+  })
+
+  it('opens the outstanding list from the outstanding card', async () => {
+    const user = userEvent.setup()
+    state.summary = [SUMMARY_USD]
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: /bookings that still owe/ }))
+
+    expect(screen.getByRole('tab', { name: 'Outstanding' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByLabelText('Which bookings')).toBeInTheDocument()
+  })
+
+  it('opens the allocations list filtered to what still stands', async () => {
+    const user = userEvent.setup()
+    state.summary = [SUMMARY_USD]
+    renderPage()
+
+    await user.click(screen.getByRole('button', { name: /allocations that still stand/ }))
+
+    expect(screen.getByRole('tab', { name: 'Allocations' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByLabelText('What to show')).toHaveValue('standing')
+  })
+
+  it('shows nothing rather than a row of confident zeroes when there is no money yet', () => {
+    state.summary = []
+    renderPage()
+
+    expect(screen.queryByText(/Across the agency/)).not.toBeInTheDocument()
+  })
+
+  it('says so, with a way back, when the agency totals could not be read', () => {
+    state.isError = true
+    renderPage()
+
+    expect(screen.getByText('The agency totals could not be loaded')).toBeInTheDocument()
+  })
 })
 
 describe('the payments tab', () => {
   it('shows what is still to assign, and offers to assign it', () => {
     renderPage()
 
-    expect(screen.getByText('$300.00')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Available to assign' })).toBeInTheDocument()
     expect(screen.getByText('To assign')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Assign' })).toBeInTheDocument()
+  })
+
+  it('names what each row is, and whether cash moved at all', () => {
+    state.payments = [
+      { ...PAYMENT, rental_id: 'rent-1', rental_reference: 'R-0001', direction: 'outbound' },
+    ]
+    renderPage()
+
+    expect(screen.getByText('Refund')).toBeInTheDocument()
+    expect(screen.getByText('Cash movement')).toBeInTheDocument()
+  })
+
+  it('marks a deposit being applied as an internal movement, not a receipt', () => {
+    state.payments = [
+      {
+        ...PAYMENT,
+        rental_id: 'rent-1',
+        rental_reference: 'R-0001',
+        direction: 'outbound',
+        deposit_transfer_id: 'transfer-1',
+      },
+    ]
+    renderPage()
+
+    expect(screen.getByText('Deposit applied')).toBeInTheDocument()
+    expect(screen.getByText('Internal movement')).toBeInTheDocument()
+  })
+
+  it('reads the available column off allocatable_minor, not unallocated_minor', () => {
+    // MP-024: the receipt was never allocated, so `unallocated_minor` is the
+    // whole $300. Only $120 of the balance behind it is unclaimed, and that
+    // is the figure the operator may act on.
+    state.payments = [
+      { ...PAYMENT, allocatable_minor: 12_000, allocation_status: 'part_allocated' },
+    ]
+    renderPage()
+
+    expect(screen.getByText('$120.00')).toBeInTheDocument()
+    expect(screen.getAllByText('$300.00')).toHaveLength(1)
+  })
+
+  it('offers no assign button on a balance an earlier receipt already claims', () => {
+    state.payments = [
+      {
+        ...PAYMENT,
+        allocatable_minor: 0,
+        is_allocatable: false,
+        allocation_status: 'counted_elsewhere',
+      },
+    ]
+    renderPage()
+
+    expect(screen.getByText('Counted on another receipt')).toBeInTheDocument()
+    expect(screen.getByText('this balance is offered on an earlier receipt')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument()
+  })
+
+  it('never offers to void a payment from this screen', () => {
+    renderPage()
+
+    // MP-025: voiding one leg of an allocation bypassed controlled reversal.
+    // The only void control in the product is on a booking's own payments,
+    // where the database now guards it.
+    expect(screen.queryByRole('button', { name: /void/i })).not.toBeInTheDocument()
   })
 
   it('offers nothing to a user who may not take payments', () => {
@@ -218,6 +425,28 @@ describe('the payments tab', () => {
     renderPage()
 
     expect(screen.queryByRole('button', { name: 'Assign' })).not.toBeInTheDocument()
+  })
+
+  it('says so, with a way back, when the ledger could not be read', () => {
+    state.isError = true
+    renderPage()
+
+    expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0)
+  })
+
+  it('shows the table under a skeleton rather than an empty state while loading', () => {
+    state.isPending = true
+    renderPage()
+
+    expect(screen.queryByText('No payments yet')).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Available to assign' })).toBeInTheDocument()
+  })
+
+  it('says so when nothing matches', () => {
+    state.payments = []
+    renderPage()
+
+    expect(screen.getByText('No payments match these filters')).toBeInTheDocument()
   })
 })
 
@@ -273,14 +502,14 @@ describe('assigning a payment', () => {
 })
 
 describe('the allocations tab', () => {
-  it('shows a reversal as a reversal, and keeps the reason', async () => {
+  it('shows a reversal as a reversal, and keeps the reason in its own column', async () => {
     const user = userEvent.setup()
     renderPage()
+    await openTab(user, 'Allocations')
 
-    await user.click(screen.getByRole('tab', { name: 'Allocations' }))
-
+    expect(screen.getByRole('columnheader', { name: 'Reversal reason' })).toBeInTheDocument()
     expect(screen.getByText('Reversal')).toBeInTheDocument()
-    expect(screen.getByText(/Applied to the wrong booking/)).toBeInTheDocument()
+    expect(screen.getByText('Applied to the wrong booking')).toBeInTheDocument()
     // A reversal carries its sign, so the pair sums to nothing.
     expect(screen.getByText('-$50.00')).toBeInTheDocument()
   })
@@ -288,7 +517,7 @@ describe('the allocations tab', () => {
   it('offers to reverse only a decision that still stands', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(screen.getByRole('tab', { name: 'Allocations' }))
+    await openTab(user, 'Allocations')
 
     // One of the two rows stands; the other is itself a reversal.
     expect(screen.getAllByRole('button', { name: 'Reverse' })).toHaveLength(1)
@@ -297,7 +526,7 @@ describe('the allocations tab', () => {
   it('will not reverse without a reason', async () => {
     const user = userEvent.setup()
     renderPage()
-    await user.click(screen.getByRole('tab', { name: 'Allocations' }))
+    await openTab(user, 'Allocations')
     await user.click(screen.getByRole('button', { name: 'Reverse' }))
 
     const dialog = screen.getByRole('dialog')
@@ -306,17 +535,85 @@ describe('the allocations tab', () => {
     await user.type(within(dialog).getByLabelText('Why'), 'Wrong booking')
     expect(within(dialog).getByRole('button', { name: 'Reverse' })).toBeEnabled()
   })
+
+  it('says so, with a way back, when the history could not be read', async () => {
+    const user = userEvent.setup()
+    state.isError = true
+    renderPage()
+    await openTab(user, 'Allocations')
+
+    expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0)
+  })
+
+  it('shows the table under a skeleton rather than an empty state while loading', async () => {
+    const user = userEvent.setup()
+    state.isPending = true
+    renderPage()
+    await openTab(user, 'Allocations')
+
+    expect(screen.queryByText('Nothing has been assigned')).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Reversal reason' })).toBeInTheDocument()
+  })
 })
 
 describe('the outstanding tab', () => {
   it('keeps a finished hire that still owes money', async () => {
     const user = userEvent.setup()
     renderPage()
-
-    await user.click(screen.getByRole('tab', { name: 'Outstanding' }))
+    await openTab(user, 'Outstanding')
 
     expect(screen.getByText('$180.00')).toBeInTheDocument()
-    expect(screen.getByText('Hire finished')).toBeInTheDocument()
-    expect(screen.getByText(/30 days outstanding/)).toBeInTheDocument()
+    expect(screen.getByText('Completed')).toBeInTheDocument()
+  })
+
+  it('shows how long the balance has stood, and no due date it could not know', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await openTab(user, 'Outstanding')
+
+    expect(screen.getByText('30 days')).toBeInTheDocument()
+    // `outstanding_balances` carries no agreed payment date, and the end of
+    // the hire is not one. The column says so rather than deriving a date an
+    // agency would then chase somebody over.
+    expect(screen.getByRole('columnheader', { name: 'Due date' })).toBeInTheDocument()
+    expect(screen.getByText('Not recorded')).toBeInTheDocument()
+  })
+
+  it('separates the page subtotal from the agency total', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await openTab(user, 'Outstanding')
+
+    expect(screen.getByText(/owing on this page/)).toBeInTheDocument()
+    expect(screen.getByText(/the whole agency/)).toBeInTheDocument()
+  })
+
+  it('says a booking was never invoiced rather than leaving the cell blank', async () => {
+    const user = userEvent.setup()
+    state.outstanding = [
+      { ...OWING, invoice_id: null, invoice_number: null, invoice_issued_at: null },
+    ]
+    renderPage()
+    await openTab(user, 'Outstanding')
+
+    expect(screen.getByText('Not invoiced')).toBeInTheDocument()
+  })
+
+  it('says so, with a way back, when the list could not be read', async () => {
+    const user = userEvent.setup()
+    state.isError = true
+    renderPage()
+    await openTab(user, 'Outstanding')
+
+    expect(screen.getAllByRole('button', { name: 'Try again' }).length).toBeGreaterThan(0)
+  })
+
+  it('says so when nothing is owing', async () => {
+    const user = userEvent.setup()
+    state.outstanding = []
+    renderPage()
+    await openTab(user, 'Outstanding')
+
+    expect(screen.getByText('Nothing is owing')).toBeInTheDocument()
   })
 })

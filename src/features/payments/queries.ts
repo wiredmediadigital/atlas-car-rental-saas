@@ -8,6 +8,7 @@ import {
   fetchAccountBalance,
   fetchAllocatableInvoices,
   fetchAllocationLedger,
+  fetchMoneySummary,
   fetchOutstandingBalances,
   fetchPaymentLedger,
   reverseAllocation,
@@ -35,6 +36,8 @@ export const paymentKeys = {
     ['organization', organizationId, 'payments', 'allocatable', customerId] as const,
   account: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'payments', 'account', customerId] as const,
+  summary: (organizationId: string) =>
+    ['organization', organizationId, 'payments', 'summary'] as const,
 }
 
 /**
@@ -83,6 +86,23 @@ export function useOutstandingBalances(query: Omit<OutstandingQuery, 'organizati
     queryKey: paymentKeys.outstanding(organization.id, query),
     queryFn: () => fetchOutstandingBalances({ organizationId: organization.id, ...query }),
     placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * The agency-wide totals above the tabs.
+ *
+ * Keyed on the organization alone, with no filter in the key: these figures
+ * describe the whole agency on purpose, so narrowing the table underneath
+ * must not move them. `invalidateMoney` already reaches this key through
+ * `paymentKeys.all`, so assigning a payment refreshes the cards with it.
+ */
+export function useMoneySummary() {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: paymentKeys.summary(organization.id),
+    queryFn: () => fetchMoneySummary(organization.id),
   })
 }
 

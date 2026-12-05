@@ -8,12 +8,15 @@ import {
   discardDraft,
   draftInvoice,
   fetchInvoiceDetail,
+  fetchInvoiceLedger,
   fetchInvoices,
   fetchInvoicePosition,
+  fetchInvoiceSummary,
   fetchRentalInvoices,
   issueInvoice,
   reissueInvoice,
   voidInvoice,
+  type InvoiceLedgerQuery,
   type InvoiceQuery,
 } from './api'
 
@@ -34,6 +37,10 @@ export const invoiceKeys = {
     ['organization', organizationId, 'invoices', 'detail', invoiceId] as const,
   position: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'invoices', 'position', rentalId] as const,
+  ledger: (organizationId: string, query: Omit<InvoiceLedgerQuery, 'organizationId'>) =>
+    ['organization', organizationId, 'invoices', 'ledger', query] as const,
+  summary: (organizationId: string) =>
+    ['organization', organizationId, 'invoices', 'summary'] as const,
 }
 
 /**
@@ -60,6 +67,36 @@ export function useInvoices(query: Omit<InvoiceQuery, 'organizationId'>) {
     // Paging and filtering should not blank the table between pages; a list
     // that empties and refills reads as "nothing found" for a moment.
     placeholderData: keepPreviousData,
+  })
+}
+
+/** One page of the document ledger, filtered as the screen is. */
+export function useInvoiceLedger(query: Omit<InvoiceLedgerQuery, 'organizationId'>) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: invoiceKeys.ledger(organization.id, query),
+    queryFn: () => fetchInvoiceLedger({ organizationId: organization.id, ...query }),
+    // Paging and filtering should not blank the table between pages; a list
+    // that empties and refills reads as "nothing found" for a moment.
+    placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * Agency-wide invoicing totals, one row per currency.
+ *
+ * Deliberately not keyed on the filters. These are the agency's totals, not
+ * the current page's, and recomputing them every time somebody types in the
+ * search box would both cost a round trip and imply they describe the rows
+ * underneath — which they do not.
+ */
+export function useInvoiceSummary() {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: invoiceKeys.summary(organization.id),
+    queryFn: () => fetchInvoiceSummary(organization.id),
   })
 }
 

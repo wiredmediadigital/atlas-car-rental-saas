@@ -1,8 +1,10 @@
+import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 import type {
   AllocationLedgerEntry,
   CustomerAccountBalanceRow,
+  MoneySummaryRow,
   OutstandingBalance,
   PaymentAllocationStatus,
   PaymentDirection,
@@ -281,6 +283,31 @@ export async function fetchAllocatableInvoices(
   return data ?? []
 }
 
+/**
+ * The agency's money, totalled by the database rather than by the page.
+ *
+ * WHY THIS IS AN RPC AND NOT A REDUCE OVER `rows`. The summary above the tabs
+ * answers "how much is there to assign" for the whole agency, and the table
+ * under it holds twenty-five rows. Adding up what is on screen would give a
+ * figure that shrank when somebody turned the page — the kind of number people
+ * reconcile against once and then stop trusting the product for.
+ *
+ * ONE ROW PER CURRENCY, NEVER A SINGLE TOTAL. This product holds no exchange
+ * rate, so an agency taking euros and dirhams has two true totals and no third
+ * one. The caller renders a set of cards for each row it is handed.
+ *
+ * `assignable_minor` sums `allocatable_minor`, which under MP-024 is exactly
+ * what the customers' account balances hold. Summing `unallocated_minor`
+ * instead would count one balance once for every receipt pointing at it.
+ */
+export async function fetchMoneySummary(organizationId: string): Promise<MoneySummaryRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('money_summary', {
+    p_organization_id: organizationId,
+  })
+  if (error) throw toAppError(error)
+  return (data as unknown as MoneySummaryRow[] | null) ?? []
+}
+
 /** What the agency is holding for one customer that belongs to no booking. */
 export async function fetchAccountBalance(
   customerId: string,
@@ -330,4 +357,41 @@ export async function reverseAllocation(input: ReverseInput): Promise<string> {
   return (data as unknown as { id: string }).id
 }
 
-export type { AllocationLedgerEntry, OutstandingBalance, PaymentLedgerEntry, PaymentMethod }
+// -----------------------------------------------------------------------------
+// Every matching row, for the exports
+// -----------------------------------------------------------------------------
+
+/*
+ * Each of these pages through the fetch the screen itself uses rather than
+ * rebuilding the filters, so a file cannot disagree with the list it was
+ * started from. The ceiling and the truncation flag live in
+ * `collectForExport`, shared with every other export in the product.
+ */
+
+export async function fetchPaymentLedgerForExport(
+  query: PaymentLedgerQuery,
+): Promise<CollectedRows<PaymentLedgerEntry>> {
+  return collectForExport((page, pageSize) => fetchPaymentLedger({ ...query, page, pageSize }))
+}
+
+export async function fetchAllocationLedgerForExport(
+  query: AllocationLedgerQuery,
+): Promise<CollectedRows<AllocationLedgerEntry>> {
+  return collectForExport((page, pageSize) => fetchAllocationLedger({ ...query, page, pageSize }))
+}
+
+export async function fetchOutstandingBalancesForExport(
+  query: OutstandingQuery,
+): Promise<CollectedRows<OutstandingBalance>> {
+  return collectForExport((page, pageSize) =>
+    fetchOutstandingBalances({ ...query, page, pageSize }),
+  )
+}
+
+export type {
+  AllocationLedgerEntry,
+  MoneySummaryRow,
+  OutstandingBalance,
+  PaymentLedgerEntry,
+  PaymentMethod,
+}
