@@ -105,7 +105,14 @@ function rowFor(documentNumber: string): HTMLElement {
 
 /** Outstanding is the ninth column, after the document's own amount. */
 function outstandingCell(documentNumber: string): HTMLElement {
-  return within(rowFor(documentNumber)).getAllByRole('cell')[8]
+  const cells = within(rowFor(documentNumber)).getAllByRole('cell')
+  const outstanding = cells[8]
+  if (outstanding === undefined) {
+    throw new Error(
+      `Row for ${documentNumber} has ${cells.length} cells, so there is no ninth to read`,
+    )
+  }
+  return outstanding
 }
 
 describe('a fully credited invoice', () => {
