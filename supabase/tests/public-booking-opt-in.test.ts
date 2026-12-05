@@ -70,8 +70,13 @@ async function changePlan(planKey: string): Promise<void> {
 
 async function createVehicle(plate: string): Promise<string> {
   const [row] = await db.sql<{ id: string }>(
-    `insert into public.vehicles (organization_id, make, model, registration_plate, currency)
-     values ($1, 'Renault', 'Clio', $2, 'EUR') returning id`,
+    // With a daily rate, because `vehicles_published_needs_a_price`
+    // (20261205100200) refuses to put a vehicle quoted at nothing in front of
+    // a stranger. This file is about who may flip the switch, not about what
+    // the page says, so the rate is just the price of asking the question.
+    `insert into public.vehicles
+       (organization_id, make, model, registration_plate, currency, daily_rate_minor)
+     values ($1, 'Renault', 'Clio', $2, 'EUR', 7500) returning id`,
     [organizationId, plate],
   )
   return row!.id

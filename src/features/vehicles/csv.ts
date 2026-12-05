@@ -11,7 +11,7 @@ import type {
 import { issuesFromZod, validateImportRows as validateRows } from '@/lib/import/validate'
 
 import { plateComparisonKey } from './normalise'
-import { buildVehicleSchema, type VehicleFormInput, type VehicleFormValues } from './schemas'
+import { buildVehicleSchema, type VehicleFormValues } from './schemas'
 
 /**
  * Vehicle CSV import: the field list and the entity-specific glue.
@@ -65,15 +65,19 @@ export const IMPORT_FIELDS = [
     aliases: ['daily rate', 'rate', 'price per day', 'daily price', 'price'],
   },
   /*
-   * The pricing model and its rates. All optional: a file that says nothing
-   * about pricing imports exactly as it did before, on the daily model.
+   * THE DISTANCE POLICY. Both optional: a file that says nothing about
+   * distance imports its vehicles on unlimited distance, which is what a
+   * daily rate alone has always meant.
+   *
+   * There is no Pricing model column any more. The model is derived from
+   * these two cells exactly as it is on the vehicle form, so a spreadsheet
+   * cannot assemble a combination the form cannot — which is the point of the
+   * simplification and the reason UAT-001 cannot recur through this door.
+   *
+   * Starting charge is still RECOGNISED so that a file carrying one is
+   * refused with a reason rather than imported with the figure silently
+   * dropped.
    */
-  {
-    key: 'pricingModel',
-    label: 'Pricing model',
-    required: false,
-    aliases: ['pricing model', 'pricing', 'rate type', 'price model'],
-  },
   {
     key: 'baseCharge',
     label: 'Starting charge',
@@ -280,6 +284,22 @@ function buildAdapter(
       }
 
       const odometerCell = read('odometer').replace(/[\s,]/g, '')
+      const distanceRateCell = read('distanceRate').trim()
+
+      /*
+       * Starting-charge pricing is withdrawn, and a file that carries one is
+       * refused rather than quietly imported without it. The figure is the
+       * price of the hire; dropping it on the way in would create a fleet of
+       * vehicles costing less than their owner believes.
+       */
+      if (read('baseCharge').trim() !== '') {
+        issues.push({
+          field: 'baseCharge',
+          message:
+            'Starting-charge pricing has been withdrawn. Remove the Starting charge column and ' +
+            'give each vehicle a daily rate, with distance either unlimited or charged per unit.',
+        })
+      }
 
       return {
         issues,
@@ -296,10 +316,16 @@ function buildAdapter(
           seats: read('seats'),
           odometer: odometerCell === '' ? '0' : odometerCell,
           dailyRate: read('dailyRate') || '0',
-          pricingModel: readPricingModel(read('pricingModel')),
-          baseCharge: read('baseCharge'),
-          distanceRate: read('distanceRate'),
-          includedDistance: read('includedDistance').replace(/[\s,]/g, ''),
+          /*
+           * Unlimited unless the file gives a distance rate. A blank cell is
+           * an answer here — "nothing is charged for distance" — and it is the
+           * answer every file written before distance pricing existed gives.
+           */
+          unlimitedDistance: distanceRateCell === '',
+          includedPerDay: read('includedDistance').replace(/[\s,]/g, ''),
+          excessRate: distanceRateCell,
+          legacyPricingModel: null,
+          legacyBaseCharge: '',
           currency,
           insuranceExpiresOn: normaliseImportedDate(read('insuranceExpiresOn')) ?? '',
           inspectionExpiresOn: normaliseImportedDate(read('inspectionExpiresOn')) ?? '',
@@ -327,45 +353,6 @@ function buildAdapter(
   }
 }
 
-/**
- * What somebody might reasonably type in a Pricing model column.
- *
- * Unrecognised text falls back to the daily model rather than failing the row.
- * A fleet import that refuses two hundred vehicles over one unfamiliar word is
- * worse than one that imports them on the model they already had and lets the
- * operator correct the handful that needed something else — and the shape
- * constraint still refuses a genuinely contradictory row.
- */
-const PRICING_MODEL_SYNONYMS: Readonly<Record<string, VehicleFormInput['pricingModel']>> = {
-  daily: 'daily',
-  'daily rate': 'daily',
-  unlimited: 'daily',
-  'daily unlimited': 'daily',
-  'unlimited mileage': 'daily',
-  'unlimited distance': 'daily',
-  'base + distance': 'base_distance',
-  'base plus distance': 'base_distance',
-  'starting charge + distance': 'base_distance',
-  base_distance: 'base_distance',
-  'daily + distance': 'daily_distance',
-  'daily plus distance': 'daily_distance',
-  daily_distance: 'daily_distance',
-  'daily + included': 'daily_included',
-  'daily included': 'daily_included',
-  'included per day': 'daily_included',
-  daily_included: 'daily_included',
-  'base + included': 'base_included',
-  'base included': 'base_included',
-  'starting charge + included': 'base_included',
-  base_included: 'base_included',
-}
-
-function readPricingModel(cell: string): VehicleFormInput['pricingModel'] {
-  const key = cell.trim().toLowerCase()
-  if (key === '') return 'daily'
-  return PRICING_MODEL_SYNONYMS[key] ?? 'daily'
-}
-
 export function validateImportRows(
   parsed: ParsedCsv,
   mapping: ColumnMapping<ImportFieldKey>,
@@ -377,9 +364,21 @@ export function validateImportRows(
 }
 
 /** The template offered for download, with one illustrative row. */
+/**
+ * Columns the importer still RECOGNISES but will not accept a value in.
+ *
+ * Starting-charge pricing is withdrawn. The column stays matched so that a
+ * file carrying one is refused with a reason instead of imported with the
+ * figure silently dropped — and stays out of the template, because an example
+ * is an invitation and nobody should be invited to fill it in.
+ */
+const WITHDRAWN_IMPORT_FIELDS: ReadonlySet<ImportFieldKey> = new Set(['baseCharge'])
+
 export function buildImportTemplate(): string {
   return buildCsv(
-    IMPORT_FIELDS.map((field) => field.label),
+    IMPORT_FIELDS.filter((field) => !WITHDRAWN_IMPORT_FIELDS.has(field.key)).map(
+      (field) => field.label,
+    ),
     [
       [
         'Renault',
@@ -391,8 +390,6 @@ export function buildImportTemplate(): string {
         'Economy',
         '42150',
         '350',
-        'Daily',
-        '',
         '',
         '',
         'Diesel',

@@ -184,7 +184,11 @@ describe('CSV column mapping', () => {
     expect(mapping.make).toBe(0)
     expect(mapping.model).toBe(1)
     expect(mapping.registrationPlate).toBe(2)
-    expect(mapping.notes).toBe(20)
+    // Nineteen columns, not twenty: Pricing model is gone with the five-model
+    // architecture, and Starting charge is recognised for refusal rather than
+    // offered as an example.
+    expect(mapping.notes).toBe(18)
+    expect(mapping.baseCharge).toBeNull()
   })
 
   it('recognises the names other systems use', () => {

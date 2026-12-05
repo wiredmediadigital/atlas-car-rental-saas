@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMemo, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useEffect, useMemo, useState } from 'react'
+import { useForm, useWatch, type FieldPath } from 'react-hook-form'
 
 import {
   Alert,
@@ -14,14 +14,8 @@ import {
   Switch,
   Textarea,
 } from '@/components/ui'
-import {
-  PRICING_MODELS,
-  PRICING_MODEL_HINTS,
-  PRICING_MODEL_LABELS,
-  describePricing,
-  pricingModelUses,
-  suggestedPricingModel,
-} from '@/features/rentals/distance-pricing'
+import { PRICING_MODEL_LABELS, describePricing } from '@/features/rentals/distance-pricing'
+import { isWithdrawnPricingModel, termsFromConfiguration } from '@/features/rentals/vehicle-pricing'
 import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import {
   formatMoney,
@@ -29,6 +23,9 @@ import {
   minorToDecimalString,
   parseMoneyToMinor,
 } from '@/lib/money/money'
+import { toFieldError } from '@/lib/supabase/errors'
+
+import type { RentalPricingModel } from '@/types/database'
 
 import {
   FUEL_TYPE_OPTIONS,
@@ -44,6 +41,16 @@ export interface VehicleFormProps {
   defaultValues?: VehicleFormInput
   submitLabel: string
   isSubmitting?: boolean
+  /**
+   * Whatever the save came back with, raw.
+   *
+   * UAT-002. The page used to render this itself as a sentence at the top,
+   * which is the right place for "your subscription has lapsed" and the wrong
+   * place for "that distance rate is missing". The form is the only thing that
+   * knows which box a refusal is about, so it is given the refusal rather than
+   * a message, and decides.
+   */
+  submitError?: unknown
   onSubmit: (values: VehicleFormValues) => void
   onCancel: () => void
 }
@@ -61,6 +68,7 @@ export function VehicleForm({
   defaultValues,
   submitLabel,
   isSubmitting = false,
+  submitError,
   onSubmit,
   onCancel,
 }: VehicleFormProps) {
@@ -72,7 +80,9 @@ export function VehicleForm({
     register,
     handleSubmit,
     control,
+    getValues,
     setValue,
+    setFocus,
     formState: { errors },
   } = useForm<VehicleFormInput, unknown, VehicleFormValues>({
     resolver: zodResolver(schema),
@@ -80,29 +90,55 @@ export function VehicleForm({
   })
 
   /*
-   * The pricing model drives which fields are on screen, so it is watched
-   * rather than read once. Same pattern as CustomerForm's company/person
-   * switch.
+   * UAT-002: a refusal from the server lands on its field.
+   *
+   * Derived during render rather than pushed into form state by an effect.
+   * `setError` in an effect would work and was the first attempt, but it is a
+   * second copy of the message with its own lifetime — and the original defect
+   * in this feature was five fields with five lifetimes. The refusal has one
+   * home, the prop, and the screen reads it.
+   *
+   * A refusal the server could not attribute to a field — a lapsed
+   * subscription, a permission — stays a banner, because marking an arbitrary
+   * box for it would be a confident lie about where to look.
    */
-  const pricingModel = useWatch({ control, name: 'pricingModel' }) ?? 'daily'
-  const uses = pricingModelUses(pricingModel)
+  const serverError = useMemo(
+    () => (submitError === undefined || submitError === null ? null : toFieldError(submitError)),
+    [submitError],
+  )
+  const serverField =
+    serverError?.field !== undefined && serverError.field in emptyVehicleForm(currency)
+      ? (serverError.field as FieldPath<VehicleFormInput>)
+      : null
 
-  const category = useWatch({ control, name: 'category' }) ?? ''
-  /*
-   * A SUGGESTION, offered only while adding a vehicle and only as a sentence
-   * with a button. Changing a category never rewrites a model somebody chose:
-   * an agency that deliberately hires its vans by the day should not find
-   * that decision undone by an edit to a text field.
-   */
-  const suggestion = defaultValues === undefined ? suggestedPricingModel(category) : null
+  /** A field's message: what the form found, or what the server said about it. */
+  const fieldError = (name: keyof VehicleFormInput): string | undefined =>
+    errors[name]?.message ?? (serverField === name ? serverError?.message : undefined)
 
   /*
-   * The public booking page renders a per-day rate and a total. For a vehicle
-   * hired on a starting charge or by distance that is a false statement, so
-   * the database refuses to publish one until the booking Edge Function can
-   * say what it actually costs.
+   * Put the cursor in the box the database was talking about. This is what an
+   * effect is for — updating something outside React, in this case the
+   * document's focus — and it sets no state.
    */
-  const canPublish = pricingModel === 'daily'
+  useEffect(() => {
+    if (serverField !== null) setFocus(serverField)
+  }, [serverField, setFocus])
+
+  /*
+   * THE DISTANCE POLICY, watched because it decides what is on screen.
+   *
+   * There is no pricing-model control any more. An agency answers "is
+   * distance unlimited?" and, if not, "how much a day is included and what
+   * does the rest cost" — and the stored model is derived from the answers.
+   */
+  const unlimitedDistance = useWatch({ control, name: 'unlimitedDistance' }) ?? true
+
+  /*
+   * A vehicle still carried on one of the withdrawn starting-charge models.
+   * Its terms are shown and not edited until somebody converts it on purpose.
+   */
+  const legacyModel = useWatch({ control, name: 'legacyPricingModel' }) ?? null
+  const isLegacyPricing = legacyModel !== null && isWithdrawnPricingModel(legacyModel)
 
   const watched = useWatch({ control }) as Partial<VehicleFormInput>
   const toMinor = (value: string | undefined) =>
@@ -110,17 +146,52 @@ export function VehicleForm({
   const toWhole = (value: string | undefined) =>
     value === undefined || value.trim() === '' ? 0 : Number(value.replace(/\D/g, '') || 0)
 
+  /*
+   * What a customer will be told, from the same function the booking page and
+   * the rental wizard use. One sentence, one implementation: a preview that
+   * agreed with nothing else would be worse than no preview.
+   */
   const priceSummary = describePricing(
-    {
-      pricingModel,
-      dailyRateMinor: toMinor(watched.dailyRate),
-      baseChargeMinor: toMinor(watched.baseCharge),
-      distanceRateMinor: toMinor(watched.distanceRate),
-      includedDistance: toWhole(watched.includedDistance),
-    },
+    isLegacyPricing
+      ? {
+          pricingModel: legacyModel,
+          dailyRateMinor: toMinor(watched.dailyRate),
+          baseChargeMinor: toMinor(watched.legacyBaseCharge),
+          distanceRateMinor: toMinor(watched.excessRate),
+          includedDistance: toWhole(watched.includedPerDay),
+        }
+      : termsFromConfiguration({
+          dailyRateMinor: toMinor(watched.dailyRate),
+          unlimitedDistance: watched.unlimitedDistance ?? true,
+          includedPerDay: toWhole(watched.includedPerDay),
+          excessRateMinor: toMinor(watched.excessRate),
+        }),
     distanceUnit,
     (minor) => formatMoney(minor, currency),
   )
+
+  /*
+   * Converting a withdrawn arrangement, deliberately and once.
+   *
+   * The starting charge is dropped and the daily rate becomes the price — the
+   * distance terms it already had are kept, because those are the part the
+   * simplified architecture still expresses. The agency reviews the result
+   * and saves it; nothing is written until they do.
+   */
+  const convertLegacyPricing = () => {
+    // Read through `getValues`, not the watched snapshot: a click handler acts
+    // on what is in the form now, and a render-time copy can be a step behind.
+    const values = getValues()
+    /*
+     * The distance terms it already had are KEPT; only the starting charge
+     * goes. Deliberately not routed through `configurationFromTerms` with a
+     * `daily` model: that normalises distance away, which would silently
+     * discard the very terms this is meant to preserve.
+     */
+    setValue('legacyPricingModel', null, { shouldDirty: true })
+    setValue('legacyBaseCharge', '', { shouldDirty: true })
+    setValue('unlimitedDistance', toMinor(values.excessRate) === 0, { shouldDirty: true })
+  }
 
   const submit = handleSubmit(
     (values) => {
@@ -132,9 +203,15 @@ export function VehicleForm({
     },
   )
 
+  /*
+   * One banner, and only for what is not about a box: the form's own "some
+   * fields need attention", or a refusal the server could not attribute.
+   */
+  const banner = serverError !== null && serverField === null ? serverError.message : formError
+
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-6" noValidate>
-      {formError ? <Alert tone="critical">{formError}</Alert> : null}
+      {banner !== null ? <Alert tone="critical">{banner}</Alert> : null}
 
       <Card>
         <CardHeader
@@ -143,15 +220,15 @@ export function VehicleForm({
         />
         <CardBody className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Make" error={errors.make?.message} required>
+            <Field label="Make" error={fieldError('make')} required>
               <Input autoFocus placeholder="Renault" {...register('make')} />
             </Field>
 
-            <Field label="Model" error={errors.model?.message} required>
+            <Field label="Model" error={fieldError('model')} required>
               <Input placeholder="Clio" {...register('model')} />
             </Field>
 
-            <Field label="Model year" error={errors.modelYear?.message}>
+            <Field label="Model year" error={fieldError('modelYear')}>
               <Input inputMode="numeric" placeholder="2023" numeric {...register('modelYear')} />
             </Field>
           </div>
@@ -159,7 +236,7 @@ export function VehicleForm({
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field
               label="Registration plate"
-              error={errors.registrationPlate?.message}
+              error={fieldError('registrationPlate')}
               hint="Stored as typed, matched without spacing or case."
               required
             >
@@ -174,7 +251,7 @@ export function VehicleForm({
 
             <Field
               label="VIN or chassis number"
-              error={errors.vin?.message}
+              error={fieldError('vin')}
               hint="Optional. 17 characters on most modern vehicles."
             >
               <Input
@@ -186,31 +263,31 @@ export function VehicleForm({
               />
             </Field>
 
-            <Field label="Colour" error={errors.color?.message}>
+            <Field label="Colour" error={fieldError('color')}>
               <Input placeholder="White" {...register('color')} />
             </Field>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Category" error={errors.category?.message} hint="Economy, SUV, Van…">
+            <Field label="Category" error={fieldError('category')} hint="Economy, SUV, Van…">
               <Input {...register('category')} />
             </Field>
 
-            <Field label="Fuel" error={errors.fuelType?.message}>
+            <Field label="Fuel" error={fieldError('fuelType')}>
               <Select
                 options={[{ value: '', label: 'Not recorded' }, ...FUEL_TYPE_OPTIONS]}
                 {...register('fuelType', { setValueAs: (value: string) => value || null })}
               />
             </Field>
 
-            <Field label="Transmission" error={errors.transmission?.message}>
+            <Field label="Transmission" error={fieldError('transmission')}>
               <Select
                 options={[{ value: '', label: 'Not recorded' }, ...TRANSMISSION_OPTIONS]}
                 {...register('transmission', { setValueAs: (value: string) => value || null })}
               />
             </Field>
 
-            <Field label="Seats" error={errors.seats?.message}>
+            <Field label="Seats" error={fieldError('seats')}>
               <Input inputMode="numeric" numeric {...register('seats')} />
             </Field>
           </div>
@@ -220,129 +297,116 @@ export function VehicleForm({
       <Card>
         <CardHeader
           title="How this vehicle is priced"
-          description="A passenger car and a moving truck are not hired on the same terms."
+          description="A rate for each day, and what happens to the distance driven."
         />
         <CardBody className="space-y-4">
-          <Field
-            label="Pricing model"
-            error={errors.pricingModel?.message}
-            hint={PRICING_MODEL_HINTS[pricingModel]}
-            required
-          >
-            <Select
-              {...register('pricingModel')}
-              options={PRICING_MODELS.map((value) => ({
-                value,
-                label: PRICING_MODEL_LABELS[value],
-              }))}
-            />
-          </Field>
-
           {/*
-            Only the fields this model actually uses. The others are not
-            disabled or greyed, they are absent: a box that does not apply is
-            a question the operator should not have to decide not to answer,
-            and the database refuses a stale value in it anyway.
+            A vehicle carried on a withdrawn arrangement.
+            Shown, explained and left alone. Converting it is one deliberate
+            action that the agency then reviews and saves — the alternative,
+            quietly rewriting agreed terms on the next unrelated edit, is the
+            exact failure that lost these vehicles' configurations in the
+            first place.
           */}
+          {isLegacyPricing ? (
+            <Alert
+              tone="caution"
+              title="This vehicle is on a pricing arrangement that has been withdrawn"
+              actions={
+                <Button size="sm" variant="secondary" onClick={convertLegacyPricing}>
+                  Move it to a daily rate
+                </Button>
+              }
+            >
+              It is hired on “{PRICING_MODEL_LABELS[legacyModel]}”, which new vehicles can no longer
+              be given. Its terms are kept exactly as agreed and are not editable here. Moving it to
+              a daily rate drops the starting charge and keeps the distance terms; nothing changes
+              until you save.
+            </Alert>
+          ) : null}
+
           <div className="grid gap-4 sm:grid-cols-3">
-            {uses.dailyRate ? (
-              <Field
-                label="Daily rate"
-                error={errors.dailyRate?.message}
-                hint={`Per day, in ${currency}.`}
-                required
-              >
-                <Input
-                  inputMode="decimal"
-                  numeric
-                  prefix={getCurrencySymbol(currency)}
-                  placeholder="0"
-                  {...register('dailyRate')}
-                />
-              </Field>
-            ) : null}
-
-            {uses.baseCharge ? (
-              <Field
-                label="Starting charge"
-                error={errors.baseCharge?.message}
-                hint="Charged once for the whole hire, however many days it runs."
-                required
-              >
-                <Input
-                  inputMode="decimal"
-                  numeric
-                  prefix={getCurrencySymbol(currency)}
-                  placeholder="0"
-                  {...register('baseCharge')}
-                />
-              </Field>
-            ) : null}
-
-            {uses.includedDistance ? (
-              <Field
-                label={
-                  pricingModel === 'daily_included'
-                    ? `Included each day (${distanceUnit})`
-                    : `Included in the hire (${distanceUnit})`
-                }
-                error={errors.includedDistance?.message}
-                hint={
-                  pricingModel === 'daily_included'
-                    ? 'Adds up across the hire: 200 a day over 2 days is 400.'
-                    : 'One allowance for the whole hire, however long it runs.'
-                }
-              >
-                <Input
-                  inputMode="numeric"
-                  numeric
-                  suffix={distanceUnit}
-                  placeholder="0"
-                  {...register('includedDistance')}
-                />
-              </Field>
-            ) : null}
-
-            {uses.distanceRate ? (
-              <Field
-                label={uses.includedDistance ? 'Rate beyond the allowance' : 'Distance rate'}
-                error={errors.distanceRate?.message}
-                hint={`Per ${distanceUnit}, in ${currency}.`}
-                required
-              >
-                <Input
-                  inputMode="decimal"
-                  numeric
-                  prefix={getCurrencySymbol(currency)}
-                  placeholder="0"
-                  {...register('distanceRate')}
-                />
-              </Field>
-            ) : null}
+            <Field
+              label="Daily rate"
+              error={fieldError('dailyRate')}
+              hint={`Charged for every day of the hire, in ${currency}. A started day is charged in full.`}
+              required
+            >
+              <Input
+                inputMode="decimal"
+                numeric
+                disabled={isLegacyPricing}
+                prefix={getCurrencySymbol(currency)}
+                placeholder="0"
+                {...register('dailyRate')}
+              />
+            </Field>
           </div>
 
+          {!isLegacyPricing ? (
+            <>
+              <Field
+                label="Distance is unlimited"
+                error={fieldError('unlimitedDistance')}
+                hint={
+                  unlimitedDistance
+                    ? 'The daily rate is the whole price. However far it is driven, there is nothing more to pay.'
+                    : `Distance is charged. Set how much is included each day — leave it at 0 to charge every ${distanceUnit}.`
+                }
+              >
+                <Switch {...register('unlimitedDistance')} />
+              </Field>
+
+              {/*
+                Absent rather than greyed when distance is unlimited: a box
+                that cannot apply is a question nobody should have to decide
+                not to answer, and a stale figure left in one is what the
+                shape constraint refuses.
+              */}
+              {!unlimitedDistance ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field
+                    label={`Included each day (${distanceUnit})`}
+                    error={fieldError('includedPerDay')}
+                    hint={`Accumulates over the hire: 200 a day over 3 days is 600. Leave it at 0 to charge every ${distanceUnit}.`}
+                  >
+                    <Input
+                      inputMode="numeric"
+                      numeric
+                      suffix={distanceUnit}
+                      placeholder="0"
+                      {...register('includedPerDay')}
+                    />
+                  </Field>
+
+                  <Field
+                    label={`Charge for each additional ${distanceUnit}`}
+                    error={fieldError('excessRate')}
+                    hint={`Charged on the distance beyond the allowance, in ${currency}.`}
+                    required
+                  >
+                    <Input
+                      inputMode="decimal"
+                      numeric
+                      prefix={getCurrencySymbol(currency)}
+                      placeholder="0"
+                      {...register('excessRate')}
+                    />
+                  </Field>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+
           {/*
-            What a customer will be quoted, in the words they will see it in.
-            A starting charge advertised as a daily rate is the specific
-            mistake this line exists to make impossible to ship unnoticed.
+            What a customer will be quoted, in the words they will see it in,
+            from the same function the booking page and the rental wizard use.
+            A $30 vehicle quoted at nothing is the defect this line is here to
+            make impossible to ship unnoticed.
           */}
           <p className="text-ink-subtle text-[0.8125rem]">
             Customers will see: <span className="text-ink font-medium">{priceSummary}</span>
           </p>
-
-          {suggestion !== null && suggestion !== pricingModel ? (
-            <Alert tone="info">
-              Vehicles in this category are usually hired on “{PRICING_MODEL_LABELS[suggestion]}”.{' '}
-              <button
-                type="button"
-                className="underline underline-offset-2"
-                onClick={() => setValue('pricingModel', suggestion, { shouldDirty: true })}
-              >
-                Use that instead
-              </button>
-              . This is a suggestion only — the model stays whatever you choose.
-            </Alert>
-          ) : null}
         </CardBody>
       </Card>
 
@@ -350,7 +414,7 @@ export function VehicleForm({
         <CardHeader title="Condition and availability" description="Where it stands today." />
         <CardBody className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Odometer" error={errors.odometer?.message} required>
+            <Field label="Odometer" error={fieldError('odometer')} required>
               <Input inputMode="numeric" numeric suffix={distanceUnit} {...register('odometer')} />
             </Field>
 
@@ -365,12 +429,8 @@ export function VehicleForm({
 
             <Field
               label="Show on the public booking page"
-              error={errors.publicBookingEnabled?.message}
-              hint={
-                canPublish
-                  ? 'Off unless you choose it. The page itself is switched on in Settings.'
-                  : 'Not available yet for a vehicle hired by distance: the booking page can only quote a daily rate, and quoting a starting charge as one would be a false price.'
-              }
+              error={fieldError('publicBookingEnabled')}
+              hint="Off unless you choose it. The page itself is switched on in Settings, and it quotes whatever terms this vehicle is on."
             >
               {/*
                * Two switches stand between a car and a stranger: this one and
@@ -378,14 +438,17 @@ export function VehicleForm({
                * an agency can prepare its page before publishing it, and can
                * take the page down without un-ticking every vehicle.
                *
-               * A third thing stands between a USAGE-PRICED vehicle and that
-               * page, and it is not this control: `vehicles_public_booking_
-               * daily_only` refuses the write. Disabling the switch here is
-               * courtesy, so nobody sets it and then reads a refusal — it is
-               * not the safeguard, because a manager can reach PostgREST
-               * directly and the database has to be the one saying no.
+               * This control USED to be disabled for anything but a plain
+               * daily hire, because the booking page could only quote a day
+               * rate. `20261203100500` taught it every arrangement and
+               * `20261203100600` dropped `vehicles_public_booking_daily_only`
+               * — the restriction here outlived the reason for it, and an
+               * agency hiring its vans by distance could not publish them
+               * although the page had been able to quote them for days. What
+               * remains is the rule that a published vehicle needs a price,
+               * which the schema puts on the daily rate.
                */}
-              <Switch {...register('publicBookingEnabled')} disabled={!canPublish} />
+              <Switch {...register('publicBookingEnabled')} />
             </Field>
           </div>
         </CardBody>
@@ -398,15 +461,15 @@ export function VehicleForm({
         />
         <CardBody>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Insurance expires" error={errors.insuranceExpiresOn?.message}>
+            <Field label="Insurance expires" error={fieldError('insuranceExpiresOn')}>
               <Input type="date" {...register('insuranceExpiresOn')} />
             </Field>
 
-            <Field label="Inspection expires" error={errors.inspectionExpiresOn?.message}>
+            <Field label="Inspection expires" error={fieldError('inspectionExpiresOn')}>
               <Input type="date" {...register('inspectionExpiresOn')} />
             </Field>
 
-            <Field label="Registration expires" error={errors.registrationExpiresOn?.message}>
+            <Field label="Registration expires" error={fieldError('registrationExpiresOn')}>
               <Input type="date" {...register('registrationExpiresOn')} />
             </Field>
           </div>
@@ -416,7 +479,7 @@ export function VehicleForm({
       <Card>
         <CardHeader title="Notes" description="Internal only. Never shown to customers." />
         <CardBody>
-          <Field label="Notes" hideLabel error={errors.notes?.message}>
+          <Field label="Notes" hideLabel error={fieldError('notes')}>
             <Textarea
               rows={3}
               placeholder="Winter tyres fitted, small dent on the rear bumper…"
@@ -457,7 +520,7 @@ export function vehicleToFormInput(vehicle: {
   seats: number | null
   odometer: number
   daily_rate_minor: number
-  pricing_model?: VehicleFormInput['pricingModel']
+  pricing_model?: RentalPricingModel | null
   base_charge_minor?: number
   distance_rate_minor?: number
   included_distance?: number
@@ -484,17 +547,38 @@ export function vehicleToFormInput(vehicle: {
     // so saving without touching the field cannot round it.
     dailyRate: minorToDecimalString(vehicle.daily_rate_minor, vehicle.currency),
     /*
-     * An existing vehicle with no model recorded is on the daily model, which
-     * is what it has always been. Editing one must never quietly move it.
+     * THE DISTANCE POLICY, read back from the stored columns.
+     *
+     * UAT-001 lived in the line this replaces: `vehicle.pricing_model ??
+     * 'daily'`. `public.vehicle_fleet` did not return the column, so a
+     * configured vehicle reopened as a plain daily hire with its distance
+     * fields blank, and saving wrote the blanks back over real terms. The view
+     * now returns it (20261205100000), asserted in
+     * `supabase/tests/view-contract.test.ts` — and the `??` is gone, because a
+     * missing column must never again be indistinguishable from an answer.
+     *
+     * A row that still arrives without one is treated as unlimited distance
+     * and says so on the screen, rather than quietly inventing a charge.
      */
-    pricingModel: vehicle.pricing_model ?? 'daily',
-    baseCharge: vehicle.base_charge_minor
-      ? minorToDecimalString(vehicle.base_charge_minor, vehicle.currency)
-      : '',
-    distanceRate: vehicle.distance_rate_minor
+    unlimitedDistance: (vehicle.distance_rate_minor ?? 0) === 0,
+    includedPerDay: vehicle.included_distance ? String(vehicle.included_distance) : '',
+    excessRate: vehicle.distance_rate_minor
       ? minorToDecimalString(vehicle.distance_rate_minor, vehicle.currency)
       : '',
-    includedDistance: vehicle.included_distance ? String(vehicle.included_distance) : '',
+    /*
+     * Only a withdrawn arrangement is carried; every other vehicle's model is
+     * derived from the policy above, so carrying it would be a second source
+     * of the same truth.
+     */
+    legacyPricingModel:
+      vehicle.pricing_model !== undefined &&
+      vehicle.pricing_model !== null &&
+      isWithdrawnPricingModel(vehicle.pricing_model)
+        ? vehicle.pricing_model
+        : null,
+    legacyBaseCharge: vehicle.base_charge_minor
+      ? minorToDecimalString(vehicle.base_charge_minor, vehicle.currency)
+      : '',
     currency: vehicle.currency,
     publicBookingEnabled: vehicle.public_booking_enabled,
     insuranceExpiresOn: vehicle.insurance_expires_on ?? '',

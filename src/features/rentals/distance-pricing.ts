@@ -55,15 +55,6 @@ export const PRICING_MODEL_LABELS: Readonly<Record<RentalPricingModel, string>> 
   base_included: 'Starting charge, with distance included',
 }
 
-export const PRICING_MODEL_HINTS: Readonly<Record<RentalPricingModel, string>> = {
-  daily: 'What most passenger hire uses. Drive as far as you like.',
-  base_distance:
-    'One charge to take the vehicle, then every unit driven. Common for vans and trucks.',
-  daily_distance: 'A rate for the days and a rate for the distance.',
-  daily_included: 'An allowance for each day of the hire; anything beyond it is charged.',
-  base_included: 'One charge, one allowance for the whole hire; anything beyond it is charged.',
-}
-
 /** Whether a model charges for the days, the start, the distance, an allowance. */
 export function pricingModelUses(model: RentalPricingModel): {
   readonly dailyRate: boolean
@@ -230,38 +221,6 @@ export function distancePosition(input: {
     isUsageBased,
     isUnknown: isUsageBased && basis === null,
   }
-}
-
-/**
- * The category's suggested model, for a vehicle being added.
- *
- * A SUGGESTION, and only ever that: it is offered when nobody has chosen yet,
- * it is never applied to a vehicle that already has a model, and changing a
- * category never rewrites a model somebody set on purpose. An agency running
- * passenger cars and a moving truck should not have the truck's pricing forced
- * on the cars, nor the cars' on the truck.
- *
- * The categories are free text, so this matches loosely and shrugs when it
- * does not recognise a word. A wrong guess that the operator has to undo is
- * worse than no guess.
- */
-const CATEGORY_SUGGESTIONS: readonly (readonly [RegExp, RentalPricingModel])[] = [
-  [/\b(moving|box|luton|removal)\b/i, 'base_included'],
-  [/\b(truck|lorry|hgv|tipper|flatbed)\b/i, 'base_distance'],
-  [/\b(van|cargo|panel|transit|pickup|pick-up|ute)\b/i, 'daily_included'],
-  [/\b(car|saloon|sedan|hatchback|suv|estate|coupe|convertible|mpv|minivan)\b/i, 'daily'],
-  [/\b(economy|compact|midsize|mid-size|luxury|premium|standard|full-size)\b/i, 'daily'],
-]
-
-export function suggestedPricingModel(
-  category: string | null | undefined,
-): RentalPricingModel | null {
-  const text = (category ?? '').trim()
-  if (text === '') return null
-  for (const [pattern, model] of CATEGORY_SUGGESTIONS) {
-    if (pattern.test(text)) return model
-  }
-  return null
 }
 
 /**

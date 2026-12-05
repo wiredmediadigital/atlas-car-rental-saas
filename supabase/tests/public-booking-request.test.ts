@@ -235,9 +235,13 @@ describe('a vehicle that is no longer on offer', () => {
       currency: 'EUR',
     })
     const [theirs] = await db.sql<{ id: string }>(
+      // With a rate: `vehicles_published_needs_a_price` (20261205100200)
+      // refuses to put a vehicle quoted at nothing in front of a stranger.
+      // This test is about whose vehicle it is, not what it costs.
       `insert into public.vehicles
-         (organization_id, make, model, registration_plate, currency, public_booking_enabled)
-       values ($1, 'Renault', 'Clio', $2, 'EUR', true) returning id`,
+         (organization_id, make, model, registration_plate, currency,
+          daily_rate_minor, public_booking_enabled)
+       values ($1, 'Renault', 'Clio', $2, 'EUR', 7500, true) returning id`,
       [other.organizationId, `OTH-${seq}`],
     )
     await db.expectRejection(() => request({ vehicleId: theirs!.id }), /no longer available/i)

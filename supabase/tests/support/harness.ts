@@ -196,3 +196,40 @@ export async function addMember(
     [organizationId, userId, role],
   )
 }
+
+/**
+ * Seeds a row the way a contract signed before the withdrawal exists.
+ *
+ * `20261205100100` refuses a NEW vehicle or rental on the two starting-charge
+ * pricing models the owner withdrew. Records already on one are untouched and
+ * stay fully editable — that is the historical compatibility guarantee, and it
+ * is what the suites covering those models are now about.
+ *
+ * A test cannot create such a row through the product any more, and should not
+ * be able to: that is the point of the guard. So it is seeded the only way one
+ * can now come into existence, which is to have existed before the guard did.
+ * Suspending the trigger for the insert and restoring it in a `finally` says
+ * exactly that, and keeps the arithmetic those agreements depend on covered.
+ *
+ * Never use this to seed a row a current workflow is supposed to produce. If a
+ * test needs it for anything but a starting-charge model, the guard is telling
+ * it something true.
+ */
+export async function withHistoricalPricing<T>(
+  db: TestDatabase,
+  work: () => Promise<T>,
+): Promise<T> {
+  await db.sql(`alter table public.vehicles disable trigger vehicles_guard_withdrawn_pricing`)
+  await db.sql(`alter table public.rentals disable trigger rentals_guard_withdrawn_pricing`)
+  try {
+    return await work()
+  } finally {
+    await db.sql(`alter table public.vehicles enable trigger vehicles_guard_withdrawn_pricing`)
+    await db.sql(`alter table public.rentals enable trigger rentals_guard_withdrawn_pricing`)
+  }
+}
+
+/** The two pricing models withdrawn from new configuration on 2026-12-05. */
+export function isWithdrawnPricingModel(model: string): boolean {
+  return model === 'base_distance' || model === 'base_included'
+}

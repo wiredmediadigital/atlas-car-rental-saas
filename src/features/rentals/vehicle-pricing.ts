@@ -36,14 +36,55 @@ import type { RentalPricingModel } from '@/types/database'
  * that keeps the desk from meeting those refusals, not a replacement for them.
  */
 
-/** Just enough of a vehicle to price a rental from it. */
+/**
+ * Just enough of a vehicle to price a rental from it.
+ *
+ * Every field is optional and possibly null, which is not pedantry: the type
+ * used to declare `pricing_model` as always present, `public.vehicle_fleet`
+ * did not return it, and TypeScript therefore asserted the opposite of the
+ * truth. Declaring what a row MIGHT be missing is what lets
+ * `incompletePricingSource` say so out loud.
+ */
 export interface VehiclePricingSource {
-  readonly pricing_model: RentalPricingModel
-  readonly daily_rate_minor: number | null
-  readonly base_charge_minor: number | null
-  readonly distance_rate_minor: number | null
-  readonly included_distance: number | null
-  readonly currency: string | null
+  readonly pricing_model?: RentalPricingModel | null
+  readonly daily_rate_minor?: number | null
+  readonly base_charge_minor?: number | null
+  readonly distance_rate_minor?: number | null
+  readonly included_distance?: number | null
+  readonly currency?: string | null
+}
+
+/**
+ * Whether a vehicle row is missing the pricing the product needs from it.
+ *
+ * WHY THIS IS NOT A SILENT DEFAULT. It used to be one. A row arriving without
+ * `pricing_model` ran through `pricingModelUses(undefined)`, which says a day
+ * rate is not used, so the normaliser cleared the $30 day rate it had just
+ * been given. The booking then persisted as a rental costing nothing, with no
+ * hire line, and nobody was told.
+ *
+ * A missing figure is a broken read, not a free hire. It returns the reason so
+ * a caller can put it on the screen rather than guess, and `null` when the row
+ * is complete.
+ */
+export function incompletePricingSource(vehicle: VehiclePricingSource): string | null {
+  if (vehicle.pricing_model === undefined || vehicle.pricing_model === null) {
+    return 'This vehicle’s pricing could not be read, so it cannot be quoted. Open the vehicle and check its pricing, then try again.'
+  }
+
+  const uses = pricingModelUses(vehicle.pricing_model)
+
+  if (uses.dailyRate && !(Number(vehicle.daily_rate_minor) > 0)) {
+    return 'This vehicle has no daily rate set. Open the vehicle and give it one before booking it.'
+  }
+  if (uses.baseCharge && !(Number(vehicle.base_charge_minor) > 0)) {
+    return 'This vehicle has no starting charge set. Open the vehicle and give it one before booking it.'
+  }
+  if (uses.distanceRate && !(Number(vehicle.distance_rate_minor) > 0)) {
+    return 'This vehicle charges for distance but has no rate per unit set. Open the vehicle and give it one before booking it.'
+  }
+
+  return null
 }
 
 function whole(value: number | null | undefined): number {
@@ -78,9 +119,28 @@ export function normalisePricingTerms(terms: DistancePricingTerms): DistancePric
 }
 
 /** The terms a vehicle offers, normalised. What a new rental starts from. */
+/**
+ * The vehicle's own terms, or a refusal.
+ *
+ * It throws rather than returning zeros, because the zeros were the defect:
+ * they looked exactly like a vehicle somebody had deliberately priced at
+ * nothing. Callers that can show a message should ask
+ * `incompletePricingSource` first; this is the backstop for the ones that
+ * cannot, and it fails loudly rather than quietly.
+ */
+export class IncompleteVehiclePricingError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'IncompleteVehiclePricingError'
+  }
+}
+
 export function inheritedPricingTerms(vehicle: VehiclePricingSource): DistancePricingTerms {
+  const problem = incompletePricingSource(vehicle)
+  if (problem !== null) throw new IncompleteVehiclePricingError(problem)
+
   return normalisePricingTerms({
-    pricingModel: vehicle.pricing_model,
+    pricingModel: vehicle.pricing_model as RentalPricingModel,
     dailyRateMinor: whole(vehicle.daily_rate_minor),
     baseChargeMinor: whole(vehicle.base_charge_minor),
     distanceRateMinor: whole(vehicle.distance_rate_minor),
@@ -189,4 +249,88 @@ export const PRICING_MODEL_EXPLANATIONS: Readonly<Record<RentalPricingModel, str
 
 export function describePricingModel(model: RentalPricingModel): string {
   return `${PRICING_MODEL_LABELS[model]}. ${PRICING_MODEL_EXPLANATIONS[model]}`
+}
+
+/* -------------------------------------------------------------------------- */
+/* The simplified pricing architecture                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What an agency actually configures on a vehicle, from 2026-12-05.
+ *
+ * THE OWNER WITHDREW THE FIVE-MODEL SELECTOR. Every new vehicle and every new
+ * rental is hired on a DAILY RATE; what varies is the distance policy, and
+ * there are three of those:
+ *
+ *   unlimited            no distance charge, whatever is driven
+ *   allowance of nought  every unit driven is charged
+ *   allowance of n       n per day, accumulated over the billable days, and
+ *                        only what exceeds the total is charged
+ *
+ * These are three CONFIGURATIONS of one architecture, not three engines. They
+ * map onto the existing `rental_pricing_model` values, which stay in the
+ * database because historical contracts are written in them:
+ *
+ *   unlimited  -> daily
+ *   zero       -> daily_distance
+ *   positive   -> daily_included
+ *
+ * `base_distance` and `base_included` — the starting-charge models — are
+ * withdrawn from new configuration and new bookings. They are NOT removed:
+ * existing contracts keep their agreed terms, and the enum, the columns and
+ * the arithmetic all remain so those contracts can be serviced and completed.
+ */
+export interface SimplePricingConfiguration {
+  readonly dailyRateMinor: number
+  readonly unlimitedDistance: boolean
+  /** Per billable day. Meaningless, and forced to nought, when unlimited. */
+  readonly includedPerDay: number
+  /** Charged per unit beyond the accumulated allowance. Nought when unlimited. */
+  readonly excessRateMinor: number
+}
+
+/**
+ * The model a simplified configuration is stored as.
+ *
+ * Derived rather than chosen, which is the whole point of the withdrawal: an
+ * operator answers questions about their own business — "is distance
+ * unlimited?", "how much is included?" — and the model is a consequence they
+ * never have to learn.
+ */
+export function pricingModelFor(config: SimplePricingConfiguration): RentalPricingModel {
+  if (config.unlimitedDistance) return 'daily'
+  return config.includedPerDay > 0 ? 'daily_included' : 'daily_distance'
+}
+
+/** The simplified configuration as the five stored columns. */
+export function termsFromConfiguration(config: SimplePricingConfiguration): DistancePricingTerms {
+  return normalisePricingTerms({
+    pricingModel: pricingModelFor(config),
+    dailyRateMinor: config.dailyRateMinor,
+    baseChargeMinor: 0,
+    distanceRateMinor: config.unlimitedDistance ? 0 : config.excessRateMinor,
+    includedDistance: config.unlimitedDistance ? 0 : config.includedPerDay,
+  })
+}
+
+/** The stored columns read back as a simplified configuration. */
+export function configurationFromTerms(terms: DistancePricingTerms): SimplePricingConfiguration {
+  const normalised = normalisePricingTerms(terms)
+  return {
+    dailyRateMinor: normalised.dailyRateMinor,
+    unlimitedDistance: normalised.distanceRateMinor === 0,
+    includedPerDay: normalised.includedDistance,
+    excessRateMinor: normalised.distanceRateMinor,
+  }
+}
+
+/**
+ * Whether a model is one a new vehicle or booking may still be given.
+ *
+ * The starting-charge models answer false. Reading, servicing and completing
+ * a contract already written in one is unaffected — this governs what may be
+ * CREATED, which is what the owner withdrew.
+ */
+export function isWithdrawnPricingModel(model: RentalPricingModel): boolean {
+  return model === 'base_distance' || model === 'base_included'
 }

@@ -30,7 +30,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { MIGRATIONS_DIR, TestDatabase, signUp } from './support/harness'
+import {
+  MIGRATIONS_DIR,
+  TestDatabase,
+  isWithdrawnPricingModel,
+  signUp,
+  withHistoricalPricing,
+} from './support/harness'
 
 import type { RentalPricingModel } from '../../src/types/database'
 
@@ -82,26 +88,37 @@ async function subscribe(): Promise<void> {
   )
 }
 
+/**
+ * A published vehicle, including on an arrangement that has been withdrawn.
+ *
+ * The booking page can quote a starting-charge hire and may still publish one
+ * that exists (`vehicles_published_needs_a_price` asks for a price in the
+ * field the page quotes from, not for a daily rate). What it cannot do is
+ * create a new one, so those are seeded past the withdrawal guard.
+ */
 async function publishedVehicle(t: Terms): Promise<string> {
   seq += 1
-  const [row] = await db.sql<{ id: string }>(
-    `insert into public.vehicles
+  const insert = async () => {
+    const [row] = await db.sql<{ id: string }>(
+      `insert into public.vehicles
        (organization_id, make, model, registration_plate, currency, odometer,
         daily_rate_minor, pricing_model, base_charge_minor, distance_rate_minor,
         included_distance, public_booking_enabled)
      values ($1,'Ford','Transit',$2,'USD',10000,$3,$4::public.rental_pricing_model,$5,$6,$7,true)
      returning id`,
-    [
-      organizationId,
-      `PUB-${String(seq).padStart(4, '0')}`,
-      t.dailyRateMinor ?? 0,
-      t.model,
-      t.baseChargeMinor ?? 0,
-      t.distanceRateMinor ?? 0,
-      t.includedDistance ?? 0,
-    ],
-  )
-  return row!.id
+      [
+        organizationId,
+        `PUB-${String(seq).padStart(4, '0')}`,
+        t.dailyRateMinor ?? 0,
+        t.model,
+        t.baseChargeMinor ?? 0,
+        t.distanceRateMinor ?? 0,
+        t.includedDistance ?? 0,
+      ],
+    )
+    return row!.id
+  }
+  return isWithdrawnPricingModel(t.model) ? withHistoricalPricing(db, insert) : insert()
 }
 
 interface Lead {

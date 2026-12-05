@@ -34,6 +34,20 @@ export class AppError extends Error {
   readonly code: string | undefined
   /** Structured facts the server attached to a refusal, when it attached any. */
   readonly detail: Readonly<Record<string, unknown>> | undefined
+  /**
+   * The form field this refusal belongs on, when it belongs on one.
+   *
+   * UAT-002. A refusal from the database used to arrive as a sentence at the
+   * top of the page — "Those pricing figures do not go together" — above a
+   * form of thirty boxes with none of them marked. The person was told that
+   * something was wrong and not where, which is the difference between an
+   * error and an instruction.
+   *
+   * A constraint almost always knows which field it is about. This carries
+   * that across so the screen can put the sentence on the box. The name is the
+   * FORM field's, not the column's, because the form is what has to act on it.
+   */
+  readonly field: string | undefined
 
   constructor(
     kind: AppErrorKind,
@@ -41,6 +55,7 @@ export class AppError extends Error {
     options: {
       code?: string | undefined
       detail?: Readonly<Record<string, unknown>> | undefined
+      field?: string | undefined
       cause?: unknown
     } = {},
   ) {
@@ -49,6 +64,7 @@ export class AppError extends Error {
     this.kind = kind
     this.code = options.code
     this.detail = options.detail
+    this.field = options.field
   }
 }
 
@@ -71,8 +87,14 @@ function isPostgresLikeError(error: unknown): error is PostgresLikeError {
 /**
  * Constraint-specific messages. Matched against the raw error text, which
  * includes the constraint or index name for integrity violations.
+ *
+ * The fourth element, where an entry has one, is the FORM FIELD the refusal
+ * belongs on — see `AppError.field`. Most refusals are about the record rather
+ * than about one box, and those leave it off and stay a page-level message.
  */
-const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [RegExp, string, AppErrorKind]> = [
+const CONSTRAINT_MESSAGES: ReadonlyArray<
+  readonly [RegExp, string, AppErrorKind] | readonly [RegExp, string, AppErrorKind, string]
+> = [
   /*
    * Flexible pricing (WP5A).
    *
@@ -86,16 +108,46 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<readonly [RegExp, string, AppErrorKind]
     /vehicles_public_booking_daily_only/i,
     'This vehicle is hired by distance, and the public booking page can only quote a daily rate. Switch it to a daily rate, or leave it off the booking page.',
     'validation',
+    'publicBookingEnabled',
   ],
+  /*
+   * UAT-002 is this entry, and what it used to say.
+   *
+   * It read "Those pricing figures do not go together. Each pricing model uses
+   * only its own fields — a daily rate or a starting charge, not both." —
+   * printed at the top of the page, naming no field, in the vocabulary of the
+   * five-model architecture the owner has since withdrawn. Somebody meeting it
+   * had to work out which of four pricing boxes the database meant, in terms
+   * that no longer appear anywhere on their screen.
+   *
+   * It now names the field it is about, and says it in the words of the
+   * simplified configuration. It should be unreachable from the vehicle form,
+   * because a configuration is derived there rather than chosen — if it
+   * appears, something sent a shape the form cannot produce, and the sentence
+   * has to be good enough for that day too.
+   */
   [
     /vehicles_pricing_model_shape/i,
-    'Those pricing figures do not go together. Each pricing model uses only its own fields — a daily rate or a starting charge, not both.',
+    'The distance terms on this vehicle do not go together. Set the daily rate, then either leave distance unlimited or give both an allowance and a charge for each unit beyond it.',
     'validation',
+    'excessRate',
   ],
   [
     /rentals_pricing_model_shape/i,
-    'The agreed pricing on this contract does not add up. Each pricing model uses only its own fields — a daily rate or a starting charge, not both.',
+    'The agreed pricing on this contract does not add up. A hire is priced per day, with distance either unlimited or charged beyond its allowance.',
     'validation',
+  ],
+  /*
+   * The withdrawal guard (20261205100100). Raised when something tries to
+   * CREATE a vehicle or a booking on one of the two starting-charge models the
+   * owner withdrew. Existing contracts on those models are untouched, so the
+   * sentence has to be about what is being made, not about what exists.
+   */
+  [
+    /starting-charge pricing has been withdrawn/i,
+    'Starting-charge pricing has been withdrawn. Price this vehicle per day: distance is either unlimited, or charged beyond the allowance you set.',
+    'validation',
+    'dailyRate',
   ],
   /*
    * Booking requests (20261113100500).
@@ -723,13 +775,16 @@ export function toAppError(error: unknown): AppError {
       return new AppError(
         'conflict',
         `A vehicle with the registration plate ${plate} is already in your fleet.`,
-        { code, cause: error },
+        { code, field: 'registrationPlate', cause: error },
       )
     }
   }
 
-  for (const [pattern, message, kind] of CONSTRAINT_MESSAGES) {
-    if (pattern.test(raw)) return new AppError(kind, message, { code, cause: error })
+  for (const entry of CONSTRAINT_MESSAGES) {
+    const [pattern, message, kind] = entry
+    if (pattern.test(raw)) {
+      return new AppError(kind, message, { code, field: entry[3], cause: error })
+    }
   }
 
   const authText = code ? `${error.message} ${code}` : error.message
@@ -755,4 +810,21 @@ export function toAppError(error: unknown): AppError {
 /** Convenience for toasts and inline alerts. */
 export function toErrorMessage(error: unknown): string {
   return toAppError(error).message
+}
+
+/**
+ * A refusal, split into the field it belongs on and what to say there.
+ *
+ * UAT-002's remedy, in the form a form can use. `field` is undefined when the
+ * refusal is about the record rather than about one box — a lapsed
+ * subscription, a permission, a vehicle somebody else deleted — and those stay
+ * page-level messages, because putting them on a field would be a lie about
+ * where the problem is.
+ */
+export function toFieldError(error: unknown): {
+  field: string | undefined
+  message: string
+} {
+  const app = toAppError(error)
+  return { field: app.field, message: app.message }
 }

@@ -1,6 +1,8 @@
-import type { InputHTMLAttributes } from 'react'
+import { forwardRef, type InputHTMLAttributes } from 'react'
 
 import { cn } from '@/lib/utils/cn'
+
+import { useFieldControlProps } from './field-context'
 
 export type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role'>
 
@@ -11,15 +13,28 @@ export type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | '
  * association and the keyboard behaviour are the platform's, and only the
  * appearance is ours. A `div role="switch"` would have meant reimplementing all
  * three, and getting one of them subtly wrong.
+ *
+ * It takes its id and aria wiring from the surrounding `Field`, as every other
+ * control does. It did not, and so a switch inside a Field had a label
+ * pointing at nothing: the text was on screen, and clicking it did nothing,
+ * and a screen reader announced an unnamed checkbox. The platform's label
+ * association is only the platform's if the id is actually there.
  */
-export function Switch({ className, disabled, ...props }: SwitchProps) {
+export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
+  { className, disabled, id, ...props },
+  ref,
+) {
+  const { hasError: _hasError, ...aria } = useFieldControlProps(id)
+
   return (
     <span className={cn('relative inline-flex shrink-0 items-center', className)}>
       <input
+        ref={ref}
         type="checkbox"
         role="switch"
         disabled={disabled}
         className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+        {...aria}
         {...props}
       />
       <span
@@ -42,4 +57,4 @@ export function Switch({ className, disabled, ...props }: SwitchProps) {
       />
     </span>
   )
-}
+})

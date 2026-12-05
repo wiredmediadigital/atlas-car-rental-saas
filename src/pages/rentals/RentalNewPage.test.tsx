@@ -176,6 +176,121 @@ async function reachPricing(user: ReturnType<typeof userEvent.setup>, ...plates:
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 
+/**
+ * UAT-003, reproduced as the owner met it.
+ *
+ * WHY THESE FIXTURES ARE SHAPED LIKE THIS. Every other fixture in this file
+ * is an object literal cast through `as unknown as VehicleFleetEntry`, with
+ * all five pricing fields present — which is precisely why 5,228 tests passed
+ * while the product priced a $30 vehicle at nought. `public.vehicle_fleet`
+ * returned no `pricing_model`, `base_charge_minor`, `distance_rate_minor` or
+ * `included_distance` at all, and the cast asserted they were there.
+ *
+ * `BROKEN_ROW` is what the view actually returned. `OWNER_ROW` is DEMO-009 as
+ * the database holds it: $30 a day, daily model.
+ */
+const BROKEN_ROW = {
+  vehicle_id: 'car-broken',
+  make: 'Mazda',
+  model: 'Mazda3',
+  registration_plate: 'DEMO-BROKEN',
+  currency: 'USD',
+  daily_rate_minor: 3_000,
+  // pricing_model, base_charge_minor, distance_rate_minor and
+  // included_distance are absent, exactly as the view left them.
+} as unknown as VehicleFleetEntry
+
+const OWNER_ROW = {
+  vehicle_id: 'car-owner',
+  make: 'Mazda',
+  model: 'Mazda3',
+  registration_plate: 'DEMO-OWNER',
+  currency: 'USD',
+  pricing_model: 'daily',
+  daily_rate_minor: 3_000,
+  base_charge_minor: 0,
+  distance_rate_minor: 0,
+  included_distance: 0,
+} as unknown as VehicleFleetEntry
+
+describe('a vehicle whose pricing could not be read', () => {
+  it('refuses to quote it, instead of quoting nothing', async () => {
+    const user = userEvent.setup()
+    FLEET.push(BROKEN_ROW)
+    try {
+      await reachPricing(user, 'DEMO-BROKEN')
+
+      /*
+       * The defect was silence. The row had a $30 day rate; the normaliser
+       * cleared it because the model was missing, and a three-day booking
+       * persisted costing nothing.
+       */
+      /*
+       * The point is not that no nought appears anywhere — a cleared rate
+       * shows a subtotal of nothing, and that is honest. The point is that it
+       * is no longer SILENT: the desk is told why, on the step where they
+       * chose the vehicle, and the chosen-vehicle card refuses to describe a
+       * price it does not have.
+       */
+      expect(screen.getByText(/pricing could not be read/i)).toBeInTheDocument()
+      expect(screen.getByText('Pricing unavailable')).toBeInTheDocument()
+    } finally {
+      FLEET.pop()
+    }
+  })
+
+  it('will not let it be saved as a draft or confirmed', async () => {
+    const user = userEvent.setup()
+    FLEET.push(BROKEN_ROW)
+    try {
+      await reachPricing(user, 'DEMO-BROKEN')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+      // A draft that persists at nought is the defect too: RNT-2026-00010 is
+      // a draft.
+      expect(screen.getByRole('button', { name: /Save as draft/i })).toBeDisabled()
+      expect(screen.getByRole('button', { name: /Confirm reservation/i })).toBeDisabled()
+      expect(createRental).not.toHaveBeenCalled()
+    } finally {
+      FLEET.pop()
+    }
+  })
+})
+
+describe('the owner’s own figures', () => {
+  it('quotes $30 a day over three days, not nothing', async () => {
+    const user = userEvent.setup()
+    FLEET.push(OWNER_ROW)
+    try {
+      await reachPricing(user, 'DEMO-OWNER')
+
+      expect(screen.queryByText(/pricing could not be read/i)).not.toBeInTheDocument()
+      // The inherited rate is shown, which the owner reported missing.
+      expect(screen.getAllByText(/\$30\.00\/day/).length).toBeGreaterThan(0)
+    } finally {
+      FLEET.pop()
+    }
+  })
+
+  it('sends the inherited rate, so the rental cannot persist at nought', async () => {
+    const user = userEvent.setup()
+    FLEET.push(OWNER_ROW)
+    try {
+      await reachPricing(user, 'DEMO-OWNER')
+      await user.click(screen.getByRole('button', { name: 'Continue' }))
+      await user.click(screen.getByRole('button', { name: /Save as draft/i }))
+
+      expect(createRental).toHaveBeenCalledTimes(1)
+      const sent = state.created as Record<string, unknown>
+      // 3000 minor units, not 0. This is the figure RNT-2026-00010 lost.
+      expect(sent.dailyRateMinor).toBe(3_000)
+      expect(sent.pricingModel).toBe('daily')
+    } finally {
+      FLEET.pop()
+    }
+  })
+})
+
 describe('the pricing the wizard inherits', () => {
   it('shows the chosen vehicle own terms, not a form to retype them', async () => {
     const user = userEvent.setup()

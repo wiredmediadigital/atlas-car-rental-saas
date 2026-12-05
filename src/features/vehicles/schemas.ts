@@ -1,8 +1,11 @@
 import { z } from 'zod'
 
+import { isWithdrawnPricingModel, termsFromConfiguration } from '@/features/rentals/vehicle-pricing'
 import { isValidCurrencyCode, parseMoneyToMinor } from '@/lib/money/money'
 
 import { isPlausibleVin, modelYearRange, normalisePlate, normaliseVin } from './normalise'
+
+import type { RentalPricingModel } from '@/types/database'
 
 /**
  * Vehicle validation.
@@ -152,187 +155,223 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
         return Number(value)
       })
 
-  return z
-    .object({
-      make: z.string().trim().min(1, 'Enter the make.').max(60, 'That make is too long.'),
-      model: z.string().trim().min(1, 'Enter the model.').max(60, 'That model is too long.'),
-      modelYear: z
-        .string()
-        .trim()
-        .transform((value) => (value === '' ? null : value))
-        .nullable()
-        .refine((value) => value === null || /^\d{4}$/.test(value), 'Enter a four-digit year.')
-        .refine((value) => {
-          if (value === null) return true
-          const year = Number(value)
-          return year >= years.min && year <= years.max
-        }, `Enter a year between ${years.min} and ${years.max}.`)
-        .transform((value) => (value === null ? null : Number(value))),
+  return (
+    z
+      .object({
+        make: z.string().trim().min(1, 'Enter the make.').max(60, 'That make is too long.'),
+        model: z.string().trim().min(1, 'Enter the model.').max(60, 'That model is too long.'),
+        modelYear: z
+          .string()
+          .trim()
+          .transform((value) => (value === '' ? null : value))
+          .nullable()
+          .refine((value) => value === null || /^\d{4}$/.test(value), 'Enter a four-digit year.')
+          .refine((value) => {
+            if (value === null) return true
+            const year = Number(value)
+            return year >= years.min && year <= years.max
+          }, `Enter a year between ${years.min} and ${years.max}.`)
+          .transform((value) => (value === null ? null : Number(value))),
 
-      registrationPlate: z
-        .string()
-        .trim()
-        .min(1, 'Enter the registration plate.')
-        .max(24, 'That plate is too long.')
-        .transform(normalisePlate),
+        registrationPlate: z
+          .string()
+          .trim()
+          .min(1, 'Enter the registration plate.')
+          .max(24, 'That plate is too long.')
+          .transform(normalisePlate),
 
-      vin: z
-        .string()
-        .trim()
-        .transform((value) => (value === '' ? null : normaliseVin(value)))
-        .nullable()
-        .refine(
-          (value) => value === null || isPlausibleVin(value),
-          'A VIN uses letters and digits only, and never the letters I, O or Q.',
-        ),
+        vin: z
+          .string()
+          .trim()
+          .transform((value) => (value === '' ? null : normaliseVin(value)))
+          .nullable()
+          .refine(
+            (value) => value === null || isPlausibleVin(value),
+            'A VIN uses letters and digits only, and never the letters I, O or Q.',
+          ),
 
-      color: optionalText(40),
-      category: optionalText(60),
-      fuelType: z
-        .enum(['petrol', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'lpg', 'cng', 'other'])
-        .nullable(),
-      transmission: z.enum(['manual', 'automatic']).nullable(),
-      seats: optionalWholeNumber(99, 'Seats'),
+        color: optionalText(40),
+        category: optionalText(60),
+        fuelType: z
+          .enum(['petrol', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'lpg', 'cng', 'other'])
+          .nullable(),
+        transmission: z.enum(['manual', 'automatic']).nullable(),
+        seats: optionalWholeNumber(99, 'Seats'),
 
-      odometer: z
-        .string()
-        .trim()
-        .min(1, 'Enter the current odometer reading.')
-        .refine(
-          (value) => /^\d+$/.test(value),
-          'The odometer must be a whole number, with no sign.',
-        )
-        .refine((value) => Number(value) <= 9_999_999, 'That odometer reading looks too large.')
-        .transform(Number),
+        odometer: z
+          .string()
+          .trim()
+          .min(1, 'Enter the current odometer reading.')
+          .refine(
+            (value) => /^\d+$/.test(value),
+            'The odometer must be a whole number, with no sign.',
+          )
+          .refine((value) => Number(value) <= 9_999_999, 'That odometer reading looks too large.')
+          .transform(Number),
 
-      dailyRate,
-      currency: z.string().refine(isValidCurrencyCode, 'Choose a currency.'),
+        dailyRate,
+        currency: z.string().refine(isValidCurrencyCode, 'Choose a currency.'),
 
+        /*
+         * THE DISTANCE POLICY, which is all an agency now configures.
+         *
+         * WP5A shipped a five-model selector, and the owner withdrew it: a
+         * vehicle is hired per day, and what varies is distance. Three answers
+         * cover every arrangement this product supports —
+         *
+         *   unlimited              no distance charge, whatever is driven
+         *   an allowance of nought every unit driven is charged
+         *   an allowance of n      n a day, accumulated over the billable days,
+         *                          and only the excess is charged
+         *
+         * The stored `pricing_model` is DERIVED from these answers rather than
+         * chosen (see `pricingModelFor`). Nobody has to learn five model names
+         * to let a van carry 200 km a day, and a shape the database would refuse
+         * can no longer be assembled by hand, which is the defect behind
+         * UAT-001.
+         */
+        unlimitedDistance: z.boolean().default(true),
+        includedPerDay: distanceField('The included distance'),
+        excessRate: amountField('a distance rate', { blankIsZero: true }),
+
+        /*
+         * Historical compatibility, carried and never rewritten.
+         *
+         * The two starting-charge models are withdrawn from new configuration.
+         * A vehicle already on one keeps its agreed terms: these two fields
+         * carry them through the form untouched so that opening such a vehicle,
+         * correcting its colour and saving cannot convert its pricing behind the
+         * agency's back. Both are empty for every vehicle configured since.
+         *
+         * The form offers to convert one deliberately; nothing converts it
+         * silently. That is the whole difference between a withdrawal and a
+         * migration, and the owner asked for a withdrawal.
+         */
+        legacyPricingModel: z
+          .enum(['daily', 'base_distance', 'daily_distance', 'daily_included', 'base_included'])
+          .nullable()
+          .default(null),
+        legacyBaseCharge: amountField('a starting charge', { blankIsZero: true }),
+
+        /*
+         * Whether this car may be requested from the agency's public booking
+         * page. Off for every new vehicle: an agency that switches the page on
+         * chooses what appears on it, one car at a time, and nothing is
+         * published by a default somebody did not set.
+         */
+        /*
+         * Defaulted rather than required so a CSV import does not have to carry
+         * a column for it -- and the default is off, so importing a fleet never
+         * publishes one of its cars.
+         */
+        publicBookingEnabled: z.boolean().default(false),
+
+        insuranceExpiresOn: optionalDate,
+        inspectionExpiresOn: optionalDate,
+        registrationExpiresOn: optionalDate,
+
+        notes: optionalText(4000),
+      })
+      .superRefine((values, ctx) => {
+        // Mirrors the vehicles_acquisition_currency_required spirit: a plate must
+        // stay distinguishable once normalised.
+        if (values.registrationPlate.replace(/[^A-Z0-9]/g, '').length === 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['registrationPlate'],
+            message: 'A plate must contain at least one letter or digit.',
+          })
+        }
+
+        /*
+         * A vehicle carried on its original starting-charge terms is read-only
+         * here. The form shows those terms and offers to convert them; until
+         * somebody does, nothing about the distance policy is editable, so there
+         * is nothing to check.
+         */
+        if (isWithdrawnModel(values.legacyPricingModel)) return
+
+        /*
+         * THE DISTANCE POLICY HAS TO BE COMPLETE.
+         *
+         * UAT-002 is why each of these names a path. A vehicle configured to
+         * charge for distance with no rate against it looks, on every screen,
+         * exactly like one that bills for mileage — and bills nothing, every
+         * time, until somebody reconciles a month's takings and finds them
+         * short. The database refuses it; this says so on the box.
+         */
+        if (!values.unlimitedDistance && values.excessRate === 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['excessRate'],
+            message:
+              values.includedPerDay > 0
+                ? 'Enter what each unit beyond the allowance costs, or make distance unlimited.'
+                : 'Enter what each unit of distance costs, or make distance unlimited.',
+          })
+        }
+
+        /*
+         * A published vehicle must have a price. The booking page quotes from
+         * the daily rate, and a stranger shown a hire at nothing is worse than a
+         * vehicle that is simply not listed.
+         *
+         * A rate of zero is allowed OTHERWISE: a car being prepared, or one kept
+         * for the agency's own use, is a real thing to record. It is refused at
+         * the point it would become a price — here, and at the booking desk by
+         * `incompletePricingSource`.
+         */
+        if (values.publicBookingEnabled && values.dailyRate === 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['dailyRate'],
+            message:
+              'A vehicle on the public booking page needs a daily rate. Give it one, or take it off the page.',
+          })
+        }
+      })
       /*
-       * How this vehicle is hired. Per vehicle, deliberately: a fleet may run
-       * passenger cars on a daily rate and vans on distance at the same time,
-       * and an agency-wide setting would make that impossible.
+       * THE STORED COLUMNS, DERIVED.
        *
-       * Defaulted so an import without the column, and every vehicle that
-       * already exists, keeps the behaviour Pevvy has always had.
+       * The five pricing columns are what the database holds and what every
+       * consumer reads; they are no longer what anybody types. Deriving them
+       * here — through the same `termsFromConfiguration` the rental wizard and
+       * the public booking page use — is what makes a shape the constraint
+       * refuses unreachable from this form rather than merely discouraged.
        */
-      pricingModel: z
-        .enum(['daily', 'base_distance', 'daily_distance', 'daily_included', 'base_included'])
-        .default('daily'),
-      baseCharge: amountField('a starting charge', { blankIsZero: true }),
-      distanceRate: amountField('a distance rate', { blankIsZero: true }),
-      includedDistance: distanceField('The included distance'),
+      .transform((values) => {
+        const terms = isWithdrawnModel(values.legacyPricingModel)
+          ? {
+              pricingModel: values.legacyPricingModel,
+              dailyRateMinor: values.dailyRate,
+              baseChargeMinor: values.legacyBaseCharge,
+              distanceRateMinor: values.excessRate,
+              includedDistance: values.includedPerDay,
+            }
+          : termsFromConfiguration({
+              dailyRateMinor: values.dailyRate,
+              unlimitedDistance: values.unlimitedDistance,
+              includedPerDay: values.includedPerDay,
+              excessRateMinor: values.excessRate,
+            })
 
-      /*
-       * Whether this car may be requested from the agency's public booking
-       * page. Off for every new vehicle: an agency that switches the page on
-       * chooses what appears on it, one car at a time, and nothing is
-       * published by a default somebody did not set.
-       */
-      /*
-       * Defaulted rather than required so a CSV import does not have to carry
-       * a column for it -- and the default is off, so importing a fleet never
-       * publishes one of its cars.
-       */
-      publicBookingEnabled: z.boolean().default(false),
+        return {
+          ...values,
+          pricingModel: terms.pricingModel,
+          dailyRate: terms.dailyRateMinor,
+          baseCharge: terms.baseChargeMinor,
+          distanceRate: terms.distanceRateMinor,
+          includedDistance: terms.includedDistance,
+        }
+      })
+  )
+}
 
-      insuranceExpiresOn: optionalDate,
-      inspectionExpiresOn: optionalDate,
-      registrationExpiresOn: optionalDate,
-
-      notes: optionalText(4000),
-    })
-    .superRefine((values, ctx) => {
-      // Mirrors the vehicles_acquisition_currency_required spirit: a plate must
-      // stay distinguishable once normalised.
-      if (values.registrationPlate.replace(/[^A-Z0-9]/g, '').length === 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['registrationPlate'],
-          message: 'A plate must contain at least one letter or digit.',
-        })
-      }
-
-      /*
-       * The same rule as the vehicles_pricing_model_shape constraint, said
-       * here so the operator gets it on the field rather than as a database
-       * refusal. The constraint is the trust boundary; this is the manners.
-       *
-       * A model that charges for distance needs a rate: without one the
-       * vehicle would look like it bills for mileage and silently never would,
-       * which is the sort of thing nobody notices until the month's takings
-       * are short.
-       */
-      const uses = {
-        dailyRate:
-          values.pricingModel === 'daily' ||
-          values.pricingModel === 'daily_distance' ||
-          values.pricingModel === 'daily_included',
-        baseCharge:
-          values.pricingModel === 'base_distance' || values.pricingModel === 'base_included',
-        distanceRate: values.pricingModel !== 'daily',
-        includedDistance:
-          values.pricingModel === 'daily_included' || values.pricingModel === 'base_included',
-      }
-
-      if (!uses.dailyRate && values.dailyRate > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['dailyRate'],
-          message: 'This pricing model charges a starting amount, not a daily rate.',
-        })
-      }
-      if (!uses.baseCharge && values.baseCharge > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['baseCharge'],
-          message: 'This pricing model does not use a starting charge.',
-        })
-      }
-      if (!uses.distanceRate && values.distanceRate > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['distanceRate'],
-          message: 'This pricing model includes unlimited distance.',
-        })
-      }
-      if (!uses.includedDistance && values.includedDistance > 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['includedDistance'],
-          message: 'This pricing model has no included distance allowance.',
-        })
-      }
-      if (uses.distanceRate && values.distanceRate === 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['distanceRate'],
-          message: 'Enter the rate charged for each unit of distance.',
-        })
-      }
-      /*
-       * The booking page can only quote a daily rate, so publishing a vehicle
-       * hired by distance would advertise a price that is not its price. The
-       * database refuses it outright; this says so on the field instead of
-       * letting somebody submit and read a constraint violation.
-       */
-      if (values.publicBookingEnabled && values.pricingModel !== 'daily') {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['publicBookingEnabled'],
-          message:
-            'The public booking page can only quote a daily rate. Take this vehicle off the page, or price it per day.',
-        })
-      }
-
-      if (uses.baseCharge && values.baseCharge === 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['baseCharge'],
-          message: 'Enter the starting charge, or choose a daily pricing model.',
-        })
-      }
-    })
+/** A vehicle still carried on one of the two withdrawn starting-charge models. */
+function isWithdrawnModel(
+  model: RentalPricingModel | null,
+): model is 'base_distance' | 'base_included' {
+  return model !== null && isWithdrawnPricingModel(model)
 }
 
 export type VehicleFormInput = z.input<ReturnType<typeof buildVehicleSchema>>
@@ -353,10 +392,17 @@ export function emptyVehicleForm(currency: string): VehicleFormInput {
     seats: '',
     odometer: '0',
     dailyRate: '',
-    pricingModel: 'daily',
-    baseCharge: '',
-    distanceRate: '',
-    includedDistance: '',
+    /*
+     * Unlimited distance is the starting point, because it is the simplest
+     * true thing a new vehicle can say and the one most fleets want. An
+     * agency that charges for distance says so deliberately; nobody is given a
+     * distance charge they did not set.
+     */
+    unlimitedDistance: true,
+    includedPerDay: '',
+    excessRate: '',
+    legacyPricingModel: null,
+    legacyBaseCharge: '',
     currency,
     publicBookingEnabled: false,
     insuranceExpiresOn: '',

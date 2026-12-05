@@ -3,19 +3,25 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { paths, vehicleDetailPath } from '@/app/routes/paths'
-import { Alert, PageHeader, useToast } from '@/components/ui'
+import { PageHeader, useToast } from '@/components/ui'
 import { VehicleForm } from '@/features/vehicles/components/VehicleForm'
 import { useCreateVehicle } from '@/features/vehicles/queries'
 import type { VehicleFormValues } from '@/features/vehicles/schemas'
 import { useOrganization } from '@/features/workspace/workspace-context'
-import { toErrorMessage } from '@/lib/supabase/errors'
 
 export function VehicleNewPage() {
   const organization = useOrganization()
   const navigate = useNavigate()
   const toast = useToast()
   const create = useCreateVehicle()
-  const [error, setError] = useState<string | null>(null)
+  /*
+   * The refusal itself, not a sentence made from it.
+   *
+   * UAT-002: the form is the only thing that knows which box a constraint is
+   * about, so it is handed the error and decides between a field and a
+   * banner. See `VehicleForm`'s `submitError`.
+   */
+  const [error, setError] = useState<unknown>(null)
 
   const handleSubmit = (values: VehicleFormValues) => {
     setError(null)
@@ -25,7 +31,7 @@ export function VehicleNewPage() {
         // Straight to the new vehicle, where photos and documents are added.
         void navigate(vehicleDetailPath(vehicle.id), { replace: true })
       },
-      onError: (cause) => setError(toErrorMessage(cause)),
+      onError: (cause) => setError(cause),
     })
   }
 
@@ -47,12 +53,11 @@ export function VehicleNewPage() {
         description="Only the make, model, plate, rate and odometer are needed to start. Everything else can follow."
       />
 
-      {error ? <Alert tone="critical">{error}</Alert> : null}
-
       <VehicleForm
         currency={organization.default_currency}
         submitLabel="Add vehicle"
         isSubmitting={create.isPending}
+        submitError={error}
         onSubmit={handleSubmit}
         onCancel={() => void navigate(paths.vehicles)}
       />

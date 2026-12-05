@@ -38,7 +38,13 @@ import {
 } from '../../src/features/rentals/vehicle-pricing'
 import type { RentalPricingModel } from '../../src/types/database'
 
-import { TestDatabase, addMember, signUp } from './support/harness'
+import {
+  TestDatabase,
+  addMember,
+  isWithdrawnPricingModel,
+  signUp,
+  withHistoricalPricing,
+} from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -99,26 +105,37 @@ async function subscribe(orgId: string): Promise<void> {
   )
 }
 
+/**
+ * A vehicle, seeded the way one on a withdrawn arrangement would exist.
+ *
+ * `20261205100100` refuses a NEW starting-charge vehicle. These tests cover
+ * what an agency can still do with an agreement already written in one, so the
+ * two such models are seeded past the guard rather than pretended into
+ * existence through a workflow that would now refuse them.
+ */
 async function makeVehicle(t: Terms, odometer = 54_500): Promise<string> {
   seq += 1
-  const [row] = await db.sql<{ id: string }>(
-    `insert into public.vehicles
+  const insert = async () => {
+    const [row] = await db.sql<{ id: string }>(
+      `insert into public.vehicles
        (organization_id, make, model, registration_plate, currency, odometer,
         daily_rate_minor, pricing_model, base_charge_minor, distance_rate_minor, included_distance)
      values ($1,'Mazda','Mazda3',$2,'USD',$3,$4,$5::public.rental_pricing_model,$6,$7,$8)
      returning id`,
-    [
-      organizationId,
-      `WP5A-R${String(seq).padStart(4, '0')}`,
-      odometer,
-      t.dailyRateMinor ?? 0,
-      t.model,
-      t.baseChargeMinor ?? 0,
-      t.distanceRateMinor ?? 0,
-      t.includedDistance ?? 0,
-    ],
-  )
-  return row!.id
+      [
+        organizationId,
+        `WP5A-R${String(seq).padStart(4, '0')}`,
+        odometer,
+        t.dailyRateMinor ?? 0,
+        t.model,
+        t.baseChargeMinor ?? 0,
+        t.distanceRateMinor ?? 0,
+        t.includedDistance ?? 0,
+      ],
+    )
+    return row!.id
+  }
+  return isWithdrawnPricingModel(t.model) ? withHistoricalPricing(db, insert) : insert()
 }
 
 /**
@@ -145,9 +162,10 @@ async function book(args: {
   })
   const period = nextPeriod(args.days)
 
-  const rentalId = await db.asUser(args.asUserId ?? ownerId, async (session) => {
-    const [row] = await session.sql<{ id: string }>(
-      `insert into public.rentals
+  const insert = async () =>
+    db.asUser(args.asUserId ?? ownerId, async (session) => {
+      const [row] = await session.sql<{ id: string }>(
+        `insert into public.rentals
          (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency,
           daily_rate_minor, billable_days, deposit_minor, tax_rate_bps, tax_label,
           pricing_model, base_charge_minor, distance_rate_minor, included_distance,
@@ -155,24 +173,27 @@ async function book(args: {
        values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD',$6,$7,0,$8,'VAT',
                $9::public.rental_pricing_model,$10,$11,$12,'km',$13,'draft')
        returning id`,
-      [
-        organizationId,
-        args.vehicleId,
-        customerId,
-        period.startsAt,
-        period.endsAt,
-        normalised.dailyRateMinor,
-        args.days,
-        args.taxRateBps ?? 0,
-        normalised.pricingModel,
-        normalised.baseChargeMinor,
-        normalised.distanceRateMinor,
-        normalised.includedDistance,
-        args.estimatedDistance === undefined ? null : args.estimatedDistance,
-      ],
-    )
-    return row!.id
-  })
+        [
+          organizationId,
+          args.vehicleId,
+          customerId,
+          period.startsAt,
+          period.endsAt,
+          normalised.dailyRateMinor,
+          args.days,
+          args.taxRateBps ?? 0,
+          normalised.pricingModel,
+          normalised.baseChargeMinor,
+          normalised.distanceRateMinor,
+          normalised.includedDistance,
+          args.estimatedDistance === undefined ? null : args.estimatedDistance,
+        ],
+      )
+      return row!.id
+    })
+  const rentalId = isWithdrawnPricingModel(normalised.pricingModel)
+    ? await withHistoricalPricing(db, insert)
+    : await insert()
 
   // The hire charge, exactly as the wizard posts it: days at a rate, or one
   // starting charge written with a quantity of 1.

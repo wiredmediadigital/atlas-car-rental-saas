@@ -96,6 +96,15 @@ export function VehicleDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [isOdometerOpen, setIsOdometerOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /*
+   * The refusal from an edit, kept apart from `error` and unconverted.
+   *
+   * UAT-002: `error` is the page's banner, which is right for retiring,
+   * restoring and deleting — actions with no form behind them. A refused EDIT
+   * is about a box, and only the form knows which, so it gets the error
+   * itself. See `VehicleForm`'s `submitError`.
+   */
+  const [saveError, setSaveError] = useState<unknown>(null)
 
   const vehicleQuery = useVehicle(vehicleId)
   const usageQuery = useVehicleUsage(vehicleId)
@@ -151,12 +160,14 @@ export function VehicleDetailPage() {
 
   const handleUpdate = (values: VehicleFormValues) => {
     setError(null)
+    setSaveError(null)
     update.mutate(values, {
       onSuccess: () => {
         setIsEditing(false)
+        setSaveError(null)
         toast.success('Vehicle updated')
       },
-      onError: (cause) => setError(toErrorMessage(cause)),
+      onError: (cause) => setSaveError(cause),
     })
   }
 
@@ -494,6 +505,7 @@ export function VehicleDetailPage() {
             defaultValues={vehicleToFormInput(vehicle)}
             submitLabel="Save changes"
             isSubmitting={update.isPending}
+            submitError={saveError}
             onSubmit={handleUpdate}
             onCancel={() => setIsEditing(false)}
           />

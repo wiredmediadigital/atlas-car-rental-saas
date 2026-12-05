@@ -28,7 +28,12 @@ import {
 } from '../../src/features/rentals/distance-pricing'
 import type { RentalPricingModel } from '../../src/types/database'
 
-import { TestDatabase, signUp } from './support/harness'
+import {
+  TestDatabase,
+  isWithdrawnPricingModel,
+  signUp,
+  withHistoricalPricing,
+} from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -56,25 +61,36 @@ interface Terms {
   includedDistance?: number
 }
 
+/**
+ * Seeds a vehicle the way a contract signed before the withdrawal exists.
+ *
+ * `20261205100100` refuses a NEW vehicle on a starting-charge model. The two
+ * such models cannot be configured any more and these tests do not pretend
+ * otherwise — they cover what an agency can still DO with an agreement already
+ * written in one, which is everything.
+ */
 async function makeVehicle(t: Terms, orgId = organizationId): Promise<string> {
   seq += 1
-  const [row] = await db.sql<{ id: string }>(
-    `insert into public.vehicles
+  const insert = async () => {
+    const [row] = await db.sql<{ id: string }>(
+      `insert into public.vehicles
        (organization_id, make, model, registration_plate, currency, odometer,
         daily_rate_minor, pricing_model, base_charge_minor, distance_rate_minor, included_distance)
      values ($1,'Ford','Transit',$2,'USD',10000,$3,$4::public.rental_pricing_model,$5,$6,$7)
      returning id`,
-    [
-      orgId,
-      `WP5A-${String(seq).padStart(4, '0')}`,
-      t.dailyRateMinor ?? 0,
-      t.model,
-      t.baseChargeMinor ?? 0,
-      t.distanceRateMinor ?? 0,
-      t.includedDistance ?? 0,
-    ],
-  )
-  return row!.id
+      [
+        orgId,
+        `WP5A-${String(seq).padStart(4, '0')}`,
+        t.dailyRateMinor ?? 0,
+        t.model,
+        t.baseChargeMinor ?? 0,
+        t.distanceRateMinor ?? 0,
+        t.includedDistance ?? 0,
+      ],
+    )
+    return row!.id
+  }
+  return isWithdrawnPricingModel(t.model) ? withHistoricalPricing(db, insert) : insert()
 }
 
 async function makeRental(
@@ -97,8 +113,9 @@ async function makeRental(
   } = options
   const period = nextPeriod(days)
   seq += 1
-  const [row] = await db.sql<{ id: string }>(
-    `insert into public.rentals
+  const insert = async () => {
+    const [row] = await db.sql<{ id: string }>(
+      `insert into public.rentals
        (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
         daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
         pricing_model, base_charge_minor, distance_rate_minor, included_distance,
@@ -106,23 +123,25 @@ async function makeRental(
      values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD',$13::public.rental_status,
              $6,$7,0,0,$8::public.rental_pricing_model,$9,$10,$11,'km',$12)
      returning id`,
-    [
-      orgId,
-      vehicleId,
-      customer,
-      period.startsAt,
-      period.endsAt,
-      t.dailyRateMinor ?? 0,
-      days,
-      t.model,
-      t.baseChargeMinor ?? 0,
-      t.distanceRateMinor ?? 0,
-      t.includedDistance ?? 0,
-      estimate,
-      status,
-    ],
-  )
-  return row!.id
+      [
+        orgId,
+        vehicleId,
+        customer,
+        period.startsAt,
+        period.endsAt,
+        t.dailyRateMinor ?? 0,
+        days,
+        t.model,
+        t.baseChargeMinor ?? 0,
+        t.distanceRateMinor ?? 0,
+        t.includedDistance ?? 0,
+        estimate,
+        status,
+      ],
+    )
+    return row!.id
+  }
+  return isWithdrawnPricingModel(t.model) ? withHistoricalPricing(db, insert) : insert()
 }
 
 /** Takes the vehicle out and brings it back, as a real signed-in member. */
@@ -848,7 +867,7 @@ describe('tenant isolation', () => {
       expect(charges!.n).toBe(0)
 
       const [fleet] = await s.sql<{ n: number }>(
-        `select count(*)::int as n from public.vehicle_fleet_pricing where organization_id = $1`,
+        `select count(*)::int as n from public.vehicle_fleet where organization_id = $1`,
         [organizationId],
       )
       expect(fleet!.n).toBe(0)
@@ -858,9 +877,18 @@ describe('tenant isolation', () => {
     expect(otherOrganizationId).toBeTruthy()
   })
 
+  /*
+   * These three used to name `public.vehicle_fleet_pricing`, a second
+   * projection `20261202100100` added and nothing ever read.
+   * `20261205100000` dropped it — two views over one table with different
+   * pricing fields is the defect (MP-016), not the cure — and they now name
+   * the one read model the application actually reads. What they assert is
+   * unchanged: the pricing a fleet row carries is scoped to the agency
+   * reading it, and `anon` has nothing.
+   */
   it('gives anon nothing on the priced fleet view', async () => {
     const [row] = await db.sql<{ held: boolean }>(
-      `select has_table_privilege('anon','public.vehicle_fleet_pricing','SELECT') as held`,
+      `select has_table_privilege('anon','public.vehicle_fleet','SELECT') as held`,
     )
     expect(row!.held).toBe(false)
   })
@@ -868,7 +896,7 @@ describe('tenant isolation', () => {
   it('gives authenticated select and nothing more', async () => {
     const rows = await db.sql<{ privilege: string; held: boolean }>(
       `select p as privilege,
-              has_table_privilege('authenticated','public.vehicle_fleet_pricing', p) as held
+              has_table_privilege('authenticated','public.vehicle_fleet', p) as held
          from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p`,
     )
     for (const row of rows) {
@@ -1046,12 +1074,20 @@ describe('pricing authorization and public booking containment', () => {
       vehicleId,
     ])
 
-    // This used to require taking the car off the page first, repricing it,
-    // and putting it back. The page can quote it either way now.
+    /*
+     * This used to require taking the car off the page first, repricing it,
+     * and putting it back. The page can quote it either way now.
+     *
+     * The model here was `base_distance` until 2026-12-05, when starting
+     * charges were withdrawn from new configuration (20261205100100). A
+     * vehicle on the page may still be moved onto a usage arrangement, and a
+     * usage arrangement is now a daily rate with distance charged on top —
+     * which is what this asserts. The capability is the same one; only the
+     * shape it is expressed in changed.
+     */
     await db.sql(
       `update public.vehicles
-          set pricing_model = 'base_distance', daily_rate_minor = 0,
-              base_charge_minor = 2500, distance_rate_minor = 109
+          set pricing_model = 'daily_distance', distance_rate_minor = 109
         where id = $1`,
       [vehicleId],
     )
@@ -1059,7 +1095,7 @@ describe('pricing authorization and public booking containment', () => {
       `select pricing_model, public_booking_enabled from public.vehicles where id = $1`,
       [vehicleId],
     )
-    expect(row!.pricing_model).toBe('base_distance')
+    expect(row!.pricing_model).toBe('daily_distance')
     expect(row!.public_booking_enabled).toBe(true)
   })
 

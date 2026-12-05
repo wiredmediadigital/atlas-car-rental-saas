@@ -11,7 +11,6 @@ import {
   distancePosition,
   isRentalPricingModel,
   pricingModelUses,
-  suggestedPricingModel,
   timeChargeMinor,
   type DistancePricingTerms,
 } from './distance-pricing'
@@ -251,33 +250,6 @@ describe('distancePosition', () => {
     const position = distancePosition({ terms: usage, billableDays: 3, unit: 'mi' })
     expect(position.allowance).toBe(600)
     expect(position.unit).toBe('mi')
-  })
-})
-
-describe('suggestedPricingModel', () => {
-  it('suggests a one-charge model for a moving truck', () => {
-    expect(suggestedPricingModel('Moving truck')).toBe('base_included')
-    expect(suggestedPricingModel('Box van')).toBe('base_included')
-  })
-
-  it('suggests distance pricing for commercial vehicles', () => {
-    expect(suggestedPricingModel('Cargo van')).toBe('daily_included')
-    expect(suggestedPricingModel('Pickup')).toBe('daily_included')
-    expect(suggestedPricingModel('Tipper truck')).toBe('base_distance')
-  })
-
-  it('leaves passenger categories on the daily model', () => {
-    expect(suggestedPricingModel('Economy')).toBe('daily')
-    expect(suggestedPricingModel('SUV')).toBe('daily')
-    expect(suggestedPricingModel('Luxury saloon')).toBe('daily')
-  })
-
-  it('shrugs at a category it does not recognise', () => {
-    // A wrong guess the operator has to undo is worse than no guess.
-    expect(suggestedPricingModel('Fleet group 7')).toBeNull()
-    expect(suggestedPricingModel('')).toBeNull()
-    expect(suggestedPricingModel(null)).toBeNull()
-    expect(suggestedPricingModel(undefined)).toBeNull()
   })
 })
 

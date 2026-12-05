@@ -43,6 +43,7 @@ import {
 } from '@/features/rentals/distance-pricing'
 import {
   PRICING_MODEL_EXPLANATIONS,
+  incompletePricingSource,
   inheritedPricingTerms,
   normalisePricingTerms,
   pricingTermsDiffer,
@@ -204,6 +205,12 @@ export function RentalNewPage() {
   const [pricingModel, setPricingModel] = useState<RentalPricingModel>('daily')
   const [estimatedDistance, setEstimatedDistance] = useState('')
   const [pricedFromVehicleId, setPricedFromVehicleId] = useState<string | null>(null)
+  /*
+   * Why the chosen vehicle cannot be quoted, when it cannot. Held in state
+   * rather than derived, because the reason comes from the row that was read
+   * and the row is not kept once the fields are loaded.
+   */
+  const [pricingProblem, setPricingProblem] = useState<string | null>(null)
   const [isNegotiating, setIsNegotiating] = useState(false)
   const [vehicleAwaitingConfirmation, setVehicleAwaitingConfirmation] =
     useState<VehicleFleetEntry | null>(null)
@@ -241,6 +248,24 @@ export function RentalNewPage() {
    * agreed.
    */
   const loadVehiclePricing = (source: VehicleFleetEntry) => {
+    /*
+     * A vehicle whose pricing cannot be read is refused here, not priced at
+     * nought. This is the correction to the defect that produced a $0 rental
+     * from a $30 vehicle: the row arrived without `pricing_model`, the
+     * normaliser cleared the day rate, and nobody was told.
+     */
+    const problem = incompletePricingSource(source)
+    if (problem !== null) {
+      setPricingProblem(problem)
+      setPricingModel('daily')
+      setDailyRate('')
+      setBaseCharge('')
+      setDistanceRate('')
+      setIncludedDistance('')
+      return
+    }
+    setPricingProblem(null)
+
     const inherited = inheritedPricingTerms(source)
     setPricingModel(inherited.pricingModel)
     setDailyRate(
@@ -294,7 +319,13 @@ export function RentalNewPage() {
   const uses = pricingModelUses(pricingModel)
 
   /** The vehicle's own price list, for comparison and for resetting back to. */
-  const vehicleTerms = useMemo(() => (vehicle ? inheritedPricingTerms(vehicle) : null), [vehicle])
+  // Null when the vehicle cannot be priced at all, so the summary says why
+  // rather than showing a confident set of zeros.
+  const vehicleTerms = useMemo(
+    () =>
+      vehicle && incompletePricingSource(vehicle) === null ? inheritedPricingTerms(vehicle) : null,
+    [vehicle],
+  )
   const canNegotiate = usePermission('rentals.negotiate_pricing')
   const isNegotiated = vehicleTerms !== null && pricingTermsDiffer(terms, vehicleTerms)
 
@@ -777,6 +808,17 @@ export function RentalNewPage() {
               />
               <CardBody className="space-y-4">
                 {/*
+                  A vehicle whose pricing could not be read is said so here,
+                  on the step where the desk chose it, rather than left to
+                  surface as a quote of nothing three steps later.
+                */}
+                {pricingProblem !== null ? (
+                  <Alert tone="critical" title="This vehicle cannot be priced">
+                    {pricingProblem}
+                  </Alert>
+                ) : null}
+
+                {/*
                   WHAT THE VEHICLE COSTS IS SHOWN, NOT RETYPED.
 
                   Pricing is configured once, on the vehicle. The desk reads
@@ -1089,6 +1131,12 @@ export function RentalNewPage() {
                   </Alert>
                 ) : null}
 
+                {pricingProblem !== null ? (
+                  <Alert tone="critical" title="This vehicle cannot be priced">
+                    {pricingProblem}
+                  </Alert>
+                ) : null}
+
                 {estimateMissing ? (
                   <Alert tone="critical" title="This hire needs an estimated distance">
                     A hire priced on a daily rate plus distance bills the estimate with the
@@ -1120,6 +1168,7 @@ export function RentalNewPage() {
                 <Button
                   variant="secondary"
                   onClick={() => void submit(false)}
+                  disabled={pricingProblem !== null}
                   isLoading={createRental.isPending}
                 >
                   Save as draft
@@ -1127,7 +1176,7 @@ export function RentalNewPage() {
                 <Button
                   variant="primary"
                   leadingIcon={<Check />}
-                  disabled={estimateMissing}
+                  disabled={estimateMissing || pricingProblem !== null}
                   onClick={() => void submit(true)}
                   isLoading={createRental.isPending}
                 >
@@ -1208,9 +1257,13 @@ export function RentalNewPage() {
                   {vehicle.registration_plate}
                 </p>
                 <p className="text-ink-muted text-[0.75rem]">
-                  {describePricing(inheritedPricingTerms(vehicle), distanceUnit, (minor) =>
-                    formatMoney(minor, vehicle.currency, { locale }),
-                  )}
+                  {/* `vehicleTerms` is null when the row could not be priced, so
+                      the card says so rather than rendering a confident nought. */}
+                  {vehicleTerms === null
+                    ? 'Pricing unavailable'
+                    : describePricing(vehicleTerms, distanceUnit, (minor) =>
+                        formatMoney(minor, vehicle.currency, { locale }),
+                      )}
                 </p>
               </CardBody>
             </Card>
