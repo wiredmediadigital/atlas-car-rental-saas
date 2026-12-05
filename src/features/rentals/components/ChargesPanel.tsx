@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/money/money'
 import type { RentalLineItem, RentalLineItemWithDeposit } from '@/types/database'
 import { cn } from '@/lib/utils/cn'
 
+import { describeChargeLine } from '../charge-description'
 import { CHARGE_KIND_LABELS } from '../pricing'
 
 export interface ChargesPanelProps {
@@ -140,7 +141,7 @@ export function ChargesPanel({
                     reversal ? 'text-ink-subtle line-through' : 'text-ink',
                   )}
                 >
-                  {line.description}
+                  {describeChargeLine(line, currency)}
                 </p>
                 <p className="text-ink-subtle text-[0.6875rem]">
                   {CHARGE_KIND_LABELS[line.kind]}
@@ -166,7 +167,7 @@ export function ChargesPanel({
                   variant="ghost"
                   size="sm"
                   onClick={() => startReversal(line)}
-                  aria-label={`Reverse ${line.description}`}
+                  aria-label={`Reverse ${describeChargeLine(line, currency)}`}
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
                 </Button>
@@ -178,7 +179,7 @@ export function ChargesPanel({
                   size="sm"
                   isLoading={isRemoving}
                   onClick={() => onRemove(line.id)}
-                  aria-label={`Remove ${line.description}`}
+                  aria-label={`Remove ${describeChargeLine(line, currency)}`}
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
                 </Button>

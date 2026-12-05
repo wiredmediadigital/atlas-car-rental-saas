@@ -6,6 +6,7 @@ import { formatDate, formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import type { ContractSnapshot } from '@/types/database'
 
+import { describeChargeLine } from './charge-description'
 import { describePricing, usageCaveat } from './distance-pricing'
 import { CHARGE_KIND_LABELS, formatTaxRate } from './pricing'
 
@@ -423,7 +424,9 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
           {pricing.line_items.map((line, index) => (
             <View key={`${line.kind}-${index}`} style={styles.tableRow}>
               <Text style={styles.cellKind}>{CHARGE_KIND_LABELS[line.kind]}</Text>
-              <Text style={styles.cellDescription}>{line.description}</Text>
+              <Text style={styles.cellDescription}>
+                {describeChargeLine(line, pricing.currency)}
+              </Text>
               <Text style={styles.cellQuantity}>{line.quantity}</Text>
               <Text style={styles.cellAmount}>{cash(line.amount_minor)}</Text>
             </View>

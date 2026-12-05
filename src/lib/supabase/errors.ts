@@ -587,6 +587,116 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
     'conflict',
   ],
 
+  /*
+   * ASSIGNING MONEY ON ACCOUNT (20261203100100, 20261115100500). MP-022.
+   *
+   * Every refusal below is raised with errcode 23514 and is already a sentence
+   * written for the desk, several of them carrying the figure that matters.
+   * Without these entries the generic 23514 fallback answered ALL of them with
+   * "some of the values entered are not valid. Check the highlighted fields."
+   * -- which named no field, because in most of these cases no field is at
+   * fault, and sent an operator to correct a form that was already correct.
+   *
+   * That is the half of MP-022 the owner actually saw. The other half, the
+   * reason the attempt was refused at all, is the account balance.
+   */
+  [
+    /nothing is held on this customer's account in/i,
+    'There is nothing left on this customer’s account in this currency. The money that arrived has already been applied to a booking or paid back out — open the customer’s payments to see where it went.',
+    'conflict',
+    'amount',
+  ],
+  [
+    /is held on this customer's account/i,
+    'That is more than this customer’s account still holds. Lower the amount, or check the customer’s payments to see what has already been applied.',
+    'validation',
+    'amount',
+  ],
+  [
+    /of that payment is still unallocated/i,
+    'That is more of this payment than is still unassigned. Lower the amount.',
+    'validation',
+    'amount',
+  ],
+  [
+    /is still owing on that invoice/i,
+    'That is more than this booking still owes. Lower the amount, or choose another booking.',
+    'validation',
+    'amount',
+  ],
+  [
+    /an allocation must be for a positive amount/i,
+    'Enter an amount above zero. Assigning nothing records nothing.',
+    'validation',
+    'amount',
+  ],
+  [
+    /that payment came from a different customer/i,
+    'That booking belongs to a different customer. Money can only be assigned to the bookings of the customer who paid it.',
+    'conflict',
+    'invoice',
+  ],
+  [
+    /that booking belongs to somebody else/i,
+    'That booking belongs to a different customer. Money can only be assigned to the bookings of the customer who paid it.',
+    'conflict',
+    'invoice',
+  ],
+  [
+    /that payment is already against a booking/i,
+    'This payment is already against a booking, so there is nothing left to decide. Assigning is for money held on the customer’s account.',
+    'conflict',
+  ],
+  [
+    /a deposit is not settlement/i,
+    'A deposit is the customer’s money being held, not payment for the hire. Apply it on the booking instead.',
+    'conflict',
+  ],
+  [
+    /only money received can be allocated/i,
+    'That is a refund going out, not money received. Only money received can be assigned to a booking.',
+    'conflict',
+  ],
+  [
+    /a voided payment cannot be allocated/i,
+    'This payment was voided, so it can no longer be assigned.',
+    'conflict',
+  ],
+  [
+    /only an issued invoice can be paid/i,
+    'That invoice has not been issued, or has been cancelled. Issue the invoice on the booking first.',
+    'conflict',
+    'invoice',
+  ],
+  [
+    /a credit note is not paid/i,
+    'That document is a credit note. It reduces what is owed rather than being paid.',
+    'conflict',
+    'invoice',
+  ],
+  [
+    /that payment and that invoice belong to different agencies/i,
+    'That payment and that invoice belong to different agencies.',
+    'conflict',
+  ],
+  [
+    /money cannot be moved between currencies/i,
+    'That booking is in a different currency. Money cannot be moved between currencies here.',
+    'conflict',
+    'invoice',
+  ],
+  [
+    /a reversal cannot itself be reversed/i,
+    'This row is already a reversal, so it cannot be reversed again. Assign the money afresh instead.',
+    'conflict',
+  ],
+  [
+    /reversing an allocation requires a reason/i,
+    'Say why this assignment is being undone. The reason is kept with the record.',
+    'validation',
+    'reason',
+  ],
+
   // A return is recorded once. Repeating the check-in with different readings
   // is refused rather than silently overwriting the first return.
   [

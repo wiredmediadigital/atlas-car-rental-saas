@@ -1507,9 +1507,15 @@ type CustomerPaymentLedgerRow = {
   rental_status: RentalStatus | null
 }
 
-/** How much of a payment is still looking for an invoice. */
+/**
+ * How much of a payment is still looking for an invoice.
+ *
+ * `spent_elsewhere` is nothing allocated and nothing left to allocate: the
+ * money arrived on the account and went out another way — applied to a
+ * booking, paid back, moved. See MP-022.
+ */
 export type PaymentAllocationStatus =
-  'void' | 'not_allocatable' | 'unallocated' | 'part_allocated' | 'allocated'
+  'void' | 'not_allocatable' | 'unallocated' | 'part_allocated' | 'allocated' | 'spent_elsewhere'
 
 /**
  * Every payment the agency has taken — see payment_ledger.
@@ -1541,6 +1547,12 @@ type PaymentLedgerRow = {
   settles_line_item_id: string | null
   allocated_minor: number
   unallocated_minor: number
+  /**
+   * What may actually be assigned: the lower of what is unallocated and what
+   * the customer's account still holds. Not the same figure as
+   * `unallocated_minor` once money has left the account another way.
+   */
+  allocatable_minor: number
   /** Whether `payment_allocate` would accept this payment at all. */
   is_allocatable: boolean
   allocation_status: PaymentAllocationStatus

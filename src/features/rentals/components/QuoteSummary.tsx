@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
 
+import { describeChargeLine } from '../charge-description'
 import { CHARGE_KIND_LABELS, formatTaxRate, type Quote } from '../pricing'
 
 export interface QuoteSummaryProps {
@@ -33,13 +34,28 @@ export function QuoteSummary({
 }: QuoteSummaryProps) {
   const cash = (minor: number) => formatMoney(minor, quote.currency, { locale })
 
+  /*
+   * A quote line is the same charge the ledger will hold, in camelCase. The
+   * distance rate on it is in minor units, so it goes through the same
+   * rewriting as every other rendering of a charge (MP-023).
+   */
+  const shown = (line: Quote['lines'][number]) =>
+    describeChargeLine(
+      {
+        kind: line.kind,
+        description: line.description,
+        unit_amount_minor: line.unitAmountMinor,
+      },
+      quote.currency,
+    )
+
   return (
     <div className="space-y-3">
       <ul className="divide-line divide-y">
         {quote.lines.map((line, index) => (
           <li key={`${line.kind}-${index}`} className="flex items-center gap-3 py-2">
             <div className="min-w-0 flex-1">
-              <p className="text-ink truncate text-[0.8125rem]">{line.description}</p>
+              <p className="text-ink truncate text-[0.8125rem]">{shown(line)}</p>
               <p className="text-ink-subtle text-[0.6875rem]">
                 {CHARGE_KIND_LABELS[line.kind]}
                 {line.quantity !== 1 ? ` · ${line.quantity} × ${cash(line.unitAmountMinor)}` : ''}
@@ -54,7 +70,7 @@ export function QuoteSummary({
                 variant="ghost"
                 size="sm"
                 onClick={() => onRemoveLine(index)}
-                aria-label={`Remove ${line.description}`}
+                aria-label={`Remove ${shown(line)}`}
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
               </Button>

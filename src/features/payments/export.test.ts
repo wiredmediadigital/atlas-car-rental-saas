@@ -55,6 +55,7 @@ function payment(overrides: Partial<PaymentLedgerEntry> = {}): PaymentLedgerEntr
     settles_line_item_id: null,
     allocated_minor: 0,
     unallocated_minor: 123_456,
+    allocatable_minor: 123_456,
     is_allocatable: true,
     allocation_status: 'unallocated',
     recorded_by: null,

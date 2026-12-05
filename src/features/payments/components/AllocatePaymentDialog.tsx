@@ -12,7 +12,7 @@ import {
   useToast,
 } from '@/components/ui'
 import { formatMoney, minorToDecimalString, parseMoneyToMinor } from '@/lib/money/money'
-import { toErrorMessage } from '@/lib/supabase/errors'
+import { toFieldError } from '@/lib/supabase/errors'
 import type { PaymentLedgerEntry } from '@/types/database'
 
 import { useAllocatableInvoices, useAllocatePayment } from '../queries'
@@ -28,10 +28,18 @@ import { useAllocatableInvoices, useAllocatePayment } from '../queries'
  *
  * TWO THINGS THE SCREEN REFUSES TO GUESS.
  *
- * The amount defaults to whichever is smaller — what is left of the payment,
- * or what the booking still owes — because every other default overpays
+ * The amount defaults to whichever is smaller — what the account can still
+ * spend, or what the booking still owes — because every other default overpays
  * something. The operator can lower it; they cannot raise it past either
  * ceiling, and the database refuses it anyway if they find a way.
+ *
+ * WHAT THE PAYMENT CAN SPEND IS NOT WHAT IT HAS (MP-022). Allocating moves
+ * money off the CUSTOMER'S ACCOUNT, and money leaves that account by paths
+ * that write no allocation row — applied to a booking, paid back out, moved.
+ * A payment can therefore read "fully unassigned" while the account holds
+ * nothing. `allocatable_minor` is the figure the database will actually
+ * honour; `unallocated_minor` is still shown, because it is still true and
+ * the difference between the two is the thing worth explaining.
  *
  * And the key is minted per ATTEMPT, not per dialog. Retrying after a lost
  * response must return the allocation the first attempt made rather than make
@@ -55,6 +63,11 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
 
   const currency = payment?.currency ?? 'USD'
   const unallocated = payment?.unallocated_minor ?? 0
+  const spendable = payment?.allocatable_minor ?? 0
+
+  // Nothing was assigned, and there is nothing to assign: the money went out
+  // another way. Worth saying outright rather than leaving a dead button.
+  const spentElsewhere = payment !== null && unallocated > 0 && spendable === 0
 
   const options = useMemo(
     () => (invoices.data ?? []).filter((row) => row.invoice_id !== null),
@@ -66,7 +79,7 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
   // Whichever ceiling is lower. Neither is a suggestion: the database holds
   // both, and the form holding them too is what keeps the operator from
   // typing a figure that will be refused after they have committed to it.
-  const ceiling = chosen ? Math.min(unallocated, chosen.balance_due_minor) : unallocated
+  const ceiling = chosen ? Math.min(spendable, chosen.balance_due_minor) : spendable
 
   const effective = touched ? amount : ceiling > 0 ? minorToDecimalString(ceiling, currency) : ''
   const parsed = parseMoneyToMinor(effective, currency)
@@ -75,8 +88,8 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
     if (!chosen) return 'Choose the booking this payment settles.'
     if (parsed === null) return 'Enter an amount.'
     if (parsed <= 0) return 'An allocation of nothing says nothing. Enter an amount above zero.'
-    if (parsed > unallocated) {
-      return `Only ${formatMoney(unallocated, currency)} of this payment is still unassigned.`
+    if (parsed > spendable) {
+      return `Only ${formatMoney(spendable, currency)} of this payment can still be assigned — that is what the customer’s account holds.`
     }
     if (parsed > chosen.balance_due_minor) {
       return `That booking only owes ${formatMoney(chosen.balance_due_minor, currency)}.`
@@ -87,15 +100,30 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
     return null
   })()
 
+  /*
+   * A refusal from the database, kept where it can be acted on.
+   *
+   * It used to go only to a toast, flattened by the generic 23514 fallback
+   * into "some of the values entered are not valid. Check the highlighted
+   * fields." Nothing was highlighted, because nothing in the form was wrong.
+   * `toFieldError` reads the field the message belongs to, so the amount
+   * lands on the amount and the booking on the booking — and a refusal that
+   * belongs to neither is shown above both rather than attached to one at
+   * random.
+   */
+  const [refusal, setRefusal] = useState<{ field?: string; message: string } | null>(null)
+
   const close = () => {
     setInvoiceId('')
     setAmount('')
     setTouched(false)
+    setRefusal(null)
     onClose()
   }
 
   const submit = async () => {
     if (problem !== null || !chosen || parsed === null) return
+    setRefusal(null)
     try {
       await allocate.mutateAsync({
         paymentId: payment!.id,
@@ -109,7 +137,9 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
       )
       close()
     } catch (error) {
-      toast.error('Could not allocate that payment', toErrorMessage(error))
+      const { field, message } = toFieldError(error)
+      setRefusal({ field, message })
+      toast.error('Could not allocate that payment', message)
     }
   }
 
@@ -119,7 +149,7 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
         title="Assign this payment"
         description={
           payment
-            ? `${formatMoney(payment.amount_minor, currency)} from ${payment.customer_name ?? 'this customer'}, ${formatMoney(unallocated, currency)} still unassigned.`
+            ? `${formatMoney(payment.amount_minor, currency)} from ${payment.customer_name ?? 'this customer'}, ${formatMoney(spendable, currency)} available to assign.`
             : undefined
         }
         size="lg"
@@ -130,7 +160,7 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
             </Button>
             <Button
               onClick={() => void submit()}
-              disabled={problem !== null}
+              disabled={problem !== null || spentElsewhere}
               isLoading={allocate.isPending}
             >
               Assign
@@ -141,6 +171,20 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
         <div className="space-y-4">
           {invoices.isPending ? <Spinner label="Loading this customer's bookings" /> : null}
 
+          {spentElsewhere ? (
+            <Alert tone="caution" title="There is nothing left to assign">
+              {formatMoney(unallocated, currency)} of this payment was never assigned to an invoice,
+              but the customer’s account no longer holds it: the money has been applied to a
+              booking, paid back out, or moved. Open this customer’s payments to see where it went.
+            </Alert>
+          ) : null}
+
+          {refusal !== null && refusal.field === undefined ? (
+            <Alert tone="caution" title="Could not assign this payment">
+              {refusal.message}
+            </Alert>
+          ) : null}
+
           {!invoices.isPending && options.length === 0 ? (
             <Alert tone="info" title="Nothing to assign this to">
               This customer has no invoiced booking with a balance outstanding. Raise the invoice on
@@ -150,7 +194,11 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
 
           {options.length > 0 ? (
             <>
-              <Field label="Booking" id="allocate-invoice">
+              <Field
+                label="Booking"
+                id="allocate-invoice"
+                error={refusal?.field === 'invoice' ? refusal.message : undefined}
+              >
                 <Select
                   value={invoiceId}
                   onChange={(event) => {
@@ -170,9 +218,10 @@ export function AllocatePaymentDialog({ payment, onClose }: AllocatePaymentDialo
               <Field
                 label="Amount"
                 id="allocate-amount"
+                error={refusal?.field === 'amount' ? refusal.message : undefined}
                 hint={
                   chosen
-                    ? `At most ${formatMoney(ceiling, currency)} — the lower of what is left of this payment and what the booking owes.`
+                    ? `At most ${formatMoney(ceiling, currency)} — the lower of what this customer’s account still holds and what the booking owes.`
                     : undefined
                 }
               >

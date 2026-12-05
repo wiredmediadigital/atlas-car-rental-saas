@@ -56,6 +56,7 @@ const PAYMENT: PaymentLedgerEntry = {
   settles_line_item_id: null,
   allocated_minor: 0,
   unallocated_minor: 30_000,
+  allocatable_minor: 30_000,
   is_allocatable: true,
   allocation_status: 'unallocated',
   recorded_by: null,

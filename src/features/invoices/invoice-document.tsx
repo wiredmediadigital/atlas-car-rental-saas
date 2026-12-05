@@ -3,6 +3,7 @@ import { Document, Font, Page, StyleSheet, Text, View } from '@react-pdf/rendere
 import { formatDate, formatDateTime, type DateDisplayOptions } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 
+import { describeChargeLine } from '../rentals/charge-description'
 import { CHARGE_KIND_LABELS, formatTaxRate } from '../rentals/pricing'
 import {
   chargeLines,
@@ -318,7 +319,7 @@ export function InvoiceDocument({
           <View key={index} style={styles.tableRow}>
             <Text style={styles.cellKind}>{kindLabel(line.kind)}</Text>
             <View style={styles.cellDescription}>
-              <Text>{line.description ?? kindLabel(line.kind)}</Text>
+              <Text>{describeChargeLine(line, currency) ?? kindLabel(line.kind)}</Text>
               {/*
                 A reversal is shown as a reversal rather than netted away. A
                 document that silently drops a corrected charge hides the
