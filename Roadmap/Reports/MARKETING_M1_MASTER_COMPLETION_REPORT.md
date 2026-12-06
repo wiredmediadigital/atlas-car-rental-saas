@@ -17,7 +17,8 @@ This is a local implementation handover. It is not production readiness, visual 
 
 - Branch: `marketing/m1-priority-country-pages`
 - Worktree: `E:\pevvy-car-rental-saas-main\.superpowers\worktrees\marketing-m1-priority-country-pages`
-- M1 implementation commit: recorded in the final Git handover after commit.
+- M1 implementation commit: `748b0825aed34b5136350f9f1f7125326c078552`
+- Changed files in the M1 implementation commit: `18`
 - Push/PR: not performed, as required by the M1 prompt.
 
 ## Country implementation matrix
@@ -77,7 +78,7 @@ The visual evidence report records an explicit limitation: browser screenshot au
 
 ## Files and handover
 
-The implementation includes priority content, preview resolver/path helpers, directory and preview pages, focused tests, optional header/footer preview integration, the authoritative M1 prompt, roadmap updates, and the three required M1 reports. The exact changed-file count and final commit SHA are recorded after the implementation commit.
+The implementation includes priority content, preview resolver/path helpers, directory and preview pages, focused tests, optional header/footer preview integration, the authoritative M1 prompt, roadmap updates, and the three required M1 reports. The implementation commit is `748b0825aed34b5136350f9f1f7125326c078552` and contains 18 changed files.
 
 ## Remaining dependencies and next action
 

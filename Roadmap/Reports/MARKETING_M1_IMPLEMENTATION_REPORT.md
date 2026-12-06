@@ -9,6 +9,8 @@ M1 local implementation is complete for the 10 authorized priority countries. Th
 - Branch: `marketing/m1-priority-country-pages`
 - Isolated worktree: `E:\pevvy-car-rental-saas-main\.superpowers\worktrees\marketing-m1-priority-country-pages`
 - M0 base: `0f0f6df80c44000537e4fbf6f9f57d1e77bf7ff5`
+- M1 implementation commit: `748b0825aed34b5136350f9f1f7125326c078552`
+- Changed files in the M1 commit: `18`
 - Public country publication: `0`
 - Production deployments: `0`
 - Pricing modifications: `0`
