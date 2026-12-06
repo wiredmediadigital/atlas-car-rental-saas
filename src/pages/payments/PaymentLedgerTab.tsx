@@ -62,6 +62,7 @@ export function PaymentLedgerTab() {
   const allocation = readEnum(params.get('status'), ALLOCATION_FILTERS, 'outstanding')
   const direction = readEnum(params.get('direction'), DIRECTIONS, 'any')
   const includeVoided = params.get('voided') === '1'
+  const currency = params.get('currency') ?? ''
 
   /*
    * One definition of "which payments", shared by the table and the export.
@@ -69,8 +70,8 @@ export function PaymentLedgerTab() {
    * with the screen it was started from.
    */
   const query = useMemo(
-    () => ({ search, direction, allocation, includeVoided }),
-    [search, direction, allocation, includeVoided],
+    () => ({ search, direction, allocation, includeVoided, currency: currency || undefined }),
+    [search, direction, allocation, includeVoided, currency],
   )
 
   const ledger = usePaymentLedger({ ...query, page })
@@ -118,6 +119,12 @@ export function PaymentLedgerTab() {
               value,
               label: ALLOCATION_LABELS[value] ?? value,
             }))}
+          />
+          <Input
+            value={currency}
+            onChange={(event) => setFilters({ currency: event.target.value || null })}
+            placeholder="Currency"
+            aria-label="Currency"
           />
           <Select
             value={direction}

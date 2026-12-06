@@ -62,6 +62,10 @@ export function OutstandingCardList({
               {balance.reference} · {balance.vehicle_plate} ·{' '}
               {outstandingAgeSentence(balance.days_outstanding)}
             </p>
+            <p className="text-ink-subtle mt-1 text-[0.6875rem]">
+              Paid {formatMoney(balance.amount_paid_minor, balance.currency, { locale })} of{' '}
+              {formatMoney(balance.total_minor, balance.currency, { locale })}
+            </p>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <RentalStatusBadge status={balance.status} />

@@ -28,11 +28,11 @@ export interface MoneySummaryCardsProps {
   locale: string
   isLoading?: boolean
   /** Payments still carrying money somebody has to assign. */
-  onShowAssignable: () => void
+  onShowAssignable: (currency: string) => void
   /** Bookings that still owe. */
-  onShowOutstanding: () => void
+  onShowOutstanding: (currency: string) => void
   /** Allocation decisions that still stand. */
-  onShowAllocations: () => void
+  onShowAllocations: (currency: string) => void
 }
 
 export function MoneySummaryCards({
@@ -85,21 +85,21 @@ export function MoneySummaryCards({
                 'customer',
               )}`}
               actionLabel={`Show the ${row.currency} payments still to assign`}
-              onClick={onShowAssignable}
+              onClick={() => onShowAssignable(row.currency)}
             />
             <SummaryCard
               label="Outstanding"
               value={formatMoney(row.outstanding_minor, row.currency, { locale })}
               caption={countLabel(row.outstanding_rentals, 'booking')}
               actionLabel={`Show the ${row.currency} bookings that still owe`}
-              onClick={onShowOutstanding}
+              onClick={() => onShowOutstanding(row.currency)}
             />
             <SummaryCard
               label="Assigned and standing"
               value={formatMoney(row.allocated_minor, row.currency, { locale })}
               caption={countLabel(row.allocation_count, 'allocation')}
               actionLabel={`Show the ${row.currency} allocations that still stand`}
-              onClick={onShowAllocations}
+              onClick={() => onShowAllocations(row.currency)}
             />
           </div>
         </section>

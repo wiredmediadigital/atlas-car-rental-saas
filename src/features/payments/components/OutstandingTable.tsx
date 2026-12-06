@@ -53,6 +53,12 @@ export function OutstandingTable({ balances, locale, isLoading = false }: Outsta
               Rental status
             </th>
             <th scope="col" className="eyebrow px-3 py-2.5 text-end font-semibold">
+              Rental total
+            </th>
+            <th scope="col" className="eyebrow px-3 py-2.5 text-end font-semibold">
+              Paid
+            </th>
+            <th scope="col" className="eyebrow px-3 py-2.5 text-end font-semibold">
               Outstanding
             </th>
             <th scope="col" className="eyebrow px-3 py-2.5 text-start font-semibold">
@@ -141,6 +147,18 @@ export function OutstandingTable({ balances, locale, isLoading = false }: Outsta
                     </div>
                   </td>
 
+                  <td
+                    data-numeric=""
+                    className="text-ink-muted px-3 py-3 text-end text-[0.8125rem] whitespace-nowrap"
+                  >
+                    {formatMoney(balance.total_minor, balance.currency, { locale })}
+                  </td>
+                  <td
+                    data-numeric=""
+                    className="text-ink-muted px-3 py-3 text-end text-[0.8125rem] whitespace-nowrap"
+                  >
+                    {formatMoney(balance.amount_paid_minor, balance.currency, { locale })}
+                  </td>
                   <td
                     data-numeric=""
                     className="text-ink px-3 py-3 text-end text-[0.8125rem] font-medium whitespace-nowrap"

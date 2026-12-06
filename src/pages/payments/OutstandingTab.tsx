@@ -47,8 +47,9 @@ export function OutstandingTab() {
 
   const search = params.get('q') ?? ''
   const scope = readEnum(params.get('scope'), SCOPES, 'all')
+  const currency = params.get('currency') ?? ''
 
-  const query = useMemo(() => ({ search, scope }), [search, scope])
+  const query = useMemo(() => ({ search, scope, currency: currency || undefined }), [search, scope, currency])
 
   const balances = useOutstandingBalances({ ...query, page })
   const rows = balances.data?.rows ?? []
@@ -92,6 +93,12 @@ export function OutstandingTab() {
             onChange={(event) => setFilters({ scope: event.target.value })}
             aria-label="Which bookings"
             options={SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }))}
+          />
+          <Input
+            value={currency}
+            onChange={(event) => setFilters({ currency: event.target.value || null })}
+            placeholder="Currency"
+            aria-label="Currency"
           />
           <Button
             variant="secondary"

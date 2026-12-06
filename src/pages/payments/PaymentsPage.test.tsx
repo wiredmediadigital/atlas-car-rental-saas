@@ -562,7 +562,7 @@ describe('the outstanding tab', () => {
     renderPage()
     await openTab(user, 'Outstanding')
 
-    expect(screen.getByText('$180.00')).toBeInTheDocument()
+    expect(screen.getAllByText('$180.00')).toHaveLength(2)
     expect(screen.getByText('Completed')).toBeInTheDocument()
   })
 

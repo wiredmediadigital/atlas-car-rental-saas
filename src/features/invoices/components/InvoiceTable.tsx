@@ -71,6 +71,9 @@ export function InvoiceTable({
               Amount
             </th>
             <th scope="col" className="eyebrow px-3 py-2.5 text-end font-semibold">
+              Paid
+            </th>
+            <th scope="col" className="eyebrow px-3 py-2.5 text-end font-semibold">
               Outstanding
             </th>
             <th scope="col" className="w-20 px-3 py-2.5">
@@ -164,6 +167,12 @@ export function InvoiceTable({
                   <td className="px-3 py-3 text-end text-[0.8125rem]">
                     <span data-numeric="" className="text-ink font-medium">
                       {formatMoney(row.total_minor, row.currency, { locale })}
+                    </span>
+                  </td>
+
+                  <td className="px-3 py-3 text-end text-[0.8125rem]">
+                    <span data-numeric="" className="text-ink-muted">
+                      {formatMoney(row.settled_minor, row.currency, { locale })}
                     </span>
                   </td>
 

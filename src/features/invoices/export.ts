@@ -45,6 +45,7 @@ const HEADERS = [
   'Settlement',
   'Currency',
   'Amount',
+  'Paid',
   'Outstanding',
   'Attribution',
 ] as const
@@ -69,6 +70,7 @@ export function exportInvoiceLedger(
       csvText(settlement?.label ?? ''),
       csvText(row.currency),
       csvMoney(row.total_minor, row.currency),
+      csvMoney(row.settled_minor, row.currency),
       outstanding.amountMinor === null ? '' : csvMoney(outstanding.amountMinor, row.currency),
       csvText(outstanding.note ?? ''),
     ]

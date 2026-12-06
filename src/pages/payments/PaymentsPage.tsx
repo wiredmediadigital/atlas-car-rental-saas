@@ -85,9 +85,9 @@ export function PaymentsPage() {
           rows={summary.data ?? []}
           locale={organization.locale}
           isLoading={summary.isPending}
-          onShowAssignable={() => show('received', { status: 'outstanding' })}
-          onShowOutstanding={() => show('owing')}
-          onShowAllocations={() => show('assigned', { show: 'standing' })}
+          onShowAssignable={(currency) => show('received', { status: 'outstanding', currency })}
+          onShowOutstanding={(currency) => show('owing', { currency })}
+          onShowAllocations={(currency) => show('assigned', { show: 'standing', currency })}
         />
       )}
 

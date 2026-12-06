@@ -78,6 +78,7 @@ export interface PaymentLedgerQuery {
   readonly purpose?: PaymentPurposeFilter
   readonly allocation?: AllocationFilter
   readonly customerId?: string
+  readonly currency?: string
   /** Inclusive, as ISO dates. */
   readonly from?: string
   readonly to?: string
@@ -102,6 +103,7 @@ export async function fetchPaymentLedger(
   }
   if (query.purpose && query.purpose !== 'any') request = request.eq('purpose', query.purpose)
   if (query.customerId) request = request.eq('customer_id', query.customerId)
+  if (query.currency) request = request.eq('currency', query.currency)
   if (query.from) request = request.gte('paid_at', query.from)
   if (query.to) request = request.lte('paid_at', query.to)
 
@@ -152,6 +154,7 @@ export interface AllocationLedgerQuery {
   readonly paymentId?: string
   readonly invoiceId?: string
   readonly customerId?: string
+  readonly currency?: string
   /** Hide the decisions that have been reversed, and the reversals themselves. */
   readonly effectiveOnly?: boolean
   readonly from?: string
@@ -174,6 +177,7 @@ export async function fetchAllocationLedger(
   if (query.paymentId) request = request.eq('payment_id', query.paymentId)
   if (query.invoiceId) request = request.eq('invoice_id', query.invoiceId)
   if (query.customerId) request = request.eq('customer_id', query.customerId)
+  if (query.currency) request = request.eq('currency', query.currency)
   if (query.effectiveOnly) request = request.eq('is_effective', true)
   if (query.from) request = request.gte('created_at', query.from)
   if (query.to) request = request.lte('created_at', query.to)
@@ -211,6 +215,7 @@ export interface OutstandingQuery {
   /** Over the booking reference, the customer's name, the plate and the invoice. */
   readonly search?: string
   readonly customerId?: string
+  readonly currency?: string
   readonly scope?: OutstandingScope
   readonly page?: number
   readonly pageSize?: number
@@ -228,6 +233,7 @@ export async function fetchOutstandingBalances(
     .eq('organization_id', query.organizationId)
 
   if (query.customerId) request = request.eq('customer_id', query.customerId)
+  if (query.currency) request = request.eq('currency', query.currency)
 
   // A finished hire that still owes money is the case most likely to go
   // uncollected, so it is a scope of its own rather than something to find by

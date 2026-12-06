@@ -52,10 +52,18 @@ export function InvoiceSummaryCards({ rows, locale, isLoading }: InvoiceSummaryC
               {row.currency} · every document on file, not the filtered list below
             </p>
 
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
               <SummaryTile
                 figure={money(row.invoices_total_minor)}
                 caption={`Invoices issued · ${row.invoices_issued}`}
+              />
+              <SummaryTile
+                figure={money(Math.max(row.net_invoiced_minor - row.outstanding_minor, 0))}
+                caption="Paid or otherwise settled"
+              />
+              <SummaryTile
+                figure={money(row.outstanding_minor)}
+                caption={`Outstanding · ${row.outstanding_documents} documents`}
               />
               <SummaryTile
                 figure={money(row.credit_notes_total_minor)}

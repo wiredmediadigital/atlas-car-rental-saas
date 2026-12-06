@@ -341,6 +341,26 @@ describe('voiding a leg of a reversed allocation', () => {
   }, 120_000)
 })
 
+describe('the payment table is not a second void API', () => {
+  it('rejects direct authenticated updates but keeps the controlled void RPC working', async () => {
+    const fixture = await freshFixture(17_400, 8_400)
+
+    await expect(
+      asOwner((s) =>
+        s.sql(`update public.payments set voided_at = now() where id = $1`, [fixture.sourceId]),
+      ),
+    ).rejects.toThrow(/permission denied|not authorized|UPDATE/i)
+
+    await asOwner((s) => s.sql(`select id from public.rental_void_payment($1, 'controlled')`, [fixture.sourceId]))
+
+    const [row] = await db.sql<{ voided_at: string | null }>(
+      `select voided_at from public.payments where id = $1`,
+      [fixture.sourceId],
+    )
+    expect(row!.voided_at).not.toBeNull()
+  }, 120_000)
+})
+
 describe('what the guard does not refuse', () => {
   it('voids a genuine payment taken at the desk, beside a live allocation', async () => {
     const fixture = await freshFixture(17_400, 8_400)
