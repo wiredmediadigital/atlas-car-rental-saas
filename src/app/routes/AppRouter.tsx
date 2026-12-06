@@ -194,6 +194,11 @@ const MarketingHomePage = lazy(() =>
     default: module.MarketingHomePage,
   })),
 )
+const CountryLandingPage = lazy(() =>
+  import('@/pages/marketing/international/CountryLandingPage').then((module) => ({
+    default: module.CountryLandingPage,
+  })),
+)
 
 /**
  * The Help Centre. Its own lazy chunk, for the same reason the marketing page
@@ -325,6 +330,8 @@ export function AppRouter() {
           <Route path={paths.privacy} element={<PrivacyPolicyPage />} />
           <Route path={paths.terms} element={<TermsPage />} />
           <Route path={paths.dataProcessing} element={<DataProcessingPage />} />
+          <Route path={paths.marketingCountry} element={<CountryLandingPage />} />
+          <Route path={paths.marketingLocalizedCountry} element={<CountryLandingPage />} />
 
           {/* Authenticated — except `/`, which a signed-out visitor sees the
               public marketing page for instead of being sent to sign in. */}

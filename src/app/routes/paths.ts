@@ -63,6 +63,11 @@ export const paths = {
    */
   dataProcessing: '/data-processing',
 
+  /** English country marketing page; only published registry entries render. */
+  marketingCountry: '/car-rental-software/:countrySlug',
+  /** Future approved localized country page; language and country stay distinct. */
+  marketingLocalizedCountry: '/:languageCode/car-rental-software/:countrySlug',
+
   /**
    * An agency's public booking page, linked from their own website. Public in
    * the strongest sense in this product: no session, no workspace and no second

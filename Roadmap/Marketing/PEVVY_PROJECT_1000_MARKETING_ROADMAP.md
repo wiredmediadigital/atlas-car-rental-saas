@@ -1,0 +1,76 @@
+# Pevvy Project 1000 Marketing Roadmap
+
+Status: M0 execution package. Local implementation only; country pages remain unpublished.
+
+Product owner acceptance recorded: 2026-12-06. The reported M0 local implementation and validation results are accepted for Git/PR handoff only. This acceptance does not authorize staging or production deployment, country publication, merge, or M1 execution.
+
+## Governing records
+
+- [x] Establish canonical Version 2.1 prompt: `Roadmap/Prompts/MARKETING_M0_INTERNATIONAL_FOUNDATION_V2.1.md`.
+- [x] Archive superseded Version 2.0: `Roadmap/Prompts/Archive/Marketing/MARKETING_M0_V2.0_SUPERSEDED.txt`.
+- [x] Record supersession and source/replacement hashes: `Roadmap/Prompts/Archive/Marketing/MARKETING_PROMPT_SUPERSESSION_REGISTER.md`.
+- [x] Record governance remediation: `Roadmap/Reports/MARKETING_M0_V2.1_GOVERNANCE_REMEDIATION_REPORT.md`.
+- [x] Record M0A audit and architecture: `Roadmap/Reports/MARKETING_M0A_AUDIT_AND_ARCHITECTURE_REPORT.md`.
+- [x] Record international architecture: `Roadmap/Marketing/Architecture/INTERNATIONAL_MARKETING_ARCHITECTURE.md`.
+
+## M0A — audit and architecture
+
+- [x] Inspect repository state, branch, worktrees, governance, and protected primary checkout.
+- [x] Identify the marketing application, public routing, rendering strategy, homepage, footer, FAQ, pricing, and reusable components.
+- [x] Identify current SEO metadata, robots, sitemap, canonical, analytics, and deployment evidence.
+- [x] Establish a lightweight claims register with evidence and qualified/unverified boundaries.
+- [x] Define the 30-country registry, language separation, route convention, publication controls, and metadata architecture.
+- [x] Complete M0A documentation gate.
+
+M0A evidence limitation: the baseline `npm run verify` run reached 3,795 passing tests but exited with two Vitest worker-start errors. Staging and production evidence were not requested or obtained.
+
+## M0B — safe foundational implementation
+
+- [x] Implement exactly 30 typed country registry entries, all `DRAFT`.
+- [x] Implement schema validation for country identifiers, slugs, languages, content, and ownership fields.
+- [x] Implement the reusable country landing template using existing marketing primitives.
+- [x] Implement English country route foundation: `/car-rental-software/{country-slug}`.
+- [x] Reserve and validate localized route shape: `/{language-code}/car-rental-software/{country-slug}`.
+- [x] Implement publication-state and language-approval checks.
+- [x] Implement direct-slug restrictions and not-found/non-public behavior.
+- [x] Implement route metadata, canonical, hreflang, x-default, and noindex/X-Robots policy.
+- [x] Implement published-only sitemap and directory/navigation helpers.
+- [x] Document the complete 30-country keyword framework.
+- [x] Create country content and claims templates without changing the existing homepage.
+- [x] Create readiness/compliance ownership records.
+- [x] Add focused local tests for registry, routing, metadata, publication, sitemap, and pricing preservation.
+- [x] Complete the M0B implementation gate; local mandatory checks pass.
+
+## M0C — validation and owner package
+
+- [x] Validate registry count and schema.
+- [x] Validate all publication states, direct access, preview behavior, 404 behavior, and transitions through local fixtures/source controls.
+- [x] Validate language-specific approval, canonical/hreflang, noindex/X-Robots, sitemap, nav, and cache behavior through local tests/helpers.
+- [x] Validate homepage regression, existing pricing, CTA destinations, and auth boundaries.
+- [x] Run focused tests, typecheck, lint, format check, and local build; document warnings and limitations.
+- [ ] Perform browser visual validation of the existing homepage and non-public country fixtures; not run in this local package.
+- [x] Review the Git diff and verify no unauthorized production/staging changes.
+- [x] Produce `MARKETING_M0B_FOUNDATION_IMPLEMENTATION_REPORT.md`.
+- [x] Produce `MARKETING_M0C_VALIDATION_AND_ACCEPTANCE_REPORT.md`.
+- [x] Produce `MARKETING_M0_MASTER_COMPLETION_REPORT.md`.
+- [x] Prepare owner acceptance package; leave owner acceptance pending.
+
+## Gates and dependencies
+
+| Gate | Depends on | Status |
+|---|---|---|
+| M0A | Governance consolidation and local audit | COMPLETE |
+| M0B | M0A artifacts and no safety blocker | COMPLETE LOCALLY |
+| M0C | M0B implementation | COMPLETE LOCALLY; visual/owner gates pending |
+| Owner acceptance | M0C package and explicit owner review | PENDING |
+| Staging | Separate approval and credentials/evidence | NOT AUTHORIZED |
+| Production/publication | Explicit product owner authorization | NOT AUTHORIZED |
+
+## Non-negotiable preservation rules
+
+- Preserve the existing homepage headline, sections, CTA destinations, and public pricing behavior.
+- Preserve `$59`, `$119`, and `$199`; do not audit, reconcile, or modify pricing or Stripe configuration in M0.
+- Do not modify authentication, billing, tenant isolation, customer data, or authenticated workflows.
+- Do not publish country pages, deploy, change DNS, purge production caches, or create analytics infrastructure.
+- Treat every translated country variant as requiring its own approval and evidence.
+
