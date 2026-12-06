@@ -60,6 +60,10 @@ describe('MarketingHomePage', () => {
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
     expect(headings[0]).toHaveTextContent('Run your entire vehicle rental business from one place.')
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'index, follow',
+    )
   })
 
   it('positions Pevvy for supported vehicle categories', () => {

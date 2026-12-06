@@ -6,7 +6,7 @@ The repository uses React client-side rendering, Vite build output, and static a
 
 ## Risks and controls
 
-- `index.html` contains meaningful homepage title, description, Open Graph fields, and `index, follow` robots metadata.
+- `index.html` contains meaningful homepage title, description, and Open Graph fields but starts with conservative `noindex, nofollow, noarchive` metadata because static deep links share the same shell. The homepage opts into `index, follow` and a canonical URL after its route-aware client metadata mounts.
 - Country metadata uses the existing publication-aware `buildCountryMetadata` helper, including canonical, language, alternates, Open Graph, cache, and noindex behavior.
 - Solution previews set noindex/no-follow/no-archive, no-store, and canonical proposed paths.
 - Draft country direct routes resolve as not found and the registry remains 30/30 DRAFT; solution drafts are also noindex and excluded from any generated manifest.

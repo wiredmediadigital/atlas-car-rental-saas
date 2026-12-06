@@ -46,6 +46,18 @@ function useSolutionMetadata(solution: (typeof solutionRegistry)[number] | undef
     )?.content
     const previousRobots =
       document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content
+    const previousXRobots = document.head.querySelector<HTMLMetaElement>(
+      'meta[http-equiv="X-Robots-Tag"]',
+    )?.content
+    const previousOgTitle = document.head.querySelector<HTMLMetaElement>(
+      'meta[property="og:title"]',
+    )?.content
+    const previousOgDescription = document.head.querySelector<HTMLMetaElement>(
+      'meta[property="og:description"]',
+    )?.content
+    const previousCacheControl = document.head.querySelector<HTMLMetaElement>(
+      'meta[http-equiv="Cache-Control"]',
+    )?.content
     const previousCanonical =
       document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href
 
@@ -71,10 +83,21 @@ function useSolutionMetadata(solution: (typeof solutionRegistry)[number] | undef
       else setMeta('description', previousDescription)
       if (previousRobots === undefined) document.head.querySelector('meta[name="robots"]')?.remove()
       else setMeta('robots', previousRobots)
+      if (previousXRobots === undefined)
+        document.head.querySelector('meta[http-equiv="X-Robots-Tag"]')?.remove()
+      else setMeta('X-Robots-Tag', previousXRobots, 'http-equiv')
+      if (previousOgTitle === undefined)
+        document.head.querySelector('meta[property="og:title"]')?.remove()
+      else setMeta('og:title', previousOgTitle, 'property')
+      if (previousOgDescription === undefined)
+        document.head.querySelector('meta[property="og:description"]')?.remove()
+      else setMeta('og:description', previousOgDescription, 'property')
       if (previousCanonical === undefined)
         document.head.querySelector('link[rel="canonical"]')?.remove()
       else if (canonical) canonical.href = previousCanonical
-      document.head.querySelector('meta[http-equiv="Cache-Control"]')?.remove()
+      if (previousCacheControl === undefined)
+        document.head.querySelector('meta[http-equiv="Cache-Control"]')?.remove()
+      else setMeta('Cache-Control', previousCacheControl, 'http-equiv')
     }
   }, [solution])
 }

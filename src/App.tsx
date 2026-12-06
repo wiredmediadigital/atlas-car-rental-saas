@@ -29,7 +29,9 @@ export function App() {
       <ErrorBoundary>
         <PublicMarketingProviders>
           <BrowserRouter>
-            <MarketingHomePage />
+            <MarketingHomePage
+              solutionDirectoryHref={import.meta.env.DEV ? '/solutions' : undefined}
+            />
           </BrowserRouter>
         </PublicMarketingProviders>
       </ErrorBoundary>

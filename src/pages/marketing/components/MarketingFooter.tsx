@@ -44,7 +44,7 @@ export function MarketingFooter({
                 Countries
               </Link>
             ) : null}
-            {solutionLinks?.length && solutionDirectoryHref ? (
+            {solutionDirectoryHref ? (
               <Link
                 to={solutionDirectoryHref}
                 className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"

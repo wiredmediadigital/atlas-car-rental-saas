@@ -27,9 +27,11 @@ M1.1 local implementation is complete for the authorized scope. This is not prod
 ## Validation status
 
 - Focused M1.1/content suite: 13 files, 192 tests passed.
+- Follow-up publication-metadata regression suite: 5 files, 27 tests passed.
 - Full serial suite: 182 files, 3,744 tests passed; Vitest reported one worker-start error for `src/features/help/help-a11y.test.tsx`. That file independently passed 118/118 when run alone. The full suite therefore remains an environment-limited validation result rather than a clean all-files gate.
 - Formatting, lint, and typecheck passed. Lint reported 12 known pre-existing warnings and 0 errors.
 - Production build passed. The rebuilt `dist/` artifact contains no `__preview`, controlled-preview, leasing-future-opportunity, or leasing-solution markers.
+- The static shell defaults to noindex; the homepage opts into index/follow with a canonical after route-aware metadata mounts. Draft country and solution fallbacks cannot receive an initial indexable shell.
 - Direct Vite local HTTP checks returned 200 for the required homepage, directories, sampled country/solution previews, existing country route, and authentication route.
 
 The initial parallel full run was resource-limited by one App lazy-loading timeout and three worker-start timeouts. The unconfigured homepage path was made synchronous, and the App suite then passed 4/4; the remaining serial full-run issue is the independent help accessibility worker startup.

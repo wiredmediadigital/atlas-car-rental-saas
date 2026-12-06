@@ -25,7 +25,7 @@ beforeEach(() => {
 
 describe('SolutionPreviewPage', () => {
   it('renders a substantive truck solution with related links and noindex metadata', () => {
-    render(
+    const { unmount } = render(
       <AuthContext.Provider value={authValue}>
         <MemoryRouter initialEntries={['/__preview/solutions/truck-rental-software']}>
           <Routes>
@@ -46,6 +46,11 @@ describe('SolutionPreviewPage', () => {
       'content',
       'noindex, nofollow, noarchive',
     )
+
+    unmount()
+    expect(document.querySelector('meta[name="robots"]')).toBeNull()
+    expect(document.querySelector('meta[http-equiv="X-Robots-Tag"]')).toBeNull()
+    expect(document.querySelector('meta[property="og:title"]')).toBeNull()
   })
 
   it('does not render a customer-facing leasing page', () => {

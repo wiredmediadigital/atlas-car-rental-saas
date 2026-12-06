@@ -18,13 +18,8 @@
     />
     <!-- The publisher, not the agency using it: this names who wrote the software. -->
     <meta name="author" content="Adera Labs Inc" />
-    <!--
-      `/` is a public marketing page for a signed-out visitor now, so this
-      origin is indexable. Everything behind sign-in still requires a session
-      regardless of what a crawler does — Row Level Security is the actual
-      boundary, not this tag.
-    -->
-    <meta name="robots" content="index, follow" />
+    <!-- Static deep-link fallbacks start conservatively; route-aware public pages opt in. -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="%VITE_APP_NAME% · Vehicle Rental & Fleet Management Software" />
     <meta

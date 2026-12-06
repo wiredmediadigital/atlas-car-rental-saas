@@ -34,14 +34,13 @@ export function MarketingHeader({
   pricing,
   countryLinks,
   countryDirectoryHref,
-  solutionLinks,
   solutionDirectoryHref,
 }: MarketingHeaderProps = {}) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   // One list feeds both the desktop nav and the mobile menu.
   const navLinks = hasRenderablePricing(pricing) ? [...NAV_LINKS, PRICING_LINK] : NAV_LINKS
   const showCountries = Boolean(countryLinks?.length && countryDirectoryHref)
-  const showSolutions = Boolean(solutionLinks?.length && solutionDirectoryHref)
+  const showSolutions = Boolean(solutionDirectoryHref)
 
   return (
     <header className="border-line bg-canvas/85 sticky top-0 z-40 border-b backdrop-blur">
