@@ -16,11 +16,18 @@ import { StorySections } from './components/StorySections'
  * authenticated user never sees this: `/` opens the Overview dashboard for
  * them exactly as it always has.
  *
- * This is its own lazy route chunk (see AppRouter.tsx), so nothing here pulls
- * in the authenticated shell, its feature modules, MapLibre or React PDF —
- * a signed-out visit to `/` downloads only this page.
+ * The page remains separate from the authenticated providers and is rendered
+ * through the public provider path when the app is unconfigured.
  */
-export function MarketingHomePage() {
+export interface MarketingHomePageProps {
+  solutionLinks?: readonly { label: string; href: string }[]
+  solutionDirectoryHref?: string
+}
+
+export function MarketingHomePage({
+  solutionLinks,
+  solutionDirectoryHref,
+}: MarketingHomePageProps = {}) {
   /*
    * The one pricing request. The section, its nav link and its FAQ entry all
    * take this result as a prop and decide with `hasRenderablePricing`, so they
@@ -30,7 +37,11 @@ export function MarketingHomePage() {
 
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader pricing={pricing} />
+      <MarketingHeader
+        pricing={pricing}
+        solutionLinks={solutionLinks}
+        solutionDirectoryHref={solutionDirectoryHref}
+      />
       <main id="main">
         <Hero />
         <StorySections />
@@ -40,7 +51,10 @@ export function MarketingHomePage() {
         <FinalCta />
         <Faq pricing={pricing} />
       </main>
-      <MarketingFooter />
+      <MarketingFooter
+        solutionLinks={solutionLinks}
+        solutionDirectoryHref={solutionDirectoryHref}
+      />
     </div>
   )
 }

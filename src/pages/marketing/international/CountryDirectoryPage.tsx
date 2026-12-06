@@ -49,7 +49,7 @@ export function CountryDirectoryPage() {
             International markets
           </p>
           <h1 className="text-ink mt-3 max-w-3xl text-[2.5rem] leading-tight font-semibold tracking-tight sm:text-5xl">
-            Car rental software for growing rental businesses
+            Vehicle rental software for growing rental businesses
           </h1>
           <p className="text-ink-muted mt-5 max-w-2xl text-lg leading-8">
             Explore the ten M1 country pages in a controlled local preview. All country entries

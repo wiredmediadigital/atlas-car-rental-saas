@@ -213,7 +213,7 @@ function PriorityCountryLandingPage({
         <section className="mx-auto grid max-w-[1220px] gap-10 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1fr_1fr] lg:items-center lg:px-8 lg:pt-24">
           <div>
             <p className="text-brand-700 text-sm font-semibold tracking-wide">
-              {content.flag} Car rental management software in {country.countryName}
+              {content.flag} Vehicle rental and fleet management in {country.countryName}
             </p>
             <h1 className="text-ink mt-3 max-w-xl text-[2.25rem] leading-[1.1] font-semibold tracking-tight sm:text-[3.25rem]">
               {content.heroTitle}
@@ -260,6 +260,39 @@ function PriorityCountryLandingPage({
                 </li>
               ))}
             </ul>
+          </div>
+        </section>
+
+        <section id="vehicle-categories" className="border-line border-b">
+          <div className="mx-auto grid max-w-[900px] gap-10 px-4 py-16 sm:px-6 lg:grid-cols-2 lg:px-8">
+            <div>
+              <p className="text-brand-700 text-sm font-semibold tracking-wide">
+                Vehicle categories
+              </p>
+              <h2 className="text-ink mt-3 text-2xl font-semibold">
+                Built for more than one kind of rental vehicle
+              </h2>
+              <p className="text-ink-muted mt-4 leading-7">
+                This page uses verified Pevvy rental and fleet capabilities. Category-specific
+                compliance, insurance, telematics, and local operating requirements remain separate
+                review questions.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {content.vehicleCategories.map((category) => (
+                <div key={category} className="bg-surface border-line rounded-lg border p-4">
+                  <p className="text-ink text-sm font-semibold">{category}</p>
+                </div>
+              ))}
+              <div className="bg-surface-inset border-line rounded-lg border p-4 sm:col-span-2">
+                <p className="text-ink-subtle text-xs font-semibold tracking-wide uppercase">
+                  Relevant business categories
+                </p>
+                <p className="text-ink-muted mt-2 text-sm leading-6">
+                  {content.businessCategories.join(' · ')}
+                </p>
+              </div>
+            </div>
           </div>
         </section>
 

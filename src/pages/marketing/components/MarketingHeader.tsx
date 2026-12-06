@@ -25,17 +25,23 @@ export interface MarketingHeaderProps {
   /** Controlled local-preview links. Omitted from public marketing pages. */
   countryLinks?: readonly { label: string; href: string }[]
   countryDirectoryHref?: string
+  /** Controlled local solution-preview links. Omitted from public marketing pages. */
+  solutionLinks?: readonly { label: string; href: string }[]
+  solutionDirectoryHref?: string
 }
 
 export function MarketingHeader({
   pricing,
   countryLinks,
   countryDirectoryHref,
+  solutionLinks,
+  solutionDirectoryHref,
 }: MarketingHeaderProps = {}) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   // One list feeds both the desktop nav and the mobile menu.
   const navLinks = hasRenderablePricing(pricing) ? [...NAV_LINKS, PRICING_LINK] : NAV_LINKS
   const showCountries = Boolean(countryLinks?.length && countryDirectoryHref)
+  const showSolutions = Boolean(solutionLinks?.length && solutionDirectoryHref)
 
   return (
     <header className="border-line bg-canvas/85 sticky top-0 z-40 border-b backdrop-blur">
@@ -64,6 +70,14 @@ export function MarketingHeader({
               className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
             >
               Countries
+            </Link>
+          ) : null}
+          {showSolutions ? (
+            <Link
+              to={solutionDirectoryHref!}
+              className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
+            >
+              Solutions
             </Link>
           ) : null}
         </nav>
@@ -121,6 +135,15 @@ export function MarketingHeader({
                     className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
                   >
                     Countries
+                  </Link>
+                ) : null}
+                {showSolutions ? (
+                  <Link
+                    to={solutionDirectoryHref!}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
+                  >
+                    Solutions
                   </Link>
                 ) : null}
               </nav>

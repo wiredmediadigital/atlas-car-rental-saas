@@ -14,6 +14,8 @@ export interface PriorityCountryContent {
   heroTitle: string
   heroDescription: string
   marketRelevance: string
+  vehicleCategories: readonly string[]
+  businessCategories: readonly string[]
   useCases: readonly string[]
   rentalOperations: CountrySectionContent
   fleetOperations: CountrySectionContent
@@ -29,7 +31,92 @@ const section = (
   points: readonly string[],
 ): CountrySectionContent => ({ heading, body, points })
 
-const country = (content: PriorityCountryContent) => content
+const COUNTRY_CATEGORIES: Record<
+  string,
+  { vehicleCategories: readonly string[]; businessCategories: readonly string[] }
+> = {
+  'united-states': {
+    vehicleCategories: ['Passenger cars', 'SUVs', 'Pickup trucks', 'Commercial vehicles'],
+    businessCategories: [
+      'Independent rental agencies',
+      'Airport operators',
+      'Mixed-fleet businesses',
+    ],
+  },
+  canada: {
+    vehicleCategories: ['Passenger cars', 'Commercial trucks', 'Cargo vans', 'SUVs'],
+    businessCategories: [
+      'Independent agencies',
+      'Corporate rental providers',
+      'Seasonal operators',
+    ],
+  },
+  'united-arab-emirates': {
+    vehicleCategories: [
+      'Luxury vehicles',
+      'Exotic vehicles',
+      'Passenger cars',
+      'Commercial fleets',
+    ],
+    businessCategories: [
+      'Luxury rental companies',
+      'Tourist-oriented operators',
+      'Longer-duration rental businesses',
+    ],
+  },
+  'united-kingdom': {
+    vehicleCategories: ['Passenger cars', 'Cargo vans', 'Commercial vehicles', 'Mixed fleets'],
+    businessCategories: ['Car hire operators', 'Van hire companies', 'Corporate rental providers'],
+  },
+  australia: {
+    vehicleCategories: ['Passenger cars', 'SUVs', 'Pickup trucks', 'Cargo vans'],
+    businessCategories: [
+      'Tourist-oriented businesses',
+      'Independent operators',
+      'Growing fleet businesses',
+    ],
+  },
+  'south-africa': {
+    vehicleCategories: ['Passenger vehicles', 'SUVs', 'Utility vehicles', 'Commercial fleets'],
+    businessCategories: [
+      'Tourist-oriented operators',
+      'Independent agencies',
+      'Commercial fleet businesses',
+    ],
+  },
+  'saudi-arabia': {
+    vehicleCategories: ['Passenger cars', 'SUVs', 'Commercial vehicles', 'Mixed fleets'],
+    businessCategories: [
+      'Corporate rental providers',
+      'Growing fleets',
+      'Longer-duration rental businesses',
+    ],
+  },
+  jamaica: {
+    vehicleCategories: ['Passenger vehicles', 'SUVs', 'Vans', 'Mixed fleets'],
+    businessCategories: [
+      'Tourist-oriented operators',
+      'Airport-oriented businesses',
+      'Independent agencies',
+    ],
+  },
+  'new-zealand': {
+    vehicleCategories: ['Passenger vehicles', 'SUVs', 'Vans', 'Utility vehicles'],
+    businessCategories: ['Tourist-oriented operators', 'Independent businesses', 'Growing fleets'],
+  },
+  ireland: {
+    vehicleCategories: ['Passenger cars', 'Cargo vans', 'Commercial vehicles', 'SUVs'],
+    businessCategories: ['Car hire agencies', 'Airport operators', 'Corporate rental providers'],
+  },
+}
+
+const country = (
+  content: Omit<PriorityCountryContent, 'vehicleCategories' | 'businessCategories'>,
+): PriorityCountryContent => {
+  const categories = COUNTRY_CATEGORIES[content.slug]
+  if (!categories) throw new Error(`Missing vehicle categories for ${content.slug}`)
+  return { ...content, ...categories }
+}
 
 export const priorityCountryContent: readonly PriorityCountryContent[] = [
   country({

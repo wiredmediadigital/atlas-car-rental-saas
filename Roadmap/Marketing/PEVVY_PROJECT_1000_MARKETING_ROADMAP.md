@@ -1,6 +1,6 @@
 # Pevvy Project 1000 Marketing Roadmap
 
-Status: M1 local implementation package. Ten priority-country previews are implemented; all country pages remain unpublished.
+Status: M1.1 local implementation package. Ten priority-country previews and twelve industry-solution previews are implemented; all country and solution entries remain unpublished.
 
 Product owner acceptance recorded: 2026-12-06. The reported M0 local implementation and validation results are accepted for Git/PR handoff only. This acceptance does not authorize staging or production deployment, country publication, merge, or M1 execution.
 
@@ -81,6 +81,23 @@ M0A evidence limitation: the baseline `npm run verify` run reached 3,795 passing
 - [ ] Push, create a PR, merge, deploy, or publish; these actions are outside the M1 local implementation authorization.
 
 M1 status: **LOCAL IMPLEMENTATION COMPLETE; OWNER VISUAL ACCEPTANCE PENDING.**
+
+## M1.1 — marketing expansion, architecture correction, and SEO optimization
+
+- [x] Validate product capability boundaries and record the leasing future-opportunity decision.
+- [x] Broaden homepage positioning to vehicle rental and fleet management while preserving the existing visual system, pricing component, CTA destinations, authentication, billing, and core product routes.
+- [x] Revise all 10 M1 country previews with vehicle and business categories, country-specific content, and existing publication controls.
+- [x] Implement configuration-driven industry solution architecture with 12 DRAFT/noindex solution previews.
+- [x] Add the `/solutions` development-only directory and keep preview links out of public production navigation and artifacts.
+- [x] Add development-only solution navigation/footer integration and preserve the existing `/car-rental-software/{country-slug}` country canonical recommendation.
+- [x] Isolate public marketing rendering from Supabase configuration failures with a static unauthenticated provider; keep protected routes on the existing configuration/authentication path.
+- [x] Validate missing configuration, pricing/network failure handling, protected-route configuration enforcement, publication filtering, metadata, and synthetic prerender manifest behavior.
+- [x] Record the current Vite client-rendered/static-hosting SEO limitation and add a publication-aware prerender manifest integration point without generating drafts.
+- [ ] Capture browser screenshots and obtain product-owner visual acceptance; Firefox headless capture was attempted but did not complete in this environment.
+- [ ] Validate prerender integration against the production Hostinger deployment path and obtain release authorization.
+- [ ] Push, create a PR, merge, deploy, publish, or begin M2/M3; these remain outside this local M1.1 execution.
+
+M1.1 status: **LOCAL IMPLEMENTATION COMPLETE; VISUAL, DEPLOYMENT, PUBLICATION, AND OWNER RELEASE GATES REMAIN OPEN.**
 
 ## Non-negotiable preservation rules
 

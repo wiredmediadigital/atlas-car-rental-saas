@@ -4,6 +4,7 @@ import { Route, BrowserRouter as Router, Routes } from 'react-router-dom'
 import { FullPageLoader } from '@/components/feedback/FullPageLoader'
 import { navigationGroups } from '@/components/layout/navigation'
 import { ModulePage } from '@/pages/ModulePage'
+import { MarketingHomePage } from '@/pages/marketing/MarketingHomePage'
 
 import {
   RequireAnonymous,
@@ -189,11 +190,13 @@ const CreateAgencyPage = lazy(() =>
  * own lazy chunk so visiting `/` signed out never downloads the authenticated
  * shell, its feature modules, or anything Reports/GPS/Financing pull in.
  */
-const MarketingHomePage = lazy(() =>
-  import('@/pages/marketing/MarketingHomePage').then((module) => ({
-    default: module.MarketingHomePage,
-  })),
-)
+const MarketingHomePreviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/marketing/MarketingHomePreviewPage').then((module) => ({
+        default: module.MarketingHomePreviewPage,
+      })),
+    )
+  : null
 const CountryLandingPage = lazy(() =>
   import('@/pages/marketing/international/CountryLandingPage').then((module) => ({
     default: module.CountryLandingPage,
@@ -210,6 +213,20 @@ const CountryPreviewPage = import.meta.env.DEV
   ? lazy(() =>
       import('@/pages/marketing/international/CountryPreviewPage').then((module) => ({
         default: module.CountryPreviewPage,
+      })),
+    )
+  : null
+const SolutionDirectoryPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/marketing/solutions/SolutionDirectoryPage').then((module) => ({
+        default: module.SolutionDirectoryPage,
+      })),
+    )
+  : null
+const SolutionPreviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/marketing/solutions/SolutionPreviewPage').then((module) => ({
+        default: module.SolutionPreviewPage,
       })),
     )
   : null
@@ -352,10 +369,25 @@ export function AppRouter() {
               <Route path="/__preview/countries/:countrySlug" element={<CountryPreviewPage />} />
             </>
           ) : null}
+          {SolutionDirectoryPage && SolutionPreviewPage ? (
+            <>
+              <Route path="/solutions" element={<SolutionDirectoryPage />} />
+              <Route path="/__preview/solutions" element={<SolutionDirectoryPage />} />
+              <Route path="/__preview/solutions/:solutionSlug" element={<SolutionPreviewPage />} />
+            </>
+          ) : null}
 
           {/* Authenticated — except `/`, which a signed-out visitor sees the
               public marketing page for instead of being sent to sign in. */}
-          <Route element={<RequireAuth publicHome={<MarketingHomePage />} />}>
+          <Route
+            element={
+              <RequireAuth
+                publicHome={
+                  MarketingHomePreviewPage ? <MarketingHomePreviewPage /> : <MarketingHomePage />
+                }
+              />
+            }
+          >
             {/*
              * Before WithWorkspace, and that order is load-bearing: an aal1
              * session is refused tenant data, so a workspace that mounted first

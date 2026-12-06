@@ -47,4 +47,12 @@ describe('M1 priority country content', () => {
     expect(getPriorityCountryContent('nigeria')).toBeUndefined()
     expect(buildPreviewCountry('nigeria')).toBeUndefined()
   })
+
+  it('describes relevant supported vehicle categories for every priority country', () => {
+    for (const slug of priorityCountrySlugs) {
+      const content = getPriorityCountryContent(slug)
+      expect(content?.vehicleCategories.length).toBeGreaterThanOrEqual(3)
+      expect(content?.businessCategories.length).toBeGreaterThanOrEqual(2)
+    }
+  })
 })

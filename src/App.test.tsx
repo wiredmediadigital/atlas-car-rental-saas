@@ -36,6 +36,7 @@ afterEach(() => {
 describe('App without a configured database', () => {
   beforeEach(() => {
     setEnvironment({})
+    window.history.pushState({}, '', '/sign-up')
   })
 
   it('explains what is missing instead of starting', () => {
@@ -54,6 +55,18 @@ describe('App without a configured database', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     expect(screen.queryByText(/revenue/i)).not.toBeInTheDocument()
   })
+
+  it('renders the public marketing homepage without Supabase configuration', async () => {
+    window.history.pushState({}, '', '/')
+    render(<App />)
+
+    expect(
+      await screen.findByRole('heading', { name: /run your entire vehicle rental business/i }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: /connect a database to continue/i }),
+    ).not.toBeInTheDocument()
+  })
 })
 
 describe('App configured with a privileged key', () => {
@@ -62,6 +75,7 @@ describe('App configured with a privileged key', () => {
       VITE_SUPABASE_URL: 'https://example.supabase.co',
       VITE_SUPABASE_PUBLISHABLE_KEY: makeJwt({ role: 'service_role', ref: 'example' }),
     })
+    window.history.pushState({}, '', '/sign-up')
   })
 
   it('refuses to start rather than shipping an RLS-bypassing key to browsers', () => {

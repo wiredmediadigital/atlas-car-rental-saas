@@ -59,7 +59,16 @@ describe('MarketingHomePage', () => {
 
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent('Run your entire rental business from one place.')
+    expect(headings[0]).toHaveTextContent('Run your entire vehicle rental business from one place.')
+  })
+
+  it('positions Pevvy for supported vehicle categories', () => {
+    renderMarketingHome()
+
+    expect(
+      screen.getByRole('heading', { name: /built for different vehicles/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/commercial and mixed fleets/i)).toBeInTheDocument()
   })
 
   it('links "Start your agency" to the real sign-up route for a signed-out visitor', () => {

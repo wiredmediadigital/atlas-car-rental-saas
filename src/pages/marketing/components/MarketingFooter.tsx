@@ -15,9 +15,13 @@ import { getAppName } from '@/lib/config/env'
 export function MarketingFooter({
   countryLinks,
   countryDirectoryHref,
+  solutionLinks,
+  solutionDirectoryHref,
 }: {
   countryLinks?: readonly { label: string; href: string }[]
   countryDirectoryHref?: string
+  solutionLinks?: readonly { label: string; href: string }[]
+  solutionDirectoryHref?: string
 } = {}) {
   return (
     <footer className="border-line border-t">
@@ -26,8 +30,8 @@ export function MarketingFooter({
           <div className="space-y-2">
             <Wordmark />
             <p className="text-ink-muted max-w-sm text-[0.8125rem]">
-              Fleet, rentals, contracts, customers, payments and reporting — one workspace for a car
-              rental agency to run on.
+              Fleet, rentals, contracts, customers, payments and reporting — one connected platform
+              for vehicle rental businesses to run on.
             </p>
           </div>
 
@@ -38,6 +42,14 @@ export function MarketingFooter({
                 className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
               >
                 Countries
+              </Link>
+            ) : null}
+            {solutionLinks?.length && solutionDirectoryHref ? (
+              <Link
+                to={solutionDirectoryHref}
+                className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
+              >
+                Solutions
               </Link>
             ) : null}
             <Link
@@ -91,6 +103,23 @@ export function MarketingFooter({
                 className="text-ink-muted hover:text-ink text-[0.75rem] transition-colors"
               >
                 {country.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
+
+        {solutionLinks?.length ? (
+          <nav
+            aria-label="Solution previews"
+            className="border-line mt-8 flex flex-wrap gap-x-4 gap-y-2 border-t pt-6"
+          >
+            {solutionLinks.map((solution) => (
+              <a
+                key={solution.href}
+                href={solution.href}
+                className="text-ink-muted hover:text-ink text-[0.75rem] transition-colors"
+              >
+                {solution.label}
               </a>
             ))}
           </nav>
