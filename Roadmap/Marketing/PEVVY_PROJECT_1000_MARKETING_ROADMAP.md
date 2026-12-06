@@ -1,6 +1,6 @@
 # Pevvy Project 1000 Marketing Roadmap
 
-Status: M0 execution package. Local implementation only; country pages remain unpublished.
+Status: M1 local implementation package. Ten priority-country previews are implemented; all country pages remain unpublished.
 
 Product owner acceptance recorded: 2026-12-06. The reported M0 local implementation and validation results are accepted for Git/PR handoff only. This acceptance does not authorize staging or production deployment, country publication, merge, or M1 execution.
 
@@ -65,6 +65,22 @@ M0A evidence limitation: the baseline `npm run verify` run reached 3,795 passing
 | Owner acceptance | M0C package and explicit owner review | PENDING |
 | Staging | Separate approval and credentials/evidence | NOT AUTHORIZED |
 | Production/publication | Explicit product owner authorization | NOT AUTHORIZED |
+
+## M1 — priority country landing pages
+
+- [x] Create the isolated branch `marketing/m1-priority-country-pages` from the validated M0 commit.
+- [x] Implement 10 substantive English priority-country landing page configurations using reusable architecture.
+- [x] Implement controlled development-only country preview routes and the `/countries` directory.
+- [x] Add unique SEO configurations and country-specific FAQ sets for all 10 priority countries.
+- [x] Preserve the existing homepage, pricing, billing, authentication, core product, and M0 publication controls.
+- [x] Validate with `npm run verify`: 178 test files and 3,842 passing tests; build passed; 0 lint errors and 12 known warnings.
+- [x] Confirm the production artifact excludes preview route markers.
+- [ ] Capture browser screenshots for all 10 pages and the directory at desktop and mobile widths; browser automation was unavailable in this execution environment.
+- [ ] Obtain product-owner visual acceptance.
+- [ ] Complete country-specific commercial, language, legal, privacy, payment, tax, and SEO publication reviews.
+- [ ] Push, create a PR, merge, deploy, or publish; these actions are outside the M1 local implementation authorization.
+
+M1 status: **LOCAL IMPLEMENTATION COMPLETE; OWNER VISUAL ACCEPTANCE PENDING.**
 
 ## Non-negotiable preservation rules
 

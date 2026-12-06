@@ -199,6 +199,20 @@ const CountryLandingPage = lazy(() =>
     default: module.CountryLandingPage,
   })),
 )
+const CountryDirectoryPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/marketing/international/CountryDirectoryPage').then((module) => ({
+        default: module.CountryDirectoryPage,
+      })),
+    )
+  : null
+const CountryPreviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/marketing/international/CountryPreviewPage').then((module) => ({
+        default: module.CountryPreviewPage,
+      })),
+    )
+  : null
 
 /**
  * The Help Centre. Its own lazy chunk, for the same reason the marketing page
@@ -332,6 +346,12 @@ export function AppRouter() {
           <Route path={paths.dataProcessing} element={<DataProcessingPage />} />
           <Route path={paths.marketingCountry} element={<CountryLandingPage />} />
           <Route path={paths.marketingLocalizedCountry} element={<CountryLandingPage />} />
+          {CountryDirectoryPage && CountryPreviewPage ? (
+            <>
+              <Route path="/countries" element={<CountryDirectoryPage />} />
+              <Route path="/__preview/countries/:countrySlug" element={<CountryPreviewPage />} />
+            </>
+          ) : null}
 
           {/* Authenticated — except `/`, which a signed-out visitor sees the
               public marketing page for instead of being sent to sign in. */}

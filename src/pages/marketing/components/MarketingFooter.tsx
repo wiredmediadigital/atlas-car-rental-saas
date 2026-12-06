@@ -12,7 +12,13 @@ import { getAppName } from '@/lib/config/env'
  * src/lib/config/brand.ts for why the product name and the creator name are
  * kept apart.
  */
-export function MarketingFooter() {
+export function MarketingFooter({
+  countryLinks,
+  countryDirectoryHref,
+}: {
+  countryLinks?: readonly { label: string; href: string }[]
+  countryDirectoryHref?: string
+} = {}) {
   return (
     <footer className="border-line border-t">
       <div className="mx-auto max-w-[1220px] px-4 py-12 sm:px-6 lg:px-8">
@@ -26,6 +32,14 @@ export function MarketingFooter() {
           </div>
 
           <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            {countryLinks?.length && countryDirectoryHref ? (
+              <Link
+                to={countryDirectoryHref}
+                className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
+              >
+                Countries
+              </Link>
+            ) : null}
             <Link
               to={paths.help}
               className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
@@ -64,6 +78,23 @@ export function MarketingFooter() {
             </Link>
           </nav>
         </div>
+
+        {countryLinks?.length ? (
+          <nav
+            aria-label="Country previews"
+            className="border-line mt-8 flex flex-wrap gap-x-4 gap-y-2 border-t pt-6"
+          >
+            {countryLinks.map((country) => (
+              <a
+                key={country.href}
+                href={country.href}
+                className="text-ink-muted hover:text-ink text-[0.75rem] transition-colors"
+              >
+                {country.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
 
         <div className="border-line mt-8 border-t pt-6">
           <p className="text-ink-subtle text-[0.75rem]">

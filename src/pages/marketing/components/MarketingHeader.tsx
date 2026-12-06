@@ -22,12 +22,20 @@ const PRICING_LINK = { label: 'Pricing', href: '#pricing' } as const
 export interface MarketingHeaderProps {
   /** `undefined` while loading. The Pricing link needs a section to point at. */
   pricing?: PublicPricing
+  /** Controlled local-preview links. Omitted from public marketing pages. */
+  countryLinks?: readonly { label: string; href: string }[]
+  countryDirectoryHref?: string
 }
 
-export function MarketingHeader({ pricing }: MarketingHeaderProps = {}) {
+export function MarketingHeader({
+  pricing,
+  countryLinks,
+  countryDirectoryHref,
+}: MarketingHeaderProps = {}) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   // One list feeds both the desktop nav and the mobile menu.
   const navLinks = hasRenderablePricing(pricing) ? [...NAV_LINKS, PRICING_LINK] : NAV_LINKS
+  const showCountries = Boolean(countryLinks?.length && countryDirectoryHref)
 
   return (
     <header className="border-line bg-canvas/85 sticky top-0 z-40 border-b backdrop-blur">
@@ -50,6 +58,14 @@ export function MarketingHeader({ pricing }: MarketingHeaderProps = {}) {
               {link.label}
             </a>
           ))}
+          {showCountries ? (
+            <Link
+              to={countryDirectoryHref!}
+              className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
+            >
+              Countries
+            </Link>
+          ) : null}
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
@@ -98,6 +114,15 @@ export function MarketingHeader({ pricing }: MarketingHeaderProps = {}) {
                     {link.label}
                   </a>
                 ))}
+                {showCountries ? (
+                  <Link
+                    to={countryDirectoryHref!}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
+                  >
+                    Countries
+                  </Link>
+                ) : null}
               </nav>
 
               <div className="border-line flex flex-col gap-2 border-t px-4 py-4 sm:px-6">
