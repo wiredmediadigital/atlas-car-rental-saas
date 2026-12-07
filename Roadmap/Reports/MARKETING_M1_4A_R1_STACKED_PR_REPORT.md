@@ -16,7 +16,7 @@ Scope: proposed handover only; no remote GitHub write was performed.
 | Field | Required value | Actual status |
 |---|---|---|
 | Source branch | marketing/m1-priority-country-pages | LOCAL branch exists; not pushed |
-| Source HEAD | f0a8b748e15b64e900c004a7700698a5301bba76 | VERIFIED READ-ONLY |
+| Source HEAD | 0d64429dc27799131dedbf130f48ec5fe3aff351 | VERIFIED READ-ONLY |
 | Target branch | marketing/m0-project2-execution-20261205 | Local remote ref at 0f0f6df; preferred stacked base |
 | M0 PR | #2, base main, draft, open, unmerged | OWNER-SUPPLIED OBSERVATION |
 | M1 remote branch | same source branch | Absent from available remote refs |

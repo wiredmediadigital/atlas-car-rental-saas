@@ -29,13 +29,13 @@ Documentation, read-only lineage assessment, environment register, staging runbo
 | WP5 independent regression | PARTIAL local evidence; complete CI NOT RUN |
 | WP6 artifact and marketing validation | PARTIAL; local artifact/browser evidence only |
 | WP7 staging readiness | Runbook updated; deployment NOT AUTHORIZED and NOT EXECUTED |
-| WP8 governance and handover | COMPLETE for requested documentation; final docs-only commit and post-commit clean-status check remain the local handoff closeout |
+| WP8 governance and handover | COMPLETE; docs-only commit and post-commit clean-status verification completed |
 
 ## Final Git and remote state
 
 - Branch: marketing/m1-priority-country-pages.
-- HEAD: f0a8b748e15b64e900c004a7700698a5301bba76.
-- Worktree: clean at the pre-documentation validation baseline; documentation-only changes are the only current isolated-worktree delta and must be committed/verified separately from the primary checkout.
+- HEAD: 0d64429dc27799131dedbf130f48ec5fe3aff351.
+- Worktree: clean after the documentation-only handover commit; the primary checkout remains a separate dirty workspace and was not used as a commit target.
 - Remote M1 branch: absent from available origin refs.
 - Upstream: none configured.
 - origin/main: 31383a97.

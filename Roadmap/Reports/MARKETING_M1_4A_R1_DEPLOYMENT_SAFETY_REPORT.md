@@ -14,8 +14,8 @@ Scope: read-only deployment-safety preflight; no remote write was attempted.
 ## Verified local baseline
 
 - Branch: marketing/m1-priority-country-pages.
-- HEAD: f0a8b748e15b64e900c004a7700698a5301bba76.
-- Worktree: clean at inspection.
+- HEAD: 0d64429dc27799131dedbf130f48ec5fe3aff351.
+- Worktree: clean after the documentation-only handover commit.
 - Upstream: none configured.
 - Remote M1 branch: absent from the available origin refs.
 - origin/main: 31383a97eb8e000f9189913b255af4da22bf3a26.

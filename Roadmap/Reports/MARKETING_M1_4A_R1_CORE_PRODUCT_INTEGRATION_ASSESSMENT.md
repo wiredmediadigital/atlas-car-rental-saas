@@ -17,7 +17,7 @@ Scope: read-only ancestry and overlap assessment; no merge, rebase, cherry-pick,
 | origin/main | 31383a97eb8e000f9189913b255af4da22bf3a26 | M1 is 16 ahead / 0 behind |
 | origin/staging | 9d7e1043d74e949efa54a9006ebd3227b2ede454 | M1 is 16 ahead / 108 behind |
 | origin/marketing/m0-project2-execution-20261205 | 0f0f6df80c44000537e4fbf6f9f57d1e77bf7ff5 | M1 is 13 ahead / 0 behind |
-| M1 local branch | f0a8b748e15b64e900c004a7700698a5301bba76 | Current local HEAD |
+| M1 local branch | 0d64429dc27799131dedbf130f48ec5fe3aff351 | Current local HEAD |
 
 M1 includes the M0 marketing history plus later marketing implementation, correction, and documentation commits. The available remote M1 branch is absent. No upstream is configured.
 
