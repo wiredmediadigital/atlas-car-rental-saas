@@ -1,6 +1,6 @@
 # Pevvy Project 1000 Marketing Roadmap
 
-Status: M1.2A local technical acceptance package is PARTIAL. Ten priority-country previews and twelve industry-solution previews are implemented; all country and solution entries remain unpublished.
+Status: M1.4A is BLOCKED at the remote deployment-risk gate. The local provider correction and release-preparation package are complete; independent GitHub CI, remote PR handover, staging, and publication remain unexecuted.
 
 Product owner acceptance recorded: 2026-12-06. The reported M0 local implementation and validation results are accepted for Git/PR handoff only. This acceptance does not authorize staging or production deployment, country publication, merge, or M1 execution.
 
@@ -139,6 +139,20 @@ M1.2A status: **LOCAL TECHNICAL ACCEPTANCE PARTIAL; REMAINING VALIDATION REQUIRE
 
 M1.3 status: **OWNER-CONFIRMED 10/10; COMPREHENSIVE VISUAL EVIDENCE REMAINS OPEN.**
 
+## M1.4A — controlled GitHub CI validation and release preparation
+
+- [x] Verify the current feature branch, M1.2A baseline, M0 branch, M0 PR #2, ancestry, remotes, workflow triggers, protections, rulesets, environments, hooks, and visible deployment records.
+- [x] Determine that M0 remains unmerged and that the correct proposed PR base is the stacked M0 branch.
+- [x] Reproduce the valid-configuration homepage auth-restoration loading defect and correct it narrowly at `/` with a regression test; preserve protected routes and existing authentication flows.
+- [x] Prepare the canonical URL recommendation without activating redirects or changing publication behavior.
+- [x] Generate a fresh local production build and artifact identity record.
+- [x] Investigate browser tooling and preserve actual partial loading-state evidence without fabricating visual acceptance.
+- [x] Prepare the M1.4B staging deployment and validation runbook.
+- [ ] Establish Hostinger's effective branch/PR-preview exclusions. A Hostinger preview bot comment proves external builds occur on M0 branch pushes, but the settings do not establish safety for the M1 push or stacked draft PR.
+- [ ] Push the feature branch, create the stacked draft PR, and run independent GitHub CI; blocked by the deployment-risk gate.
+
+M1.4A status: **BLOCKED — REMOTE WRITE AND INDEPENDENT CI REQUIRE HOSTINGER DEPLOYMENT-RISK EVIDENCE.**
+
 ## M1.4 — staging and release readiness
 
 - [ ] Obtain explicit staging/release authorization.
@@ -147,6 +161,10 @@ M1.3 status: **OWNER-CONFIRMED 10/10; COMPREHENSIVE VISUAL EVIDENCE REMAINS OPEN
 - [ ] Push or create a PR only after workflow/deployment risk is rechecked and authorization is separately granted.
 
 M1.4 status: **NOT AUTHORIZED / NOT EXECUTED.**
+
+## Future phases M2-M8
+
+M2 through M8 remain preserved and **NOT EXECUTED**. No lead-generation expansion, additional country waves, specialized-solution expansion, content program, international sales infrastructure, or scale-to-1,000 execution was started in M1.4A.
 
 ## Non-negotiable preservation rules
 
