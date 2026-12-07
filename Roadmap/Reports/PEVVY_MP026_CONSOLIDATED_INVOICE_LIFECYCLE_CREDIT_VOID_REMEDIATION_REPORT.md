@@ -73,12 +73,10 @@ Passed:
 
 The previously certified baseline remains preserved: 261 test files and 5,463
 tests, WP8 focused certification 155/155, TypeScript PASS and ESLint 0 errors
-with 14 pre-existing warnings. The post-change canonical runner executed 258
-files and 5,425 tests with no assertion failures; three worker-start errors
-omitted `help-meta`, `vehicle-pricing-form` and `RentalNewPage`. Those files
-were rerun independently and passed 38/38, producing aggregate evidence of
-261 files and 5,463 tests. Built-in 261/261 reconciliation remains OPEN
-because the long runner exits nonzero on those infrastructure startup errors.
+with 14 pre-existing warnings. The final post-change canonical runner, using
+the repository's single-thread worker-safe mode, passed 261/261 files and
+5,463/5,463 tests. Its built-in reconciliation reported every file ran, the
+report was consistent, and the baseline was accounted for.
 
 ## Concurrency and boundary status
 
@@ -134,9 +132,9 @@ applicable checklist is completed by the owner.
 
 ## Roadmap position
 
-MP-026 remains **technical closure pending** because built-in test-file
-reconciliation, responsive browser certification, staging deployment/runtime
-provenance and owner checklist completion remain open. The required
+MP-026 remains **technical closure pending** because responsive browser
+certification, staging deployment/runtime provenance and owner checklist
+completion remain open. The required
 application, database, financial-boundary and real-PostgreSQL concurrency
 evidence is recorded above. Once the remaining gates pass and the owner
 completes the checklist, the Master Roadmap may proceed directly to WP8 —

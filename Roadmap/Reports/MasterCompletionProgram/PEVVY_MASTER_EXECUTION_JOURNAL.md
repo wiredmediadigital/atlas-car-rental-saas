@@ -1351,10 +1351,10 @@ duplicate issuance and ineligible actions and to display settlement state.
 Focused evidence: rental invoicing 47/47, invoice panel 15/15, TypeScript PASS.
 Migration parity was checked against staging and only
 `20261206100300_mp026_invoice_eligibility.sql` was applied. Post-change
-regression evidence is 258 files / 5,425 tests with no assertion failures;
-three worker-start errors caused the built-in 261/261 reconciliation to remain
-open, while the omitted files passed independently at 38/38. Real PostgreSQL
-concurrency passed 23/23 for the existing suite and 3/3 for MP-026. A guarded
+regression evidence is a canonical 261/261-file, 5,463/5,463-test run whose
+built-in reconciliation reported every file ran, the report was consistent and
+the baseline was accounted for. Real PostgreSQL concurrency passed 23/23 for
+the existing suite and 3/3 for MP-026. A guarded
 staging build produced 208 files with SHA-256
 `cf90be8bfc47c5ba9fd9926ce6a42b61b95a945780e854125bcb83b440ab4bf89`.
 Responsive browser certification, staging deployment/runtime provenance and

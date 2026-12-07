@@ -7,10 +7,10 @@ MP-026 is implemented on the integration branch and migration
 existing one-live-invoice/replacement invariant remains protected; duplicate
 issuance now has actionable domain handling, the invoice ledger drives
 settlement presentation, and Credit/Void eligibility is enforced at the RPC
-boundary. Post-change regression has no assertion failures, real PostgreSQL
-concurrency is certified at 23/23 plus MP-026 3/3, and the guarded frontend
-artifact passed provenance checks. Built-in test-file reconciliation,
-responsive browser certification, staging runtime provenance and owner
+boundary. Post-change regression passed all 261 files and 5,463 tests with
+built-in reconciliation, real PostgreSQL concurrency is certified at 23/23
+plus MP-026 3/3, and the guarded frontend artifact passed provenance checks.
+Responsive browser certification, staging runtime provenance and owner
 acceptance remain open. Continue directly to WP8 after technical closure.
 Production remains unauthorized.
 

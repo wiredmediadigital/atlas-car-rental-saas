@@ -424,14 +424,13 @@ preserved. Duplicate issuance now has an actionable domain error; invoice
 ledger states and Credit/Void eligibility are enforced at the RPC boundary and
 reflected in the Documents tab.
 
-MP-026 technical closure is **PENDING** for the remaining built-in test-file
-reconciliation, responsive browser certification, staging deployment/runtime
-provenance and owner checklist. Post-change evidence includes 258 files / 5,425
-tests with no assertion failures, three worker-start errors, independent reruns
-of the omitted files at 38/38, real-PostgreSQL concurrency 23/23 plus MP-026
-3/3, and a guarded 208-file staging artifact. Owner acceptance for MP-026 is
-not claimed. The owner-confirmed MP-025/WP6A/WP7A records remain preserved.
-Production remains unauthorized and NO-GO.
+MP-026 technical closure is **PENDING** for responsive browser certification,
+staging deployment/runtime provenance and owner checklist completion.
+Post-change evidence includes a canonical 261/261-file, 5,463/5,463-test run
+with built-in reconciliation passed, real-PostgreSQL concurrency 23/23 plus
+MP-026 3/3, and a guarded 208-file staging artifact. Owner acceptance for
+MP-026 is not claimed. The owner-confirmed MP-025/WP6A/WP7A records remain
+preserved. Production remains unauthorized and NO-GO.
 
 ## 2026-12-06 owner acceptance and WP8 transition
 

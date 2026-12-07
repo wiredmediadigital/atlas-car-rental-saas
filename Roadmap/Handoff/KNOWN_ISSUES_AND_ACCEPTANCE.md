@@ -18,11 +18,11 @@ Implementation and focused verification are complete for the invoice lifecycle,
 credit and Void remediation. Staging migration applied successfully. Owner
 acceptance is still **OPEN**; use the checklist in
 `Roadmap/Reports/PEVVY_MP026_CONSOLIDATED_INVOICE_LIFECYCLE_CREDIT_VOID_REMEDIATION_REPORT.md`.
-Post-change regression has no assertion failures, real PostgreSQL concurrency
-passed 23/23 plus MP-026 3/3, and the guarded frontend artifact passed
-provenance checks. The built-in 261/261 reconciliation remains open because of
-three worker-start infrastructure errors; responsive browser validation,
-staging runtime provenance and owner acceptance remain technical gates.
+Post-change regression passed the built-in 261/261 reconciliation with 5,463
+tests, real PostgreSQL concurrency passed 23/23 plus MP-026 3/3, and the
+guarded frontend artifact passed provenance checks. Responsive browser
+validation, staging runtime provenance and owner acceptance remain technical
+gates.
 Production deployment remains unauthorized.
 
 **Functional acceptance is not production deployment authorization.** Maintenance

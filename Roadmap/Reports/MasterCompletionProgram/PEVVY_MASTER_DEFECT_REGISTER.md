@@ -1317,9 +1317,8 @@ manager checks. The remediation is implemented in
 
 Status: **IMPLEMENTED / TECHNICAL CLOSURE PENDING**. Focused invoice and UI
 tests pass; staging migration application passed. Post-change regression has no
-assertion failures, with three worker-start errors leaving built-in file
-reconciliation open; the omitted files passed independently at 38/38. Real
-PostgreSQL evidence passed 23/23 plus MP-026 3/3, and the guarded frontend
-artifact passed provenance checks. Responsive browser certification, staging
-runtime provenance and owner acceptance remain open. Production remains
-unauthorized.
+assertion failures, and the final single-thread worker-safe run passed the
+built-in 261/261 reconciliation. Real PostgreSQL evidence passed 23/23 plus
+MP-026 3/3, and the guarded frontend artifact passed provenance checks.
+Responsive browser certification, staging runtime provenance and owner
+acceptance remain open. Production remains unauthorized.
