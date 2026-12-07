@@ -225,6 +225,12 @@ describe('nothing in the schema can bypass RLS', () => {
      * public.payments carries no insert grant that would let a browser write
      * half of a deposit deduction, and that is the point.
      *
+     * The controlled financial boundary is also enumerated here. payment_allocate
+     * needs a definer lock on a payment after authenticated UPDATE was revoked;
+     * rental_void_payment and financing_void_payment need the same boundary to
+     * record an authorized void. Each checks tenant/role membership and the
+     * authenticated billing write gate before mutating financial history.
+     *
      * And the two WP9 exception entry points.
      * rental_correct_return_odometer writes rentals.return_odometer, which is
      * outside the column-level update grant, and posts a distance line past
@@ -249,6 +255,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'driver_availability',
       'financing_activate_agreement',
       'financing_generate_schedule',
+      'financing_void_payment',
       'gps_claim_action',
       'gps_claim_sync',
       'gps_disconnect_connection',
@@ -283,6 +290,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'notification_unread_count',
       'organization_request_closure',
       'organization_restore',
+      'payment_allocate',
       'preview_team_invitation',
       'record_invitation_delivery',
       'record_terms_acceptance',
@@ -305,6 +313,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_settle_deposit_release',
       'rental_substitute_vehicle',
       'rental_swap_vehicle',
+      'rental_void_payment',
       'resend_team_invitation',
       'revoke_team_invitation',
       'set_assignment_feature_enabled',

@@ -901,6 +901,37 @@ describe('overdue', () => {
 // -----------------------------------------------------------------------------
 
 describe('voiding a financing payment', () => {
+  it('rejects an authenticated direct table update while allowing the controlled void', async () => {
+    const id = await createAgreement({
+      mode: 'simple',
+      installmentMinor: 40_000,
+      installments: 2,
+      firstPaymentOn: '2032-10-01',
+    })
+    const paymentId = await recordPayment(id, { paidOn: '2032-10-01', amountMinor: 40_000 })
+
+    await db.expectRejection(
+      () =>
+        db.asUser(adminId, (session) =>
+          session.sql(`update public.financing_payments set amount_minor = 1 where id = $1`, [
+            paymentId,
+          ]),
+        ),
+      /permission denied|not authorized|UPDATE/i,
+    )
+
+    await db.asUser(adminId, (session) =>
+      session.sql(`select public.financing_void_payment($1, 'Controlled boundary test')`, [paymentId]),
+    )
+
+    const [row] = await db.sql<{ status: string; amount_minor: number }>(
+      `select status, amount_minor from public.financing_payments where id = $1`,
+      [paymentId],
+    )
+    expect(row!.status).toBe('voided')
+    expect(Number(row!.amount_minor)).toBe(40_000)
+  })
+
   it('reverses every derived figure exactly, and reopens the instalment', async () => {
     const id = await createAgreement({
       mode: 'amortizing',

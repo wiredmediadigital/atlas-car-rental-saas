@@ -384,3 +384,18 @@ acceptance, scenario 10.
 
 **Roadmap functional completion remains 4 of 10.** WP5 is not complete until the owner
 accepts it.
+
+## 2026-12-06 — WP5 closure and WP8 activation
+
+The historical WP5 status above is superseded by the owner acceptance recorded in the
+Master Completion Program: MP-025, WP6A and WP7A are accepted PASS on staging, with
+owner test records preserved. Technical closure completed at 261 test files / 5,463
+passing tests, and the financial write-boundary closure migration is applied to staging.
+
+**WP8 — Financial Reporting and Vehicle Profitability is now the active next phase.**
+The existing implementation is an extend-and-reconcile surface, not greenfield: fleet
+performance, distance revenue, utilisation, operating costs, business summaries,
+financial series and accounting-compatible exports already exist and passed the focused
+WP8 certification (4 files / 155 tests). The next WP8 work must preserve the existing
+cash-versus-internal-transfer distinction and resolve the recorded accrual classification
+question for applied deposits. No production deployment is authorized.

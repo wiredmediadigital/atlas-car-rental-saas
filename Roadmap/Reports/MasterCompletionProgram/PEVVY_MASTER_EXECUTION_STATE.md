@@ -415,3 +415,19 @@ approved staging URL and browser publishable key are supplied to the executing
 process. Authenticated browser UAT and owner acceptance remain open. Production
 was not accessed.
 
+## 2026-12-06 owner acceptance and WP8 transition
+
+The owner has now completed the core MP-025 staging scenario for TEST MARY,
+RNT-2026-00016, USD and recorded **PASS** for the full $200 collection, $50
+partial refund, $150 held balance, final $150 refund, $0 held balance, $200
+total refunded, Paid authorization records, Refunded in full status, unchanged
+$270 outstanding and separation from rental settlement. WP6A and WP7A UI
+improvements were also owner-confirmed **PASS** on staging. Owner records were
+preserved.
+
+Technical closure is **PASS**: the full regression is 261 files / 5,463 tests,
+typecheck and lint are green, the test-run baseline is accounted for, and the
+financial write-boundary closure migration applied to staging. WP8 — Financial
+Reporting and Vehicle Profitability — is the next active phase. Production
+remains unauthorized and NO-GO.
+

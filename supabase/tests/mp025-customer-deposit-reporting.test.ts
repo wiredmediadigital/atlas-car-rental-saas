@@ -35,6 +35,15 @@ async function makeVehicle(currency: string, suffix: string): Promise<string> {
   return row!.id
 }
 
+async function makeCustomer(firstName: string, lastName: string): Promise<string> {
+  const [row] = await db.sql<{ id: string }>(
+    `insert into public.customers (organization_id, first_name, last_name)
+     values ($1, $2, $3) returning id`,
+    [organizationId, firstName, lastName],
+  )
+  return row!.id
+}
+
 async function makeRental(
   customer: string,
   vehicle: string,
@@ -73,6 +82,34 @@ async function refund(rentalId: string, amountMinor: number) {
   )
 }
 
+async function addRentalCharge(rentalId: string, amountMinor: number, currency = 'USD') {
+  await db.sql(
+    `insert into public.rental_line_items
+       (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
+        amount_minor, currency, is_taxable, sort_order)
+     values ($1, $2, 'base_rental', 'MP-025 rental charge', 1, $3, $3, $4, false, 1)`,
+    [organizationId, rentalId, amountMinor, currency],
+  )
+  await db.sql(`select app.recalculate_rental_totals($1)`, [rentalId])
+}
+
+async function rentalBalances(rentalId: string) {
+  const [row] = await db.sql<{
+    total_minor: number
+    amount_paid_minor: number
+    balance_due_minor: number
+  }>(
+    `select total_minor, amount_paid_minor, balance_due_minor
+       from public.rentals where id = $1`,
+    [rentalId],
+  )
+  return {
+    totalMinor: Number(row!.total_minor),
+    paidMinor: Number(row!.amount_paid_minor),
+    balanceDueMinor: Number(row!.balance_due_minor),
+  }
+}
+
 async function summary(customer: string) {
   return db.asUser(ownerId, (session) =>
     session.sql<{ currency: string; deposits_held_minor: number }>(
@@ -82,6 +119,11 @@ async function summary(customer: string) {
       [customer],
     ),
   )
+}
+
+async function heldUsd(customer: string): Promise<number> {
+  const rows = await summary(customer)
+  return Number(rows.find((row) => row.currency === 'USD')?.deposits_held_minor ?? 0)
 }
 
 beforeAll(async () => {
@@ -167,7 +209,141 @@ describe('customer deposit reporting', () => {
     ])
   })
 
+  it('follows an applied deposit through a whole-transfer reversal', async () => {
+    const before = await heldUsd(customerId)
+    const rental = await makeRental(customerId, vehicleId, 'USD', 20_000)
+    const [line] = await db.sql<{ id: string }>(
+      `insert into public.rental_line_items
+         (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
+          amount_minor, is_taxable)
+       values ($1, $2, 'base_rental', 'MP025 applied charge', 1, 15000, 15000, false)
+       returning id`,
+      [organizationId, rental],
+    )
+    await collect(rental, 20_000)
+    const afterCollection = await heldUsd(customerId)
+    expect(afterCollection - before).toBe(20_000)
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_apply_deposit($1, 5_000, $2, 'MP025 application', null)`, [
+        rental,
+        line!.id,
+      ]),
+    )
+    expect(await heldUsd(customerId)).toBe(afterCollection - 5_000)
+
+    const [transfer] = await db.sql<{ id: string }>(
+      `select deposit_transfer_id as id
+       from public.payments
+       where rental_id = $1 and deposit_transfer_id is not null
+       limit 1`,
+      [rental],
+    )
+    expect(transfer?.id).toBeTruthy()
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_reverse_deposit_application($1, 'MP025 reversal')`, [
+        transfer!.id,
+      ]),
+    )
+    expect(await heldUsd(customerId)).toBe(afterCollection)
+  })
+
+  it('settles two authorized refunds fully without changing rental settlement', async () => {
+    const lifecycleCustomer = await makeCustomer('Authorized', 'Refunds')
+    const rental = await makeRental(lifecycleCustomer, vehicleId, 'USD', 20_000)
+    await addRentalCharge(rental, 27_000)
+    await collect(rental, 20_000)
+
+    const before = await rentalBalances(rental)
+    expect(before).toEqual({ totalMinor: 27_000, paidMinor: 0, balanceDueMinor: 27_000 })
+
+    const [first] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, $2, 'MP025 first refund')`,
+        [rental, 5_000],
+      ),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select id from public.rental_settle_deposit_release($1)`, [first!.id]),
+    )
+
+    const afterFirst = await db.asUser(ownerId, (session) =>
+      session.sql<{
+        held_minor: number
+        refunded_minor: number
+        settlement: string
+      }>(
+        `select held_minor, refunded_minor, settlement
+           from app.rental_deposit_position($1)`,
+        [rental],
+      ),
+    )
+    expect(afterFirst[0]).toMatchObject({ held_minor: 15_000, refunded_minor: 5_000, settlement: 'partially_refunded' })
+    expect(await rentalBalances(rental)).toEqual(before)
+
+    const [second] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, $2, 'MP025 final refund')`,
+        [rental, 15_000],
+      ),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select id from public.rental_settle_deposit_release($1)`, [second!.id]),
+    )
+
+    const releases = await db.asUser(ownerId, (session) =>
+      session.sql<{ settled_at: string | null; settled_payment_id: string | null }>(
+        `select settled_at, settled_payment_id
+           from public.rental_deposit_releases
+          where rental_id = $1
+          order by amount_minor`,
+        [rental],
+      ),
+    )
+    expect(releases).toHaveLength(2)
+    expect(releases.every((release) => release.settled_at !== null && release.settled_payment_id !== null)).toBe(true)
+
+    const [position] = await db.asUser(ownerId, (session) =>
+      session.sql<{
+        required_minor: number
+        collected_minor: number
+        refunded_minor: number
+        held_minor: number
+        settlement: string
+      }>(
+        `select required_minor, collected_minor, refunded_minor, held_minor, settlement
+           from app.rental_deposit_position($1)`,
+        [rental],
+      ),
+    )
+    expect(position).toMatchObject({
+      required_minor: 20_000,
+      collected_minor: 20_000,
+      refunded_minor: 20_000,
+      held_minor: 0,
+      settlement: 'fully_refunded',
+    })
+    expect(await rentalBalances(rental)).toEqual(before)
+    expect(await summary(lifecycleCustomer)).toEqual([
+      {
+        currency: 'USD',
+        deposits_held_minor: 0,
+      },
+    ])
+  })
+
   it('denies a cross-tenant summary lookup', async () => {
     await expect(summary(otherCustomerId)).rejects.toThrow(/customer not found/i)
+  })
+
+  it('does not expose the financial summary to anonymous callers', async () => {
+    await db.asAnon((session) =>
+      session.expectRejection(
+        () =>
+          session.sql(`select * from public.customer_financial_summary($1)`, [customerId]),
+        /permission denied/i,
+      ),
+    )
   })
 })

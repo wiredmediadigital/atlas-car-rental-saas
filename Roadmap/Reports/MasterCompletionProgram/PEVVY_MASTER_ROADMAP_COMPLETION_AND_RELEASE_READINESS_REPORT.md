@@ -524,3 +524,18 @@ not release-ready: the local staging build stopped at the existing guard for
 frontend deployment or authenticated browser UAT is claimed. Production remains
 prohibited pending those gates and owner approval.
 
+### 2026-12-06 owner acceptance closure and WP8 handoff
+
+The owner confirmed the core MP-025 scenario as **PASS** on staging for TEST
+MARY / RNT-2026-00016 / USD, including the complete $200 deposit lifecycle,
+Paid refund records, Refunded in full status, unchanged $270 rental
+outstanding, and separation from settlement. WP6A and WP7A Invoice/Money UI
+improvements are also **PASS** by owner confirmation. Owner test records were
+preserved.
+
+The package is technically closed: 261 test files and 5,463 tests passed, the
+test-run integrity baseline is current, and the financial write-boundary
+closure migration applied to staging. WP8 — Financial Reporting and Vehicle
+Profitability — is the next active roadmap phase. Production remains NO-GO and
+unauthorized.
+

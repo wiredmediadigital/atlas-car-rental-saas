@@ -103,10 +103,10 @@ function rowFor(documentNumber: string): HTMLElement {
   return cell
 }
 
-/** Outstanding is the ninth column, after the document's own amount. */
+/** Outstanding is the tenth column, after the document's amount and paid total. */
 function outstandingCell(documentNumber: string): HTMLElement {
   const cells = within(rowFor(documentNumber)).getAllByRole('cell')
-  const outstanding = cells[8]
+  const outstanding = cells[9]
   if (outstanding === undefined) {
     throw new Error(
       `Row for ${documentNumber} has ${cells.length} cells, so there is no ninth to read`,
@@ -187,6 +187,7 @@ describe('the table itself', () => {
       'Status',
       'Settlement',
       'Amount',
+      'Paid',
       'Outstanding',
     ]) {
       expect(screen.getByRole('columnheader', { name: heading })).toBeTruthy()

@@ -351,6 +351,24 @@ describe('the payment table is not a second void API', () => {
       ),
     ).rejects.toThrow(/permission denied|not authorized|UPDATE/i)
 
+    await expect(
+      asOwner((s) =>
+        s.sql(
+          `update public.financing_payments set status = 'voided'
+             where id = '00000000-0000-0000-0000-000000000000'`,
+        ),
+      ),
+    ).rejects.toThrow(/permission denied|not authorized|UPDATE/i)
+
+    await expect(
+      asOwner((s) =>
+        s.sql(
+          `update public.rental_deposit_releases set updated_at = updated_at
+             where id = '00000000-0000-0000-0000-000000000000'`,
+        ),
+      ),
+    ).rejects.toThrow(/permission denied|not authorized|UPDATE/i)
+
     await asOwner((s) => s.sql(`select id from public.rental_void_payment($1, 'controlled')`, [fixture.sourceId]))
 
     const [row] = await db.sql<{ voided_at: string | null }>(

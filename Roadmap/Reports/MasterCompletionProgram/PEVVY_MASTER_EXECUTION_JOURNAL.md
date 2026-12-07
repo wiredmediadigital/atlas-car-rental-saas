@@ -1320,3 +1320,19 @@ staging migrations applied successfully. Local suites, typecheck and lint
 passed. The staging frontend build was stopped by its required-environment
 guard, so browser UAT and owner acceptance remain pending. Production was not
 accessed.
+
+## 2026-12-06 — owner acceptance closure and WP8 handoff
+
+The owner confirmed MP-025 PASS on staging for TEST MARY / RNT-2026-00016 / USD:
+$200 collected, $50 refunded to $150 held, then $150 refunded to $0 held, $200
+total refunded, both authorized refund records Paid, Refunded in full status,
+unchanged $270 outstanding and no deposit-to-settlement contamination. WP6A and
+WP7A UI improvements were also confirmed PASS. Owner records were preserved and
+the accepted deposit remediation/interface design was not repeated or redesigned.
+
+Technical closure completed with 261 test files / 5,463 passing tests, current
+test baseline, typecheck, lint, 8/8 dedicated MP-025 tests, authenticated
+financial-table write rejection and controlled-RPC verification. Migration
+`20261206100200_financial_write_boundary_closure.sql` applied to staging. The
+Master Roadmap now proceeds to WP8 — Financial Reporting and Vehicle
+Profitability. Production remains unauthorized.

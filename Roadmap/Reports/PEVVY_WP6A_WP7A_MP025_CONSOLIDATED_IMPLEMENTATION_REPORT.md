@@ -27,20 +27,24 @@ The requested package is implemented in the isolated integration checkout.
 
 Passed locally:
 
-- MP-025 deposit reporting: 5/5
+- MP-025 deposit reporting and lifecycle coverage: 8/8
 - allocation/void guard: 12/12
 - invoice/Money targeted suites: 45/45
 - Payments page suite: 30/30
-- financing suites: 93/93
+- financing suites: 80/80 in the full run, 14/14 financing-engine tests
+- full repository regression: 261 files, 5,463 tests, all passed
+- test-run integrity: all 261 files ran and the recorded baseline is current
+- WP8 focused certification: 4 files, 155 tests, all passed
 - TypeScript project build: `npx tsc -b --noEmit --pretty false` exit 0
 - ESLint: exit 0, 14 pre-existing warnings, 0 errors
 - `git diff --check`: clean
 
-The linked Supabase dry-run identified exactly the two new migrations, and the
-staging push completed successfully against project ref `yeklucfthspvejlkffln`:
+The linked Supabase dry-run identified the pending migration, and the staging
+push completed successfully against project ref `yeklucfthspvejlkffln`:
 
 - `20261206100000_mp025_customer_deposit_reporting.sql`
 - `20261206100100_financial_void_write_boundary.sql`
+- `20261206100200_financial_write_boundary_closure.sql`
 
 The local staging artifact build remains **BLOCKED** because the executing
 process has neither the approved staging URL nor the browser publishable key:
@@ -48,14 +52,22 @@ process has neither the approved staging URL nor the browser publishable key:
 invented, printed or written to a VITE variable. Therefore authenticated
 browser UAT and frontend hosting deployment are not claimed.
 
-## Required owner acceptance
+## Owner acceptance and closure
 
-Run authenticated staging UAT for invoice summary/list/status/search/filter,
-credit-note navigation, Payments/Allocations/Outstanding filters and responsive
-layouts. Confirm the MP-025 examples from the directive (JOHN DOE held $150
-after a $200 collection and $50 refund; TEST MARY at $0 after full refund) in
-the owner-approved staging fixtures. Confirm the direct-table UPDATE path is
-rejected while the controlled void/reversal paths work.
+The owner confirmed the core MP-025 scenario on staging as **PASS** for TEST
+MARY / RNT-2026-00016 / USD: $200 collected, $50 refunded, $150 held, then
+$150 refunded, $0 held, $200 total refunded, both authorized refund records
+Paid, status Refunded in full, and rental outstanding unchanged at $270.00.
+Security deposits remained separate from rental settlement. The two original
+MP-025 failure conditions are therefore accepted as corrected. WP6A and WP7A
+Invoice/Money UI improvements were also owner-confirmed on staging as **PASS**.
 
-Production remains **NO-GO** pending frontend staging publication, authenticated
-manual acceptance and owner approval.
+Owner test records were preserved. No deposit remediation was repeated and no
+Invoice or Money redesign was made. The frontend build guard remains a hosting
+environment gate only; it does not block the owner-confirmed staging UI result.
+
+## Roadmap transition
+
+MP-025, WP6A and WP7A are **PASS / closed for this package**. WP8 — Financial
+Reporting and Vehicle Profitability — is the next active Master Roadmap phase.
+Production deployment remains unauthorized and **NO-GO**.

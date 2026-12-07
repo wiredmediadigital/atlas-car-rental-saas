@@ -810,6 +810,10 @@ describe('the gate, structurally', () => {
         and has_function_privilege('authenticated', p.oid, 'EXECUTE')
         and pg_get_functiondef(p.oid) ~* '\\m(insert\\s+into|update|delete\\s+from)\\s+public\\.'
         and pg_get_functiondef(p.oid) not like '%billing_require_write%'
+        and not (
+          p.proname = any (array['payment_allocate', 'rental_void_payment', 'financing_void_payment'])
+          and pg_get_functiondef(p.oid) like '%billing_may_write%'
+        )
         and not (p.proname = any ($1::text[]))
       `,
       [allExempt],

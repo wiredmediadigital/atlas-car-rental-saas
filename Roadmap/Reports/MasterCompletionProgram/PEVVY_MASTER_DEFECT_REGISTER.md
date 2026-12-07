@@ -1292,3 +1292,15 @@ Automated evidence passed: MP-025 5/5, allocation/void 12/12, invoice/Money
 45/45, Payments page 30/30 and financing 93/93. Manual staging acceptance and
 frontend staging publication remain open because the staging build guard lacks
 the approved URL and browser publishable key.
+
+## 2026-12-06 owner acceptance closure
+
+MP-025 is **PASS / closed for the accepted core scenario**. The owner verified
+both original failure conditions corrected on TEST MARY / RNT-2026-00016:
+customer and rental Deposits Held reconciled through partial and final refunds,
+total refunds were correct, both authorized refunds were Paid, the status was
+Refunded in full, rental outstanding stayed $270.00, and the deposit stayed
+separate from settlement. WP6A and WP7A UI improvements were also owner-
+confirmed PASS. The financial write-boundary defect is technically closed with
+full regression evidence and the staging closure migration. No owner test
+record was modified.

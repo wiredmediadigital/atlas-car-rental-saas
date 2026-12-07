@@ -461,3 +461,15 @@ new rows and a decision about the rows already written, and that decision is the
 | Frontend staging artifact and authenticated browser UAT | **BLOCKED / OPEN** | approved staging URL and browser publishable key absent |
 | Owner acceptance / production approval | **NO-GO** | not performed or granted |
 
+### 2026-12-06 acceptance update
+
+| Gate | Status | Evidence |
+|---|---|---|
+| MP-025 core manual functional acceptance | **PASS** | Owner-confirmed TEST MARY / RNT-2026-00016 staging lifecycle |
+| WP6A and WP7A UI acceptance | **PASS** | Owner-confirmed staging Invoice and Money improvements |
+| Full regression certification | **PASS** | 261 files, 5,463 tests; all passed |
+| Financial write-boundary verification | **PASS** | authenticated table-write rejection, controlled RPC coverage, closure migration applied |
+| Broader MP-025 automated coverage | **PASS** | 8/8 dedicated tests plus existing security-deposit suite |
+| WP8 transition | **NEXT / ACTIVE** | Financial Reporting and Vehicle Profitability |
+| Production deployment | **NO-GO / UNAUTHORIZED** | explicit user boundary |
+
