@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -171,6 +172,26 @@ describe('MarketingHomePage', () => {
       expect(links.length).toBeGreaterThan(0)
       for (const link of links) expect(link).toHaveAttribute('href', '/#pricing')
       expect(screen.getByText(faqQuestion)).toBeInTheDocument()
+    })
+
+    it('scrolls to Pricing when its navigation link is clicked after prices load', async () => {
+      const original = Element.prototype.scrollIntoView
+      const proto = Element.prototype as { scrollIntoView?: Element['scrollIntoView'] }
+      const scroll = vi.fn()
+      Element.prototype.scrollIntoView = scroll
+      try {
+        givenPricing(REAL_PRICING)
+        renderMarketingHome()
+
+        const pricingLink = screen.getAllByRole('link', { name: 'Pricing' })[0]
+        expect(pricingLink).toBeDefined()
+        await userEvent.setup().click(pricingLink!)
+
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
+      } finally {
+        if (original === undefined) delete proto.scrollIntoView
+        else proto.scrollIntoView = original
+      }
     })
 
     it('makes a single pricing request for the whole page', () => {

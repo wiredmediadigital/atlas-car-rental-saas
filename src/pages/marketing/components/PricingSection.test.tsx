@@ -35,18 +35,18 @@ const auth: AuthContextValue = {
   signOut: () => Promise.resolve(),
 }
 
-function ui(value: PublicPricing | undefined) {
+function ui(value: PublicPricing | undefined, initialEntries: string[] = ['/']) {
   return (
     <AuthContext.Provider value={auth}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>
         <PricingSection pricing={value} />
       </MemoryRouter>
     </AuthContext.Provider>
   )
 }
 
-function renderSection(value: PublicPricing | undefined) {
-  return render(ui(value))
+function renderSection(value: PublicPricing | undefined, initialEntries?: string[]) {
+  return render(ui(value, initialEntries))
 }
 
 const SECOND_MONTHLY: PublicPlan = { ...MONTHLY, planKey: 'pro_monthly_eur', amountMinor: 5900 }
@@ -405,11 +405,9 @@ describe('PricingSection', () => {
     it('scrolls to the section when the URL names it and prices arrive later', () => {
       const scroll = vi.fn()
       Element.prototype.scrollIntoView = scroll
-      window.location.hash = '#pricing'
-
-      const { rerender } = renderSection(undefined)
+      const { rerender } = renderSection(undefined, ['/#pricing'])
       expect(scroll).not.toHaveBeenCalled()
-      rerender(ui(pricing([MONTHLY])))
+      rerender(ui(pricing([MONTHLY]), ['/#pricing']))
       expect(scroll).toHaveBeenCalledTimes(1)
     })
 

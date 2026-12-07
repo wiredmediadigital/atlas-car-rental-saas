@@ -465,13 +465,13 @@ describe('checking the deployed site', () => {
   // The screenshots in public/help/ ship as a real directory, and a real
   // directory is what Apache serves rather than handing the path to the app:
   // /help answered 403 in production while every local test passed, because
-  // the dev server has no such directory to collide with. The rule that
-  // rescues it is only effective ahead of the passthrough that lets real
-  // files and directories through untouched.
-  it('rescues the Help Centre index before the directory passthrough can claim it', () => {
+  // the dev server has no such directory to collide with. Sitemap-listed Help
+  // routes must use the indexable shell, while unpublished marketing routes
+  // use the conservative noindex fallback.
+  it('keeps sitemap-listed Help Centre routes on the indexable shell', () => {
     const htaccess = readFileSync(new URL('../../public/.htaccess', import.meta.url), 'utf8')
 
-    const helpRule = htaccess.indexOf('RewriteRule ^help/?$ spa.html')
+    const helpRule = htaccess.indexOf('RewriteRule ^help(?:/.*)?$ index.html')
     const directoryPassthrough = htaccess.indexOf('RewriteCond %{REQUEST_FILENAME} -d')
 
     expect(helpRule, 'the /help rewrite is missing from public/.htaccess').toBeGreaterThan(-1)
