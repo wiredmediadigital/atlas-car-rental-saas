@@ -34,6 +34,7 @@ describe('help sitemap', () => {
 
     expect(listHelpSlugs()).toEqual([...slugs].sort())
     expect(locs(buildSitemap(ORIGIN, listHelpSlugs()))).toEqual([
+      `${ORIGIN}/`,
       `${ORIGIN}/help`,
       ...[...slugs].sort().map((slug) => `${ORIGIN}/help/${slug}`),
     ])
@@ -123,6 +124,7 @@ describe('help sitemap', () => {
   test('the placeholder guard flags the reserved hosts and nothing that merely contains them', () => {
     expect(placeholderHosts(buildRobots('https://example.com'))).toEqual(['example.com'])
     expect(placeholderHosts(buildSitemap('https://www.example.org', ['a']))).toEqual([
+      'www.example.org',
       'www.example.org',
       'www.example.org',
     ])

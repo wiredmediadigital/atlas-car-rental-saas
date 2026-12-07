@@ -1,6 +1,6 @@
 # Pevvy Project 1000 Marketing Roadmap
 
-Status: M1.1 local implementation package. Ten priority-country previews and twelve industry-solution previews are implemented; all country and solution entries remain unpublished.
+Status: M1.2A local technical acceptance package is PARTIAL. Ten priority-country previews and twelve industry-solution previews are implemented; all country and solution entries remain unpublished.
 
 Product owner acceptance recorded: 2026-12-06. The reported M0 local implementation and validation results are accepted for Git/PR handoff only. This acceptance does not authorize staging or production deployment, country publication, merge, or M1 execution.
 
@@ -115,7 +115,38 @@ M1.1 status: **LOCAL IMPLEMENTATION COMPLETE; VISUAL, DEPLOYMENT, PUBLICATION, A
 - [ ] Validate the static rewrite/prerender behavior on the authorized Hostinger path.
 - [ ] Obtain separate staging, production, merge, deployment, and publication authorization.
 
-M1.2 status: **LOCAL IMPLEMENTATION COMPLETE; FULL REGRESSION, VISUAL, HOSTING, OWNER, DEPLOYMENT, AND PUBLICATION GATES REMAIN OPEN.**
+M1.2 status: **LOCAL IMPLEMENTATION COMPLETE; M1.2A TECHNICAL ACCEPTANCE PARTIAL.**
+
+## M1.2A — final regression remediation and technical release readiness
+
+- [x] Record product-owner acceptance as OWNER-CONFIRMED 10/10; design freeze accepted.
+- [x] Reconcile the 30-country registry and confirm every country remains DRAFT and non-indexable.
+- [x] Execute all 12 affected regression suites; recover the help-search suite with a single-thread worker command.
+- [ ] Establish a clean default full regression run with no infrastructure errors. The final default run is reconciled as 170 completed test files, 3,277 passing tests, 0 assertion failures, and 15 worker-start infrastructure errors; the gate remains PARTIAL.
+- [x] Validate provider isolation, public/authenticated route boundaries, pricing preservation, artifact markers, SEO metadata, sitemap, robots, canonical, hreflang, and prerender controls locally.
+- [x] Confirm no source changes touched authentication, billing, database, RLS, customer data, or deployment workflows.
+- [x] Create the eleven mandatory M1.2A reports and authoritative Version 2.0 acceptance prompt copy.
+- [ ] Complete browser accessibility/screenshots and hosted Hostinger/LiteSpeed validation.
+- [ ] Obtain separate staging/release authorization; no push, merge, deployment, publication, or M1 execution is authorized.
+
+M1.2A status: **LOCAL TECHNICAL ACCEPTANCE PARTIAL; REMAINING VALIDATION REQUIRED.**
+
+## M1.3 — owner-confirmed marketing experience
+
+- [x] Record product-owner confirmation of the reported M1.2 navigation/design criteria: 10/10.
+- [ ] Complete comprehensive browser visual/accessibility evidence and route matrix.
+- [ ] Keep design freeze in force unless a verified defect requires a separately approved correction.
+
+M1.3 status: **OWNER-CONFIRMED 10/10; COMPREHENSIVE VISUAL EVIDENCE REMAINS OPEN.**
+
+## M1.4 — staging and release readiness
+
+- [ ] Obtain explicit staging/release authorization.
+- [ ] Validate artifact identity, rewrites, deep links, cache behavior, auth/network failure states, hosted tenant isolation, and rollback readiness on authorized staging.
+- [ ] Review country legal, language, commercial, payment, tax, privacy, and publication gates.
+- [ ] Push or create a PR only after workflow/deployment risk is rechecked and authorization is separately granted.
+
+M1.4 status: **NOT AUTHORIZED / NOT EXECUTED.**
 
 ## Non-negotiable preservation rules
 

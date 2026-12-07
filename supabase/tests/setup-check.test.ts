@@ -471,7 +471,7 @@ describe('checking the deployed site', () => {
   it('rescues the Help Centre index before the directory passthrough can claim it', () => {
     const htaccess = readFileSync(new URL('../../public/.htaccess', import.meta.url), 'utf8')
 
-    const helpRule = htaccess.indexOf('RewriteRule ^help/?$ index.html')
+    const helpRule = htaccess.indexOf('RewriteRule ^help/?$ spa.html')
     const directoryPassthrough = htaccess.indexOf('RewriteCond %{REQUEST_FILENAME} -d')
 
     expect(helpRule, 'the /help rewrite is missing from public/.htaccess').toBeGreaterThan(-1)
