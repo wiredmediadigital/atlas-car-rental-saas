@@ -1,5 +1,19 @@
 # Master roadmap
 
+## 2026-12-06 — MP-026 invoice lifecycle remediation
+
+MP-026 is implemented on the integration branch and migration
+`20261206100300_mp026_invoice_eligibility.sql` is applied to staging. The
+existing one-live-invoice/replacement invariant remains protected; duplicate
+issuance now has actionable domain handling, the invoice ledger drives
+settlement presentation, and Credit/Void eligibility is enforced at the RPC
+boundary. Post-change regression has no assertion failures, real PostgreSQL
+concurrency is certified at 23/23 plus MP-026 3/3, and the guarded frontend
+artifact passed provenance checks. Built-in test-file reconciliation,
+responsive browser certification, staging runtime provenance and owner
+acceptance remain open. Continue directly to WP8 after technical closure.
+Production remains unauthorized.
+
 ## Work Package 3 — Maintenance Management
 
 Implemented on isolated branch `feat/maintenance-management-20261125` from

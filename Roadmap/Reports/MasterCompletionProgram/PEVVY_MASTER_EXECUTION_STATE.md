@@ -415,6 +415,24 @@ approved staging URL and browser publishable key are supplied to the executing
 process. Authenticated browser UAT and owner acceptance remain open. Production
 was not accessed.
 
+## 2026-12-06 MP-026 execution state
+
+MP-026 implementation is present on `integration/master-roadmap` and its
+database migration `20261206100300_mp026_invoice_eligibility.sql` is applied to
+staging. The existing one-live-invoice invariant and replacement workflow are
+preserved. Duplicate issuance now has an actionable domain error; invoice
+ledger states and Credit/Void eligibility are enforced at the RPC boundary and
+reflected in the Documents tab.
+
+MP-026 technical closure is **PENDING** for the remaining built-in test-file
+reconciliation, responsive browser certification, staging deployment/runtime
+provenance and owner checklist. Post-change evidence includes 258 files / 5,425
+tests with no assertion failures, three worker-start errors, independent reruns
+of the omitted files at 38/38, real-PostgreSQL concurrency 23/23 plus MP-026
+3/3, and a guarded 208-file staging artifact. Owner acceptance for MP-026 is
+not claimed. The owner-confirmed MP-025/WP6A/WP7A records remain preserved.
+Production remains unauthorized and NO-GO.
+
 ## 2026-12-06 owner acceptance and WP8 transition
 
 The owner has now completed the core MP-025 staging scenario for TEST MARY,

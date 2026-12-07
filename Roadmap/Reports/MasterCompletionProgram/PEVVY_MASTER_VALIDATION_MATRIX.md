@@ -473,3 +473,16 @@ new rows and a decision about the rows already written, and that decision is the
 | WP8 transition | **NEXT / ACTIVE** | Financial Reporting and Vehicle Profitability |
 | Production deployment | **NO-GO / UNAUTHORIZED** | explicit user boundary |
 
+### 2026-12-06 MP-026 update
+
+| Gate | Status | Evidence |
+|---|---|---|
+| MP-026 duplicate issuance error | **PASS** | domain-specific RPC error and client mapping |
+| MP-026 invoice action eligibility | **PASS (focused)** | authoritative invoice ledger UI plus RPC guards |
+| MP-026 invoice regression | **PASS (focused)** | rental invoicing 47/47; invoice panel 15/15 |
+| MP-026 staging migration | **PASS** | only `20261206100300_mp026_invoice_eligibility.sql` pending then applied |
+| MP-026 full regression | **PASS with infrastructure limitation** | post-change runner: 258 files / 5,425 tests, no assertion failures; three worker-start errors; independently rerun omitted files passed 38/38; built-in 261/261 reconciliation remains open |
+| MP-026 real PostgreSQL concurrency | **PASS** | existing invoice/payment concurrency 23/23 plus MP-026 lifecycle suite 3/3 against disposable real PostgreSQL |
+| MP-026 responsive/browser/artifact provenance | **ARTIFACT PASS; BROWSER/DEPLOYMENT OPEN** | guarded staging build: 208 files, SHA-256 `cf90be8bfc47c5ba9fd9926ce6a42b61b95a945780e854125bcb83b440ab4bf89`; responsive browser and deployed-runtime provenance remain open |
+| MP-026 owner acceptance | **OPEN** | checklist not yet performed by owner |
+

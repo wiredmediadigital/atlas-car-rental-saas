@@ -8,6 +8,16 @@
 
 Reusable template. Create a release-specific copy or report for each deployment; do not overwrite historical evidence.
 
+## MP-026 boundary (2026-12-06)
+
+- MP-026 is staging-only and not production-authorized.
+- Do not treat focused invoice tests or staging migration application as owner
+  acceptance or production readiness.
+- Required before any later release decision: complete post-change regression,
+  real PostgreSQL concurrency evidence, responsive/browser certification,
+  frontend artifact provenance, owner checklist and all existing production
+  gates.
+
 ## Release identity
 
 - Release ID: Pending

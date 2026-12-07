@@ -95,6 +95,38 @@ function isPostgresLikeError(error: unknown): error is PostgresLikeError {
 const CONSTRAINT_MESSAGES: ReadonlyArray<
   readonly [RegExp, string, AppErrorKind] | readonly [RegExp, string, AppErrorKind, string]
 > = [
+  /* MP-026 invoice lifecycle conflicts. */
+  [
+    /an invoice already exists for this rental/i,
+    'An invoice already exists for this rental. Open the existing invoice, or replace it if the rental charges have changed.',
+    'conflict',
+  ],
+  [
+    /already been partially or fully paid and cannot be voided/i,
+    'This invoice has already been partially or fully paid and cannot be voided. Use a credit note to make an eligible correction.',
+    'conflict',
+  ],
+  [
+    /already been fully credited/i,
+    'This invoice has already been fully credited. No further credit or Void action is available.',
+    'conflict',
+  ],
+  [
+    /requested credit exceeds the remaining creditable amount/i,
+    'The requested credit exceeds the remaining creditable amount.',
+    'validation',
+    'amount',
+  ],
+  [
+    /active payment allocation and cannot be voided/i,
+    'This invoice has an active payment allocation and cannot be voided.',
+    'conflict',
+  ],
+  [
+    /credit notes cannot be voided/i,
+    'Credit notes cannot be voided through the ordinary invoice action.',
+    'conflict',
+  ],
   /*
    * Flexible pricing (WP5A).
    *

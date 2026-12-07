@@ -21,7 +21,13 @@ import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
 import type { InvoiceRow } from '../api'
-import { useCreditInvoice, useIssueInvoice, useRentalInvoices, useVoidInvoice } from '../queries'
+import {
+  useCreditInvoice,
+  useInvoicePosition,
+  useIssueInvoice,
+  useRentalInvoices,
+  useVoidInvoice,
+} from '../queries'
 import { downloadDocument } from '../download'
 import { InvoicePositionNotice } from './InvoicePositionNotice'
 
@@ -45,7 +51,32 @@ function label(invoice: InvoiceRow): string {
   if (invoice.kind === 'credit_note') return 'Credit note'
   if (invoice.status === 'draft') return 'Draft'
   if (invoice.status === 'void') return 'Void'
+  if (invoice.credit_status === 'fully_credited') return 'Fully credited'
+  if (invoice.credit_status === 'partly_credited') return 'Partially credited'
+  if (invoice.settlement === 'paid') return 'Issued / Paid'
+  if (invoice.settlement === 'part_paid') return 'Issued / Part paid'
+  if (invoice.settlement === 'unpaid') return 'Issued / Unpaid'
   return 'Issued'
+}
+
+function creditEligible(invoice: InvoiceRow): boolean {
+  return (
+    invoice.kind === 'invoice' &&
+    invoice.status === 'issued' &&
+    invoice.credit_status !== 'fully_credited' &&
+    (invoice.credited_minor === undefined || invoice.credited_minor < invoice.total_minor)
+  )
+}
+
+function voidEligible(invoice: InvoiceRow): boolean {
+  return (
+    invoice.kind === 'invoice' &&
+    invoice.status === 'issued' &&
+    invoice.credit_status !== 'partly_credited' &&
+    invoice.credit_status !== 'fully_credited' &&
+    (invoice.allocated_minor === undefined || invoice.allocated_minor <= 0) &&
+    (invoice.settlement === undefined || invoice.settlement === 'unpaid')
+  )
 }
 
 /**
@@ -67,6 +98,7 @@ export function InvoicePanel({
 }: InvoicePanelProps) {
   const toast = useToast()
   const invoicesQuery = useRentalInvoices(rentalId)
+  const positionQuery = useInvoicePosition(rentalId)
   const issue = useIssueInvoice()
   const voidInvoice = useVoidInvoice()
   const credit = useCreditInvoice()
@@ -79,6 +111,17 @@ export function InvoicePanel({
 
   const invoices = invoicesQuery.data ?? []
   const zone = { locale, timeZone }
+  const position = positionQuery.data
+  const hasCompetingLiveInvoice = invoices.some(
+    (invoice) =>
+      invoice.kind === 'invoice' &&
+      invoice.status === 'issued' &&
+      invoice.credit_status !== 'fully_credited',
+  )
+  const canRaiseInvoice =
+    canIssue &&
+    !hasCompetingLiveInvoice &&
+    (!position || position.state === 'not_invoiced' || position.state === 'fully_credited')
 
   const raise = async () => {
     try {
@@ -157,7 +200,7 @@ export function InvoicePanel({
         title="Invoices"
         description="Issued invoices are frozen. Corrections are credit notes."
         actions={
-          canIssue ? (
+          canRaiseInvoice ? (
             <Button
               variant="primary"
               size="sm"
@@ -172,9 +215,9 @@ export function InvoicePanel({
       />
 
       <CardBody className="space-y-3">
-        {!canIssue && unavailableReason ? (
+        {!canRaiseInvoice && (unavailableReason || position?.state === 'current') ? (
           <Alert tone="info" title="Invoicing unavailable">
-            {unavailableReason}
+            {unavailableReason ?? 'An invoice has already been issued for this rental.'}
           </Alert>
         ) : null}
 
@@ -225,19 +268,21 @@ export function InvoicePanel({
                 </Button>
               ) : null}
 
-              {canCorrect && invoice.status === 'issued' && invoice.kind === 'invoice' ? (
+              {canCorrect && creditEligible(invoice) ? (
                 <>
                   <Button variant="ghost" size="sm" onClick={() => setCrediting(invoice)}>
                     Credit
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    leadingIcon={<Undo2 />}
-                    onClick={() => setVoiding(invoice)}
-                  >
-                    Void
-                  </Button>
+                  {voidEligible(invoice) ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      leadingIcon={<Undo2 />}
+                      onClick={() => setVoiding(invoice)}
+                    >
+                      Void
+                    </Button>
+                  ) : null}
                 </>
               ) : null}
             </div>

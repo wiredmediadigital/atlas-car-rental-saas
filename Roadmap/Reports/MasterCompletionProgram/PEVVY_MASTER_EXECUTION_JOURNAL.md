@@ -1336,3 +1336,30 @@ financial-table write rejection and controlled-RPC verification. Migration
 `20261206100200_financial_write_boundary_closure.sql` applied to staging. The
 Master Roadmap now proceeds to WP8 — Financial Reporting and Vehicle
 Profitability. Production remains unauthorized.
+
+## 2026-12-06 — MP-026 invoice lifecycle remediation
+
+Investigation confirmed that duplicate issuance was the expected one-live-
+invoice protection with an unhelpful generic 23514 presentation. The invoice
+ledger already provided the authoritative document, credit and settlement
+projections. The MP-026 migration retained those rules and strengthened the
+existing RPCs: manager-only credit/Void authorization, paid/allocation/credit
+guards, bounded credit amounts, idempotent credit retries and rental locking
+for Void settlement checks. The Documents tab now consumes the ledger to hide
+duplicate issuance and ineligible actions and to display settlement state.
+
+Focused evidence: rental invoicing 47/47, invoice panel 15/15, TypeScript PASS.
+Migration parity was checked against staging and only
+`20261206100300_mp026_invoice_eligibility.sql` was applied. Post-change
+regression evidence is 258 files / 5,425 tests with no assertion failures;
+three worker-start errors caused the built-in 261/261 reconciliation to remain
+open, while the omitted files passed independently at 38/38. Real PostgreSQL
+concurrency passed 23/23 for the existing suite and 3/3 for MP-026. A guarded
+staging build produced 208 files with SHA-256
+`cf90be8bfc47c5ba9fd9926ce6a42b61b95a945780e854125bcb83b440ab4bf89`.
+Responsive browser certification, staging deployment/runtime provenance and
+owner acceptance remain open. The authorized staging ref was pushed at
+`080db67`; the staging URL returned HTTP 200 but still served the prior
+`index-B1PhpCUR.js`, so exact source-to-deployed provenance is not established.
+No owner record was changed; MP-025, WP6A and
+WP7A acceptance records remain preserved. Production was not accessed.

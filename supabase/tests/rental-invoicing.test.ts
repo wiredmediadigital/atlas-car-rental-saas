@@ -658,7 +658,7 @@ describe('credit notes', () => {
     await db.sql(`select public.rental_credit_note_issue($1, $2, 7000, null)`, [invoiceId, 'First'])
     await expect(
       db.sql(`select public.rental_credit_note_issue($1, $2, 7000, null)`, [invoiceId, 'Second']),
-    ).rejects.toThrow(/more than the invoice/i)
+    ).rejects.toThrow(/requested credit exceeds the remaining creditable amount/i)
   })
 
   it('refuses a credit note with no reason', async () => {

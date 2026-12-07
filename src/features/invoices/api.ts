@@ -48,7 +48,19 @@ export type InvoiceSettlement = 'draft' | 'void' | 'outstanding' | 'part_settled
  * row is restated with that one field tightened rather than redeclared field
  * by field — a second copy of the row shape is a second thing to drift.
  */
-export type InvoiceRow = Omit<RentalInvoice, 'snapshot'> & {
+export type InvoiceRow = Omit<RentalInvoice, 'snapshot'> &
+  Partial<
+    Pick<
+      InvoiceLedgerEntry,
+      | 'credited_minor'
+      | 'allocated_minor'
+      | 'settled_minor'
+      | 'outstanding_minor'
+      | 'credit_status'
+      | 'settlement'
+      | 'settlement_basis'
+    >
+  > & {
   snapshot: InvoiceSnapshot | CreditNoteSnapshot
 }
 
@@ -135,14 +147,39 @@ export async function fetchInvoices(query: InvoiceQuery): Promise<InvoicePage> {
 }
 
 export async function fetchRentalInvoices(rentalId: string): Promise<InvoiceRow[]> {
-  const { data, error } = await getSupabaseClient()
-    .from('rental_invoices')
-    .select(ROW_COLUMNS)
-    .eq('rental_id', rentalId)
-    .order('created_at', { ascending: false })
+  const client = getSupabaseClient()
+  const [documents, ledger] = await Promise.all([
+    client
+      .from('rental_invoices')
+      .select(ROW_COLUMNS)
+      .eq('rental_id', rentalId)
+      .order('created_at', { ascending: false }),
+    client.from('invoice_ledger').select('*').eq('rental_id', rentalId),
+  ])
 
-  if (error) throw toAppError(error)
-  return (data ?? []) as unknown as InvoiceRow[]
+  if (documents.error) throw toAppError(documents.error)
+  if (ledger.error) throw toAppError(ledger.error)
+
+  const ledgerById = new Map(
+    ((ledger.data ?? []) as unknown as InvoiceLedgerEntry[]).map((row) => [row.id, row]),
+  )
+  return ((documents.data ?? []) as unknown as InvoiceRow[]).map((document) => ({
+    ...document,
+    ...(() => {
+      const row = ledgerById.get(document.id)
+      return row
+        ? {
+            credited_minor: row.credited_minor,
+            allocated_minor: row.allocated_minor,
+            settled_minor: row.settled_minor,
+            outstanding_minor: row.outstanding_minor,
+            credit_status: row.credit_status,
+            settlement: row.settlement,
+            settlement_basis: row.settlement_basis,
+          }
+        : {}
+    })(),
+  }))
 }
 
 export async function fetchInvoiceDetail(invoiceId: string): Promise<InvoiceDetail> {

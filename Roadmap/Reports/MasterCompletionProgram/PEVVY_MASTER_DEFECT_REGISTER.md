@@ -1304,3 +1304,22 @@ separate from settlement. WP6A and WP7A UI improvements were also owner-
 confirmed PASS. The financial write-boundary defect is technically closed with
 full regression evidence and the staging closure migration. No owner test
 record was modified.
+
+## 2026-12-06 — MP-026 registered
+
+**MP-026 — Invoice Lifecycle Presentation, Credit and Void Eligibility, and
+Error Handling** is registered for staging. Root cause was split: the existing
+single-live-invoice backend rule correctly rejected duplicate issuance, but the
+client exposed the action and mapped the conflict to generic validation; Void
+and Credit RPCs also needed explicit settlement, allocation, lifecycle and
+manager checks. The remediation is implemented in
+`20261206100300_mp026_invoice_eligibility.sql` and the invoice Documents UI.
+
+Status: **IMPLEMENTED / TECHNICAL CLOSURE PENDING**. Focused invoice and UI
+tests pass; staging migration application passed. Post-change regression has no
+assertion failures, with three worker-start errors leaving built-in file
+reconciliation open; the omitted files passed independently at 38/38. Real
+PostgreSQL evidence passed 23/23 plus MP-026 3/3, and the guarded frontend
+artifact passed provenance checks. Responsive browser certification, staging
+runtime provenance and owner acceptance remain open. Production remains
+unauthorized.

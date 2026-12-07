@@ -346,7 +346,7 @@ describe('one live invoice per rental', () => {
 
     await expect(
       db.sql(`select id from public.rental_invoice_issue($1, null)`, [rentalId]),
-    ).rejects.toThrow(/still stands for this rental/i)
+    ).rejects.toThrow(/an invoice already exists for this rental/i)
   })
 
   it('allows a new one once the first is voided', async () => {
@@ -380,7 +380,7 @@ describe('one live invoice per rental', () => {
 
     await expect(
       db.sql(`select id from public.rental_invoice_issue($1, null)`, [rentalId]),
-    ).rejects.toThrow(/still stands/i)
+    ).rejects.toThrow(/an invoice already exists for this rental/i)
   })
 
   it('lets a retry through, because that document is its own', async () => {

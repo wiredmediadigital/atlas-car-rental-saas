@@ -10,6 +10,13 @@
 Promotion requires staging migration, guarded browser build, Hostinger binding,
 and authenticated acceptance evidence.
 
+## MP-026 status (2026-12-06)
+
+- MP-026 migration `20261206100300_mp026_invoice_eligibility.sql` is staging-only.
+- Candidate artifact provenance and authenticated responsive browser acceptance
+  are not yet evidenced.
+- Production promotion remains NO-GO and unauthorized.
+
 ## Maintenance acceptance remediation — 2026-11-26
 
 - Candidate: `fix/maintenance-manual-acceptance-20261125`

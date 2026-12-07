@@ -539,3 +539,17 @@ closure migration applied to staging. WP8 — Financial Reporting and Vehicle
 Profitability — is the next active roadmap phase. Production remains NO-GO and
 unauthorized.
 
+### 2026-12-06 MP-026 status
+
+MP-026 is implemented and staged, but not yet technically closed. The
+authoritative invoice ledger now drives lifecycle presentation and action
+eligibility, and the database RPC boundary rejects duplicate issuance, invalid
+credits and ineligible Voids with actionable domain errors. Focused invoice
+and UI evidence passed, and the only pending staging migration was applied.
+
+The remaining closure gates are the complete post-change regression, real
+PostgreSQL concurrency evidence, responsive/browser validation and verified
+frontend artifact provenance. MP-026 owner acceptance remains open. After
+technical and owner gates pass, the roadmap continues directly to WP8.
+Production remains NO-GO and unauthorized.
+
