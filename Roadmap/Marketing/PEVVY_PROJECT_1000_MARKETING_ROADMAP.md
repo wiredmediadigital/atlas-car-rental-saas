@@ -53,7 +53,7 @@ M0A evidence limitation: the baseline `npm run verify` run reached 3,795 passing
 - [x] Produce `MARKETING_M0B_FOUNDATION_IMPLEMENTATION_REPORT.md`.
 - [x] Produce `MARKETING_M0C_VALIDATION_AND_ACCEPTANCE_REPORT.md`.
 - [x] Produce `MARKETING_M0_MASTER_COMPLETION_REPORT.md`.
-- [x] Prepare owner acceptance package; leave owner acceptance pending.
+- [x] Record product-owner acceptance of the reported M0 local implementation and validation package for Git/PR handoff only; staging, production, merge, publication, and M1 execution remain unauthorized.
 
 ## Gates and dependencies
 
@@ -61,8 +61,8 @@ M0A evidence limitation: the baseline `npm run verify` run reached 3,795 passing
 |---|---|---|
 | M0A | Governance consolidation and local audit | COMPLETE |
 | M0B | M0A artifacts and no safety blocker | COMPLETE LOCALLY |
-| M0C | M0B implementation | COMPLETE LOCALLY; visual/owner gates pending |
-| Owner acceptance | M0C package and explicit owner review | PENDING |
+| M0C | M0B implementation | COMPLETE LOCALLY; browser evidence remains separate |
+| Owner acceptance | M0C package and explicit owner review | OWNER-CONFIRMED for Git/PR handoff only |
 | Staging | Separate approval and credentials/evidence | NOT AUTHORIZED |
 | Production/publication | Explicit product owner authorization | NOT AUTHORIZED |
 
