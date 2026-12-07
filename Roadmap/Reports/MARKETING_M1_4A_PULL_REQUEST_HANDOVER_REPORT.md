@@ -7,6 +7,7 @@ Date: 2026-12-07
 **NOT CREATED — DEPLOYMENT-RISK PREFLIGHT BLOCKED REMOTE WRITE.**
 
 - Proposed source branch: `marketing/m1-priority-country-pages`.
+- Final local source commit: `1990e50`.
 - Proposed target branch: `marketing/m0-project2-execution-20261205` (stacked PR; M0 PR #2 remains unmerged).
 - Proposed title: `feat(marketing): M1.4A controlled GitHub CI validation — Project 1000`.
 - Draft PR number and URL: not applicable; no PR was created.
