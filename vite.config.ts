@@ -1,4 +1,6 @@
 /// <reference types="vitest/config" />
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
 import packageJson from './package.json' with { type: 'json' }
@@ -9,6 +11,8 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 import { TEST_EXCLUDE, TEST_INCLUDE } from './scripts/test-include.mjs'
 import { PRODUCT_BRAND } from './src/lib/config/brand.ts'
+import { buildMarketingPrerenderManifest } from './src/features/marketing/seo/prerender.ts'
+import { renderMarketingHtml } from './src/features/marketing/seo/prerender-html.ts'
 
 /**
  * Fills `%VITE_APP_NAME%` in `index.html` (title, meta description) with the
@@ -27,12 +31,34 @@ function htmlAppNamePlugin(appName: string): Plugin {
   }
 }
 
+function marketingPrerenderPlugin(): Plugin {
+  return {
+    name: 'pevvy-marketing-prerender',
+    apply: 'build',
+    writeBundle(options) {
+      const outDir = resolve(options.dir ?? 'dist')
+      const shellPath = resolve(outDir, 'index.html')
+      const shell = readFileSync(shellPath, 'utf8')
+      writeFileSync(resolve(outDir, 'spa.html'), shell)
+
+      for (const entry of buildMarketingPrerenderManifest()) {
+        const outputPath =
+          entry.path === '/'
+            ? shellPath
+            : resolve(outDir, entry.path.slice(1), 'index.html')
+        mkdirSync(dirname(outputPath), { recursive: true })
+        writeFileSync(outputPath, renderMarketingHtml(shell, entry))
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const appName = env.VITE_APP_NAME || PRODUCT_BRAND.name
 
   return {
-    plugins: [react(), tailwindcss(), htmlAppNamePlugin(appName)],
+    plugins: [react(), tailwindcss(), htmlAppNamePlugin(appName), marketingPrerenderPlugin()],
     /*
      * The version the About panel shows, taken from package.json at build time.
      *

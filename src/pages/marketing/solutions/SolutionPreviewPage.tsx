@@ -3,10 +3,7 @@ import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { usePublicPricing } from '@/features/marketing/queries'
-import {
-  marketingPreviewSolutionPath,
-  marketingPreviewSolutionsPath,
-} from '@/features/marketing/solutions/preview-paths'
+import { marketingPreviewSolutionPath } from '@/features/marketing/solutions/preview-paths'
 import { resolveSolutionPreviewRoute } from '@/features/marketing/solutions/preview'
 import { solutionRegistry } from '@/features/marketing/solutions/registry'
 import { marketingPreviewCountryPath } from '@/features/marketing/international/preview-paths'
@@ -102,11 +99,6 @@ function useSolutionMetadata(solution: (typeof solutionRegistry)[number] | undef
   }, [solution])
 }
 
-const solutionLinks = solutionRegistry.map((solution) => ({
-  label: solution.solutionName,
-  href: marketingPreviewSolutionPath(solution.slug),
-}))
-
 function ContentSection({
   label,
   heading,
@@ -196,10 +188,7 @@ export function SolutionPreviewPage() {
 
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader
-        solutionLinks={solutionLinks}
-        solutionDirectoryHref={marketingPreviewSolutionsPath}
-      />
+      <MarketingHeader />
       <main id="main">
         <section className="mx-auto grid max-w-[1220px] gap-10 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-2 lg:items-center lg:px-8 lg:pt-24">
           <div>
@@ -354,10 +343,7 @@ export function SolutionPreviewPage() {
         </section>
         <SolutionFaqs faqs={solution.faqs} />
       </main>
-      <MarketingFooter
-        solutionLinks={solutionLinks}
-        solutionDirectoryHref={marketingPreviewSolutionsPath}
-      />
+      <MarketingFooter />
     </div>
   )
 }

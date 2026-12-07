@@ -7,8 +7,10 @@
 # Single-page application routing
 #
 # Without this, a refresh on /settings asks the server for a file that does not
-# exist and returns 404. Every path that is not a real file is handed to
-# index.html so the client router can resolve it.
+# exist and returns 404. The generated homepage is reserved for the exact site
+# root; every other client route is handed to the conservative `spa.html`
+# fallback so a draft, protected or unknown URL never receives indexable
+# homepage HTML.
 # ---------------------------------------------------------------------------
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -27,13 +29,14 @@
   # directory. The screenshots are not affected either; /help/vehicles-01.jpg is
   # a real file and still matches -f below. This rule is exact, so it catches
   # only the index itself.
-  RewriteRule ^help/?$ index.html [L]
+  RewriteRule ^$ index.html [L]
+  RewriteRule ^help/?$ spa.html [L]
 
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
   RewriteRule ^ - [L]
 
-  RewriteRule ^ index.html [L]
+  RewriteRule ^ spa.html [L]
 </IfModule>
 
 # ---------------------------------------------------------------------------
@@ -57,7 +60,7 @@
   </IfModule>
 </FilesMatch>
 
-<FilesMatch "index\.html$">
+<FilesMatch "(index|spa)\.html$">
   <IfModule mod_headers.c>
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </IfModule>

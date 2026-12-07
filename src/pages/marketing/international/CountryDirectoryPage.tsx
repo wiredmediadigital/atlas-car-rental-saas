@@ -5,10 +5,7 @@ import {
   getPriorityCountryContent,
   priorityCountrySlugs,
 } from '@/features/marketing/international/priority-country-content'
-import {
-  marketingPreviewCountryPath,
-  marketingPreviewDirectoryPath,
-} from '@/features/marketing/international/preview-paths'
+import { marketingPreviewCountryPath } from '@/features/marketing/international/preview-paths'
 import { countryRegistry } from '@/features/marketing/international/registry'
 import { MarketingFooter } from '@/pages/marketing/components/MarketingFooter'
 import { MarketingHeader } from '@/pages/marketing/components/MarketingHeader'
@@ -18,11 +15,6 @@ const countryCards = priorityCountrySlugs.map((slug) => ({
   country: countryRegistry.find((entry) => entry.countrySlug === slug)!,
   content: getPriorityCountryContent(slug)!,
   href: marketingPreviewCountryPath(slug),
-}))
-
-const countryLinks = countryCards.map((card) => ({
-  label: `${card.content.flag} ${card.country.countryName}`,
-  href: card.href,
 }))
 
 function regionGroups() {
@@ -39,10 +31,7 @@ export function CountryDirectoryPage() {
 
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader
-        countryLinks={countryLinks}
-        countryDirectoryHref={marketingPreviewDirectoryPath}
-      />
+      <MarketingHeader />
       <main id="main">
         <section className="mx-auto max-w-[1000px] px-4 pb-12 pt-16 sm:px-6 lg:px-8 lg:pt-24">
           <p className="text-brand-700 text-sm font-semibold tracking-wide">
@@ -98,10 +87,7 @@ export function CountryDirectoryPage() {
           </div>
         </section>
       </main>
-      <MarketingFooter
-        countryLinks={countryLinks}
-        countryDirectoryHref={marketingPreviewDirectoryPath}
-      />
+      <MarketingFooter />
     </div>
   )
 }

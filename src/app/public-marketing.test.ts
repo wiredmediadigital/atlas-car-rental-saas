@@ -8,6 +8,8 @@ describe('public marketing route allowlist', () => {
     '/countries',
     '/solutions',
     '/car-rental-software/united-states',
+    '/vehicle-rental-software/united-states',
+    '/fr/vehicle-rental-software/united-states',
     '/__preview/solutions/truck-rental-software',
   ])('%s is public marketing', (path) => {
     expect(isPublicMarketingPath(path)).toBe(true)

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 
 import { usePublicPricing } from '@/features/marketing/queries'
 import { FeatureGrid } from '@/pages/marketing/components/FeatureGrid'
@@ -28,12 +28,16 @@ function setMeta(
 
 export function CountryLandingPage() {
   const { countrySlug, languageCode } = useParams<{ countrySlug: string; languageCode?: string }>()
+  const { pathname } = useLocation()
   const route = resolveCountryRoute(countrySlug ?? '', languageCode)
   const { data: pricing } = usePublicPricing()
 
   useEffect(() => {
     if (route.kind !== 'published') return
-    const metadata = buildCountryMetadata(route.country, route.language)
+    const routePrefix = pathname.includes('/vehicle-rental-software/')
+      ? 'vehicle-rental-software'
+      : 'car-rental-software'
+    const metadata = buildCountryMetadata(route.country, route.language, routePrefix)
     const previousTitle = document.title
     const previousLanguage = document.documentElement.lang
     const previousDescription = document.head.querySelector<HTMLMetaElement>(
@@ -82,7 +86,7 @@ export function CountryLandingPage() {
         .querySelectorAll('link[data-pevvy-country-alternate]')
         .forEach((link) => link.remove())
     }
-  }, [route])
+  }, [pathname, route])
 
   if (route.kind !== 'published') return <NotFoundPage />
   const { country } = route
@@ -90,7 +94,7 @@ export function CountryLandingPage() {
 
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader pricing={pricing} />
+      <MarketingHeader />
       <main id="main">
         <section className="mx-auto grid max-w-[1220px] gap-10 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1fr_1fr] lg:items-center lg:px-8 lg:pt-24">
           <div>

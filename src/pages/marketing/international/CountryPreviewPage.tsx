@@ -2,17 +2,12 @@ import { ChevronDown } from 'lucide-react'
 import { useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 
-import {
-  marketingPreviewCountryPath,
-  marketingPreviewDirectoryPath,
-} from '@/features/marketing/international/preview-paths'
 import { usePublicPricing } from '@/features/marketing/queries'
 import { buildCountryMetadata } from '@/features/marketing/international/metadata'
 import { countryRegistry } from '@/features/marketing/international/registry'
-import {
+import type {
+  CountrySectionContent,
   getPriorityCountryContent,
-  priorityCountrySlugs,
-  type CountrySectionContent,
 } from '@/features/marketing/international/priority-country-content'
 import { resolveCountryPreviewRoute } from '@/features/marketing/international/preview'
 import { FeatureGrid } from '@/pages/marketing/components/FeatureGrid'
@@ -40,12 +35,6 @@ function setMeta(
   element.content = content
   document.head.appendChild(element)
 }
-
-const previewCountryLinks = priorityCountrySlugs.map((slug) => ({
-  label:
-    `${getPriorityCountryContent(slug)?.flag ?? ''} ${countryRegistry.find((country) => country.countrySlug === slug)?.countryName ?? slug}`.trim(),
-  href: marketingPreviewCountryPath(slug),
-}))
 
 function useCountryMetadata(
   country: Parameters<typeof buildCountryMetadata>[0],
@@ -204,11 +193,7 @@ function PriorityCountryLandingPage({
 }) {
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader
-        pricing={pricing}
-        countryLinks={previewCountryLinks}
-        countryDirectoryHref={marketingPreviewDirectoryPath}
-      />
+      <MarketingHeader />
       <main id="main">
         <section className="mx-auto grid max-w-[1220px] gap-10 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1fr_1fr] lg:items-center lg:px-8 lg:pt-24">
           <div>
@@ -390,10 +375,7 @@ function PriorityCountryLandingPage({
 
         <FaqSection faqs={content.faqs} />
       </main>
-      <MarketingFooter
-        countryLinks={previewCountryLinks}
-        countryDirectoryHref={marketingPreviewDirectoryPath}
-      />
+      <MarketingFooter />
     </div>
   )
 }

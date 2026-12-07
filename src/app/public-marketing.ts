@@ -1,14 +1,19 @@
 const PUBLIC_MARKETING_PATTERNS = [
   /^\/$/,
-  /^\/countries(?:\/|$)/,
   /^\/car-rental-software\/[^/]+(?:\/|$)/,
   /^\/[^/]+\/car-rental-software\/[^/]+(?:\/|$)/,
+  /^\/vehicle-rental-software\/[^/]+(?:\/|$)/,
+  /^\/[^/]+\/vehicle-rental-software\/[^/]+(?:\/|$)/,
   /^\/(?:help|privacy|terms|data-processing)(?:\/|$)/,
   /^\/book\/[^/]+(?:\/|$)/,
 ] as const
 
 const DEVELOPMENT_PREVIEW_PATTERNS = import.meta.env.DEV
-  ? [/^\/solutions(?:\/|$)/, /^\/__preview\/(?:countries|solutions)(?:\/|$)/]
+  ? [
+      /^\/countries(?:\/|$)/,
+      /^\/solutions(?:\/|$)/,
+      /^\/__preview\/(?:countries|solutions)(?:\/|$)/,
+    ]
   : []
 
 export function isPublicMarketingPath(pathname: string): boolean {

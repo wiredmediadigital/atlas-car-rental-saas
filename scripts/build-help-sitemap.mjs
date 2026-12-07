@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Writes public/sitemap.xml and public/robots.txt for the Help Centre.
+ * Writes public/sitemap.xml and public/robots.txt for the Help Centre and the
+ * current publication-approved marketing paths.
  *
  * One <url> for the help index and one per Markdown file in src/content/help,
  * so the sitemap follows the content folder and never needs editing by hand as
@@ -72,8 +73,8 @@ function escapeXml(text) {
     .replaceAll("'", '&apos;')
 }
 
-export function buildSitemap(origin, slugs) {
-  const paths = ['/help', ...slugs.map((slug) => `/help/${slug}`)]
+export function buildSitemap(origin, slugs, marketingPaths = ['/']) {
+  const paths = [...new Set([...marketingPaths, '/help', ...slugs.map((slug) => `/help/${slug}`)])]
   const urls = paths.map((path) => `  <url><loc>${escapeXml(origin + path)}</loc></url>`)
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -104,7 +105,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const slugs = listHelpSlugs()
       writeFileSync(SITEMAP_PATH, buildSitemap(origin, slugs))
       console.log(
-        `Wrote ${slugs.length + 1} URLs for ${origin} to ${SITEMAP_PATH} and ${ROBOTS_PATH}`,
+        `Wrote ${new Set(['/', '/help', ...slugs.map((slug) => `/help/${slug}`)]).size} URLs for ${origin} to ${SITEMAP_PATH} and ${ROBOTS_PATH}`,
       )
     }
   } catch (error) {

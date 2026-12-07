@@ -1,46 +1,140 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { Menu, X } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 
 import { paths } from '@/app/routes/paths'
 import { Wordmark } from '@/components/brand/Wordmark'
-import type { PublicPricing } from '@/features/marketing/api'
-import { hasRenderablePricing } from '@/features/marketing/renderable-pricing'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/DropdownMenu'
 
+import {
+  buildMarketingNavigation,
+  type MarketingNavigation,
+  type MarketingPreviewNavigationData,
+  type MarketingNavigationItem,
+} from './marketing-navigation'
 import { PrimaryCta } from './PrimaryCta'
 
-const NAV_LINKS = [
-  { label: 'Features', href: '#features' },
-  { label: 'Operations', href: '#operations' },
-  { label: 'Insights', href: '#insights' },
-] as const
-
-/** Points at `#pricing`, which PricingSection renders on this same condition. */
-const PRICING_LINK = { label: 'Pricing', href: '#pricing' } as const
-
-export interface MarketingHeaderProps {
-  /** `undefined` while loading. The Pricing link needs a section to point at. */
-  pricing?: PublicPricing
-  /** Controlled local-preview links. Omitted from public marketing pages. */
-  countryLinks?: readonly { label: string; href: string }[]
-  countryDirectoryHref?: string
-  /** Controlled local solution-preview links. Omitted from public marketing pages. */
-  solutionLinks?: readonly { label: string; href: string }[]
-  solutionDirectoryHref?: string
+function NavigationDropdown({
+  label,
+  groups,
+  directoryHref,
+  directoryLabel,
+  onNavigate,
+}: {
+  label: string
+  groups: MarketingNavigation['solutionGroups']
+  directoryHref: string
+  directoryLabel: string
+  onNavigate?: () => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className="text-ink-muted hover:text-ink inline-flex items-center gap-1 text-sm font-medium transition-colors"
+          aria-label={`${label} menu`}
+        >
+          {label}
+          <span aria-hidden="true">⌄</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-[min(28rem,70vh)] overflow-y-auto">
+        {groups.map((group, index) => (
+          <div key={group.label}>
+            {index > 0 ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuLabel className="text-ink-subtle text-[0.6875rem] font-semibold tracking-wide uppercase">
+              {group.label}
+            </DropdownMenuLabel>
+            {group.items.map((item) => (
+              <DropdownMenuItem key={item.href} asChild onSelect={onNavigate}>
+                <Link to={item.href}>{item.label}</Link>
+              </DropdownMenuItem>
+            ))}
+          </div>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild onSelect={onNavigate}>
+          <Link to={directoryHref}>{directoryLabel}</Link>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
-export function MarketingHeader({
-  pricing,
-  countryLinks,
-  countryDirectoryHref,
-  solutionDirectoryHref,
-}: MarketingHeaderProps = {}) {
+function MobileNavigationDropdown({
+  label,
+  groups,
+  directoryHref,
+  directoryLabel,
+  onNavigate,
+}: {
+  label: string
+  groups: MarketingNavigation['solutionGroups']
+  directoryHref: string
+  directoryLabel: string
+  onNavigate: () => void
+}) {
+  return (
+    <div className="border-line rounded-md border px-2 py-1">
+      <p className="text-ink-subtle px-1 py-1 text-xs font-semibold tracking-wide uppercase">
+        {label}
+      </p>
+      {groups
+        .flatMap((group) => group.items)
+        .map((item) => (
+          <Link
+            key={item.href}
+            to={item.href}
+            onClick={onNavigate}
+            className="text-ink hover:bg-surface-inset block rounded-md px-1 py-2 text-sm font-medium"
+          >
+            {item.label}
+          </Link>
+        ))}
+      <Link
+        to={directoryHref}
+        onClick={onNavigate}
+        className="text-brand-700 block rounded-md px-1 py-2 text-sm font-semibold"
+      >
+        {directoryLabel}
+      </Link>
+    </div>
+  )
+}
+
+function PrimaryNavigationLink({ item }: { item: MarketingNavigationItem }) {
+  return (
+    <Link
+      to={item.href}
+      className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
+    >
+      {item.label}
+    </Link>
+  )
+}
+
+export function MarketingHeader() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  // One list feeds both the desktop nav and the mobile menu.
-  const navLinks = hasRenderablePricing(pricing) ? [...NAV_LINKS, PRICING_LINK] : NAV_LINKS
-  const showCountries = Boolean(countryLinks?.length && countryDirectoryHref)
-  const showSolutions = Boolean(solutionDirectoryHref)
+  const [previewData, setPreviewData] = useState<MarketingPreviewNavigationData>()
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    void import('./marketing-navigation.preview').then(({ developmentMarketingNavigationData }) => {
+      setPreviewData(developmentMarketingNavigationData)
+    })
+  }, [])
+  const navigation = buildMarketingNavigation({ pathname, previewData })
+  const solutionItem = navigation.primary.find((item) => item.label === 'Solutions')
+  const countryItem = navigation.primary.find((item) => item.label === 'Countries')
 
   return (
     <header className="border-line bg-canvas/85 sticky top-0 z-40 border-b backdrop-blur">
@@ -54,31 +148,27 @@ export function MarketingHeader({
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-8 lg:flex">
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
-            >
-              {link.label}
-            </a>
-          ))}
-          {showCountries ? (
-            <Link
-              to={countryDirectoryHref!}
-              className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
-            >
-              Countries
-            </Link>
-          ) : null}
-          {showSolutions ? (
-            <Link
-              to={solutionDirectoryHref!}
-              className="text-ink-muted hover:text-ink text-sm font-medium transition-colors"
-            >
-              Solutions
-            </Link>
-          ) : null}
+          {navigation.primary.map((item) =>
+            item === solutionItem && navigation.solutionDirectoryHref ? (
+              <NavigationDropdown
+                key={item.label}
+                label={item.label}
+                groups={navigation.solutionGroups}
+                directoryHref={navigation.solutionDirectoryHref}
+                directoryLabel="View all solutions"
+              />
+            ) : item === countryItem && navigation.countryDirectoryHref ? (
+              <NavigationDropdown
+                key={item.label}
+                label={item.label}
+                groups={navigation.countryGroups}
+                directoryHref={navigation.countryDirectoryHref}
+                directoryLabel="View all countries"
+              />
+            ) : (
+              <PrimaryNavigationLink key={item.href} item={item} />
+            ),
+          )}
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
@@ -102,7 +192,7 @@ export function MarketingHeader({
           <Dialog.Portal>
             <Dialog.Overlay className="fixed inset-0 z-40 bg-[#16181a]/40 backdrop-blur-[2px]" />
             <Dialog.Content
-              className="bg-canvas fixed inset-x-0 top-0 z-50 outline-none"
+              className="bg-canvas fixed inset-x-0 top-0 z-50 max-h-dvh overflow-y-auto outline-none"
               aria-describedby={undefined}
             >
               <Dialog.Title className="sr-only">Menu</Dialog.Title>
@@ -117,34 +207,36 @@ export function MarketingHeader({
               </div>
 
               <nav aria-label="Primary" className="flex flex-col gap-1 px-4 py-4 sm:px-6">
-                {navLinks.map((link) => (
-                  <a
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setIsMenuOpen(false)}
-                    className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
-                  >
-                    {link.label}
-                  </a>
-                ))}
-                {showCountries ? (
-                  <Link
-                    to={countryDirectoryHref!}
-                    onClick={() => setIsMenuOpen(false)}
-                    className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
-                  >
-                    Countries
-                  </Link>
-                ) : null}
-                {showSolutions ? (
-                  <Link
-                    to={solutionDirectoryHref!}
-                    onClick={() => setIsMenuOpen(false)}
-                    className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium transition-colors"
-                  >
-                    Solutions
-                  </Link>
-                ) : null}
+                {navigation.primary.map((item) =>
+                  item === solutionItem && navigation.solutionDirectoryHref ? (
+                    <MobileNavigationDropdown
+                      key={item.label}
+                      label={item.label}
+                      groups={navigation.solutionGroups}
+                      directoryHref={navigation.solutionDirectoryHref}
+                      directoryLabel="View all solutions"
+                      onNavigate={() => setIsMenuOpen(false)}
+                    />
+                  ) : item === countryItem && navigation.countryDirectoryHref ? (
+                    <MobileNavigationDropdown
+                      key={item.label}
+                      label={item.label}
+                      groups={navigation.countryGroups}
+                      directoryHref={navigation.countryDirectoryHref}
+                      directoryLabel="View all countries"
+                      onNavigate={() => setIsMenuOpen(false)}
+                    />
+                  ) : (
+                    <Link
+                      key={item.href}
+                      to={item.href}
+                      onClick={() => setIsMenuOpen(false)}
+                      className="text-ink hover:bg-surface-inset rounded-md px-3 py-2.5 text-sm font-medium"
+                    >
+                      {item.label}
+                    </Link>
+                  ),
+                )}
               </nav>
 
               <div className="border-line flex flex-col gap-2 border-t px-4 py-4 sm:px-6">

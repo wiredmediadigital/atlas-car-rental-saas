@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 
 import { paths } from '@/app/routes/paths'
 import { Wordmark } from '@/components/brand/Wordmark'
@@ -6,28 +7,31 @@ import { CreatorCredit } from '@/components/brand/CreatorCredit'
 import { PRODUCT_BRAND } from '@/lib/config/brand'
 import { getAppName } from '@/lib/config/env'
 
-/**
- * Restrained by design — this is the one place creator attribution appears on
- * the public site, and it stays a footer line, never a promotion. See
- * src/lib/config/brand.ts for why the product name and the creator name are
- * kept apart.
- */
-export function MarketingFooter({
-  countryLinks,
-  countryDirectoryHref,
-  solutionLinks,
-  solutionDirectoryHref,
-}: {
-  countryLinks?: readonly { label: string; href: string }[]
-  countryDirectoryHref?: string
-  solutionLinks?: readonly { label: string; href: string }[]
-  solutionDirectoryHref?: string
-} = {}) {
+import {
+  buildMarketingNavigation,
+  type MarketingPreviewNavigationData,
+} from './marketing-navigation'
+
+/** The single footer used by every public marketing route. */
+export function MarketingFooter() {
+  const [previewData, setPreviewData] = useState<MarketingPreviewNavigationData>()
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    void import('./marketing-navigation.preview').then(({ developmentMarketingNavigationData }) => {
+      setPreviewData(developmentMarketingNavigationData)
+    })
+  }, [])
+  const navigation = buildMarketingNavigation({ pathname, previewData })
+  const sectionLinks = navigation.primary.filter(
+    (item) => !['Solutions', 'Countries'].includes(item.label),
+  )
+
   return (
     <footer className="border-line border-t">
       <div className="mx-auto max-w-[1220px] px-4 py-12 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="space-y-2">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-2 lg:col-span-1">
             <Wordmark />
             <p className="text-ink-muted max-w-sm text-[0.8125rem]">
               Fleet, rentals, contracts, customers, payments and reporting — one connected platform
@@ -35,97 +39,77 @@ export function MarketingFooter({
             </p>
           </div>
 
-          <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            {countryLinks?.length && countryDirectoryHref ? (
+          <nav aria-label="Product" className="flex flex-col gap-2">
+            <p className="text-ink-subtle text-xs font-semibold tracking-wide uppercase">Product</p>
+            {sectionLinks.map((item) => (
               <Link
-                to={countryDirectoryHref}
+                key={item.href}
+                to={item.href}
                 className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
               >
-                Countries
+                {item.label}
               </Link>
-            ) : null}
-            {solutionDirectoryHref ? (
+            ))}
+          </nav>
+
+          <nav aria-label="Solutions and countries" className="flex flex-col gap-2">
+            <p className="text-ink-subtle text-xs font-semibold tracking-wide uppercase">Explore</p>
+            {navigation.solutionDirectoryHref ? (
               <Link
-                to={solutionDirectoryHref}
+                to={navigation.solutionDirectoryHref}
                 className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
               >
                 Solutions
               </Link>
             ) : null}
-            <Link
-              to={paths.help}
-              className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
-            >
+            {navigation.countryDirectoryHref ? (
+              <Link
+                to={navigation.countryDirectoryHref}
+                className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
+              >
+                Countries
+              </Link>
+            ) : null}
+            {navigation.solutions.slice(0, 4).map((item) => (
+              <Link
+                key={item.href}
+                to={item.href}
+                className="text-ink-muted hover:text-ink text-[0.8125rem] transition-colors"
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+
+          <nav aria-label="Support and legal" className="flex flex-col gap-2">
+            <p className="text-ink-subtle text-xs font-semibold tracking-wide uppercase">
+              Support & legal
+            </p>
+            <Link to={paths.help} className="text-ink-muted hover:text-ink text-[0.8125rem]">
               Help centre
             </Link>
-            <Link
-              to={paths.signIn}
-              className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
-            >
+            <Link to={paths.signIn} className="text-ink-muted hover:text-ink text-[0.8125rem]">
               Sign in
             </Link>
-            <Link
-              to={paths.signUp}
-              className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
-            >
+            <Link to={paths.signUp} className="text-ink-muted hover:text-ink text-[0.8125rem]">
               Create agency account
             </Link>
-            <Link
-              to={paths.privacy}
-              className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
-            >
+            <Link to={paths.privacy} className="text-ink-muted hover:text-ink text-[0.8125rem]">
               Privacy
             </Link>
-            <Link
-              to={paths.terms}
-              className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
-            >
+            <Link to={paths.terms} className="text-ink-muted hover:text-ink text-[0.8125rem]">
               Terms
             </Link>
             <Link
               to={paths.dataProcessing}
-              className="text-ink-muted hover:text-ink text-[0.8125rem] font-medium transition-colors"
+              className="text-ink-muted hover:text-ink text-[0.8125rem]"
             >
               Data processing
             </Link>
           </nav>
         </div>
 
-        {countryLinks?.length ? (
-          <nav
-            aria-label="Country previews"
-            className="border-line mt-8 flex flex-wrap gap-x-4 gap-y-2 border-t pt-6"
-          >
-            {countryLinks.map((country) => (
-              <a
-                key={country.href}
-                href={country.href}
-                className="text-ink-muted hover:text-ink text-[0.75rem] transition-colors"
-              >
-                {country.label}
-              </a>
-            ))}
-          </nav>
-        ) : null}
-
-        {solutionLinks?.length ? (
-          <nav
-            aria-label="Solution previews"
-            className="border-line mt-8 flex flex-wrap gap-x-4 gap-y-2 border-t pt-6"
-          >
-            {solutionLinks.map((solution) => (
-              <a
-                key={solution.href}
-                href={solution.href}
-                className="text-ink-muted hover:text-ink text-[0.75rem] transition-colors"
-              >
-                {solution.label}
-              </a>
-            ))}
-          </nav>
-        ) : null}
-
-        <div className="border-line mt-8 border-t pt-6">
+        <div className="border-line mt-10 border-t pt-6">
           <p className="text-ink-subtle text-[0.75rem]">
             {getAppName()} ·{' '}
             <CreatorCredit

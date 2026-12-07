@@ -1,10 +1,7 @@
 import { Link } from 'react-router-dom'
 
 import { paths } from '@/app/routes/paths'
-import {
-  marketingPreviewSolutionPath,
-  marketingPreviewSolutionsPath,
-} from '@/features/marketing/solutions/preview-paths'
+import { marketingPreviewSolutionPath } from '@/features/marketing/solutions/preview-paths'
 import {
   leasingOpportunityRegistry,
   solutionRegistry,
@@ -12,18 +9,10 @@ import {
 import { MarketingFooter } from '@/pages/marketing/components/MarketingFooter'
 import { MarketingHeader } from '@/pages/marketing/components/MarketingHeader'
 
-const solutionLinks = solutionRegistry.map((solution) => ({
-  label: solution.solutionName,
-  href: marketingPreviewSolutionPath(solution.slug),
-}))
-
 export function SolutionDirectoryPage() {
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader
-        solutionLinks={solutionLinks}
-        solutionDirectoryHref={marketingPreviewSolutionsPath}
-      />
+      <MarketingHeader />
       <main id="main">
         <section className="mx-auto max-w-[1000px] px-4 pb-12 pt-16 sm:px-6 lg:px-8 lg:pt-24">
           <p className="text-brand-700 text-sm font-semibold tracking-wide">Solutions</p>
@@ -82,10 +71,7 @@ export function SolutionDirectoryPage() {
           </div>
         </section>
       </main>
-      <MarketingFooter
-        solutionLinks={solutionLinks}
-        solutionDirectoryHref={marketingPreviewSolutionsPath}
-      />
+      <MarketingFooter />
     </div>
   )
 }

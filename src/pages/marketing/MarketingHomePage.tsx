@@ -21,11 +21,6 @@ import { StorySections } from './components/StorySections'
  * The page remains separate from the authenticated providers and is rendered
  * through the public provider path when the app is unconfigured.
  */
-export interface MarketingHomePageProps {
-  solutionLinks?: readonly { label: string; href: string }[]
-  solutionDirectoryHref?: string
-}
-
 function setMeta(name: string, content: string, attribute: 'name' | 'http-equiv' = 'name') {
   const element =
     document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${name}"]`) ??
@@ -64,10 +59,7 @@ function useHomepageMetadata() {
   }, [])
 }
 
-export function MarketingHomePage({
-  solutionLinks,
-  solutionDirectoryHref,
-}: MarketingHomePageProps = {}) {
+export function MarketingHomePage() {
   useHomepageMetadata()
 
   /*
@@ -79,11 +71,7 @@ export function MarketingHomePage({
 
   return (
     <div className="bg-canvas min-h-dvh">
-      <MarketingHeader
-        pricing={pricing}
-        solutionLinks={solutionLinks}
-        solutionDirectoryHref={solutionDirectoryHref}
-      />
+      <MarketingHeader />
       <main id="main">
         <Hero />
         <StorySections />
@@ -93,10 +81,7 @@ export function MarketingHomePage({
         <FinalCta />
         <Faq pricing={pricing} />
       </main>
-      <MarketingFooter
-        solutionLinks={solutionLinks}
-        solutionDirectoryHref={solutionDirectoryHref}
-      />
+      <MarketingFooter />
     </div>
   )
 }

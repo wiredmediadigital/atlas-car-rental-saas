@@ -12,6 +12,9 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    },
 
     "strict": true,
     "noUncheckedIndexedAccess": true,

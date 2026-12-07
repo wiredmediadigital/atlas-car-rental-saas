@@ -67,6 +67,9 @@ export const paths = {
   marketingCountry: '/car-rental-software/:countrySlug',
   /** Future approved localized country page; language and country stay distinct. */
   marketingLocalizedCountry: '/:languageCode/car-rental-software/:countrySlug',
+  /** Local compatibility path for the proposed vehicle-rental canonical migration. */
+  marketingVehicleCountry: '/vehicle-rental-software/:countrySlug',
+  marketingLocalizedVehicleCountry: '/:languageCode/vehicle-rental-software/:countrySlug',
 
   /**
    * An agency's public booking page, linked from their own website. Public in

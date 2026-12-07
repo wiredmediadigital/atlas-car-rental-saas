@@ -132,7 +132,7 @@ describe('MarketingHomePage', () => {
   describe('pricing', () => {
     const faqQuestion = /what does it cost/i
 
-    it('offers no Pricing link, section or FAQ entry when there is no price to show', () => {
+    it('keeps the Pricing destination visible while hiding unavailable pricing content', () => {
       for (const data of [
         undefined,
         { configured: false, plans: [], trialDays: 0 },
@@ -153,7 +153,9 @@ describe('MarketingHomePage', () => {
       ] as (PublicPricing | undefined)[]) {
         givenPricing(data)
         const { container, unmount } = renderMarketingHome()
-        expect(screen.queryByRole('link', { name: 'Pricing' })).not.toBeInTheDocument()
+        const links = screen.getAllByRole('link', { name: 'Pricing' })
+        expect(links.length).toBeGreaterThan(0)
+        for (const link of links) expect(link).toHaveAttribute('href', '/#pricing')
         expect(container.querySelector('#pricing')).toBeNull()
         expect(screen.queryByText(faqQuestion)).not.toBeInTheDocument()
         unmount()
@@ -167,7 +169,7 @@ describe('MarketingHomePage', () => {
       expect(container.querySelector('#pricing')).not.toBeNull()
       const links = screen.getAllByRole('link', { name: 'Pricing' })
       expect(links.length).toBeGreaterThan(0)
-      for (const link of links) expect(link).toHaveAttribute('href', '#pricing')
+      for (const link of links) expect(link).toHaveAttribute('href', '/#pricing')
       expect(screen.getByText(faqQuestion)).toBeInTheDocument()
     })
 

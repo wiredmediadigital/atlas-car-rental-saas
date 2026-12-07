@@ -99,6 +99,24 @@ M1 status: **LOCAL IMPLEMENTATION COMPLETE; OWNER VISUAL ACCEPTANCE PENDING.**
 
 M1.1 status: **LOCAL IMPLEMENTATION COMPLETE; VISUAL, DEPLOYMENT, PUBLICATION, AND OWNER RELEASE GATES REMAIN OPEN.**
 
+## M1.2 — technical completion and unified marketing navigation
+
+- [x] Complete provider-isolation and route-aware configuration-gate correction.
+- [x] Record pricing resilience behavior without changing Stripe, billing, or plan values.
+- [x] Implement multilingual eligibility-aware canonical, hreflang, x-default, and compatibility route helpers.
+- [x] Implement Vite-compatible publication-gated prerendering, substantive homepage HTML, noindex SPA fallback, sitemap/robots, and structured data.
+- [x] Audit the production artifact and isolate development-only preview navigation imports.
+- [x] Consolidate one shared marketing header, footer, and navigation model across homepage, directories, country previews, and solution previews.
+- [x] Add accessible desktop dropdowns and mobile navigation with registry-driven development previews and production publication filtering.
+- [x] Preserve all 30 countries and 12 solutions as `DRAFT` and non-indexable.
+- [x] Add M1.2 implementation, validation, navigation, artifact, master, prompt, and ledger records.
+- [ ] Resolve the local Vitest worker-start environment contention and complete a clean full regression run.
+- [ ] Capture browser screenshots and obtain product-owner visual acceptance.
+- [ ] Validate the static rewrite/prerender behavior on the authorized Hostinger path.
+- [ ] Obtain separate staging, production, merge, deployment, and publication authorization.
+
+M1.2 status: **LOCAL IMPLEMENTATION COMPLETE; FULL REGRESSION, VISUAL, HOSTING, OWNER, DEPLOYMENT, AND PUBLICATION GATES REMAIN OPEN.**
+
 ## Non-negotiable preservation rules
 
 - Preserve the existing homepage headline, sections, CTA destinations, and public pricing behavior.

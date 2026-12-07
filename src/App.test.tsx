@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { App } from './App'
@@ -66,6 +66,17 @@ describe('App without a configured database', () => {
     expect(
       screen.queryByRole('heading', { name: /connect a database to continue/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('re-evaluates configuration when a visitor navigates from marketing to registration', async () => {
+    window.history.pushState({}, '', '/')
+    render(<App />)
+
+    fireEvent.click((await screen.findAllByRole('link', { name: /start your agency/i })).at(0)!)
+
+    expect(
+      await screen.findByRole('heading', { name: /connect a database to continue/i }),
+    ).toBeInTheDocument()
   })
 })
 
