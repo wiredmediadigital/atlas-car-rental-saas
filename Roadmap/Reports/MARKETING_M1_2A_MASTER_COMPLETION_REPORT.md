@@ -16,6 +16,15 @@ This report closes the local M1.2A documentation and acceptance package. It does
 - Existing homepage, pricing, billing, authentication, and core product functionality were preserved by source-scope audit.
 - Mandatory M1.2A reports created in this directory.
 
+## Verified repository baseline and final Git state
+
+- Branch: `marketing/m1-priority-country-pages`.
+- M1.2A acceptance commit: `a248c1aceb190a8fde54054a0729dd40dfe5d7fb`.
+- Local `main`: `fbbfe3878826da5ee858d3a9a2280f15f0fd744f`.
+- Changed file count against local `main`: 110.
+- Final worktree after the documentation-only handover update: clean; no upstream; no push, merge, PR modification, branch deletion, or worktree deletion.
+- M1.2A corrective source-scope changes: two stale test contracts were aligned with intentional M1.2 sitemap and SPA rewrite behavior; no production source, auth, billing, database, RLS, Stripe, pricing, or deployment workflow changes were made in M1.2A.
+
 ## Validation matrix
 
 | Area | Result | Evidence |
@@ -34,6 +43,13 @@ This report closes the local M1.2A documentation and acceptance package. It does
 | Visual/browser | OWNER-CONFIRMED 10/10; evidence PARTIAL | Screenshots/browser matrix not captured |
 | Country publication | CLOSED | All 30 DRAFT and indexing disabled |
 | Git/release | NOT READY | Local only; no push, merge, deploy, or PR |
+
+## Final test inventory reconciliation
+
+- Historical M1.2 baseline: 171 test files / 3,601 passing tests / 12 worker-start errors.
+- Final default `npm run verify` test stage: 170 completed test files / 3,277 passing tests / 0 failed assertions / 0 skipped tests / 15 Vitest worker-start infrastructure errors.
+- Focused stale-contract reconciliation: 3 files / 78 passing tests / 0 failures.
+- The final default run is classified PARTIAL because infrastructure errors remain; it is not represented as a clean full-regression PASS.
 
 ## Remaining gates
 
