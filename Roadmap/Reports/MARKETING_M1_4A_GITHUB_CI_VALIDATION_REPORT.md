@@ -15,7 +15,8 @@ The feature branch was not pushed because deployment-risk preflight could not es
 ## Local evidence carried forward
 
 - Historical M1.2A default run: 170 completed test files, 3,277 passing tests, 0 assertion failures, 15 worker-start infrastructure errors.
-- M1.4A focused provider correction: 20 files and 257 tests passed with a single thread worker.
+- M1.4A final scoped regression: 20 files and 258 tests passed with a single thread worker after the local corrections.
+- Supplemental focused regression: 3 files and 106 tests passed; this overlaps the final scoped run and is not added to its totals.
 - Focused ESLint for the correction: passed.
 - Fresh local production build: passed.
 

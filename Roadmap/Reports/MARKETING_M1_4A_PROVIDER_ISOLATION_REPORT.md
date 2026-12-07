@@ -12,7 +12,8 @@ The narrow correction in local commit `a6bd75d9d1b84f356c9809b47f9f83dabd585652`
 
 - RED: `src/App.pending-session.test.tsx` failed before the correction because the homepage heading was absent and the loading state was rendered.
 - GREEN: the same test passed after the correction with the session request held open.
-- Scoped final run: 20 files / 257 tests passed with one thread worker.
+- Scoped final run: 20 files / 258 tests passed with one thread worker after the final local corrections.
+- Supplemental focused regression: 3 files / 106 tests passed; this overlaps the scoped run and is not added to its totals.
 - Focused ESLint and `git diff --check`: passed.
 
 ## Remaining limitations

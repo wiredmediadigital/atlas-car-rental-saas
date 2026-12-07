@@ -146,6 +146,8 @@ M1.3 status: **OWNER-CONFIRMED 10/10; COMPREHENSIVE VISUAL EVIDENCE REMAINS OPEN
 - [x] Reproduce the valid-configuration homepage auth-restoration loading defect and correct it narrowly at `/` with a regression test; preserve protected routes and existing authentication flows.
 - [x] Prepare the canonical URL recommendation without activating redirects or changing publication behavior.
 - [x] Generate a fresh local production build and artifact identity record.
+- [x] Correct the verified Help Centre indexing regression and router-hash Pricing navigation defect; add focused regression coverage.
+- [x] Reconcile the final scoped local regression as 20 test files and 258 passing tests without double-counting supplemental focused tests.
 - [x] Investigate browser tooling and preserve actual partial loading-state evidence without fabricating visual acceptance.
 - [x] Prepare the M1.4B staging deployment and validation runbook.
 - [ ] Establish Hostinger's effective branch/PR-preview exclusions. A Hostinger preview bot comment proves external builds occur on M0 branch pushes, but the settings do not establish safety for the M1 push or stacked draft PR.

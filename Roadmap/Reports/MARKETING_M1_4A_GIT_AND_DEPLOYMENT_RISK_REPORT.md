@@ -14,10 +14,11 @@ Project6 permits a feature-branch push and draft PR only after effective Hosting
 - Local branch: `marketing/m1-priority-country-pages`.
 - Local baseline before M1.4A correction: `9c2a21a158fe07eeaa3b5901fab7c8fe2f4bb812`.
 - M1.4A provider correction commit: `a6bd75d9d1b84f356c9809b47f9f83dabd585652`.
+- Final local correction commit: `1990e50`.
 - Remote M1 branch: not present.
 - Remote M0 branch: `marketing/m0-project2-execution-20261205` at `0f0f6df80c44000537e4fbf6f9f57d1e77bf7ff5`.
 - M0 PR #2: open, draft, unmerged, base `main`, head M0 branch, mergeable/clean, auto-merge off.
-- M1 is 8 commits ahead of the M0 tip and should use the M0 branch as its stacked PR base if remote action becomes authorized.
+- M1 is 11 commits ahead of and zero commits behind the M0 tip; it should use the M0 branch as its stacked PR base if remote action becomes authorized.
 
 ## Protection and deployment controls
 

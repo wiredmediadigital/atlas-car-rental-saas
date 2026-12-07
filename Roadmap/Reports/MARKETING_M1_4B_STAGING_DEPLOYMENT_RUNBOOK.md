@@ -18,11 +18,12 @@ Obtain explicit product-owner and release-owner authorization, confirm Hostinger
 1. Freeze and record the exact CI-validated commit and artifact hashes.
 2. Verify staging host/backend identity and approved environment configuration without printing values.
 3. Build the authorized staging artifact using the staging-only procedure; the current branch's normal output is `dist`, while historical staging documentation references `dist-staging`, so resolve this mismatch before deployment.
-4. Upload/deploy only to the approved staging target using the approved Hostinger procedure.
-5. Validate static HTML, `.htaccess`/LiteSpeed rewrites, direct deep links, refreshes, assets, HTTP statuses, caching, robots, canonical/hreflang, draft exclusion, and preview exclusion.
-6. Validate sign-in, registration, callbacks, MFA, protected routes, public booking, synthetic tenant isolation, backend outage behavior, and pricing failure behavior.
-7. Run browser desktop/mobile/accessibility/console checks.
-8. Record rollback artifact, previous build identity, rollback command/owner, and evidence.
+4. Before deployment, archive the currently served staging artifact, record its hash and build identity, record the exact restore command/procedure and named rollback owner, and verify that the archive is readable.
+5. Upload/deploy only to the approved staging target using the approved Hostinger procedure.
+6. Validate static HTML, `.htaccess`/LiteSpeed rewrites, direct deep links, refreshes, assets, HTTP statuses, caching, robots, canonical/hreflang, draft exclusion, and preview exclusion.
+7. Validate sign-in, registration, callbacks, MFA, protected routes, public booking, synthetic tenant isolation, backend outage behavior, and pricing failure behavior.
+8. Run browser desktop/mobile/accessibility/console checks.
+9. If any validation fails, stop traffic/approval, restore the archived prior artifact using the recorded procedure, verify the restored hash and representative status/headers/deep links, and record the rollback owner, time, command, and evidence. Do not proceed if the prior artifact cannot be restored and verified.
 
 ## Stop conditions
 
