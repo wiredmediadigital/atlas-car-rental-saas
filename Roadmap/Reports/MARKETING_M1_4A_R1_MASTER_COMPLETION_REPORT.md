@@ -34,8 +34,8 @@ Documentation, read-only lineage assessment, environment register, staging runbo
 ## Final Git and remote state
 
 - Branch: marketing/m1-priority-country-pages.
-- HEAD: 0d64429dc27799131dedbf130f48ec5fe3aff351.
-- Worktree: clean after the documentation-only handover commit; the primary checkout remains a separate dirty workspace and was not used as a commit target.
+- Source-validation baseline: 1990e50; all subsequent M1 closeout commits are documentation-only.
+- Worktree: clean after the documentation-only handover closeout; the primary checkout remains a separate dirty workspace and was not used as a commit target.
 - Remote M1 branch: absent from available origin refs.
 - Upstream: none configured.
 - origin/main: 31383a97.

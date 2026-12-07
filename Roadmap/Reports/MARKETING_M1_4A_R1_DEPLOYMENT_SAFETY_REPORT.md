@@ -14,14 +14,14 @@ Scope: read-only deployment-safety preflight; no remote write was attempted.
 ## Verified local baseline
 
 - Branch: marketing/m1-priority-country-pages.
-- HEAD: 0d64429dc27799131dedbf130f48ec5fe3aff351.
-- Worktree: clean after the documentation-only handover commit.
+- Source-validation baseline: 1990e50; subsequent M1 closeout commits are documentation-only.
+- Worktree: clean after the documentation-only handover closeout.
 - Upstream: none configured.
 - Remote M1 branch: absent from the available origin refs.
 - origin/main: 31383a97eb8e000f9189913b255af4da22bf3a26.
 - origin/staging: 9d7e1043d74e949efa54a9006ebd3227b2ede454.
 - origin/marketing/m0-project2-execution-20261205: 0f0f6df80c44000537e4fbf6f9f57d1e77bf7ff5.
-- M1 is 16 commits ahead of origin/main, 13 commits ahead of M0, and 16 commits ahead / 108 behind origin/staging.
+- At the pre-documentation source baseline, M1 was 16 commits ahead of origin/main, 13 commits ahead of M0, and 16 commits ahead / 108 behind origin/staging; later closeout commits are documentation-only.
 - No GitHub CI run, M1 PR, or M1 remote branch exists in the available evidence.
 
 ## Deployment-risk findings

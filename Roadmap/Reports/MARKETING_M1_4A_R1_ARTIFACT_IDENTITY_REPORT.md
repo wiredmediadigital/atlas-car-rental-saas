@@ -14,7 +14,7 @@ Scope: provenance reconciliation only; no artifact was deployed or uploaded.
 ## Prior local production artifact
 
 - Validated application/source revision: 1990e50.
-- Later documentation-only HEAD: 0d64429dc27799131dedbf130f48ec5fe3aff351.
+- Later documentation-only closeout commits follow the validated source revision; they do not alter the application artifact.
 - Command: npm run build.
 - Result: PASS LOCAL-ONLY.
 - Inventory: 172 files; 6,747,249 bytes.
