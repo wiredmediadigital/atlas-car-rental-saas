@@ -14,10 +14,10 @@ import { AppError } from '@/lib/supabase/errors'
 import { paths } from './paths'
 
 /**
- * Requires a session — except at the root path, which a signed-out visitor is
- * shown the public marketing page for instead of being bounced to sign-in.
+ * At the root path, show the public homepage while restoring a session or
+ * when signed out. An authenticated session continues to the guarded outlet.
  *
- * While the session is being restored the guard renders a loader rather than
+ * On protected paths the guard waits for restoration rather than
  * redirecting — otherwise every page reload would bounce a signed-in user
  * through the sign-in screen before the stored session resolves.
  *
@@ -29,15 +29,13 @@ export function RequireAuth({ publicHome }: { publicHome?: ReactNode } = {}) {
   const { status } = useAuth()
   const location = useLocation()
 
+  if (status !== 'authenticated' && publicHome && location.pathname === paths.overview) {
+    return <>{publicHome}</>
+  }
+
   if (status === 'loading') return <FullPageLoader label="Restoring your session" />
 
   if (status === 'unauthenticated') {
-    // `paths.overview` ('/') is the one route with a real page to show a
-    // signed-out visitor. Every other path still bounces to sign-in — this is
-    // the only branch in this guard, not a general public/authenticated router.
-    if (publicHome && location.pathname === paths.overview) {
-      return <>{publicHome}</>
-    }
     return (
       <Navigate to={paths.signIn} state={{ from: location.pathname + location.search }} replace />
     )
