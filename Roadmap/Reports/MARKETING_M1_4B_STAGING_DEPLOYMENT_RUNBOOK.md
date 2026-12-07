@@ -2,30 +2,55 @@
 
 Status: **PREPARED ONLY — NOT AUTHORIZED, NOT EXECUTED.**
 
-## Proposed targets
+## Authoritative target
 
-- Proposed hostname: `staging.pevvy.io` (not confirmed or bound).
-- Historical Hostinger target: `quantum-lavenderblush-buffalo-97.hostingersite.com` (re-verify ownership before use).
-- Proposed backend: authorized `Pevvy-Staging` Supabase project reference `yeklucfthspvejlkffln` (verify current identity before use).
-- Required environment names: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and any separately approved public build variables. Never place secrets in client variables or reports.
+- Hostname: https://quantum-lavenderblush-buffalo-97.hostingersite.com/
+- Hosting provider: Hostinger.
+- Connected deployment branch observed by owner: staging.
+- Expected Supabase project: Pevvy-Staging.
+- Expected project reference: yeklucfthspvejlkffln.
+- Expected endpoint: https://yeklucfthspvejlkffln.supabase.co.
 
-## Authorization and isolation gates
+The hostname is OWNER-CONFIRMED. The dashboard branch/commit history is OWNER-SUPPLIED OBSERVATION. Actual hosted environment variables and backend identity remain UNVERIFIED.
 
-Obtain explicit product-owner and release-owner authorization, confirm Hostinger branch/build filters, confirm the staging hostname and backend identity, create synthetic staging accounts only, and prove that no production customer data, database, Stripe, DNS, or live Hostinger configuration is touched.
+## Current baseline and integration rule
 
-## Proposed sequence
+The current available origin/staging baseline is 9d7e1043d74e949efa54a9006ebd3227b2ede454. It is a read-only observation, not a permanent commit lock. Any future staging candidate must begin from a clean, current origin/staging-based integration candidate. Do not merge M0 separately: the M1 branch already contains the M0 marketing history. Do not rebase this worktree, modify staging, cherry-pick into staging, or create an integration branch during this handover.
 
-1. Freeze and record the exact CI-validated commit and artifact hashes.
-2. Verify staging host/backend identity and approved environment configuration without printing values.
-3. Build the authorized staging artifact using the staging-only procedure; the current branch's normal output is `dist`, while historical staging documentation references `dist-staging`, so resolve this mismatch before deployment.
-4. Before deployment, archive the currently served staging artifact, record its hash and build identity, record the exact restore command/procedure and named rollback owner, and verify that the archive is readable.
-5. Upload/deploy only to the approved staging target using the approved Hostinger procedure.
-6. Validate static HTML, `.htaccess`/LiteSpeed rewrites, direct deep links, refreshes, assets, HTTP statuses, caching, robots, canonical/hreflang, draft exclusion, and preview exclusion.
-7. Validate sign-in, registration, callbacks, MFA, protected routes, public booking, synthetic tenant isolation, backend outage behavior, and pricing failure behavior.
-8. Run browser desktop/mobile/accessibility/console checks.
-9. If any validation fails, stop traffic/approval, restore the archived prior artifact using the recorded procedure, verify the restored hash and representative status/headers/deep links, and record the rollback owner, time, command, and evidence. Do not proceed if the prior artifact cannot be restored and verified.
+## Guarded staging build contract
 
-## Stop conditions
+On the current origin/staging ref:
 
-Stop on any production identity, unexpected customer data, unapproved Hostinger setting, schema/RLS/Stripe request, draft publication/indexing, failed tenant isolation, or unclear rollback state. This runbook authorizes no deployment by itself.
+1. npm run build:staging invokes scripts/build-staging.mjs.
+2. The script runs tsc -b, then Vite build --mode staging.
+3. The authoritative output directory is dist-staging.
+4. The staging-build-guard validates the project and generated artifact.
+5. Required public variables are VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY with an sb_publishable_ shape; VITE_APP_NAME is optional.
+6. The expected URL is https://yeklucfthspvejlkffln.supabase.co.
+7. VITE_SUPABASE_ANON_KEY and unknown VITE_SUPABASE_* variables are rejected under the guarded contract.
+8. .env.staging.local is not the frontend source.
+
+The M1 worktree does not contain the staging guard and its normal build outputs dist. It is not a direct staging artifact. Do not resolve this by uploading a local dist directory.
+
+## Hostinger provenance and deployment mechanism
+
+Hostinger rebuilds from the connected Git branch; a local artifact is not assumed byte-identical to a Hostinger rebuild. On the connected staging branch, the effective Hostinger command is `npm run build`, which must resolve to the guarded staging build and produce `dist-staging`; the local preflight command is `npm run build:staging`. Record the exact integrated candidate SHA, guarded command, build mode, `dist-staging/staging-build-manifest.json`, environment-variable names, output manifest, content hash, file count, and Hostinger deployment identity after separately authorized execution. Do not modify Hostinger settings or variables.
+
+The owner-supplied staging dashboard observation was `0e5b577a`, while the current read-only `origin/staging` ref is `9d7e1043d74e949efa54a9006ebd3227b2ede454`. This drift must be reconciled against the live Hostinger deployment record before any staging authorization. Neither SHA is a permanent rollback or deployment lock.
+
+## Required authorization gates
+
+Obtain separate authorization for the integration candidate, staging deployment, synthetic accounts, and hosted validation. Verify that the candidate cannot receive production credentials or customer data. Use synthetic staging accounts only. Do not perform database, RLS, Stripe, DNS, environment-variable, or production operations.
+
+## Hosted validation
+
+Validate LiteSpeed rewrites, direct deep links, refreshes, HTTP statuses, cache behavior, robots and canonical metadata, sitemap filtering, authentication, registration, MFA, tenant isolation, backend outage behavior, pricing resilience, accessibility, draft/noindex exclusion, preview isolation, and core-product regression. HTTP 200 alone is insufficient.
+
+## Rollback and previous deployment restoration
+
+No approved rollback commit or Hostinger deployment identifier is currently independently verified. Before any authorized deployment, record the live staging source commit, deployment ID/history entry, representative served-content evidence, named rollback owner, and restoration procedure. Rollback is then by authorized Hostinger branch/commit restoration to that recorded prior deployment, followed by a fresh Hostinger rebuild and read-only verification of representative routes, headers, hashes, and backend reference. Do not assume direct local upload is available or safe. Record the restored branch/commit, deployment identity, owner, time, and evidence. Stop if branch restoration or prior-artifact provenance cannot be verified. Frontend rollback does not reverse database migrations or Edge Functions; any backend recovery requires separate authorization.
+
+## Stop condition
+
+This runbook authorizes no deployment by itself. Staging deployment is NOT AUTHORIZED and NOT EXECUTED. Production deployment, publication, canonical redirect activation, and any M1-to-core integration are also NOT AUTHORIZED.
 

@@ -1,8 +1,24 @@
 # Pevvy Project 1000 Marketing Roadmap
 
-Status: M1.4A is BLOCKED at the remote deployment-risk gate. The local provider correction and release-preparation package are complete; independent GitHub CI, remote PR handover, staging, and publication remain unexecuted.
+Status: M1.4A-R1 is BLOCKED at the remote deployment-risk gate. The local provider correction, read-only integration assessment, and documentation handover are complete; independent GitHub CI, remote PR handover, staging, production, and publication remain unexecuted.
 
 Product owner acceptance recorded: 2026-12-06. The reported M0 local implementation and validation results are accepted for Git/PR handoff only. This acceptance does not authorize staging or production deployment, country publication, merge, or M1 execution.
+
+## Current phase status register
+
+| Phase | Status |
+|---|---|
+| M0 | COMPLETE LOCALLY; staging/production/publication NOT AUTHORIZED |
+| M1 | LOCAL IMPLEMENTATION COMPLETE; release gates open |
+| M1.1 | LOCAL IMPLEMENTATION COMPLETE; deployment/publication gates open |
+| M1.2 | LOCAL IMPLEMENTATION COMPLETE; technical acceptance partial |
+| M1.2A | LOCAL TECHNICAL ACCEPTANCE PARTIAL |
+| M1.3 | OWNER-CONFIRMED 10/10; comprehensive visual evidence open |
+| M1.4A | BLOCKED at remote deployment-risk gate |
+| M1.4A-R1 | BLOCKED; no push, PR, CI, staging, production, or publication |
+| M1.4B | PREPARED ONLY; NOT AUTHORIZED and NOT EXECUTED |
+| M1.4C | NOT AUTHORIZED and NOT EXECUTED |
+| M2-M8 | NOT EXECUTED |
 
 ## Governing records
 
@@ -155,14 +171,37 @@ M1.3 status: **OWNER-CONFIRMED 10/10; COMPREHENSIVE VISUAL EVIDENCE REMAINS OPEN
 
 M1.4A status: **BLOCKED — REMOTE WRITE AND INDEPENDENT CI REQUIRE HOSTINGER DEPLOYMENT-RISK EVIDENCE.**
 
-## M1.4 — staging and release readiness
+## M1.4A-R1 — Hostinger verification and CI resumption
+
+- [x] Record owner-confirmed production and staging hostnames and four owner-supplied Hostinger observations.
+- [x] Record current branch, HEAD, clean worktree, remote refs, absent remote M1 branch, no upstream, and no M1 PR/CI.
+- [x] Inspect the CI-only Verify workflow and the guarded origin/staging build contract read-only.
+- [x] Complete the core-product/marketing ancestry and shared-surface assessment.
+- [x] Update the M1.4B runbook with the authoritative staging hostname, endpoint/ref, dist-staging contract, provenance, and branch-restoration rollback.
+- [ ] Establish effective Hostinger branch/PR-preview filters, webhook behavior, and preview backend isolation; BLOCKED by unavailable authorized evidence.
+- [ ] Push M1, create the stacked draft PR to M0, and dispatch CI; NOT AUTHORIZED and NOT EXECUTED.
+- [ ] Establish complete regression, hosted browser acceptance, CI artifact identity, and staging validation.
+
+M1.4A-R1 status: **BLOCKED — deployment-safety evidence remains insufficient for remote writes.**
+
+## M1.4B — staging deployment and validation
 
 - [ ] Obtain explicit staging/release authorization.
 - [ ] Validate artifact identity, rewrites, deep links, cache behavior, auth/network failure states, hosted tenant isolation, and rollback readiness on authorized staging.
 - [ ] Review country legal, language, commercial, payment, tax, privacy, and publication gates.
 - [ ] Push or create a PR only after workflow/deployment risk is rechecked and authorization is separately granted.
 
-M1.4 status: **NOT AUTHORIZED / NOT EXECUTED.**
+M1.4B status: **PREPARED ONLY — NOT AUTHORIZED / NOT EXECUTED.**
+
+## M1.4C — production release and publication
+
+- [ ] Obtain product-owner and release-owner authorization.
+- [ ] Validate the exact staging candidate and hosted artifact identity.
+- [ ] Approve canonical redirects separately before any activation.
+- [ ] Release production only after staging acceptance and rollback readiness.
+- [ ] Publish only explicitly approved country and solution content; current 30 countries and 12 solutions remain DRAFT.
+
+M1.4C status: **NOT AUTHORIZED / NOT EXECUTED.**
 
 ## Future phases M2-M8
 
