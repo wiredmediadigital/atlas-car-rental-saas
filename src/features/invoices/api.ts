@@ -61,8 +61,8 @@ export type InvoiceRow = Omit<RentalInvoice, 'snapshot'> &
       | 'settlement_basis'
     >
   > & {
-  snapshot: InvoiceSnapshot | CreditNoteSnapshot
-}
+    snapshot: InvoiceSnapshot | CreditNoteSnapshot
+  }
 
 /** One document with its settlement worked out from live payments. */
 export interface InvoiceDetail {
@@ -189,6 +189,22 @@ export async function fetchInvoiceDetail(invoiceId: string): Promise<InvoiceDeta
 
   if (error) throw toAppError(error)
   return data as unknown as InvoiceDetail
+}
+
+/**
+ * The current settlement of one document, from the same projection used by
+ * the invoice list. In particular, `settled_minor` follows the projection's
+ * document-level allocation rule when a rental has competing invoices.
+ */
+export async function fetchInvoiceLedgerEntry(invoiceId: string): Promise<InvoiceLedgerEntry> {
+  const { data, error } = await getSupabaseClient()
+    .from('invoice_ledger')
+    .select('*')
+    .eq('id', invoiceId)
+    .single()
+
+  if (error) throw toAppError(error)
+  return data
 }
 
 /** Creates the draft, or refreshes the one that already exists. */

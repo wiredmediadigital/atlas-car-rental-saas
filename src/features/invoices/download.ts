@@ -1,6 +1,6 @@
 import type { InvoiceRow } from './api'
 import { invoiceFileName, renderCreditNotePdf, renderInvoicePdf } from './invoice-pdf'
-import { fetchInvoiceDetail } from './api'
+import { fetchInvoiceLedgerEntry } from './api'
 
 /**
  * Producing the file a person actually receives.
@@ -31,7 +31,9 @@ function saveBlob(blob: Blob, fileName: string): void {
 }
 
 /** The PDF's single status line follows the same lifecycle precedence as the invoice panel. */
-export function invoicePdfStatusLabel(invoice: InvoiceRow): string {
+export function invoicePdfStatusLabel(
+  invoice: Pick<InvoiceRow, 'status' | 'credit_status' | 'settlement'>,
+): string {
   if (invoice.status === 'void') return 'Voided'
   if (invoice.credit_status === 'fully_credited') return 'Fully credited'
   if (invoice.credit_status === 'partly_credited') return 'Partially credited'
@@ -61,15 +63,15 @@ export async function downloadDocument(invoice: InvoiceRow): Promise<void> {
     return
   }
 
-  const detail = await fetchInvoiceDetail(invoice.id)
+  const ledger = await fetchInvoiceLedgerEntry(invoice.id)
   const blob = await renderInvoicePdf({
     snapshot: invoice.snapshot,
     documentNumber,
     issuedAt: invoice.issued_at,
-    isVoid: invoice.status === 'void',
-    statusLabel: invoicePdfStatusLabel(invoice),
-    creditedMinor: detail.credited_minor,
-    paidMinor: detail.paid_minor,
+    isVoid: ledger.status === 'void',
+    statusLabel: invoicePdfStatusLabel(ledger),
+    creditedMinor: ledger.credited_minor,
+    paidMinor: ledger.settled_minor,
   })
   saveBlob(blob, invoiceFileName(documentNumber))
 }
