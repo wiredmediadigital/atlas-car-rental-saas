@@ -30,6 +30,17 @@ function saveBlob(blob: Blob, fileName: string): void {
   URL.revokeObjectURL(url)
 }
 
+/** The PDF's single status line follows the same lifecycle precedence as the invoice panel. */
+export function invoicePdfStatusLabel(invoice: InvoiceRow): string {
+  if (invoice.status === 'void') return 'Voided'
+  if (invoice.credit_status === 'fully_credited') return 'Fully credited'
+  if (invoice.credit_status === 'partly_credited') return 'Partially credited'
+  if (invoice.settlement === 'paid') return 'Issued / Paid'
+  if (invoice.settlement === 'part_paid') return 'Issued / Part paid'
+  if (invoice.settlement === 'unpaid') return 'Issued / Unpaid'
+  return 'Issued'
+}
+
 /**
  * Renders a document and hands it to the browser.
  *
@@ -56,6 +67,7 @@ export async function downloadDocument(invoice: InvoiceRow): Promise<void> {
     documentNumber,
     issuedAt: invoice.issued_at,
     isVoid: invoice.status === 'void',
+    statusLabel: invoicePdfStatusLabel(invoice),
     creditedMinor: detail.credited_minor,
     paidMinor: detail.paid_minor,
   })

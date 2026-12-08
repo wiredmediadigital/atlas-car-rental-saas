@@ -18,6 +18,7 @@ export interface InvoiceRenderInput {
   documentNumber: string
   issuedAt: string | null
   isVoid?: boolean
+  statusLabel?: string
   creditedMinor?: number
   paidMinor?: number
 }

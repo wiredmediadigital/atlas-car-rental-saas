@@ -205,6 +205,8 @@ export interface InvoiceDocumentProps {
   issuedAt: string | null
   /** Stamped across the header, because a voided invoice still gets printed. */
   isVoid?: boolean
+  /** Current lifecycle/settlement status, refreshed when the PDF is opened. */
+  statusLabel?: string
   /** What has already been credited against this invoice, in minor units. */
   creditedMinor?: number
   /** What has been paid towards it. Deposits are excluded upstream. */
@@ -218,6 +220,7 @@ export function InvoiceDocument({
   documentNumber,
   issuedAt,
   isVoid = false,
+  statusLabel,
   creditedMinor = 0,
   paidMinor = 0,
   locale = 'en',
@@ -268,6 +271,7 @@ export function InvoiceDocument({
                 Issued {formatDateTime(new Date(issuedAt), zone)}
               </Text>
             ) : null}
+            {statusLabel ? <Text style={styles.issuedLine}>Status {statusLabel}</Text> : null}
             {isVoid ? <Text style={styles.voidStamp}>VOID</Text> : null}
           </View>
         </View>

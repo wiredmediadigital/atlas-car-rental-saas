@@ -20,12 +20,13 @@ import type { InvoiceRow } from '../api'
 
 const issueMutate = vi.fn()
 const reissueMutate = vi.fn()
+const creditMutate = vi.fn()
 
 vi.mock('../queries', () => ({
   useRentalInvoices: () => ({ data: invoices, isPending: false }),
   useIssueInvoice: () => ({ mutateAsync: issueMutate, isPending: false }),
   useVoidInvoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useCreditInvoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreditInvoice: () => ({ mutateAsync: creditMutate, isPending: false }),
   useInvoicePosition: () => ({ data: position, isPending: false }),
   useReissueInvoice: () => ({ mutateAsync: reissueMutate, isPending: false }),
 }))
@@ -154,7 +155,7 @@ describe('the invoice panel', () => {
     ]
     await renderPanel()
 
-    expect(screen.getByText('Void')).toBeInTheDocument()
+    expect(screen.getByText('Voided')).toBeInTheDocument()
     expect(screen.getByText('INV-00042')).toBeInTheDocument()
     expect(screen.getByText(/Wrong customer/)).toBeInTheDocument()
   })
@@ -181,7 +182,38 @@ describe('what a role is not offered', () => {
     await renderPanel({ canIssue: false, unavailableReason: 'Your role cannot issue invoices.' })
 
     expect(screen.queryByRole('button', { name: /Issue invoice/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Invoice already issued')).toBeInTheDocument()
     expect(screen.getByText(/Your role cannot issue invoices/i)).toBeInTheDocument()
+  })
+
+  it('shows the remaining creditable amount and explains that rental charges stay unchanged', async () => {
+    const user = userEvent.setup()
+    invoices = [makeInvoice({ credited_minor: 6000 })]
+    await renderPanel()
+
+    await user.click(screen.getByRole('button', { name: /^Credit$/i }))
+
+    expect(screen.getByText(/reduces the net invoiced amount/i)).toBeInTheDocument()
+    expect(screen.getByText(/underlying rental charges remain unchanged/i)).toBeInTheDocument()
+    expect(screen.getByText(/Remaining creditable amount:.*180\.00/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Leave blank to credit the remaining creditable invoice amount/i),
+    ).toBeInTheDocument()
+  })
+
+  it('rejects a credit amount above the remaining creditable amount before mutation', async () => {
+    const user = userEvent.setup()
+    creditMutate.mockReset()
+    invoices = [makeInvoice({ credited_minor: 6000 })]
+    await renderPanel()
+
+    await user.click(screen.getByRole('button', { name: /^Credit$/i }))
+    await user.type(screen.getByLabelText('Amount'), '180.01')
+    await user.type(screen.getByLabelText('Reason'), 'Correction')
+    await user.click(screen.getByRole('button', { name: /Issue credit note/i }))
+
+    expect(screen.getByText(/Credit amount is too high/i)).toBeInTheDocument()
+    expect(creditMutate).not.toHaveBeenCalled()
   })
 
   it('hides void and credit from somebody who cannot correct', async () => {

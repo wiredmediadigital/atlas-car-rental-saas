@@ -200,10 +200,38 @@ describe('what the document must not get wrong', () => {
         documentNumber: 'INV-00045',
         issuedAt: '2041-02-02T10:00:00.000Z',
         isVoid: true,
+        statusLabel: 'Voided',
       }),
     )
-    expect(compact(extractText(pdf))).toContain('VOID')
+    const text = compact(extractText(pdf))
+    expect(text).toContain('VOID')
+    expect(text).toContain('Voided')
   }, 60_000)
+
+  it.each([
+    ['Issued / Unpaid', 0, 0],
+    ['Issued / Part paid', 0, 10000],
+    ['Issued / Paid', 0, 34200],
+    ['Partially credited', 4200, 0],
+    ['Fully credited', 34200, 0],
+  ] as const)(
+    'prints the current invoice status: %s',
+    async (statusLabel, creditedMinor, paidMinor) => {
+      const pdf = await renderToBuffer(
+        await invoiceElement({
+          snapshot: snapshot(),
+          documentNumber: 'INV-00047',
+          issuedAt: '2041-02-02T10:00:00.000Z',
+          statusLabel,
+          creditedMinor,
+          paidMinor,
+        }),
+      )
+
+      expect(compact(extractText(pdf))).toContain(statusLabel.replaceAll(' ', ''))
+    },
+    60_000,
+  )
 
   it('subtracts a credit and a payment from what is due', async () => {
     const pdf = await renderToBuffer(

@@ -50,13 +50,17 @@ function statusTone(invoice: InvoiceRow): BadgeTone {
 function label(invoice: InvoiceRow): string {
   if (invoice.kind === 'credit_note') return 'Credit note'
   if (invoice.status === 'draft') return 'Draft'
-  if (invoice.status === 'void') return 'Void'
+  if (invoice.status === 'void') return 'Voided'
   if (invoice.credit_status === 'fully_credited') return 'Fully credited'
   if (invoice.credit_status === 'partly_credited') return 'Partially credited'
   if (invoice.settlement === 'paid') return 'Issued / Paid'
   if (invoice.settlement === 'part_paid') return 'Issued / Part paid'
   if (invoice.settlement === 'unpaid') return 'Issued / Unpaid'
   return 'Issued'
+}
+
+function remainingCreditableMinor(invoice: InvoiceRow): number {
+  return Math.max(invoice.total_minor - (invoice.credited_minor ?? 0), 0)
 }
 
 function creditEligible(invoice: InvoiceRow): boolean {
@@ -175,6 +179,14 @@ export function InvoicePanel({
       )
       return
     }
+    const remainingMinor = remainingCreditableMinor(crediting)
+    if (amountMinor !== null && amountMinor > remainingMinor) {
+      toast.error(
+        'Credit amount is too high',
+        `Enter no more than ${formatMoney(remainingMinor, crediting.currency)}.`,
+      )
+      return
+    }
     try {
       const note = await credit.mutateAsync({
         invoiceId: crediting.id,
@@ -216,7 +228,7 @@ export function InvoicePanel({
 
       <CardBody className="space-y-3">
         {!canRaiseInvoice && (unavailableReason || position?.state === 'current') ? (
-          <Alert tone="info" title="Invoicing unavailable">
+          <Alert tone="info" title="Invoice already issued">
             {unavailableReason ?? 'An invoice has already been issued for this rental.'}
           </Alert>
         ) : null}
@@ -294,7 +306,8 @@ export function InvoicePanel({
         <DialogContent title="Void this invoice?">
           <p className="text-sm text-muted">
             The document stays on record and keeps its number, so the agency&rsquo;s sequence has no
-            gap. It stops being owed.
+            gap. This invoice is no longer collectible. The underlying rental charges remain
+            unchanged.
           </p>
           <Field label="Reason" hint="Recorded on the document.">
             <Input value={reason} onChange={(event) => setReason(event.target.value)} />
@@ -319,17 +332,25 @@ export function InvoicePanel({
         <DialogContent title="Raise a credit note">
           <p className="text-sm text-muted">
             The invoice is left exactly as it was. The credit note gets its own number and reduces
-            what is owed.
+            the net invoiced amount. The underlying rental charges remain unchanged.
           </p>
           <Field
             label="Amount"
-            hint="Leave blank to credit whatever is still outstanding on the invoice."
+            hint="Leave blank to credit the remaining creditable invoice amount."
           >
+            {crediting ? (
+              <p className="mb-1 text-sm text-muted">
+                Remaining creditable amount:{' '}
+                {formatMoney(remainingCreditableMinor(crediting), crediting.currency)}
+              </p>
+            ) : null}
             <Input
               value={creditAmount}
               onChange={(event) => setCreditAmount(event.target.value)}
               placeholder={
-                crediting ? formatMoney(crediting.total_minor, crediting.currency) : undefined
+                crediting
+                  ? formatMoney(remainingCreditableMinor(crediting), crediting.currency)
+                  : undefined
               }
             />
           </Field>
