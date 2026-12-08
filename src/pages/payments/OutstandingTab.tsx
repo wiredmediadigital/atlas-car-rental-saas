@@ -49,7 +49,10 @@ export function OutstandingTab() {
   const scope = readEnum(params.get('scope'), SCOPES, 'all')
   const currency = params.get('currency') ?? ''
 
-  const query = useMemo(() => ({ search, scope, currency: currency || undefined }), [search, scope, currency])
+  const query = useMemo(
+    () => ({ search, scope, currency: currency || undefined }),
+    [search, scope, currency],
+  )
 
   const balances = useOutstandingBalances({ ...query, page })
   const rows = balances.data?.rows ?? []

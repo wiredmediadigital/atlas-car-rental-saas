@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -59,7 +60,20 @@ describe('MarketingHomePage', () => {
 
     const headings = screen.getAllByRole('heading', { level: 1 })
     expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent('Run your entire rental business from one place.')
+    expect(headings[0]).toHaveTextContent('Run your entire vehicle rental business from one place.')
+    expect(document.querySelector('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'index, follow',
+    )
+  })
+
+  it('positions Pevvy for supported vehicle categories', () => {
+    renderMarketingHome()
+
+    expect(
+      screen.getByRole('heading', { name: /built for different vehicles/i }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/commercial and mixed fleets/i)).toBeInTheDocument()
   })
 
   it('links "Start your agency" to the real sign-up route for a signed-out visitor', () => {
@@ -119,7 +133,7 @@ describe('MarketingHomePage', () => {
   describe('pricing', () => {
     const faqQuestion = /what does it cost/i
 
-    it('offers no Pricing link, section or FAQ entry when there is no price to show', () => {
+    it('keeps the Pricing destination visible while hiding unavailable pricing content', () => {
       for (const data of [
         undefined,
         { configured: false, plans: [], trialDays: 0 },
@@ -140,7 +154,9 @@ describe('MarketingHomePage', () => {
       ] as (PublicPricing | undefined)[]) {
         givenPricing(data)
         const { container, unmount } = renderMarketingHome()
-        expect(screen.queryByRole('link', { name: 'Pricing' })).not.toBeInTheDocument()
+        const links = screen.getAllByRole('link', { name: 'Pricing' })
+        expect(links.length).toBeGreaterThan(0)
+        for (const link of links) expect(link).toHaveAttribute('href', '/#pricing')
         expect(container.querySelector('#pricing')).toBeNull()
         expect(screen.queryByText(faqQuestion)).not.toBeInTheDocument()
         unmount()
@@ -154,8 +170,28 @@ describe('MarketingHomePage', () => {
       expect(container.querySelector('#pricing')).not.toBeNull()
       const links = screen.getAllByRole('link', { name: 'Pricing' })
       expect(links.length).toBeGreaterThan(0)
-      for (const link of links) expect(link).toHaveAttribute('href', '#pricing')
+      for (const link of links) expect(link).toHaveAttribute('href', '/#pricing')
       expect(screen.getByText(faqQuestion)).toBeInTheDocument()
+    })
+
+    it('scrolls to Pricing when its navigation link is clicked after prices load', async () => {
+      const original = Element.prototype.scrollIntoView
+      const proto = Element.prototype as { scrollIntoView?: Element['scrollIntoView'] }
+      const scroll = vi.fn()
+      Element.prototype.scrollIntoView = scroll
+      try {
+        givenPricing(REAL_PRICING)
+        renderMarketingHome()
+
+        const pricingLink = screen.getAllByRole('link', { name: 'Pricing' })[0]
+        expect(pricingLink).toBeDefined()
+        await userEvent.setup().click(pricingLink!)
+
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1))
+      } finally {
+        if (original === undefined) delete proto.scrollIntoView
+        else proto.scrollIntoView = original
+      }
     })
 
     it('makes a single pricing request for the whole page', () => {

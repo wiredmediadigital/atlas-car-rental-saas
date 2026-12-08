@@ -1,5 +1,7 @@
 /// <reference types="vitest/config" />
 import { cpus } from 'node:os'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 
 import packageJson from './package.json' with { type: 'json' }
@@ -11,6 +13,8 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { TEST_EXCLUDE, TEST_INCLUDE } from './scripts/test-include.mjs'
 import { STAGING_BUILD_INTENT, validateStagingEnvironment } from './scripts/staging-build-guard.mjs'
 import { PRODUCT_BRAND } from './src/lib/config/brand.ts'
+import { buildMarketingPrerenderManifest } from './src/features/marketing/seo/prerender.ts'
+import { renderMarketingHtml } from './src/features/marketing/seo/prerender-html.ts'
 
 /**
  * Fills `%VITE_APP_NAME%` in `index.html` (title, meta description) with the
@@ -69,6 +73,26 @@ function htmlAppNamePlugin(appName: string): Plugin {
   }
 }
 
+function marketingPrerenderPlugin(): Plugin {
+  return {
+    name: 'pevvy-marketing-prerender',
+    apply: 'build',
+    writeBundle(options) {
+      const outDir = resolve(options.dir ?? 'dist')
+      const shellPath = resolve(outDir, 'index.html')
+      const shell = readFileSync(shellPath, 'utf8')
+      writeFileSync(resolve(outDir, 'spa.html'), shell)
+
+      for (const entry of buildMarketingPrerenderManifest()) {
+        const outputPath =
+          entry.path === '/' ? shellPath : resolve(outDir, entry.path.slice(1), 'index.html')
+        mkdirSync(dirname(outputPath), { recursive: true })
+        writeFileSync(outputPath, renderMarketingHtml(shell, entry))
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // Staging reads process variables only. In particular, it cannot inherit the
   // production-targeting .env.local or the database runner's .env.staging.local.
@@ -86,7 +110,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: mode === 'staging' ? false : undefined,
-    plugins: [react(), tailwindcss(), htmlAppNamePlugin(appName)],
+    plugins: [react(), tailwindcss(), htmlAppNamePlugin(appName), marketingPrerenderPlugin()],
     /*
      * The version the About panel shows, taken from package.json at build time.
      *

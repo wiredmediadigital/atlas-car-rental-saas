@@ -369,7 +369,9 @@ describe('the payment table is not a second void API', () => {
       ),
     ).rejects.toThrow(/permission denied|not authorized|UPDATE/i)
 
-    await asOwner((s) => s.sql(`select id from public.rental_void_payment($1, 'controlled')`, [fixture.sourceId]))
+    await asOwner((s) =>
+      s.sql(`select id from public.rental_void_payment($1, 'controlled')`, [fixture.sourceId]),
+    )
 
     const [row] = await db.sql<{ voided_at: string | null }>(
       `select voided_at from public.payments where id = $1`,

@@ -17,8 +17,8 @@ interface Story {
 const STORIES: readonly Story[] = [
   {
     eyebrow: 'Rentals & contracts',
-    heading: 'From reservation to return, every rental stays connected.',
-    body: 'A rental moves through one lifecycle — reservation, contract, pickup, active hire, return — and every stage is one screen, not a spreadsheet stitched to a filing cabinet.',
+    heading: 'From reservation to return, every vehicle rental stays connected.',
+    body: 'A vehicle rental moves through one lifecycle — reservation, contract, pickup, active hire, return — and every stage is one screen, not a spreadsheet stitched to a filing cabinet.',
     points: [
       'Reservations and rental contracts',
       'Driver and customer context on every booking',
@@ -30,7 +30,7 @@ const STORIES: readonly Story[] = [
   {
     eyebrow: 'Fleet & scheduling',
     heading: "Know what's available before you promise it.",
-    body: 'The fleet, the calendar and the booking screen all read the same availability, so a car that is already promised never gets offered twice.',
+    body: 'The fleet, the calendar and the booking screen all read the same availability, so a vehicle that is already promised never gets offered twice.',
     points: [
       'Fleet status at a glance',
       'Calendar view of every booking',

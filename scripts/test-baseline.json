@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-07 MP-026 forward-looking invoice PDF attribution correction. Added document-level ledger attribution coverage for unpaid, partially paid, fully paid, partially credited, fully credited, replacement and voided invoices.",
-  "files": 262,
-  "tests": 5477,
+  "_recordedFor": "integration/marketing-m1-4a-r1-5, 2026-12-08 controlled marketing integration on Core Product staging baseline 6c38af14. Added the Project 1000 marketing route, publication, preview, SEO and navigation coverage to the MP-026 regression inventory.",
+  "files": 276,
+  "tests": 5534,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

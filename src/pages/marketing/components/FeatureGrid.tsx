@@ -21,7 +21,7 @@ const MODULES: {
 }[] = [
   { label: 'Rentals & contracts', description: 'Reservation through return.', icon: FileSignature },
   { label: 'Calendar', description: 'Every booking, at a glance.', icon: CalendarRange },
-  { label: 'Vehicles / Fleet', description: 'Status, documents, condition.', icon: CarFront },
+  { label: 'Vehicles / Fleet', description: 'Categories, status, documents.', icon: CarFront },
   { label: 'Customers & drivers', description: 'Identification kept on file.', icon: Users },
   { label: 'Payments', description: 'Rental revenue and deposits.', icon: CreditCard },
   { label: 'Expenses', description: 'Fleet running costs.', icon: Banknote },
@@ -46,10 +46,11 @@ export function FeatureGrid() {
             Everything included
           </p>
           <h2 className="text-ink mt-2.5 text-[1.75rem] font-semibold tracking-tight sm:text-2xl lg:text-[2rem]">
-            Every module, in one workspace.
+            Built for different vehicles and rental businesses.
           </h2>
           <p className="text-ink-muted mt-3 text-base leading-7">
-            Nothing here is locked behind a separate add-on to buy later.
+            Cars, vans, trucks, commercial and mixed fleets all use the same connected operating
+            workspace. Nothing here is locked behind a separate add-on to buy later.
           </p>
         </div>
 

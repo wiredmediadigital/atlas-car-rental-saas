@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 
 import { SUPPORT_EMAIL } from '@/features/help/constants'
 import type { PublicPlan, PublicPricing } from '@/features/marketing/api'
@@ -161,6 +162,7 @@ function TalkToUsCard({ aboveVehicles }: TalkToUsCardProps) {
 export function PricingSection({ pricing }: PricingSectionProps) {
   const [selected, setSelected] = useState<string | null>(null)
   const sectionRef = useRef<HTMLElement>(null)
+  const { hash } = useLocation()
   const hasPricing = pricing !== undefined && hasRenderablePricing(pricing)
 
   /*
@@ -169,10 +171,10 @@ export function PricingSection({ pricing }: PricingSectionProps) {
    * bring it into view if the URL names it.
    */
   useEffect(() => {
-    if (hasPricing && window.location.hash === `#${SECTION_ID}`) {
+    if (hasPricing && hash === `#${SECTION_ID}`) {
       sectionRef.current?.scrollIntoView()
     }
-  }, [hasPricing])
+  }, [hasPricing, hash])
 
   if (!pricing || !hasPricing) return null
   const plans = renderablePlans(pricing)

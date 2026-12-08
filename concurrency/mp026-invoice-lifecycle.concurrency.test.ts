@@ -46,14 +46,14 @@ describe('MP-026 credit and Void concurrency', () => {
     await b.asUser(fixture.ownerId)
 
     const results = await Promise.allSettled([
-      a.query(`select id from public.rental_credit_note_issue($1::uuid, 'Correction A', 7000, $2::uuid)`, [
-        invoiceId,
-        '02600000-0000-4000-8000-000000000031',
-      ]),
-      b.query(`select id from public.rental_credit_note_issue($1::uuid, 'Correction B', 7000, $2::uuid)`, [
-        invoiceId,
-        '02600000-0000-4000-8000-000000000032',
-      ]),
+      a.query(
+        `select id from public.rental_credit_note_issue($1::uuid, 'Correction A', 7000, $2::uuid)`,
+        [invoiceId, '02600000-0000-4000-8000-000000000031'],
+      ),
+      b.query(
+        `select id from public.rental_credit_note_issue($1::uuid, 'Correction B', 7000, $2::uuid)`,
+        [invoiceId, '02600000-0000-4000-8000-000000000032'],
+      ),
     ])
 
     const [credited] = await setup.query<{ total: string }>(

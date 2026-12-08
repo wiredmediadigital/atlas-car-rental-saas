@@ -921,7 +921,9 @@ describe('voiding a financing payment', () => {
     )
 
     await db.asUser(adminId, (session) =>
-      session.sql(`select public.financing_void_payment($1, 'Controlled boundary test')`, [paymentId]),
+      session.sql(`select public.financing_void_payment($1, 'Controlled boundary test')`, [
+        paymentId,
+      ]),
     )
 
     const [row] = await db.sql<{ status: string; amount_minor: number }>(

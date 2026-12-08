@@ -13,14 +13,14 @@ export function Hero() {
       <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)] lg:gap-12">
         <div>
           <p className="text-ink-subtle text-[0.75rem] font-semibold tracking-[0.08em] uppercase">
-            Car rental management
+            Vehicle rental & fleet management software
           </p>
           <h1 className="text-ink mt-3 text-[2.25rem] leading-[1.1] font-semibold tracking-tight sm:text-[2.75rem] lg:text-[3.25rem]">
-            Run your entire rental business from one place.
+            Run your entire vehicle rental business from one place.
           </h1>
           <p className="text-ink-muted mt-5 max-w-xl text-base leading-7 sm:text-lg lg:text-[1.1875rem] lg:leading-8">
-            Manage your fleet, rentals, contracts, customers, payments, expenses and day-to-day
-            operations from one connected workspace.
+            Manage reservations, vehicles, rental contracts, customers, payments, expenses and daily
+            operations from one connected platform.
           </p>
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
