@@ -69,6 +69,7 @@ import {
   type RentalAction,
 } from '@/features/rentals/lifecycle'
 import { baseChargeMismatch, parseKeptAmount, quoteFromRows } from '@/features/rentals/pricing'
+import { cancellationFeeSummary, feeAdjustmentLabel } from '@/features/rentals/exception-copy'
 import { formatMoney, minorToDecimalString } from '@/lib/money/money'
 import {
   useAddCharge,
@@ -355,8 +356,8 @@ export function RentalDetailPage() {
       toast.success(
         'Reservation cancelled',
         feeMinor > 0
-          ? `The vehicle is free again. ${money(feeMinor)} is kept and the rest is refundable.`
-          : 'The vehicle is free again, and the record is kept.',
+          ? cancellationFeeSummary(feeMinor, rental.amount_paid_minor, currency)
+          : cancellationFeeSummary(0, rental.amount_paid_minor, currency),
       )
       setIsCancelling(false)
       setCancelReason('')
@@ -537,7 +538,7 @@ export function RentalDetailPage() {
                   setIsSettingFee(true)
                 }}
               >
-                {isSettled ? 'Change what is kept' : 'Set what is kept'}
+                {feeAdjustmentLabel('cancellation', isSettled)}
               </Button>
             ) : null
           }
@@ -546,9 +547,7 @@ export function RentalDetailPage() {
           <p>
             {!isSettled
               ? 'This booking still carries the hire that did not happen, so the customer’s account shows everything paid as refundable. Settling it clears the charge.'
-              : cancellationFeeMinor > 0
-                ? `${money(cancellationFeeMinor)} is kept. Anything paid above that is refundable.`
-                : 'Nothing is kept, so everything paid is refundable.'}
+              : cancellationFeeSummary(cancellationFeeMinor, rental.amount_paid_minor, currency)}
           </p>
         </Alert>
       ) : null}
@@ -1060,8 +1059,8 @@ export function RentalDetailPage() {
           </Field>
 
           <Field
-            label="Keeping"
-            hint="Leave empty if you are keeping nothing. Anything paid above this is refundable."
+            label="Cancellation fee"
+            hint="Leave empty if no fee applies. Existing payment remains part of the rental settlement."
           >
             <Input
               value={cancelFee}
@@ -1096,13 +1095,13 @@ export function RentalDetailPage() {
       <ConfirmDialog
         open={isSettingFee}
         onOpenChange={setIsSettingFee}
-        title="What is kept from this booking?"
+        title="Cancellation fee"
         description="It goes on the contract as a cancellation fee and counts as charged on the customer’s account. Everything paid above it is theirs to get back."
         confirmLabel="Save"
         isPending={setCancellationFee.isPending}
         onConfirm={() => void confirmFee()}
       >
-        <Field label="Keeping" hint="Leave empty to keep nothing.">
+        <Field label="Cancellation fee" hint="Leave empty to apply no cancellation fee.">
           <Input
             value={feeDraft}
             onChange={(event) => setFeeDraft(event.target.value)}

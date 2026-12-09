@@ -3,8 +3,6 @@ import { useState } from 'react'
 import { Alert, Button, Dialog, DialogContent, Field, Textarea, useToast } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
-import type { RentalInvoicePosition } from '@/types/database'
-
 import { useInvoicePosition, useReissueInvoice } from '../queries'
 
 /**
@@ -31,22 +29,6 @@ export interface InvoicePositionNoticeProps {
   readonly canCorrect: boolean
 }
 
-/** What moved since the document was issued, in the words of what happened. */
-function cause(position: RentalInvoicePosition): string | null {
-  const parts: string[] = []
-  if (position.extensions_since > 0) {
-    parts.push(
-      position.extensions_since === 1
-        ? 'the hire was extended'
-        : 'the hire was extended more than once',
-    )
-  }
-  if (position.distance_reconciled) parts.push('the distance was settled at return')
-  if (position.charges_added_minor !== 0 && parts.length === 0) parts.push('charges were added')
-  if (parts.length === 0) return null
-  return parts.join(', and ')
-}
-
 export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionNoticeProps) {
   const toast = useToast()
   const positionQuery = useInvoicePosition(rentalId)
@@ -63,8 +45,6 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
   if (position.state === 'current' || position.state === 'not_invoiced') return null
 
   const understated = position.state === 'understated'
-  const why = cause(position)
-
   const close = () => {
     setOpen(false)
     setReason('')
@@ -103,11 +83,12 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
     <>
       <Alert tone="caution" title={title}>
         <p>
-          {position.live_invoice_number ?? 'The invoice'} states{' '}
-          {formatMoney(position.net_invoiced_minor, position.currency)}; the rental charges{' '}
+          {position.live_invoice_number ?? 'The invoice'} has a{' '}
+          {position.credited_minor > 0 ? 'net invoiced amount of' : 'stated amount of'}{' '}
+          {formatMoney(position.net_invoiced_minor, position.currency)}
+          {position.credited_minor > 0 ? ' after credits' : ''}; the current rental charges total{' '}
           {formatMoney(position.rental_total_minor, position.currency)} — a difference of{' '}
-          {formatMoney(Math.abs(position.difference_minor), position.currency)}
-          {why ? ` because ${why}` : ''}.
+          {formatMoney(Math.abs(position.difference_minor), position.currency)}.
         </p>
         <p className="mt-2">
           The issued document is never rewritten. Replacing it credits it in full and raises a new
@@ -123,7 +104,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <DialogContent
           title="Replace this invoice"
-          description="The current document is credited in full and a new one is issued, in one step."
+          description="The remaining creditable amount of the current invoice is credited, and a new invoice is issued for the current rental charges."
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={close}>

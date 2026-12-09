@@ -68,8 +68,16 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     marginBottom: 16,
   },
-  agencyName: { fontSize: 15, fontFamily: 'Helvetica-Bold', letterSpacing: -0.3 },
-  agencyLine: { fontSize: 8, color: muted },
+  agencyIdentity: { flex: 1, minWidth: 0, paddingRight: 18 },
+  documentIdentity: { width: 176, flexShrink: 0, alignItems: 'flex-end' },
+  agencyName: {
+    fontSize: 15,
+    lineHeight: 1.2,
+    marginBottom: 6,
+    fontFamily: 'Helvetica-Bold',
+    letterSpacing: -0.3,
+  },
+  agencyLine: { fontSize: 8, lineHeight: 1.35, color: muted },
   documentTitle: {
     fontSize: 8,
     fontFamily: 'Helvetica-Bold',
@@ -199,6 +207,51 @@ function dateOrBlank(value: string | null | undefined, zone: DateDisplayOptions)
   return formatDate(new Date(value), zone)
 }
 
+interface DocumentMastheadProps {
+  agency: NonNullable<InvoiceSnapshot['agency']>
+  title: 'INVOICE' | 'CREDIT NOTE'
+  documentNumber: string
+  issuedAt: string | null
+  zone: DateDisplayOptions
+  isVoid?: boolean
+  statusLabel?: string
+}
+
+function DocumentMasthead({
+  agency,
+  title,
+  documentNumber,
+  issuedAt,
+  zone,
+  isVoid = false,
+  statusLabel,
+}: DocumentMastheadProps) {
+  const address = formatAddress(agency.address)
+
+  return (
+    <View style={styles.masthead}>
+      <View style={styles.agencyIdentity}>
+        <Text style={styles.agencyName}>{agency.name ?? ''}</Text>
+        {agency.legal_name ? <Text style={styles.agencyLine}>{agency.legal_name}</Text> : null}
+        {address ? <Text style={styles.agencyLine}>{address}</Text> : null}
+        {agency.tax_identifier ? (
+          <Text style={styles.agencyLine}>Tax ID {agency.tax_identifier}</Text>
+        ) : null}
+        {agency.email ? <Text style={styles.agencyLine}>{agency.email}</Text> : null}
+      </View>
+      <View style={styles.documentIdentity}>
+        <Text style={styles.documentTitle}>{title}</Text>
+        <Text style={styles.documentNumber}>{documentNumber}</Text>
+        {issuedAt ? (
+          <Text style={styles.issuedLine}>Issued {formatDateTime(new Date(issuedAt), zone)}</Text>
+        ) : null}
+        {statusLabel ? <Text style={styles.issuedLine}>Status {statusLabel}</Text> : null}
+        {isVoid ? <Text style={styles.voidStamp}>VOID</Text> : null}
+      </View>
+    </View>
+  )
+}
+
 export interface InvoiceDocumentProps {
   snapshot: InvoiceSnapshot
   documentNumber: string
@@ -251,30 +304,15 @@ export function InvoiceDocument({
       author={agency.legal_name ?? agency.name ?? undefined}
     >
       <Page size="A4" style={styles.page}>
-        <View style={styles.masthead}>
-          <View>
-            <Text style={styles.agencyName}>{agency.name ?? ''}</Text>
-            {agency.legal_name ? <Text style={styles.agencyLine}>{agency.legal_name}</Text> : null}
-            {formatAddress(agency.address) ? (
-              <Text style={styles.agencyLine}>{formatAddress(agency.address)}</Text>
-            ) : null}
-            {agency.tax_identifier ? (
-              <Text style={styles.agencyLine}>Tax ID {agency.tax_identifier}</Text>
-            ) : null}
-            {agency.email ? <Text style={styles.agencyLine}>{agency.email}</Text> : null}
-          </View>
-          <View>
-            <Text style={styles.documentTitle}>INVOICE</Text>
-            <Text style={styles.documentNumber}>{documentNumber}</Text>
-            {issuedAt ? (
-              <Text style={styles.issuedLine}>
-                Issued {formatDateTime(new Date(issuedAt), zone)}
-              </Text>
-            ) : null}
-            {statusLabel ? <Text style={styles.issuedLine}>Status {statusLabel}</Text> : null}
-            {isVoid ? <Text style={styles.voidStamp}>VOID</Text> : null}
-          </View>
-        </View>
+        <DocumentMasthead
+          agency={agency}
+          title="INVOICE"
+          documentNumber={documentNumber}
+          issuedAt={issuedAt}
+          zone={zone}
+          isVoid={isVoid}
+          statusLabel={statusLabel}
+        />
 
         <View style={styles.columns}>
           <View style={styles.column}>
@@ -437,23 +475,13 @@ export function CreditNoteDocument({
   return (
     <Document title={`Credit note ${documentNumber}`} author={agency.name ?? undefined}>
       <Page size="A4" style={styles.page}>
-        <View style={styles.masthead}>
-          <View>
-            <Text style={styles.agencyName}>{agency.name ?? ''}</Text>
-            {formatAddress(agency.address) ? (
-              <Text style={styles.agencyLine}>{formatAddress(agency.address)}</Text>
-            ) : null}
-          </View>
-          <View>
-            <Text style={styles.documentTitle}>CREDIT NOTE</Text>
-            <Text style={styles.documentNumber}>{documentNumber}</Text>
-            {issuedAt ? (
-              <Text style={styles.issuedLine}>
-                Issued {formatDateTime(new Date(issuedAt), zone)}
-              </Text>
-            ) : null}
-          </View>
-        </View>
+        <DocumentMasthead
+          agency={agency}
+          title="CREDIT NOTE"
+          documentNumber={documentNumber}
+          issuedAt={issuedAt}
+          zone={zone}
+        />
 
         <Text style={styles.sectionHeading}>ISSUED TO</Text>
         <View style={styles.panel}>

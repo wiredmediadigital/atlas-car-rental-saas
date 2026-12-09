@@ -284,7 +284,7 @@ describe('the drift between a rental and its invoice', () => {
     await renderPanel()
 
     expect(screen.getByText(/now charges more than its invoice says/i)).toBeInTheDocument()
-    expect(screen.getByText(/the hire was extended/i)).toBeInTheDocument()
+    expect(screen.getByText(/current rental charges total/i)).toBeInTheDocument()
     expect(screen.getByText(/100\.00/)).toBeInTheDocument()
   })
 
@@ -298,6 +298,27 @@ describe('the drift between a rental and its invoice', () => {
     await renderPanel()
 
     expect(screen.getByText(/now charges less than its invoice says/i)).toBeInTheDocument()
+    expect(screen.getByText(/current rental charges total/i)).toBeInTheDocument()
+  })
+
+  it('distinguishes net invoiced amount from the original invoice after partial credit', async () => {
+    invoices = [makeInvoice({ document_number: 'INV-00024' })]
+    position = makePosition({
+      live_invoice_number: 'INV-00024',
+      invoiced_total_minor: 66_000,
+      credited_minor: 6_000,
+      net_invoiced_minor: 60_000,
+      rental_total_minor: 66_000,
+      difference_minor: 6_000,
+      state: 'understated',
+    })
+    await renderPanel()
+
+    expect(
+      screen.getByText(
+        /INV-00024 has a net invoiced amount of €600\.00 after credits; the current rental charges total €660\.00 — a difference of €60\.00/i,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('offers the replacement only to somebody who may credit', async () => {
@@ -319,6 +340,12 @@ describe('the drift between a rental and its invoice', () => {
 
     await renderPanel()
     await user.click(screen.getByRole('button', { name: /Replace this invoice/i }))
+
+    expect(
+      screen.getByText(
+        /remaining creditable amount of the current invoice is credited, and a new invoice is issued for the current rental charges/i,
+      ),
+    ).toBeInTheDocument()
 
     const confirm = screen.getByRole('button', { name: /Credit and re-issue/i })
     expect(confirm).toBeDisabled()

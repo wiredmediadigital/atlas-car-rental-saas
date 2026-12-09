@@ -17,6 +17,7 @@ import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { Rental } from '@/types/database'
 
+import { noShowFeeSummary } from '../exception-copy'
 import { useCorrectReturnOdometer, useRecordNoShow } from '../queries'
 
 /**
@@ -91,9 +92,7 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
       })
       toast.success(
         'Recorded as a no-show',
-        feeMinor && feeMinor > 0
-          ? `The booking is closed and ${formatMoney(feeMinor, rental.currency)} is kept.`
-          : 'The booking is closed and nothing is kept.',
+        noShowFeeSummary(feeMinor ?? 0, rental.amount_paid_minor, rental.currency),
       )
       setOpenNoShow(false)
       setFee('')
@@ -134,7 +133,15 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
       <CardBody className="space-y-3">
         {rental.no_show_at !== null ? (
           <Alert tone="caution" title="Recorded as a no-show">
-            The customer did not collect the vehicle. The booking was closed and the car released.
+            <>
+              <p>
+                The customer did not collect the vehicle. The booking was closed and the car
+                released.
+              </p>
+              <p className="mt-2">
+                {noShowFeeSummary(rental.total_minor, rental.amount_paid_minor, rental.currency)}
+              </p>
+            </>
           </Alert>
         ) : null}
 
@@ -155,7 +162,7 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
       <Dialog open={openNoShow} onOpenChange={setOpenNoShow}>
         <DialogContent
           title="Record a no-show"
-          description="The booking closes and the vehicle is released, keeping whatever your policy keeps."
+          description="The booking closes and the vehicle is released. Record the no-show fee separately from rental settlement."
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setOpenNoShow(false)}>
@@ -173,9 +180,9 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
         >
           <div className="space-y-4">
             <Field
-              label="What you are keeping"
+              label="No-show fee"
               id="no-show-fee"
-              hint="Leave it blank to keep nothing. Anything already paid stays where it is until it is refunded."
+              hint="Leave it blank if no fee applies. Existing payment remains part of the rental settlement."
             >
               <Input
                 inputMode="decimal"

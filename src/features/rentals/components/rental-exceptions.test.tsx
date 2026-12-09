@@ -113,11 +113,29 @@ describe('recording a no-show', () => {
     renderPanel(makeRental())
 
     await user.click(screen.getByRole('button', { name: /Record a no-show/i }))
-    await user.type(screen.getByLabelText('What you are keeping'), '45')
+    await user.type(screen.getByLabelText('No-show fee'), '45')
     await user.type(screen.getByLabelText('What happened'), 'Waited until 18:00.')
     await user.click(screen.getByRole('button', { name: /^Record$/i }))
 
     expect(noShow).toHaveBeenCalledWith({ feeMinor: 4_500, reason: 'Waited until 18:00.' })
+  })
+
+  it('describes an unpaid no-show as a fee and an outstanding charge', () => {
+    renderPanel(
+      makeRental({
+        status: 'cancelled',
+        no_show_at: '2046-01-01T10:00:00Z',
+        total_minor: 10_000,
+        amount_paid_minor: 0,
+        balance_due_minor: 10_000,
+      }),
+    )
+
+    expect(
+      screen.getByText(
+        /No-show fee: \$100\.00\. No payment has been received\. \$100\.00 remains outstanding\./,
+      ),
+    ).toBeInTheDocument()
   })
 })
 

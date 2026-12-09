@@ -250,6 +250,44 @@ describe('what the document must not get wrong', () => {
 })
 
 describe('a credit note renders', () => {
+  it('keeps the agency name and address separated in both document headers', async () => {
+    const longAgency = snapshot({
+      agency: {
+        name: 'Pevvy QA Tenant A with a deliberately long agency name for wrapping',
+        address: {
+          line1: '5 JOHN ST',
+          city: 'LOS ANGELES',
+          region: 'CA',
+          postal_code: '90119',
+          country_code: 'US',
+        },
+      },
+    })
+    const invoicePdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: longAgency,
+        documentNumber: 'INV-00051',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+      }),
+    )
+    const note: CreditNoteSnapshot = {
+      credits: { document_number: 'INV-00051', total_minor: 34200 },
+      reason: 'Correction',
+      amount_minor: 1000,
+      invoice_snapshot: longAgency,
+    }
+    const creditPdf = await renderToBuffer(
+      await creditNoteElement({
+        snapshot: note,
+        documentNumber: 'CRN-00018',
+        issuedAt: '2041-02-03T10:00:00.000Z',
+      }),
+    )
+
+    expect(compact(extractText(invoicePdf))).toContain('5JOHNST,LOSANGELES,CA,90119,US')
+    expect(compact(extractText(creditPdf))).toContain('5JOHNST,LOSANGELES,CA,90119,US')
+  }, 60_000)
+
   it('names the invoice it corrects, the amount and the reason', async () => {
     const note: CreditNoteSnapshot = {
       document_version: 1,
