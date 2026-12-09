@@ -140,3 +140,46 @@ evidence is recorded above. Once the remaining gates pass and the owner
 completes the checklist, the Master Roadmap may proceed directly to WP8 —
 Financial Reporting, Vehicle Revenue, Operating Costs, Utilization and
 Profitability. Production remains **NO-GO / unauthorized**.
+
+## 2026-12-09 — worktree reconciliation and local candidate
+
+The previously dirty `E:\\pevvy-master-integration` worktree was inspected
+file by file under the authorized MP-026 final owner-acceptance remediation
+scope. The seven modified tracked files and two untracked files were all
+classified as authorized presentation, PDF, test, or fee-copy work. No
+financial calculation, payment allocation, authorization policy, migration or
+historical record change was found. The test inventory was intentionally
+updated from 262/5,477 to 263/5,487 for the new fee-copy test file.
+
+The reviewed files were committed locally as
+`4ccf9e21b0131e51e018311ee0b1361d74396842` (`fix: complete MP-026
+presentation remediation`). The worktree is clean. The candidate is one commit
+ahead of `origin/staging` at `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; no
+push or deployment was performed.
+
+Fresh validation for this candidate:
+
+- Targeted MP-026 presentation/PDF tests: 4 files, 60/60 passed.
+- Expanded invoice, rental, authorization and financial regressions: 11 files,
+  272/272 passed.
+- Canonical suite: 263/263 files, 5,487/5,487 tests; every-file reconciliation
+  passed after recording the intentional inventory growth.
+- TypeScript: PASS.
+- ESLint: 0 errors, 14 existing warnings.
+- Reviewed-file Prettier checks: PASS; repository-wide check still reports six
+  unrelated pre-existing files.
+- Git whitespace check: PASS.
+- Guarded staging build: PASS, 208 files, artifact SHA-256
+  `1ffeabe9ce678c4d5028fb981737ca6db3a099ffd820b08309f471cdb2904f84`, project
+  `yeklucfthspvejlkffln`.
+
+Representative synthetic PDFs were generated at
+`.qa-scratch/MP026-invoice-header.pdf` and
+`.qa-scratch/MP026-credit-note-header.pdf`. Automated PDF rendering and text
+checks passed. Rasterized visual inspection remains **OPEN** because no PDF
+rasterizer is installed in this environment.
+
+This is a local candidate only. The new candidate is not hosted and owner
+acceptance is not claimed. Separate authorization is required before pushing
+to staging or deploying. Production remains unauthorized and WP8 remains
+gated.
