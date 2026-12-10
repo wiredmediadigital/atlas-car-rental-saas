@@ -68,3 +68,25 @@ configuration change, production access, marketing change or WP8 action was
 performed. Separate owner authorization is required before changing ledger or
 allocation semantics; staging deployment remains unauthorized pending that
 decision and the remaining visual/owner gates.
+
+## 2026-12-09 — authoritative remediation execution
+
+Product-owner authorization was subsequently supplied for a narrowly scoped
+authoritative projection correction. The local implementation candidate is
+`40083aed8dd1c7371dc8a293ec3ea238678d0d1b`.
+
+The new forward-only migration
+`supabase/migrations/20261206100400_mp026_authoritative_invoice_settlement.sql`
+preserves the rental receipt total while capping rental-payment document
+settlement at the net collectible obligation. The reference scenario now
+produces $240 rental payment, $100 document settlement, $0 outstanding, Paid,
+and $140 in the existing rental-level excess/refund summary.
+
+Local validation passed: 263/263 files and 5,489/5,489 tests; TypeScript;
+ESLint with 0 errors and 14 existing warnings; formatting; whitespace; staging
+guard 2/2; and guarded staging build 208 files with artifact SHA-256
+`1ffeabe9ce678c4d5028fb981737ca6db3a099ffd820b08309f471cdb2904f84`.
+
+The previous BLOCKED result is resolved for local authoritative attribution.
+Hosted migration history, real-PostgreSQL concurrency, rasterized visual review,
+manual owner acceptance and staging deployment authorization remain open.

@@ -207,3 +207,19 @@ production action was changed. The validated application candidate remains
 `4ccf9e21b0131e51e018311ee0b1361d74396842`; separate owner authorization is
 required before changing the data path. Visual PDF inspection remains open,
 and staging deployment authorization remains pending.
+
+## 2026-12-09 — authoritative settlement correction
+
+The previously blocked overpaid replacement attribution was corrected under
+explicit product-owner authorization. Candidate:
+`40083aed8dd1c7371dc8a293ec3ea238678d0d1b`.
+
+The new forward-only migration caps rental-payment document settlement at the
+net collectible obligation while preserving the full rental payment total and
+the existing $140 customer excess/refund summary. No payment, allocation,
+refund or historical record was changed.
+
+Canonical validation passed at 263/263 files and 5,489/5,489 tests. TypeScript,
+lint, formatting, whitespace, staging guard and the 208-file guarded staging
+build also passed. Hosted migration state, real-PostgreSQL concurrency, visual
+acceptance and deployment authorization remain open.

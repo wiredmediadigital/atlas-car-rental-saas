@@ -146,3 +146,23 @@ No historical staging records were modified. Candidate `4ccf9e2` remains the
 validated application revision, and no push or deployment was performed.
 Separate owner authorization is required before changing ledger or allocation
 semantics. Production remains unauthorized and WP8 remains gated.
+
+## 2026-12-09 — authoritative settlement attribution remediation
+
+The product-owner-approved financial semantics were implemented locally in
+candidate `40083aed8dd1c7371dc8a293ec3ea238678d0d1b` by forward-only migration
+`20261206100400_mp026_authoritative_invoice_settlement.sql`.
+
+For the overpaid replacement scenario, rental-level receipts remain $240,
+document settlement is $100, outstanding is $0, status is Paid, and the
+existing customer financial summary retains the $140 excess. Payments,
+allocations, refunds and historical records were not modified. No PDF-only cap
+was added.
+
+Validation passed: 263/263 files and 5,489/5,489 tests; focused MP-026 suite
+59/59; TypeScript; ESLint 0 errors / 14 existing warnings; formatting;
+whitespace; staging guard 2/2; and guarded staging build 208 files with SHA-256
+`1ffeabe9ce678c4d5028fb981737ca6db3a099ffd820b08309f471cdb2904f84`.
+
+Local implementation is complete. Hosted migration verification, visual owner
+acceptance and staging/frontend deployment authorization remain outstanding.
