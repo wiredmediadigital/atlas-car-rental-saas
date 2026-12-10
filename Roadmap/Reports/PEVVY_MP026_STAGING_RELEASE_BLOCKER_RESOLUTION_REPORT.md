@@ -235,7 +235,7 @@ The Hostinger dashboard's 10-moderate/1-high/1-critical and 27-finding counts ar
 
 **PASS for data-contract compatibility.** The current deployed frontend revision `6c38af14` already queries `invoice_ledger` fields including `settled_minor` and `outstanding_minor` and calls `rental_invoice_detail`. The candidate-to-baseline diff contains no invoice API or database-type contract change; the changed invoice files are presentation/PDF implementation and tests. The corrective migration preserves the existing view columns/types, keeps `security_invoker = true`, grants the view only to `authenticated`, preserves RPC authorization boundaries, and changes only projection semantics. It does not rewrite historical payments, allocations, rentals or customer-credit records.
 
-The current hosted revision is therefore compatible with the corrected views, but it is not the selected final application release candidate; the selected candidate remains `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`.
+The current hosted revision is therefore compatible with the corrected views, but it is not the selected final application release candidate; the selected Final Staging source candidate is `80f76d3459a15c54e8dad8f9faa50021ecd30652`.
 
 ### Corrected PDF evidence
 

@@ -4,7 +4,7 @@
 **Worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
-**Current HEAD:** one documentation-only commit beyond the application candidate; see the live Git checkpoint for the exact documentation commit.
+**Current HEAD:** one or more documentation-only commits beyond the application candidate; see the live Git checkpoint for the exact documentation commit.
 **Staging baseline:** `6c38af14e5789bb57b8fcbe0c4dae0950397048b`
 
 ## Completed
