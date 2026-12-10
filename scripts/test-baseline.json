@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-09 MP-026 final owner acceptance remediation. Added fee terminology, invoice presentation and PDF masthead coverage.",
+  "_recordedFor": "integration/master-roadmap, 2026-12-09 MP-026 authoritative settlement attribution remediation. Added overpayment ledger and PDF coverage.",
   "files": 263,
-  "tests": 5487,
+  "tests": 5489,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

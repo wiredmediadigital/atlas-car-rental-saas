@@ -191,6 +191,44 @@ describe('one issued invoice on a booking', () => {
     expect(row.settlement).toBe('paid')
     expect(Number(row.outstanding_minor)).toBe(0)
   }, 120_000)
+
+  it('caps document settlement while preserving an overpayment at rental level', async () => {
+    const b = await booking(10_000)
+    const invoice = await document(b.rentalId, {
+      number: 'INV-OVERPAID-REPLACEMENT',
+      version: 2,
+      totalMinor: 10_000,
+    })
+    await receive(b, 24_000)
+
+    const row = await ledger(invoice)
+    expect(Number(row.rental_paid_minor)).toBe(24_000)
+    expect(Number(row.settled_minor)).toBe(10_000)
+    expect(Number(row.outstanding_minor)).toBe(0)
+    expect(row.settlement).toBe('paid')
+
+    const [detail] = await asOwner((s) =>
+      s.sql<{ paid_minor: number; outstanding_minor: number; settlement: string }>(
+        `select paid_minor, outstanding_minor, settlement
+           from public.rental_invoice_detail($1)`,
+        [invoice],
+      ),
+    )
+    expect(Number(detail!.paid_minor)).toBe(10_000)
+    expect(Number(detail!.outstanding_minor)).toBe(0)
+    expect(detail!.settlement).toBe('settled')
+
+    const [financial] = await asOwner((s) =>
+      s.sql<{ paid_minor: number; to_refund_minor: number }>(
+        `select paid_minor, to_refund_minor
+           from public.customer_financial_summary($1)
+          where currency = 'USD'`,
+        [b.customerId],
+      ),
+    )
+    expect(Number(financial!.paid_minor)).toBe(24_000)
+    expect(Number(financial!.to_refund_minor)).toBe(14_000)
+  }, 120_000)
 })
 
 describe('a credited invoice', () => {

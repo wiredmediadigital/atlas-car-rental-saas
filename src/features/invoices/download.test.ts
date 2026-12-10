@@ -109,6 +109,23 @@ describe('invoice PDF settlement inputs', () => {
       'Issued / Paid',
     ],
     [
+      'overpaid replacement',
+      ledger({
+        total_minor: 10000,
+        subtotal_minor: 10000,
+        tax_minor: 0,
+        rental_reference: 'RNT-2026-00019',
+        document_number: 'INV-00029',
+        rental_paid_minor: 24000,
+        settled_minor: 10000,
+        outstanding_minor: 0,
+        settlement: 'paid',
+      }),
+      0,
+      10000,
+      'Issued / Paid',
+    ],
+    [
       'partially credited',
       ledger({
         credited_minor: 6000,
