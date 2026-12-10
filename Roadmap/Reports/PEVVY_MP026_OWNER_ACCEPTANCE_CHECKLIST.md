@@ -24,6 +24,7 @@
 | Voided PDF presentation | PASS locally | Fresh PDF text asserts `VOID`, `Voided`, `Not payable`, historical total retained, and no `Amount due` |
 | PDF rasterized visual review | OPEN | Owner must inspect representative PDFs; no rasterized PASS claimed |
 | Staging migration/deployment | NOT AUTHORIZED | Await separate authorization |
+| Final Staging4 independent review follow-ups | OPEN / SEPARATE | Existing build-script alias and optional exact overpaid-PDF byte-level coverage gap are outside this directive; do not modify without separate authorization |
 | Production / Marketing / WP8 | GATED | No action permitted |
 
 Representative PDF evidence:

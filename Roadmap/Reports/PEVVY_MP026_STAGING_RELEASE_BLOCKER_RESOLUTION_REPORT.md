@@ -300,3 +300,14 @@ The evidence contains no real customer information. Rasterized visual inspection
 No migration, staging push, frontend deployment, Edge Function deployment, Hostinger configuration change, production action, Marketing action, or WP8 activity occurred. The migration and hosted verification remain separate authorization gates.
 
 **Final Staging result: PASS for local implementation and validation. Controlled staging migration/frontend deployment: NOT AUTHORIZED and not executed.**
+
+## Final Staging4 independent review notes — 2026-12-10
+
+Two pre-existing scope conditions were independently identified and confirmed unchanged between the original candidate and the Final Staging source candidate:
+
+- Both `npm run build` and `npm run build:staging` already point to `scripts/build-staging.mjs`. No package, README, production `index.html`, production `public/robots.txt`, sitemap, or Hostinger configuration change was made. The guarded staging artifact is correct; any production-build workflow distinction requires separate owner authorization and must not be inferred from this MP-026 staging candidate.
+- The exact overpaid replacement PDF path has authoritative adapter/fixture coverage and previously reviewed corrected synthetic PDF evidence. A fresh byte-level PDF test for that exact overpaid replacement fixture was not added under this presentation-only directive. Adding that broader regression is a separate optional quality follow-up; it is not a financial-semantics defect.
+
+The review also confirmed that route metadata does not add competing robots tags, the current download path passes `isVoid` and `statusLabel` consistently, and the existing staging artifact assertions reject conflicting directives. These conditions do not authorize production SEO changes or Hostinger changes.
+
+**Final Staging4 handoff classification: PARTIAL for release governance, PASS for the authorized local corrections.** The source candidate is suitable for a separately authorized controlled staging migration/frontend deployment workflow, subject to hosted post-deployment indexing verification, owner visual acceptance, and the documented pre-existing build-contract assumption. Formal owner acceptance remains unclaimed.
