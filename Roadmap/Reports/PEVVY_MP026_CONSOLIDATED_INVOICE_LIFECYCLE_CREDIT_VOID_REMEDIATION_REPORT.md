@@ -183,3 +183,27 @@ This is a local candidate only. The new candidate is not hosted and owner
 acceptance is not claimed. Separate authorization is required before pushing
 to staging or deploying. Production remains unauthorized and WP8 remains
 gated.
+
+## 2026-12-09 — final pre-deployment overpayment verification
+
+The overpaid replacement-invoice check is **BLOCKED** pending a separate
+financial-semantics decision. The current `invoice_ledger` projection sums
+booking-level rental-charge payments into `rental_paid_minor`, excludes the
+fully credited predecessor from competition, selects `rental_payments` for the
+replacement invoice, and sets `settled_minor` to the full booking payment. The
+PDF adapter passes that value directly as `paidMinor`.
+
+For the authorized reference scenario this means the current path produces a
+$100.00 replacement invoice with `$240.00` paid, `$0.00` outstanding and status
+Paid, while the expected document-level presentation is $100.00 settled and
+$140.00 customer credit. The existing focused tests pass 4 files/58 tests but
+do not cover this overpaid replacement shape. A synthetic reproduction is
+retained at
+`.qa-scratch/MP026-overpaid-replacement-invoice.pdf`.
+
+This is an authoritative ledger/allocation semantics issue, not a safe PDF-only
+display cap. No financial logic, records, migrations, staging deployment or
+production action was changed. The validated application candidate remains
+`4ccf9e21b0131e51e018311ee0b1361d74396842`; separate owner authorization is
+required before changing the data path. Visual PDF inspection remains open,
+and staging deployment authorization remains pending.

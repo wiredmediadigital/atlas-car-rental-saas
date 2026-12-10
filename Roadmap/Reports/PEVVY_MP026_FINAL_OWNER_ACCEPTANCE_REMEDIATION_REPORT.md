@@ -101,3 +101,48 @@ environment:
 
 The protected primary checkout and independent marketing worktree were not
 modified.
+
+## 2026-12-09 — final pre-deployment overpayment verification
+
+**Result:** **BLOCKED — authoritative overpaid replacement-invoice attribution
+requires a separate financial-semantics decision.**
+
+The focused existing regression run passed 4 files and 58 tests:
+`download.test.ts`, `invoice-pdf.node.test.ts`, `invoice-ledger.test.ts` and
+`supabase/tests/invoice-lifecycle.test.ts`. Those tests confirm that invoice
+PDF downloads read `fetchInvoiceLedgerEntry()` and pass `ledger.settled_minor`
+to the PDF adapter, but they do not cover a replacement invoice whose rental
+payment exceeds its total.
+
+The source evidence is:
+
+1. `supabase/migrations/20261205140000_one_row_per_document_one_total_per_currency.sql`
+   sums all non-voided rental-charge payments into `rental_paid_minor`.
+2. A fully credited predecessor is excluded from `competing_count`, so the
+   $100 replacement invoice is the one collectible invoice and receives
+   `settlement_basis = 'rental_payments'`.
+3. For that basis, `settled_minor = rental_paid_minor`; with the reference
+   scenario this is $240.00, not $100.00.
+4. `outstanding_minor` becomes $0.00 and `settlement` becomes `paid`, but the
+   PDF adapter in `src/features/invoices/download.ts` passes the $240.00
+   `settled_minor` unchanged as `paidMinor`.
+
+Therefore the current implementation produces the observed misleading PDF
+presentation: a $100.00 replacement invoice labelled Paid with $240.00 paid.
+This is not safely repairable by applying `Math.min(paid, total)` in the PDF;
+the authoritative ledger semantics must first decide how the $140.00 customer
+credit is represented and attributed. No financial logic was changed.
+
+A synthetic, no-PII reproduction was generated and retained at:
+
+`E:\\pevvy-master-integration\\.qa-scratch\\MP026-overpaid-replacement-invoice.pdf`
+
+The existing header evidence remains at:
+
+- `E:\\pevvy-master-integration\\.qa-scratch\\MP026-invoice-header.pdf`
+- `E:\\pevvy-master-integration\\.qa-scratch\\MP026-credit-note-header.pdf`
+
+No historical staging records were modified. Candidate `4ccf9e2` remains the
+validated application revision, and no push or deployment was performed.
+Separate owner authorization is required before changing ledger or allocation
+semantics. Production remains unauthorized and WP8 remains gated.
