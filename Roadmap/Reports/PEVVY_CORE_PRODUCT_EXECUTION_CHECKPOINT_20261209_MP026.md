@@ -92,3 +92,16 @@ E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice.pdf
 E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf
 E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 ```
+
+## Authenticated continuation and controlled staging deployment — 2026-12-10
+
+- Owner-authenticated staging verification is **PASS** for `RNT-2026-00019` / `INV-00029`: rental payment `$240.00`, document settlement `$100.00`, outstanding `$0.00`, customer credit `$140.00`, invoice `Paid`, PDF paid `$100.00`, PDF due `$0.00`.
+- Owner-authenticated staging verification is **PASS** for `RNT-2026-00018` / `INV-00025`: rental total `$660.00`, payment and settlement `$528.00`, outstanding `$132.00`, invoice `Issued / Part paid`, PDF paid `$528.00`, PDF due `$132.00`.
+- Both checks used existing staging records and created no financial transactions. The established authenticated security harness remains **11/11 PASS**. No privileged query was substituted and no shared-staging currency mutation was performed.
+- Migration history remains synchronized through `20261206100400_mp026_authoritative_invoice_settlement.sql`; linked dry-run reports `upToDate=true` and no pending migrations.
+- The exact application candidate was promoted non-force fast-forward: `origin/staging` is now `80f76d3459a15c54e8dad8f9faa50021ecd30652`. Current worktree HEAD is documentation-only `04fbb284ed5ad787cbc55e4e5239ddb7b090127e`; worktree is clean. The prior `6c38af14e5789bb57b8fcbe0c4dae0950397048b` commit remains an ancestor and recovery target.
+- Hostinger automatic deployment propagated after the push. Hosted `/`, `/invoices`, `/customers`, and `/vehicles` return HTTP 200; each exposes `noindex, nofollow, noarchive`. The hosted runtime contains the approved Supabase project ref `yeklucfthspvejlkffln` and no production project ref.
+- Hosted `staging-build-manifest.json` reports staging mode, project `yeklucfthspvejlkffln`, and 208 files. Its public hash is `d7a5f4085994e8247be702f493557c25d65156a02a9b0a28c346811874df8146`, differing from the locally guarded artifact hash `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`; the public manifest does not expose a Git SHA, so the hash difference is retained as an environment/provenance note.
+- Hosted `robots.txt` is HTTP 200 and contains `User-agent: * / Allow: /`, plus an existing `User-agent: Googlebot / Disallow: /` rule. The extra Hostinger-served rule was not changed; the HTML noindex policy is effective on the checked routes.
+
+**Current result: PARTIAL — MP-026 frontend deployed to staging and ready for final manual presentation acceptance.** Do not formally close MP-026 until the owner completes the remaining visual/presentation checklist. Production, Marketing, Edge Functions, Hostinger configuration, and WP8 remain out of scope.

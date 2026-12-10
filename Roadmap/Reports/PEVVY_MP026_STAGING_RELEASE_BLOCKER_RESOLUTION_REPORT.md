@@ -5,7 +5,7 @@
 **Authorized worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Approved staging project:** `yeklucfthspvejlkffln`  
-**Result:** **BLOCKED — staging migration applied; frontend promotion stopped before deployment by the mandatory authenticated target-tenant verification gate**
+**Result:** **PARTIAL — staging migration and frontend promotion complete; final owner presentation acceptance remains open**
 
 ## 1. Executive result
 
@@ -347,3 +347,18 @@ The established real-identity staging harness passed **11/11** checks, including
 Because the mandatory authenticated target-tenant verification failed to establish the required identity scope, the exact application candidate was **not promoted**, `origin/staging` remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`, and Hostinger did not deploy a new frontend revision. No rollback was executed. The next action requires an authorized non-service identity for the target tenant or an explicitly authorized synthetic target-tenant fixture, followed by the same read-only verification.
 
 **Final Controlled result: BLOCKED before frontend promotion.** Migration state: applied successfully. Frontend deployment state: not executed. Formal MP-026 owner acceptance and production authorization remain unclaimed.
+
+## Authenticated continuation and hosted deployment — 2026-12-10
+
+The owner supplied the required authenticated staging evidence through the existing Pevvy QA Tenant A account. Both reference checks are **PASS** and used existing records only:
+
+- `RNT-2026-00019` / `INV-00029`: rental payment `$240.00`; authoritative document settlement `$100.00`; outstanding `$0.00`; customer credit `$140.00`; invoice `Paid`; PDF paid `$100.00`; PDF due `$0.00`.
+- `RNT-2026-00018` / `INV-00025`: rental total `$660.00`; payment and settlement `$528.00`; outstanding `$132.00`; invoice `Issued / Part paid`; PDF paid `$528.00`; PDF due `$132.00`.
+
+The 11/11 authenticated security harness remains PASS. These owner-authenticated target-tenant results resolve the prior identity gate; no privileged SQL was substituted, no tenant membership was changed, and no currency or financial records were created.
+
+Migration parity remains PASS: `20261206100400_mp026_authoritative_invoice_settlement.sql` is applied and linked dry-run reports `upToDate=true` with no pending migrations. The exact candidate `80f76d3459a15c54e8dad8f9faa50021ecd30652` was promoted non-force to `origin/staging`, which now points exactly to that SHA. Hostinger automatic deployment propagated afterward; the prior `6c38af14e5789bb57b8fcbe0c4dae0950397048b` commit remains an ancestor/recovery target.
+
+Hosted verification is PASS for HTTP 200 on `/`, `/invoices`, `/customers`, and `/vehicles`; noindex metadata is present on all four; the hosted runtime contains the approved project ref `yeklucfthspvejlkffln` and no production project ref; the hosted manifest reports staging mode and 208 files. The hosted public manifest hash is `d7a5f4085994e8247be702f493557c25d65156a02a9b0a28c346811874df8146`, versus local guarded artifact `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`; the manifest exposes no Git SHA, so the environment-specific hash difference is retained as a provenance note. Hosted robots contains wildcard allow and an existing Googlebot disallow rule; no Hostinger configuration was changed.
+
+**Current result: PARTIAL — MP-026 frontend deployed to staging and ready for final manual presentation acceptance.** Do not formally close MP-026 or proceed to production, Marketing, Edge Functions, Hostinger configuration, or WP8.

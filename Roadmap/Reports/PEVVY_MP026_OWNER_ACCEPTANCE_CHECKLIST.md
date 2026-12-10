@@ -1,7 +1,7 @@
 # PEVVY MP-026 Owner Acceptance Checklist
 
 **Candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
-**Status:** **PASS — Final Staging implementation and local validation complete; hosted release gates remain open**
+**Status:** **PARTIAL — staging frontend deployed; final manual presentation acceptance remains open**
 
 | Gate | Status | Evidence / next action |
 |---|---|---|
@@ -24,8 +24,11 @@
 | Voided PDF presentation | PASS locally | Fresh PDF text asserts `VOID`, `Voided`, `Not payable`, historical total retained, and no `Amount due` |
 | PDF rasterized visual review | OPEN | Owner must inspect representative PDFs; no rasterized PASS claimed |
 | Staging migration | PASS | Authorized migration applied; no unrelated migration or history repair |
-| Authenticated target-tenant financial/currency verification | BLOCKED | QA harness 11/11 tenant checks passed, but available non-service identity could not read target `INV-00029`; privileged SQL is not accepted as proof |
-| Frontend staging promotion/deployment | BLOCKED | Stopped before promotion as required; remote staging remains baseline `6c38af14` |
+| Authenticated target-tenant financial/currency verification | PASS | Owner-authenticated staging evidence: `INV-00029` document settlement `$100`, due `$0`, credit `$140`; `INV-00025` settlement `$528`, due `$132`; existing harness remains 11/11 |
+| Frontend staging promotion/deployment | PASS | Exact candidate `80f76d3459a15c54e8dad8f9faa50021ecd30652` promoted non-force; Hostinger automatic deployment propagated |
+| Hosted artifact and staging identity | PASS with provenance note | Hosted manifest: staging mode, project `yeklucfthspvejlkffln`, 208 files; no production ref; public hash differs from local guarded hash because the host build environment is not byte-identical |
+| Hosted indexing and direct routes | PASS with note | Noindex metadata present on `/`, `/invoices`, `/customers`, `/vehicles`; robots has wildcard allow plus existing Googlebot disallow; all checked routes HTTP 200 |
+| Frontend recovery target | PASS | Prior `6c38af14e5789bb57b8fcbe0c4dae0950397048b` remains an ancestor and recorded rollback target; no rollback executed |
 | Final Staging4 independent review follow-ups | OPEN / SEPARATE | Existing build-script alias and optional exact overpaid-PDF byte-level coverage gap are outside this directive; do not modify without separate authorization |
 | Production / Marketing / WP8 | GATED | No action permitted |
 
@@ -40,4 +43,4 @@ E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-corrected.pdf
 E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 ```
 
-Final Controlled stop state: migration is applied, but do not push/promote/deploy the frontend, change Hostinger, access production, modify Marketing, deploy Edge Functions, or begin WP8 until authenticated target-tenant verification is completed. Owner visual acceptance and formal MP-026 acceptance remain open.
+Final Controlled stop state: the migration is applied and the exact candidate is deployed to staging. Do not formally close MP-026, change Hostinger, access production, modify Marketing, deploy Edge Functions, or begin WP8. Owner visual/presentation acceptance and formal MP-026 acceptance remain open.
