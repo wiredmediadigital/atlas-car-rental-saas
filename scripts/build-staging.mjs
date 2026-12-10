@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import {
   STAGING_BUILD_INTENT,
   STAGING_PROJECT,
+  applyStagingIndexingPolicy,
   validateStagingEnvironment,
   verifyStagingArtifact,
 } from './staging-build-guard.mjs'
@@ -32,6 +33,7 @@ try {
   run('node_modules/typescript/bin/tsc', ['-b'])
   buildStarted = true
   run('node_modules/vite/bin/vite.js', ['build', '--mode', 'staging'])
+  applyStagingIndexingPolicy(output)
   const result = verifyStagingArtifact(output, env.VITE_SUPABASE_PUBLISHABLE_KEY)
   if (result.errors.length > 0)
     throw new Error(`Staging artifact rejected: ${result.errors.join(', ')}`)

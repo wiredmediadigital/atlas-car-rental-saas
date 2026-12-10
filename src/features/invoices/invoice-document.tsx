@@ -420,8 +420,8 @@ export function InvoiceDocument({
             </View>
           ) : null}
           <View style={styles.grandRow}>
-            <Text style={styles.grandLabel}>Amount due</Text>
-            <Text style={styles.grandValue}>{money(outstanding)}</Text>
+            <Text style={styles.grandLabel}>{isVoid ? 'Not payable' : 'Amount due'}</Text>
+            <Text style={styles.grandValue}>{isVoid ? '—' : money(outstanding)}</Text>
           </View>
         </View>
 

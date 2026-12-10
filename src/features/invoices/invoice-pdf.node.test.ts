@@ -208,6 +208,22 @@ describe('what the document must not get wrong', () => {
     expect(text).toContain('Voided')
   }, 60_000)
 
+  it('marks a voided invoice as not payable instead of showing a collectible amount due', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot(),
+        documentNumber: 'INV-00045',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+        isVoid: true,
+        statusLabel: 'Voided',
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('Notpayable')
+    expect(text).not.toContain('Amountdue')
+    expect(text).toContain('342.00')
+  }, 60_000)
+
   it.each([
     ['Issued / Unpaid', 0, 0],
     ['Issued / Part paid', 0, 10000],
