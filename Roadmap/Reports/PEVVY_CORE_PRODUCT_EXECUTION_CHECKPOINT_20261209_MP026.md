@@ -58,11 +58,22 @@ See the full targeted blocker report:
 - Voided PDF correction: **PASS**. Historical figures remain; voided documents show `VOID`, `Voided`, and `Not payable`, with no misleading `Amount due` value. Fresh evidence: `E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf`.
 - Canonical regression: **263/263 files, 5,490/5,490 tests**. The intentional +1 test is recorded in `scripts/test-baseline.json`; the baseline guard passed after the update.
 - TypeScript, ESLint, formatting, whitespace and targeted guard/PDF tests passed. ESLint remains 0 errors / 14 existing warnings.
-- Remote staging remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; no migration, push or deployment occurred. Marketing remains on hold, production unauthorized, and WP8 gated.
+- Remote staging remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; no push or frontend deployment occurred. Marketing remains on hold, production unauthorized, and WP8 gated.
 
 Final Staging result: **PASS for authorized local implementation and validation; hosted migration/frontend deployment is not authorized or executed.** Owner visual PDF acceptance and separately authorized hosted migration/deployment remain open gates.
 
 Final Staging4 independent review: **PARTIAL for release governance**. The pre-existing `npm run build` alias to the guarded staging builder and the optional exact overpaid-PDF byte-level coverage enhancement were confirmed outside the authorized correction diff. No package, production SEO, Hostinger, financial, or dependency changes were made. Keep these as separate follow-ups; do not reopen MP-026 settlement semantics.
+
+## Final Controlled migration checkpoint — 2026-12-10
+
+- Mandatory preflight passed. The approved linked Supabase target was `yeklucfthspvejlkffln`; exactly one pending migration was identified before execution.
+- `20261206100400_mp026_authoritative_invoice_settlement.sql` applied successfully. Post-migration history agrees locally/remotely and dry-run reports `upToDate=true` with no pending migrations.
+- Read-only staging results: `INV-00029` total `10000`, rental receipt `24000`, settled `10000`, outstanding `0`, `paid`; `INV-00025` total `66000`, rental receipt `52800`, settled `52800`, outstanding `13200`, `part_paid`.
+- View/RPC contracts and grants remain valid: `security_invoker=true`, authenticated read/execute granted, anonymous read/execute denied.
+- Authenticated QA harness: **11/11 PASS** for identity assurance, tenant isolation and authorization. Target-record authenticated financial/currency verification is **BLOCKED** because the available non-service QA owner cannot see `INV-00029`; privileged SQL was not treated as equivalent.
+- Exact application candidate `80f76d3459a15c54e8dad8f9faa50021ecd30652` was not promoted. Remote staging remains baseline `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; Hostinger did not deploy a new frontend revision.
+
+Final Controlled result: **BLOCKED before frontend promotion**. Migration is applied; frontend deployment, hosted indexing verification and manual acceptance remain pending the missing authorized target-tenant identity evidence.
 
 ## Financial result
 

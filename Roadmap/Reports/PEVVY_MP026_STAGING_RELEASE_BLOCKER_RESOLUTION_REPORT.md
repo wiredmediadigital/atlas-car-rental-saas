@@ -5,7 +5,7 @@
 **Authorized worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Approved staging project:** `yeklucfthspvejlkffln`  
-**Result:** **PASS for authorized local Final Staging implementation/validation; shared staging release remains gated**
+**Result:** **BLOCKED — staging migration applied; frontend promotion stopped before deployment by the mandatory authenticated target-tenant verification gate**
 
 ## 1. Executive result
 
@@ -19,7 +19,7 @@ The MP-026 authoritative settlement implementation is correct in the local candi
 
 This is not an arbitrary PDF display cap. The authoritative projection supplies document settlement, and the PDF adapter uses that document-level value. The existing staging data still shows the pre-migration `$240.00` document settlement because migration `20261206100400_mp026_authoritative_invoice_settlement.sql` has not been applied to staging. No staging record was changed.
 
-The release remains blocked by the control and validation gates below. No migration, push, deployment, Edge Function deployment, Marketing change, production access, or WP8 activity occurred.
+At the earlier Final Staging checkpoint, no migration, push, deployment, Edge Function deployment, Marketing change, production access, or WP8 activity had occurred. The later Final Controlled migration state is recorded below.
 
 ## Final release-gate verification update — 2026-12-10
 
@@ -29,7 +29,7 @@ The four missing Edge Functions are covered by the owner-approved MP-026 staging
 
 Core Product has exclusive staging release priority under this directive. The Marketing staging promotion hold is explicitly recorded in the Final Release directive and the Marketing preflight/deployment reports; remote staging remains at the expected baseline and no concurrent migration, frontend deployment or Edge Function deployment was observed. The Marketing worktree remains preserved and untouched.
 
-The release is still **BLOCKED** by staging access/indexing protection evidence, the pending shared-staging migration, manual PDF visual acceptance, and separate controlled staging deployment authorization. Hostinger provenance, build and rollback evidence are now resolved. This report does not grant owner acceptance or deployment authorization.
+The earlier release state was **BLOCKED** by staging access/indexing protection evidence, the pending shared-staging migration, manual PDF visual acceptance, and separate controlled staging deployment authorization. Hostinger provenance, build and rollback evidence were resolved. This report does not grant owner acceptance or production authorization.
 
 ## 2. Overpaid replacement-invoice attribution
 
@@ -175,9 +175,9 @@ Do not trigger a deployment, rollback, configuration change or production action
 - Candidate relation to staging: fast-forward descendant, 5 commits ahead and 0 behind.
 - Source candidate relation to staging: 7 commits ahead and 0 behind; later commits are documentation-only relative to the source candidate.
 - Guarded staging artifact evidence: 208 files, content SHA `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`.
-- No historical financial records, payments, allocations or customer-credit records were mutated.
+- No historical financial records, payments, allocations or customer-credit records were mutated by the migration.
 - No Marketing file or worktree was modified.
-- No migration, push, frontend deployment, Edge Function deployment, Hostinger configuration change, production access or WP8 activity occurred.
+- No frontend push/deployment, Edge Function deployment, Hostinger configuration change, production access or WP8 activity occurred.
 
 The final documentation commit is complete and the worktree is clean. Source and migration files remain unchanged after the authorized correction commit.
 
@@ -299,7 +299,7 @@ The evidence contains no real customer information. Rasterized visual inspection
 
 No migration, staging push, frontend deployment, Edge Function deployment, Hostinger configuration change, production action, Marketing action, or WP8 activity occurred. The migration and hosted verification remain separate authorization gates.
 
-**Final Staging result: PASS for local implementation and validation. Controlled staging migration/frontend deployment: NOT AUTHORIZED and not executed.**
+**Final Staging result: PASS for local implementation and validation. This was superseded by the Final Controlled checkpoint below.**
 
 ## Final Staging4 independent review notes — 2026-12-10
 
@@ -311,3 +311,39 @@ Two pre-existing scope conditions were independently identified and confirmed un
 The review also confirmed that route metadata does not add competing robots tags, the current download path passes `isVoid` and `statusLabel` consistently, and the existing staging artifact assertions reject conflicting directives. These conditions do not authorize production SEO changes or Hostinger changes.
 
 **Final Staging4 handoff classification: PARTIAL for release governance, PASS for the authorized local corrections.** The source candidate is suitable for a separately authorized controlled staging migration/frontend deployment workflow, subject to hosted post-deployment indexing verification, owner visual acceptance, and the documented pre-existing build-contract assumption. Formal owner acceptance remains unclaimed.
+
+## Final Controlled staging checkpoint — 2026-12-10
+
+### Preflight
+
+Mandatory preflight passed:
+
+- Registered worktrees were inspected; the active worktree is `E:\pevvy-master-integration` on `integration/master-roadmap`.
+- Source candidate `80f76d3459a15c54e8dad8f9faa50021ecd30652` is clean, descended from the original `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`, and eligible for non-force fast-forward promotion from staging baseline `6c38af14e5789bb57b8fcbe0c4dae0950397048b`.
+- The latest documentation commits remain distinct from the source candidate and contain only report/checkpoint changes.
+- Supabase CLI confirmed the linked target is the approved `Pevvy-Staging` project `yeklucfthspvejlkffln`.
+- Before execution, migration history and dry-run showed exactly one pending migration: `20261206100400_mp026_authoritative_invoice_settlement.sql`.
+- Core Product exclusive staging control and the Marketing HOLD were preserved. Hostinger automatic deployment remains the established mechanism; recovery revision `6c38af14` and deployment evidence `01a2540b-e847-73f1-855b-3e68327d9218` remain recorded.
+
+### Migration and post-migration verification
+
+The authorized migration applied successfully with exit 0. Post-migration history shows the local and remote migration chains agree through `20261206100400`; a new dry-run reports `upToDate=true` and no pending migrations. No migration-history repair or unrelated migration was used.
+
+Read-only post-migration ledger evidence:
+
+| Reference | Total | Rental receipt | Document settled | Outstanding | Status |
+|---|---:|---:|---:|---:|---|
+| `RNT-2026-00019` / `INV-00029` | $100.00 | $240.00 | $100.00 | $0.00 | Paid |
+| `RNT-2026-00018` / `INV-00025` | $660.00 | $528.00 | $528.00 | $132.00 | Part paid |
+
+The authoritative `invoice_ledger` and `rental_invoice_detail` contract checks passed: expected columns/types remain present, `security_invoker=true`, anonymous SELECT is denied, authenticated SELECT is granted, anonymous RPC execution is denied, and authenticated RPC execution is granted. The migration is projection/function DDL only; no payment, allocation, rental or customer-credit records were rewritten.
+
+### Authenticated verification gate
+
+The established real-identity staging harness passed **11/11** checks, including AAL2, anonymous denial, primary-tenant scoping, cross-tenant denial and refused writes. However, the required target-record authenticated probe could not proceed: the available non-service QA owner identity could not read `INV-00029` in the existing target tenant. The privileged PostgreSQL result cannot substitute for authenticated tenant/currency evidence, so the target-record financial/currency gate is **BLOCKED**, not claimed PASS.
+
+### Release stop state
+
+Because the mandatory authenticated target-tenant verification failed to establish the required identity scope, the exact application candidate was **not promoted**, `origin/staging` remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`, and Hostinger did not deploy a new frontend revision. No rollback was executed. The next action requires an authorized non-service identity for the target tenant or an explicitly authorized synthetic target-tenant fixture, followed by the same read-only verification.
+
+**Final Controlled result: BLOCKED before frontend promotion.** Migration state: applied successfully. Frontend deployment state: not executed. Formal MP-026 owner acceptance and production authorization remain unclaimed.
