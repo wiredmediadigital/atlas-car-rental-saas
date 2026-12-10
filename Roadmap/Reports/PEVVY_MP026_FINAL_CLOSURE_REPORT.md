@@ -1,6 +1,6 @@
 # PEVVY MP-026 Final Closure Report
 
-**Closure state:** **BLOCKED — authorized staging migration applied; frontend promotion stopped at authenticated target-tenant verification**  
+**Closure state:** **BLOCKED — authorized staging migration applied; frontend promotion stopped at authenticated target-tenant verification**
 **Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
 
 MP-026 authoritative invoice settlement attribution is corrected in the forward-only migration `20261206100400_mp026_authoritative_invoice_settlement.sql`.
