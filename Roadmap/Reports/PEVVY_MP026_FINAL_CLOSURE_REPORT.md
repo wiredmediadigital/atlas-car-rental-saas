@@ -1,7 +1,7 @@
 # PEVVY MP-026 Final Closure Report
 
-**Closure state:** **PARTIAL — implementation and local validation complete; release gates remain open**  
-**Application candidate:** `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`
+**Closure state:** **PASS for authorized Final Staging implementation/local validation; hosted release gates remain open**
+**Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
 
 MP-026 authoritative invoice settlement attribution is corrected in the forward-only migration `20261206100400_mp026_authoritative_invoice_settlement.sql`.
 
@@ -9,9 +9,10 @@ The $240/$100 replacement scenario now preserves the rental receipt total while 
 
 Local evidence is complete:
 
-- 263/263 test files and 5,489/5,489 tests passed.
+- 263/263 test files and 5,490/5,490 tests passed; the updated test-baseline guard passed.
 - TypeScript, lint, formatting, whitespace and staging guard passed.
-- Guarded staging build passed with 208 files and artifact SHA-256 `1ffeabe9ce678c4d5028fb981737ca6db3a099ffd820b08309f471cdb2904f84`.
-- Candidate committed locally and worktree clean.
+- Guarded staging build passed with 208 files and artifact SHA-256 `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`, including staging-only `noindex, nofollow, noarchive` and wildcard robots assertions.
+- Fresh voided PDF evidence: `E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf`; text assertions passed for `VOID`, `Voided`, `Not payable`, preserved historical total, and no `Amount due`.
+- Candidate committed locally. No push or deployment occurred.
 
-Closure is not deployment authorization. Remaining requirements are authorized staging migration verification/application, frontend deployment authorization, owner visual PDF acceptance, and any required hosted/real-PostgreSQL validation.
+Closure is not deployment authorization. Remaining requirements are owner rasterized visual PDF acceptance, the authorized shared-staging migration, hosted noindex verification after deployment, and separately authorized frontend deployment. Marketing remains on hold, production is unauthorized, and WP8 is gated.

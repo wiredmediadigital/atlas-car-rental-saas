@@ -1,9 +1,10 @@
 # Core Product Execution Checkpoint — MP-026
 
-**Checkpoint date:** 2026-12-09  
+**Checkpoint date:** 2026-12-10
 **Worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
-**HEAD:** `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`  
+**Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
+**Current HEAD:** `440d471eef815ebfd52c018b3cea54157a4c9433`
 **Staging baseline:** `6c38af14e5789bb57b8fcbe0c4dae0950397048b`
 
 ## Completed
@@ -13,7 +14,53 @@
 - Overpaid replacement invoice regression added.
 - Canonical regression: 263 files / 5,489 tests passed.
 - TypeScript, ESLint, formatting, whitespace, guard tests and guarded build passed.
-- Worktree clean; branch is 5 commits ahead and 0 behind `origin/staging`.
+- At the candidate commit, the worktree was clean; the candidate was 5 commits ahead and 0 behind `origin/staging`.
+- After this targeted execution, the worktree contains only the authorized blocker-resolution report and checkpoint documentation changes; source and migration files remain unchanged.
+
+## Targeted blocker-resolution update — 2026-12-10
+
+- The overpaid replacement-invoice attribution result is **PASS locally / BLOCKED for staging confirmation**. The authoritative projection preserves the `$240.00` rental receipt as `rental_paid_minor`, attributes `$100.00` to `INV-00029`, reports `$0.00` outstanding and `Paid`, and leaves `$140.00` as rental/customer-level excess.
+- The PDF adapter consumes document-level `settled_minor`; no arbitrary display cap was added.
+- Approved staging was queried read-only and still has the pre-migration `$240.00` document settlement. The exact MP-026 migration is the only linked migration pending; it was not applied.
+- PGlite and migration-chain evidence passed. Real PostgreSQL validation is now **PASS**: the established disposable harness passed 1 file / 3 tests, and the separate overpaid replacement-attribution probe passed 1 file / 1 test against the replayed authoritative migration chain.
+- Remote staging remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`. Core Product exclusive staging priority and the Marketing promotion hold are recorded by owner direction; the Marketing worktree remains preserved and untouched, and no concurrent release activity was observed.
+- Hostinger deployment identity, deployed SHA, trigger/branch and rollback evidence are now confirmed; full staging indexing/access protection remains outstanding.
+- Four local Edge Functions remain absent remotely: `account-closure`, `account-closure-notice`, `gps-provider`, and `mfa-reset`. They are pre-existing, unrelated to MP-026, and were not deployed.
+
+## Final release-gate update — 2026-12-10
+
+- Docker Desktop Linux was available and healthy (`29.10.1`, context `docker-desktop`). The exact established command passed: `1` test file / `3` tests / `83.13s`.
+- A separate temporary disposable PostgreSQL probe passed `1` test file / `1` test / `86.08s`, verifying the overpaid replacement shape: rental receipt `24,000`, document settlement `10,000`, outstanding `0`, status `paid`. The temporary probe was removed; no source or migration change remains.
+- The owner-approved scoped MP-026 exception covers the four pre-existing undeployed Edge Functions. They remain separate platform-parity obligations and were not deployed.
+- Core Product has exclusive staging release priority. Marketing promotion remains explicitly suspended; the Marketing worktree is preserved and untouched. No concurrent migration, frontend deployment or Edge Function deployment was observed.
+- Remaining blockers are staging access/indexing protection, manual PDF visual acceptance and separate controlled staging deployment authorization. The MP-026 migration remains unapplied.
+
+See the full targeted blocker report:
+
+`E:\pevvy-master-integration\Roadmap\Reports\PEVVY_MP026_STAGING_RELEASE_BLOCKER_RESOLUTION_REPORT.md`
+
+## Final2 readiness consolidation — 2026-12-10
+
+- Hostinger evidence is now recorded: current deployment `01a2540b-e847-73f1-855b-3e68327d9218`, revision `6c38af14e5789bb57b8fcbe0c4dae0950397048b`, branch `staging`, Node 22.x, Vite, `npm install`, `npm run build`, and `dist-staging`. Rollback selection/CDN clearing were confirmed; no rollback was executed.
+- Fresh staging indexing evidence remains **BLOCKED**: root meta is `index, follow`, no `X-Robots-Tag` is present, and `robots.txt` allows `User-agent: *`. No Hostinger configuration was changed. Proposed smallest correction is a staging-only `X-Robots-Tag: noindex, nofollow, noarchive` policy plus wildcard-disallow `robots.txt`; application fallback was not implemented.
+- Read-only dependency audit: full tree `12` findings (10 moderate, 1 high, 1 critical); production scope `2` findings (1 moderate, 1 high). Critical `cross-spawn` is development-only; runtime React Router advisories remain separate security debt and require review before production certification. No upgrades or lockfile changes.
+- Current hosted frontend revision `6c38af14` is data-contract compatible with the corrected views: invoice API/type contracts are unchanged, view columns/types and auth boundaries are preserved, and financial records are not rewritten.
+- Corrected PDF evidence generated through the production adapter:
+  - `E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf`
+  - `E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-corrected.pdf`
+- Final2 result: **PARTIAL / BLOCKED**. Candidate is not ready for controlled staging migration/frontend deployment until staging indexing protection, manual PDF visual acceptance and separate deployment authorization are resolved.
+
+## Final Staging implementation and validation — 2026-12-10
+
+- New validated application candidate: `80f76d3459a15c54e8dad8f9faa50021ecd30652`, descended from `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`.
+- Staging-only indexing is implemented in `scripts/build-staging.mjs` and enforced by `scripts/staging-build-guard.mjs`. The local artifact contains `noindex, nofollow, noarchive` and `robots.txt` `User-agent: * / Allow: /`; production `public/robots.txt` remains unchanged.
+- Guarded build: **PASS**, 208 files, SHA-256 `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`.
+- Voided PDF correction: **PASS**. Historical figures remain; voided documents show `VOID`, `Voided`, and `Not payable`, with no misleading `Amount due` value. Fresh evidence: `E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf`.
+- Canonical regression: **263/263 files, 5,490/5,490 tests**. The intentional +1 test is recorded in `scripts/test-baseline.json`; the baseline guard passed after the update.
+- TypeScript, ESLint, formatting, whitespace and targeted guard/PDF tests passed. ESLint remains 0 errors / 14 existing warnings.
+- Remote staging remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; no migration, push or deployment occurred. Marketing remains on hold, production unauthorized, and WP8 gated.
+
+Final Staging result: **PASS for authorized local implementation and validation; hosted migration/frontend deployment is not authorized or executed.** Owner visual PDF acceptance and separately authorized hosted migration/deployment remain open gates.
 
 ## Financial result
 
@@ -21,7 +68,7 @@ For the synthetic reference shape, rental payment remains $240, document settlem
 
 ## Stop state
 
-Do not push, apply the migration to shared staging, deploy the frontend, access production, modify Marketing, deploy Edge Functions, or begin WP8. The remaining next action is separate owner authorization for staging migration/deployment and manual visual acceptance.
+Do not push, apply the migration to shared staging, deploy the frontend, access production, modify Marketing, deploy Edge Functions, or begin WP8. The current stop state is **BLOCKED** pending staging indexing protection, manual PDF visual acceptance and separate controlled staging deployment authorization.
 
 ## Evidence
 
@@ -29,4 +76,6 @@ Do not push, apply the migration to shared staging, deploy the frontend, access 
 E:\pevvy-master-integration\.qa-scratch\MP026-invoice-header.pdf
 E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf
 E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 ```
