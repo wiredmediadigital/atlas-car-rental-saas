@@ -4,7 +4,7 @@
 **Worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
-**Current HEAD:** `440d471eef815ebfd52c018b3cea54157a4c9433`
+**Current HEAD:** one documentation-only commit beyond the application candidate; see the live Git checkpoint for the exact documentation commit.
 **Staging baseline:** `6c38af14e5789bb57b8fcbe0c4dae0950397048b`
 
 ## Completed
@@ -12,7 +12,7 @@
 - Authorized MP-026 financial semantics applied locally.
 - Forward-only settlement projection migration committed.
 - Overpaid replacement invoice regression added.
-- Canonical regression: 263 files / 5,489 tests passed.
+- Previous candidate canonical regression: 263 files / 5,489 tests passed.
 - TypeScript, ESLint, formatting, whitespace, guard tests and guarded build passed.
 - At the candidate commit, the worktree was clean; the candidate was 5 commits ahead and 0 behind `origin/staging`.
 - After this targeted execution, the worktree contains only the authorized blocker-resolution report and checkpoint documentation changes; source and migration files remain unchanged.
@@ -24,7 +24,7 @@
 - Approved staging was queried read-only and still has the pre-migration `$240.00` document settlement. The exact MP-026 migration is the only linked migration pending; it was not applied.
 - PGlite and migration-chain evidence passed. Real PostgreSQL validation is now **PASS**: the established disposable harness passed 1 file / 3 tests, and the separate overpaid replacement-attribution probe passed 1 file / 1 test against the replayed authoritative migration chain.
 - Remote staging remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`. Core Product exclusive staging priority and the Marketing promotion hold are recorded by owner direction; the Marketing worktree remains preserved and untouched, and no concurrent release activity was observed.
-- Hostinger deployment identity, deployed SHA, trigger/branch and rollback evidence are now confirmed; full staging indexing/access protection remains outstanding.
+- Hostinger deployment identity, deployed SHA, trigger/branch and rollback evidence are now confirmed; hosted post-deployment indexing verification remains outstanding after the local Final Staging correction.
 - Four local Edge Functions remain absent remotely: `account-closure`, `account-closure-notice`, `gps-provider`, and `mfa-reset`. They are pre-existing, unrelated to MP-026, and were not deployed.
 
 ## Final release-gate update — 2026-12-10
@@ -42,7 +42,7 @@ See the full targeted blocker report:
 ## Final2 readiness consolidation — 2026-12-10
 
 - Hostinger evidence is now recorded: current deployment `01a2540b-e847-73f1-855b-3e68327d9218`, revision `6c38af14e5789bb57b8fcbe0c4dae0950397048b`, branch `staging`, Node 22.x, Vite, `npm install`, `npm run build`, and `dist-staging`. Rollback selection/CDN clearing were confirmed; no rollback was executed.
-- Fresh staging indexing evidence remains **BLOCKED**: root meta is `index, follow`, no `X-Robots-Tag` is present, and `robots.txt` allows `User-agent: *`. No Hostinger configuration was changed. Proposed smallest correction is a staging-only `X-Robots-Tag: noindex, nofollow, noarchive` policy plus wildcard-disallow `robots.txt`; application fallback was not implemented.
+- Historical Final2 hosted evidence was **BLOCKED**: the then-current root meta was `index, follow`, no `X-Robots-Tag` was present, and `robots.txt` allowed `User-agent: *`. No Hostinger configuration was changed. The Final Staging application fallback was subsequently implemented and validated locally; only hosted post-deployment verification remains open.
 - Read-only dependency audit: full tree `12` findings (10 moderate, 1 high, 1 critical); production scope `2` findings (1 moderate, 1 high). Critical `cross-spawn` is development-only; runtime React Router advisories remain separate security debt and require review before production certification. No upgrades or lockfile changes.
 - Current hosted frontend revision `6c38af14` is data-contract compatible with the corrected views: invoice API/type contracts are unchanged, view columns/types and auth boundaries are preserved, and financial records are not rewritten.
 - Corrected PDF evidence generated through the production adapter:

@@ -104,7 +104,7 @@ These files were generated and retained for owner review. Rasterized visual insp
 |---|---|---|---|
 | Authoritative staging migration | Local `20261206100400` is the only pending linked migration; remote staging ends at `20261206100300`. Dry-run listed only this migration. | **BLOCKED** | Authorize and apply the exact migration after the release-control gates are cleared, then capture migration-list evidence. |
 | Independent real PostgreSQL validation | Docker Desktop Linux `29.10.1` / `docker-desktop` healthy. Established harness: 1 file / 3 tests passed in 83.13s. Separate overpaid attribution probe: 1 file / 1 test passed in 86.08s. Disposable PostgreSQL only; shared staging and production were not accessed. | **PASS** | Preserve the command output as evidence. No further broad regression is required. |
-| Candidate provenance | Owner direction selects application candidate `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`. Current HEAD is `440d471eef815ebfd52c018b3cea54157a4c9433`, with report-only documentation on top. Candidate is a fast-forward descendant of staging baseline. | **PASS** | Release only the explicitly selected application candidate; do not infer the release SHA from the documentation HEAD. |
+| Candidate provenance | Final Staging source candidate is `80f76d3459a15c54e8dad8f9faa50021ecd30652`, descended from `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`. The live HEAD is one or more documentation-only commits beyond the source candidate. | **PASS** | Release only the explicitly selected application candidate; do not infer the release SHA from the documentation HEAD. |
 | Remote staging identity | `origin/staging` and the live remote staging ref both resolve to `6c38af14e5789bb57b8fcbe0c4dae0950397048b`. | **PASS** | Preserve this baseline evidence until an authorized promotion occurs. |
 | Exclusive release control | Final Release directive records Core Product exclusive staging priority and suspends Marketing promotion. Marketing preflight/deployment reports record no promotion/Hostinger action; remote staging remains at baseline; no concurrent release process was observed. Marketing worktree remains preserved and untouched. | **PASS for MP-026 scope** | Keep Marketing promotion suspended until separate owner authorization. This is not a full Marketing release certification. |
 | Hostinger deployment provenance | Owner dashboard evidence identifies deployment `01a2540b-e847-73f1-855b-3e68327d9218`, current revision `6c38af14e5789bb57b8fcbe0c4dae0950397048b`, repository, branch and completed status. | **PASS** | Preserve the evidence; no Hostinger change is required for provenance. |
@@ -168,17 +168,18 @@ Do not trigger a deployment, rollback, configuration change or production action
 
 ## 8. Integrity and boundaries
 
-- Application candidate preserved: `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`.
-- Current integration HEAD: `440d471eef815ebfd52c018b3cea54157a4c9433`.
+- Original application candidate preserved as an ancestor: `40083aed8dd1c7371dc8a293ec3ea238678d0d1b`.
+- Final Staging source candidate: `80f76d3459a15c54e8dad8f9faa50021ecd30652`.
+- Current integration HEAD is documentation-only beyond the source candidate; consult live Git state for its exact hash.
 - Current remote staging SHA: `6c38af14e5789bb57b8fcbe0c4dae0950397048b`.
 - Candidate relation to staging: fast-forward descendant, 5 commits ahead and 0 behind.
-- Current HEAD relation to staging: 6 commits ahead and 0 behind; the additional commit is documentation-only.
-- Guarded staging artifact evidence remains: 208 files, content SHA `1ffeabe9ce678c4d5028fb981737ca6db3a099ffd820b08309f471cdb2904f84`.
+- Source candidate relation to staging: 7 commits ahead and 0 behind; later commits are documentation-only relative to the source candidate.
+- Guarded staging artifact evidence: 208 files, content SHA `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`.
 - No historical financial records, payments, allocations or customer-credit records were mutated.
 - No Marketing file or worktree was modified.
 - No migration, push, frontend deployment, Edge Function deployment, Hostinger configuration change, production access or WP8 activity occurred.
 
-This report and the checkpoint update are the only authorized documentation changes from this targeted execution. The worktree is expected to be dirty after those documentation updates; source and migration files remain unchanged.
+The final documentation commit is complete and the worktree is clean. Source and migration files remain unchanged after the authorized correction commit.
 
 ## 9. Required owner decision / stop state
 
@@ -217,7 +218,7 @@ Fresh read-only HTTP evidence remains insufficient for staging containment:
 
 The smallest reliable staging-only correction is a Hostinger response policy for this staging host: `X-Robots-Tag: noindex, nofollow, noarchive` on all staging responses, plus a wildcard-disallow staging `robots.txt`. This must be paired with actual access protection if confidentiality is required. Hostinger configuration was not changed.
 
-If Hostinger cannot provide that policy, the separately authorized application fallback would be limited to `scripts/build-staging.mjs`: inject a staging-only `noindex,nofollow,noarchive` meta tag into `dist-staging/index.html` and emit a staging-only wildcard-disallow `dist-staging/robots.txt`, with a staging-artifact assertion. Production SEO files and production builds would remain unchanged. This fallback was not implemented under Final2.
+At the Final2 snapshot, the application fallback was not yet implemented. Final Staging subsequently implemented the guarded `scripts/build-staging.mjs` fallback and validated the generated `dist-staging` artifact; production SEO files and production builds remain unchanged. Hosted verification is still required after separately authorized deployment.
 
 ### Dependency security assessment
 
