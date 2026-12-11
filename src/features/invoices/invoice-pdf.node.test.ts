@@ -224,6 +224,93 @@ describe('what the document must not get wrong', () => {
     expect(text).toContain('342.00')
   }, 60_000)
 
+  it('labels an untaxed cancellation fee separately from the taxable subtotal', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          lines: [
+            {
+              kind: 'base_rental',
+              description: 'Hire reversal',
+              quantity: 4,
+              amount_minor: -26_000,
+              is_taxable: true,
+              reverses_line_item_id: 'hire-1',
+            },
+            {
+              kind: 'cancellation_fee',
+              description: 'Cancellation fee',
+              quantity: 1,
+              amount_minor: 10_000,
+              is_taxable: false,
+            },
+          ],
+          totals: {
+            currency: 'GBP',
+            subtotal_minor: 0,
+            discount_minor: 0,
+            tax_rate_bps: 2_000,
+            tax_label: 'VAT',
+            tax_minor: 0,
+            total_minor: 10_000,
+          },
+        }),
+        documentNumber: 'INV-00029',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+        paidMinor: 10_000,
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('Taxablesubtotal')
+    expect(text).toContain('Untaxedcharges')
+    expect(text).toContain('VAT(20%)')
+    expect(text).toContain('100.00')
+    expect(text).not.toContain('Subtotal0.00')
+  }, 60_000)
+
+  it('keeps a mixed taxable and untaxed breakdown reconciled to the snapshot total', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          lines: [
+            {
+              kind: 'base_rental',
+              description: 'Hire',
+              quantity: 1,
+              amount_minor: 10_000,
+              is_taxable: true,
+            },
+            {
+              kind: 'cancellation_fee',
+              description: 'Administrative fee',
+              quantity: 1,
+              amount_minor: 5_000,
+              is_taxable: false,
+            },
+          ],
+          totals: {
+            currency: 'GBP',
+            subtotal_minor: 15_000,
+            discount_minor: 0,
+            tax_rate_bps: 2_000,
+            tax_label: 'VAT',
+            tax_minor: 2_000,
+            total_minor: 17_000,
+          },
+        }),
+        documentNumber: 'INV-00052',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('Taxablesubtotal')
+    expect(text).toContain('100.00')
+    expect(text).toContain('Untaxedcharges')
+    expect(text).toContain('50.00')
+    expect(text).toContain('VAT(20%)')
+    expect(text).toContain('170.00')
+  }, 60_000)
+
   it.each([
     ['Issued / Unpaid', 0, 0],
     ['Issued / Part paid', 0, 10000],

@@ -104,4 +104,17 @@ E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 - Hosted `staging-build-manifest.json` reports staging mode, project `yeklucfthspvejlkffln`, and 208 files. Its public hash is `d7a5f4085994e8247be702f493557c25d65156a02a9b0a28c346811874df8146`, differing from the locally guarded artifact hash `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`; the public manifest does not expose a Git SHA, so the hash difference is retained as an environment/provenance note.
 - Hosted `robots.txt` is HTTP 200 and contains `User-agent: * / Allow: /`, plus an existing `User-agent: Googlebot / Disallow: /` rule. The extra Hostinger-served rule was not changed; the HTML noindex policy is effective on the checked routes.
 
-**Current result: PARTIAL — MP-026 frontend deployed to staging and ready for final manual presentation acceptance.** Do not formally close MP-026 until the owner completes the remaining visual/presentation checklist. Production, Marketing, Edge Functions, Hostinger configuration, and WP8 remain out of scope.
+**Historical prior result:** MP-026 frontend was deployed to staging and ready for final manual presentation acceptance. The current Final Presentation 4 result is recorded below; do not formally close MP-026. Production, Marketing, Edge Functions, Hostinger configuration, and WP8 remain out of scope.
+
+## Final Presentation 4 local remediation — 2026-12-10
+
+- Preflight remains clean in `E:\pevvy-master-integration` on `integration/master-roadmap`. Current remote `origin/staging` remains the expected deployed application revision `80f76d3459a15c54e8dad8f9faa50021ecd30652`; the local changes below are not pushed.
+- Authorized correction A: discrepancy banner wording now says, “Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges.”
+- Authorized correction B: invoice PDFs use existing snapshot line taxability to label `Taxable subtotal` and `Untaxed charges` when needed; fully taxable invoices retain `Subtotal`; totals, tax, paid, due, currency and settlement values remain authoritative and unchanged.
+- Authorized correction C: cancellation fee dialog wording now says, “The cancellation fee is charged to the customer's account. Any payment exceeding the fee remains as customer credit, which can be refunded or retained on account.” Existing controls and financial behavior remain unchanged.
+- Agency identity rendering is resolved as intended existing behavior through owner configuration correction; no rendering or deduplication code changed.
+- Targeted validation passed 72/72 tests. Canonical validation passed 263/263 files and 5,493/5,493 tests; baseline growth from 5,490 to 5,493 is recorded and the test-run guard passes. TypeScript, ESLint, changed-file formatting and Git whitespace checks pass; ESLint retains 14 existing warnings.
+- Guarded staging build passed: 208 files, artifact SHA-256 `bb17b5490cd694f5ed356ce72b561efedd9cc891ccd3dad5d34a00a69f5c93d2`, project `yeklucfthspvejlkffln`.
+- Six synthetic PDFs were generated under `E:\pevvy-master-integration\.qa-scratch\` for standard taxable, untaxed cancellation, mixed taxable/untaxed, part-paid, voided and credit-note cases. No PDF rasterizer was available; visual PASS is not claimed.
+
+**Final Presentation 4 result: PASS — three corrections complete and validated locally; ready for separately authorized controlled staging deployment.** Do not push, deploy, apply migrations, access production, modify Marketing, deploy Edge Functions, or begin WP8.

@@ -91,8 +91,8 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
           {formatMoney(Math.abs(position.difference_minor), position.currency)}.
         </p>
         <p className="mt-2">
-          The issued document is never rewritten. Replacing it credits it in full and raises a new
-          invoice stating the rental as it now stands.
+          The issued document is never rewritten. Replacing it credits the remaining creditable
+          amount and issues a new invoice for the current rental charges.
         </p>
         {canCorrect ? (
           <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>

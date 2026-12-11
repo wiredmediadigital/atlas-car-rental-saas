@@ -319,6 +319,11 @@ describe('the drift between a rental and its invoice', () => {
         /INV-00024 has a net invoiced amount of €600\.00 after credits; the current rental charges total €660\.00 — a difference of €60\.00/i,
       ),
     ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges\./i,
+      ),
+    ).toBeInTheDocument()
   })
 
   it('offers the replacement only to somebody who may credit', async () => {

@@ -69,7 +69,11 @@ import {
   type RentalAction,
 } from '@/features/rentals/lifecycle'
 import { baseChargeMismatch, parseKeptAmount, quoteFromRows } from '@/features/rentals/pricing'
-import { cancellationFeeSummary, feeAdjustmentLabel } from '@/features/rentals/exception-copy'
+import {
+  CANCELLATION_FEE_DIALOG_DESCRIPTION,
+  cancellationFeeSummary,
+  feeAdjustmentLabel,
+} from '@/features/rentals/exception-copy'
 import { formatMoney, minorToDecimalString } from '@/lib/money/money'
 import {
   useAddCharge,
@@ -1096,7 +1100,7 @@ export function RentalDetailPage() {
         open={isSettingFee}
         onOpenChange={setIsSettingFee}
         title="Cancellation fee"
-        description="It goes on the contract as a cancellation fee and counts as charged on the customer’s account. Everything paid above it is theirs to get back."
+        description={CANCELLATION_FEE_DIALOG_DESCRIPTION}
         confirmLabel="Save"
         isPending={setCancellationFee.isPending}
         onConfirm={() => void confirmFee()}

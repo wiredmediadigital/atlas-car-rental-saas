@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
-import { cancellationFeeSummary, feeAdjustmentLabel, noShowFeeSummary } from './exception-copy'
+import {
+  CANCELLATION_FEE_DIALOG_DESCRIPTION,
+  cancellationFeeSummary,
+  feeAdjustmentLabel,
+  noShowFeeSummary,
+} from './exception-copy'
 
 describe('cancellation and no-show fee copy', () => {
+  it('explains how an excess payment is handled after a cancellation fee', () => {
+    expect(CANCELLATION_FEE_DIALOG_DESCRIPTION).toBe(
+      "The cancellation fee is charged to the customer's account. Any payment exceeding the fee remains as customer credit, which can be refunded or retained on account.",
+    )
+  })
+
   it.each([
     [0, 0, 'No cancellation fee applies.'],
     [

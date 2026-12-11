@@ -1,7 +1,7 @@
 # PEVVY MP-026 Owner Acceptance Checklist
 
 **Candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
-**Status:** **PARTIAL — staging frontend deployed; final manual presentation acceptance remains open**
+**Status:** **PARTIAL — Final Presentation 4 corrections validated locally; controlled staging deployment remains unauthorized**
 
 | Gate | Status | Evidence / next action |
 |---|---|---|
@@ -44,3 +44,26 @@ E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 ```
 
 Final Controlled stop state: the migration is applied and the exact candidate is deployed to staging. Do not formally close MP-026, change Hostinger, access production, modify Marketing, deploy Edge Functions, or begin WP8. Owner visual/presentation acceptance and formal MP-026 acceptance remain open.
+
+## Final Presentation 4 local correction matrix
+
+| Authorized correction | Status | Evidence |
+|---|---|---|
+| Discrepancy banner wording | PASS | `InvoicePositionNotice.tsx` and invoice-panel regression assert the remaining-creditable/current-charges wording. |
+| PDF subtotal clarity | PASS | `invoice-document.tsx` groups existing signed snapshot lines by `is_taxable`; tests cover standard, untaxed cancellation and mixed taxable/untaxed documents. |
+| Cancellation fee dialog wording | PASS | Shared exception-copy constant and regression assert customer-credit refund/retain terminology; existing dialog behavior is preserved. |
+
+Targeted result: **72/72 tests PASS**. Canonical result: **263/263 files, 5,493/5,493 tests PASS**; baseline updated and accounted for. TypeScript PASS; ESLint PASS with 14 existing warnings; formatting and whitespace PASS. Guarded build PASS: 208 files, SHA-256 `bb17b5490cd694f5ed356ce72b561efedd9cc891ccd3dad5d34a00a69f5c93d2`.
+
+Synthetic PDF evidence:
+
+```text
+E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-standard-taxable.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-untaxed-cancellation.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-mixed-taxable-untaxed.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-part-paid.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-voided.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-credit-note.pdf
+```
+
+Rasterized visual inspection was unavailable because no PDF rendering utility was installed; automated PDF generation and text/regression coverage passed, but visual acceptance remains open. The local candidate is ready for separate controlled staging authorization. Remote staging remains `80f76d3459a15c54e8dad8f9faa50021ecd30652`; no push or deployment occurred in this directive.

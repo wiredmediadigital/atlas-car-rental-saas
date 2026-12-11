@@ -2,6 +2,9 @@ import { formatMoney } from '@/lib/money/money'
 
 export type FeeAdjustmentKind = 'cancellation' | 'no_show'
 
+export const CANCELLATION_FEE_DIALOG_DESCRIPTION =
+  "The cancellation fee is charged to the customer's account. Any payment exceeding the fee remains as customer credit, which can be refunded or retained on account."
+
 export function feeAdjustmentLabel(kind: FeeAdjustmentKind, settled: boolean): string {
   const label = kind === 'cancellation' ? 'cancellation fee' : 'no-show fee'
   return `${settled ? 'Change' : 'Set'} ${label}`

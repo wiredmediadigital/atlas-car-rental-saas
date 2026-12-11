@@ -293,6 +293,17 @@ export function InvoiceDocument({
 
   const total = totals.total_minor ?? 0
   const outstanding = Math.max(total - creditedMinor - paidMinor, 0)
+  const hasUntaxedCharges = lines.some((line) => line.is_taxable === false)
+  const taxableSubtotal = hasUntaxedCharges
+    ? Math.max(
+        lines.reduce((sum, line) => (line.is_taxable === false ? sum : sum + line.amount_minor), 0),
+        0,
+      )
+    : (totals.subtotal_minor ?? 0)
+  const untaxedCharges = hasUntaxedCharges
+    ? lines.reduce((sum, line) => (line.is_taxable === false ? sum + line.amount_minor : sum), 0)
+    : 0
+  const subtotalLabel = hasUntaxedCharges ? 'Taxable subtotal' : 'Subtotal'
 
   const vehicleLine = [vehicle.make, vehicle.model, vehicle.model_year]
     .filter((part) => part !== null && part !== undefined && part !== '')
@@ -383,9 +394,15 @@ export function InvoiceDocument({
 
         <View style={styles.totals}>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Subtotal</Text>
-            <Text style={styles.totalValue}>{money(totals.subtotal_minor)}</Text>
+            <Text style={styles.totalLabel}>{subtotalLabel}</Text>
+            <Text style={styles.totalValue}>{money(taxableSubtotal)}</Text>
           </View>
+          {hasUntaxedCharges ? (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Untaxed charges</Text>
+              <Text style={styles.totalValue}>{money(untaxedCharges)}</Text>
+            </View>
+          ) : null}
           {totals.discount_minor ? (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Discount</Text>

@@ -5,7 +5,7 @@
 **Authorized worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Approved staging project:** `yeklucfthspvejlkffln`  
-**Result:** **PARTIAL — staging migration and frontend promotion complete; final owner presentation acceptance remains open**
+**Result:** **PARTIAL — Final Presentation 4 corrections validated locally; controlled staging deployment remains unauthorized**
 
 ## 1. Executive result
 
@@ -361,4 +361,20 @@ Migration parity remains PASS: `20261206100400_mp026_authoritative_invoice_settl
 
 Hosted verification is PASS for HTTP 200 on `/`, `/invoices`, `/customers`, and `/vehicles`; noindex metadata is present on all four; the hosted runtime contains the approved project ref `yeklucfthspvejlkffln` and no production project ref; the hosted manifest reports staging mode and 208 files. The hosted public manifest hash is `d7a5f4085994e8247be702f493557c25d65156a02a9b0a28c346811874df8146`, versus local guarded artifact `a609301a2152e4d9f173151abd0f2f6be7f2cb71f249fa5b406a87157ed180d1`; the manifest exposes no Git SHA, so the environment-specific hash difference is retained as a provenance note. Hosted robots contains wildcard allow and an existing Googlebot disallow rule; no Hostinger configuration was changed.
 
-**Current result: PARTIAL — MP-026 frontend deployed to staging and ready for final manual presentation acceptance.** Do not formally close MP-026 or proceed to production, Marketing, Edge Functions, Hostinger configuration, or WP8.
+**Historical prior result:** MP-026 frontend was deployed to staging and ready for final manual presentation acceptance. The current Final Presentation 4 result is recorded below; do not proceed to production, Marketing, Edge Functions, Hostinger configuration, or WP8.
+
+## Final Presentation 4 local remediation — 2026-12-10
+
+This directive authorized exactly three presentation corrections and no deployment. All three are complete:
+
+1. **Discrepancy banner:** corrected to “Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges.” Existing discrepancy amounts, credit eligibility, replacement action and transaction behavior are unchanged.
+2. **Invoice PDF summary:** existing snapshot lines are grouped by `is_taxable` for presentation only. Mixed or untaxed documents show `Taxable subtotal` and `Untaxed charges`; ordinary taxable documents retain `Subtotal`. The renderer continues to consume the snapshot total, tax, currency and existing paid/outstanding inputs; no tax or financial calculation was introduced.
+3. **Cancellation fee dialog:** corrected to “The cancellation fee is charged to the customer's account. Any payment exceeding the fee remains as customer credit, which can be refunded or retained on account.” Existing fee input, validation, controls, authorization and cancellation workflow are unchanged.
+
+The owner’s agency identity observation remains resolved as intended configuration behavior. No agency identity rendering or automatic deduplication change was made.
+
+Targeted tests passed 72/72. Canonical regression passed 263/263 files and 5,493/5,493 tests; the +3 baseline growth is deliberate and accounted for. TypeScript PASS, ESLint PASS with 14 existing warnings, changed-file formatting PASS, Git whitespace PASS. Guarded staging build PASS: 208 files, project `yeklucfthspvejlkffln`, artifact SHA-256 `bb17b5490cd694f5ed356ce72b561efedd9cc891ccd3dad5d34a00a69f5c93d2`.
+
+Synthetic evidence is preserved at `E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-*.pdf`. The six files contain synthetic identities only. No rasterized PDF visual inspection was possible because no PDF rendering utility was available; automated generation and text/regression validation must not be represented as visual acceptance.
+
+The local candidate is ready for controlled staging deployment authorization. Remote `origin/staging` remains unchanged at `80f76d3459a15c54e8dad8f9faa50021ecd30652`. **Final Presentation 4 result: PASS locally; do not push, deploy, or formally close MP-026.**
