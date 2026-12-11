@@ -219,8 +219,8 @@ push, hosted migration or deployment occurred.
 ### DR-B1 current local handoff — 2026-12-11
 
 The final local documentation state is `HEAD`
-`4cf655a37dda72298c9cc54b7e62e612397b0dc1` on `integration/master-roadmap`,
-with a clean worktree and ahead/behind `8/0` against `origin/staging`
+`c5f6afe4526e4e87e9b895a094ffd220b4e220fc` on `integration/master-roadmap`,
+with a clean worktree and ahead/behind `9/0` against `origin/staging`
 `22bffd9f0442e710d432e3f114d71da941415266`. The source candidate remains
 `0c5a7f47b06a094f1209a4da36424bfd302bce2f`; the final commit after it is
 documentation-only. The staging baseline is an ancestor and no push occurred.
