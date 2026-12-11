@@ -486,3 +486,14 @@ new rows and a decision about the rows already written, and that decision is the
 | MP-026 responsive/browser/artifact provenance | **ARTIFACT PASS; BROWSER/DEPLOYMENT OPEN** | guarded staging build: 208 files, SHA-256 `cf90be8bfc47c5ba9fd9926ce6a42b61b95a945780e854125bcb83b440ab4bf89`; responsive browser and deployed-runtime provenance remain open |
 | MP-026 owner acceptance | **OPEN** | checklist not yet performed by owner |
 
+### 2026-12-11 post-MP-026 reconciliation
+
+| Gate | Status | Evidence |
+|---|---|---|
+| MP-026 final owner closure | **CLOSED / QUALIFIED** | owner acceptance recorded; 263 files / 5,493 tests, targeted 72/72, authenticated harness 11/11, real PostgreSQL concurrency 3/3, independent overpaid attribution 1/1 |
+| Authoritative settlement attribution | **PASS** | `public.invoice_ledger.settled_minor` and invoice PDF adapter use document-level settlement; rental-level receipts remain separate |
+| Post-MP-026 deferred register | **RECORDED / NOT IMPLEMENTED** | `MP026-DR-A` through `MP026-DR-D` in the architecture assessment |
+| Marketing staging promotion | **ON HOLD** | no Marketing worktree or branch changes authorized |
+| WP8 | **GATED** | depends on separately authorized deferred financial/reporting decisions |
+| Production deployment | **NO-GO / UNAUTHORIZED** | explicit boundary preserved |
+

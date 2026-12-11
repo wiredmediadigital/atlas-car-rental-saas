@@ -144,3 +144,9 @@ E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf
 ```
 
 The credit-note result is QUALIFIED PASS because tax breakdown and jurisdiction-specific document compliance remain future requirements. Deferred closure-register IDs: `MP026-DR-A` Do Not Rent/eligibility architecture assessment; `MP026-DR-B` configurable cancellation/no-show taxation; `MP026-DR-C` credit-note tax breakdown/document compliance. Marketing remains ON HOLD, production remains UNAUTHORIZED and WP8 remains GATED. No code, migration, financial record, Marketing, Hostinger, Edge Function or production change was made in this closure.
+
+## Post-MP-026 roadmap reconciliation — 2026-12-11
+
+The architecture assessment is complete in `Roadmap/Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`. Current status remains MP-026 **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**, accepted application SHA `22bffd9f0442e710d432e3f114d71da941415266`, canonical 263/5,493, targeted 72/72, owner 7 scenarios with 6 PASS and 1 QUALIFIED PASS, authenticated harness 11/11, real PostgreSQL concurrency 3/3 and independent overpaid attribution 1/1.
+
+`MP026-DR-A` through `MP026-DR-D` are recorded as deferred/proposed only. No implementation, migration or work-package activation occurred. Recommended next directive is `MP026-DR-B`; Marketing remains ON HOLD, production remains UNAUTHORIZED and WP8 remains GATED.

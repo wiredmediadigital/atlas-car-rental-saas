@@ -14,6 +14,18 @@ and P3-07 (vehicle downtime) are implemented locally and database-validated;
 manual staging acceptance remains open. P0-02 and P0-04 remain gated by their
 existing production-readiness requirements.
 
+## Post-MP-026 roadmap reconciliation — 2026-12-11
+
+| Requirement | Status | Evidence / placement |
+|---|---|---|
+| MP-026 invoice lifecycle, credit and Void eligibility | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266` |
+| `MP026-DR-A` Customer Rental Eligibility & Do Not Rent | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Post-MP-026 assessment; WP9 Rental Exceptions or separately authorized Core Product package |
+| `MP026-DR-B` Configurable cancellation/no-show fee taxation | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Extend existing Contract terms and `app.settle_cancelled_rental`; no duplicate tax engine |
+| `MP026-DR-C` Credit-note tax breakdown/document compliance | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Separate financial-document package; original snapshot tax facts remain authoritative |
+| `MP026-DR-D` Agency Custom Charges & Extras Catalogue | **PROPOSED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Phase 1 agency catalogue/manual selection; Phase 2 quotation/public booking separately authorized |
+
+Assessment: `Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED** pending separate owner authorization. These rows do not activate a work package or authorize implementation.
+
 The approved architecture now derives maintenance-related effective vehicle
 status from maintenance records and operational restrictions, not a standalone
 manual maintenance toggle. Incident Details provides the primary Create

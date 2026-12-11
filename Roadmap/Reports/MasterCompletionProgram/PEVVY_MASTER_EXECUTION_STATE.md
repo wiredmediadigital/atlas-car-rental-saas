@@ -448,3 +448,17 @@ financial write-boundary closure migration applied to staging. WP8 — Financial
 Reporting and Vehicle Profitability — is the next active phase. Production
 remains unauthorized and NO-GO.
 
+## 2026-12-11 post-MP-026 roadmap reconciliation
+
+The read-only architecture assessment is recorded in
+`Roadmap/Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`.
+MP-026 remains **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** at
+accepted staging application SHA `22bffd9f0442e710d432e3f114d71da941415266`.
+The accepted authoritative invoice settlement and overpaid replacement
+invoice attribution remain preserved.
+
+`MP026-DR-A` through `MP026-DR-D` are deferred or proposed architecture only;
+none is implemented or activated. The recommended next directive is
+`MP026-DR-B`, while Marketing remains **ON HOLD**, production remains
+**UNAUTHORIZED**, and WP8 remains **GATED**.
+

@@ -553,3 +553,19 @@ frontend artifact provenance. MP-026 owner acceptance remains open. After
 technical and owner gates pass, the roadmap continues directly to WP8.
 Production remains NO-GO and unauthorized.
 
+### 2026-12-11 post-MP-026 roadmap reconciliation
+
+The Post-MP-026 read-only roadmap and architecture assessment is recorded at
+`Roadmap/Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`.
+MP-026 is now recorded as **CLOSED / OWNER ACCEPTED WITH DOCUMENTED
+QUALIFICATIONS** at accepted staging SHA
+`22bffd9f0442e710d432e3f114d71da941415266`. Its authoritative document-level
+settlement attribution is preserved, including the corrected overpaid
+replacement invoice semantics.
+
+The assessment registers `MP026-DR-A` through `MP026-DR-D` as deferred or
+proposed, not implemented. `MP026-DR-B` is the recommended next directive;
+Marketing remains **ON HOLD**, production remains **UNAUTHORIZED**, and WP8
+remains **GATED** pending separate authorization and the documented owner
+decisions.
+
