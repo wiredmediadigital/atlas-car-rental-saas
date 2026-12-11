@@ -555,8 +555,9 @@ Production remains NO-GO and unauthorized.
 
 ### 2026-12-11 post-MP-026 roadmap reconciliation
 
-The Post-MP-026 read-only roadmap and architecture assessment is recorded at
-`Roadmap/Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`.
+The Post-MP-026 international tax, products and financial architecture
+assessment is recorded at
+`Roadmap/Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`.
 MP-026 is now recorded as **CLOSED / OWNER ACCEPTED WITH DOCUMENTED
 QUALIFICATIONS** at accepted staging SHA
 `22bffd9f0442e710d432e3f114d71da941415266`. Its authoritative document-level
@@ -568,4 +569,15 @@ proposed, not implemented. `MP026-DR-B` is the recommended next directive;
 Marketing remains **ON HOLD**, production remains **UNAUTHORIZED**, and WP8
 remains **GATED** pending separate authorization and the documented owner
 decisions.
+
+### 2026-12-11 international tax and Products & Fees direction
+
+The current deferred names are `MP026-DR-B` **International Tax Configuration
+& Charge Tax Integration**, `MP026-DR-C` **Financial Document Tax Compliance**
+and `MP026-DR-D` **Agency Products & Fees Catalogue**. Customer-facing
+selectable items are **Optional Products**. The earlier independent
+cancellation/no-show tax-settings proposal is superseded by the shared
+charge-level tax contract. No deferred requirement is implemented or
+activated; Marketing remains **ON HOLD**, WP8 remains **GATED**, and production
+remains **UNAUTHORIZED**.
 

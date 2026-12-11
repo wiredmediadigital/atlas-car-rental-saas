@@ -147,6 +147,13 @@ The credit-note result is QUALIFIED PASS because tax breakdown and jurisdiction-
 
 ## Post-MP-026 roadmap reconciliation — 2026-12-11
 
-The architecture assessment is complete in `Roadmap/Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`. Current status remains MP-026 **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**, accepted application SHA `22bffd9f0442e710d432e3f114d71da941415266`, canonical 263/5,493, targeted 72/72, owner 7 scenarios with 6 PASS and 1 QUALIFIED PASS, authenticated harness 11/11, real PostgreSQL concurrency 3/3 and independent overpaid attribution 1/1.
+The architecture assessment is complete in `Roadmap/Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`. Current status remains MP-026 **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**, accepted application SHA `22bffd9f0442e710d432e3f114d71da941415266`, canonical 263/5,493, targeted 72/72, owner 7 scenarios with 6 PASS and 1 QUALIFIED PASS, authenticated harness 11/11, real PostgreSQL concurrency 3/3 and independent overpaid attribution 1/1.
 
 `MP026-DR-A` through `MP026-DR-D` are recorded as deferred/proposed only. No implementation, migration or work-package activation occurred. Recommended next directive is `MP026-DR-B`; Marketing remains ON HOLD, production remains UNAUTHORIZED and WP8 remains GATED.
+
+The current requirement names are `MP026-DR-B` **International Tax
+Configuration & Charge Tax Integration**, `MP026-DR-C` **Financial Document
+Tax Compliance** and `MP026-DR-D` **Agency Products & Fees Catalogue**.
+Customer-facing selectable items are **Optional Products**. The earlier
+independent cancellation/no-show tax-settings proposal is superseded. These
+remain deferred and unauthorized.

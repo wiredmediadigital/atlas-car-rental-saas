@@ -451,7 +451,7 @@ remains unauthorized and NO-GO.
 ## 2026-12-11 post-MP-026 roadmap reconciliation
 
 The read-only architecture assessment is recorded in
-`Roadmap/Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`.
+`Roadmap/Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`.
 MP-026 remains **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** at
 accepted staging application SHA `22bffd9f0442e710d432e3f114d71da941415266`.
 The accepted authoritative invoice settlement and overpaid replacement
@@ -461,4 +461,11 @@ invoice attribution remain preserved.
 none is implemented or activated. The recommended next directive is
 `MP026-DR-B`, while Marketing remains **ON HOLD**, production remains
 **UNAUTHORIZED**, and WP8 remains **GATED**.
+
+The current deferred names are `MP026-DR-B` **International Tax Configuration
+& Charge Tax Integration**, `MP026-DR-C` **Financial Document Tax Compliance**
+and `MP026-DR-D` **Agency Products & Fees Catalogue**. The customer-facing
+term is **Optional Products**. The independent cancellation/no-show tax
+settings proposal is superseded; all three remain unimplemented and
+unauthorized.
 

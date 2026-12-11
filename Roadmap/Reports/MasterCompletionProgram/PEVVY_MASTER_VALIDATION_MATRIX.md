@@ -497,3 +497,13 @@ new rows and a decision about the rows already written, and that decision is the
 | WP8 | **GATED** | depends on separately authorized deferred financial/reporting decisions |
 | Production deployment | **NO-GO / UNAUTHORIZED** | explicit boundary preserved |
 
+### 2026-12-11 international tax and products direction
+
+| Gate | Status | Evidence |
+|---|---|---|
+| `MP026-DR-B` | **DEFERRED / NOT IMPLEMENTED** | International Tax Configuration & Charge Tax Integration; shared tax contract for ordinary, cancellation and no-show charges |
+| `MP026-DR-C` | **DEFERRED / NOT IMPLEMENTED** | Financial Document Tax Compliance; explicit product/tax snapshot and credit allocation work remains future scope |
+| `MP026-DR-D` | **DEFERRED / NOT IMPLEMENTED** | Agency Products & Fees Catalogue; customer-facing terminology is Optional Products |
+| Independent cancellation/no-show tax settings | **SUPERSEDED** | replaced by shared charge-level tax integration |
+| WP8 | **GATED** | reporting certification waits for stable tax/product/document contracts |
+

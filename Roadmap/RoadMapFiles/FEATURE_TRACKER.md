@@ -20,11 +20,11 @@ existing production-readiness requirements.
 |---|---|---|
 | MP-026 invoice lifecycle, credit and Void eligibility | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266` |
 | `MP026-DR-A` Customer Rental Eligibility & Do Not Rent | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Post-MP-026 assessment; WP9 Rental Exceptions or separately authorized Core Product package |
-| `MP026-DR-B` Configurable cancellation/no-show fee taxation | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Extend existing Contract terms and `app.settle_cancelled_rental`; no duplicate tax engine |
-| `MP026-DR-C` Credit-note tax breakdown/document compliance | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Separate financial-document package; original snapshot tax facts remain authoritative |
-| `MP026-DR-D` Agency Custom Charges & Extras Catalogue | **PROPOSED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Phase 1 agency catalogue/manual selection; Phase 2 quotation/public booking separately authorized |
+| `MP026-DR-B` International Tax Configuration & Charge Tax Integration | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Backward-compatible multi-tax foundation; ordinary, cancellation and no-show charges use one shared tax contract |
+| `MP026-DR-C` Financial Document Tax Compliance | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Extend immutable contract/invoice/credit-note snapshots with explicit product and tax components |
+| `MP026-DR-D` Agency Products & Fees Catalogue | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Reusable agency catalogue resolving into existing rental line items; customer-facing selections are Optional Products |
 
-Assessment: `Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md`. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED** pending separate owner authorization. These rows do not activate a work package or authorize implementation.
+Assessment: `Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`. The prior independent cancellation/no-show tax-settings proposal is superseded. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED** pending separate owner authorization. These rows do not activate a work package or authorize implementation.
 
 The approved architecture now derives maintenance-related effective vehicle
 status from maintenance records and operational restrictions, not a standalone
