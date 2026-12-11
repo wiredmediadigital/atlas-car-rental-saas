@@ -7,18 +7,16 @@ import {
   CardBody,
   CardHeader,
   Field,
-  Input,
   SaveBar,
   Textarea,
   useToast,
 } from '@/components/ui'
+import { TaxConfigurationPanel } from '@/features/taxes/components/TaxConfigurationPanel'
 import { updateOrganizationSettings } from '@/features/workspace/api'
 import { useOrganizationSettings } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { queryKeys } from '@/lib/query/keys'
 import { toErrorMessage } from '@/lib/supabase/errors'
-
-import { formatTaxRate, parseTaxRatePercent } from '../pricing'
 
 export interface ContractTermsSectionProps {
   canEdit: boolean
@@ -87,7 +85,6 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
   const settings = settingsQuery.data
 
   const [draft, setDraft] = useState<Record<string, string> | null>(null)
-  const [taxPercent, setTaxPercent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const values = draft ?? {
@@ -98,16 +95,10 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
     damage_policy: settings?.damage_policy ?? '',
     deposit_policy: settings?.deposit_policy ?? '',
     contract_footer: settings?.contract_footer ?? '',
-    tax_label: settings?.tax_label ?? '',
   }
-
-  const rate = taxPercent ?? (settings ? String(settings.tax_rate_bps / 100) : '0')
 
   const save = useMutation({
     mutationFn: async () => {
-      const bps = parseTaxRatePercent(rate)
-      if (bps === null) throw new Error('Enter the tax rate as a percentage, such as 20.')
-
       return updateOrganizationSettings(organization.id, {
         contract_terms: values.contract_terms?.trim() || null,
         fuel_policy: values.fuel_policy?.trim() || null,
@@ -116,13 +107,10 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
         damage_policy: values.damage_policy?.trim() || null,
         deposit_policy: values.deposit_policy?.trim() || null,
         contract_footer: values.contract_footer?.trim() || null,
-        tax_label: values.tax_label?.trim() || null,
-        tax_rate_bps: bps,
       })
     },
     onSuccess: async () => {
       setDraft(null)
-      setTaxPercent(null)
       setError(null)
       await client.invalidateQueries({ queryKey: queryKeys.organizationSettings(organization.id) })
       toast.success('Contract terms saved', 'New contracts will carry this wording.')
@@ -137,7 +125,7 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
   const set = (key: string, value: string) =>
     setDraft((current) => ({ ...(current ?? values), [key]: value }))
 
-  const isDirty = draft !== null || taxPercent !== null
+  const isDirty = draft !== null
 
   useEffect(() => {
     onDirtyChange?.(isDirty)
@@ -151,38 +139,7 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
         {settings ? ` Currently on version ${settings.terms_version}.` : ''}
       </Alert>
 
-      <Card>
-        <CardHeader title="Tax" description="Applied to the contracts you write from now on." />
-        <CardBody className="divide-line divide-y">
-          <Field
-            layout="row"
-            label="Tax rate"
-            hint={`Entered as a percentage. Applied to new contracts as ${formatTaxRate(parseTaxRatePercent(rate) ?? 0)}.`}
-            className="pb-5"
-          >
-            <Input
-              value={rate}
-              inputMode="decimal"
-              disabled={!canEdit}
-              onChange={(event) => setTaxPercent(event.target.value)}
-            />
-          </Field>
-
-          <Field
-            layout="row"
-            label="What the tax is called"
-            hint="Printed beside the figure, for example VAT or TVA."
-            className="pt-5"
-          >
-            <Input
-              value={values.tax_label}
-              maxLength={40}
-              disabled={!canEdit}
-              onChange={(event) => set('tax_label', event.target.value)}
-            />
-          </Field>
-        </CardBody>
-      </Card>
+      <TaxConfigurationPanel canEdit={canEdit} />
 
       <Card>
         <CardHeader
@@ -247,7 +204,6 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
           isSaving={save.isPending}
           onDiscard={() => {
             setDraft(null)
-            setTaxPercent(null)
             setError(null)
           }}
           onSave={() => save.mutate()}

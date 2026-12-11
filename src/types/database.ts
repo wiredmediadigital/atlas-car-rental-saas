@@ -331,6 +331,22 @@ type OrganizationSettingsRow = {
   updated_at: string
 }
 
+type TaxConfigurationRpcRow = {
+  tax_id: string
+  organization_id: string
+  tax_code: string
+  display_name: string
+  rate_ppm: number
+  registration_identifier: string | null
+  version: number
+  effective_from: string
+  effective_to: string | null
+  archived_at: string | null
+  active_tax_count: number
+  legacy_compatible: boolean
+  transaction_block_reason: string | null
+}
+
 type VehicleRow = {
   id: string
   organization_id: string
@@ -4590,6 +4606,33 @@ export interface Database {
       }
       mfa_record_enrolment: {
         Args: Record<string, never>
+        Returns: undefined
+      }
+      organization_tax_list: {
+        Args: { p_organization_id: string }
+        Returns: TaxConfigurationRpcRow[]
+      }
+      organization_tax_create: {
+        Args: {
+          p_organization_id: string
+          p_tax_code: string
+          p_display_name: string
+          p_rate_ppm: number
+          p_registration_identifier?: string | null
+        }
+        Returns: string
+      }
+      organization_tax_update: {
+        Args: {
+          p_tax_id: string
+          p_display_name: string
+          p_rate_ppm: number
+          p_registration_identifier?: string | null
+        }
+        Returns: undefined
+      }
+      organization_tax_archive: {
+        Args: { p_tax_id: string }
         Returns: undefined
       }
     }
