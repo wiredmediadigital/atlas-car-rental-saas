@@ -56,6 +56,10 @@ vi.mock('@/features/workspace/workspace-context', () => ({
   usePermission: () => state.canNegotiate,
 }))
 
+vi.mock('@/features/taxes/queries', () => ({
+  useOrganizationTaxes: () => ({ data: [], isLoading: false, isError: false }),
+}))
+
 vi.mock('@/features/workspace/useOrganizationSettings', () => ({
   useOrganizationSettings: () => ({
     data: { default_deposit_minor: 0, tax_rate_bps: 2000, tax_label: 'VAT' },

@@ -327,6 +327,10 @@ type OrganizationSettingsRow = {
   /** Basis points. 20% is 2000. No jurisdiction is assumed. */
   tax_rate_bps: number
   tax_label: string | null
+  /** True when this rental was created through the DR-B2 charge-tax contract. */
+  tax_contract_v2: boolean
+  /** Tax identities inherited by system-generated lines on this rental. */
+  tax_default_ids: string[]
   created_at: string
   updated_at: string
 }
@@ -1118,6 +1122,8 @@ type RentalLineItemRow = {
   amount_minor: number
   currency: string
   is_taxable: boolean
+  /** Whether this line has an explicit DR-B2 tax selection decision. */
+  tax_selection_recorded: boolean
   sort_order: number
   /** For a distance line, which of the three it is. Null for every other kind. */
   distance_role: RentalDistanceRole | null
@@ -3217,7 +3223,13 @@ export interface Database {
         Insert: Insertable<
           RentalRow,
           'organization_id' | 'vehicle_id' | 'customer_id' | 'starts_at' | 'ends_at' | 'currency',
-          'id' | 'reference' | 'distance_billing' | GeneratedRentalColumns | ManagedColumns
+          | 'id'
+          | 'reference'
+          | 'distance_billing'
+          | 'tax_contract_v2'
+          | 'tax_default_ids'
+          | GeneratedRentalColumns
+          | ManagedColumns
         >
         // `distance_billing` is decided by the database when the rental is
         // created and frozen afterwards: `authenticated` holds UPDATE on the
@@ -3230,6 +3242,8 @@ export interface Database {
           | 'reference'
           | 'created_by'
           | 'distance_billing'
+          | 'tax_contract_v2'
+          | 'tax_default_ids'
           | GeneratedRentalColumns
           | ManagedColumns
         >
@@ -3279,7 +3293,7 @@ export interface Database {
         Insert: Insertable<
           RentalLineItemRow,
           'organization_id' | 'rental_id' | 'description' | 'amount_minor',
-          'id' | 'currency' | 'distance_role' | ManagedColumns
+          'id' | 'currency' | 'distance_role' | 'tax_selection_recorded' | ManagedColumns
         >
         // A distance line is written by the posting functions and by nothing
         // else — the guard refuses one from any other writer — so the role is
@@ -3292,6 +3306,7 @@ export interface Database {
           | 'currency'
           | 'created_by'
           | 'distance_role'
+          | 'tax_selection_recorded'
           | ManagedColumns
         >
         Relationships: []
@@ -4457,6 +4472,45 @@ export interface Database {
         }
         Returns: RentalRow
       }
+      rental_create_taxed: {
+        Args: {
+          p_vehicle_id: string
+          p_customer_id: string
+          p_primary_driver_id: string
+          p_starts_at: string
+          p_ends_at: string
+          p_billable_days: number
+          p_base_tax_ids?: string[]
+          p_additional_driver_ids?: string[]
+          p_pickup_location?: string | null
+          p_return_location?: string | null
+          p_notes?: string | null
+          p_deposit_minor?: number
+          p_pricing_model?: RentalPricingModel
+          p_daily_rate_minor?: number
+          p_base_charge_minor?: number
+          p_distance_rate_minor?: number
+          p_included_distance?: number
+          p_estimated_distance?: number | null
+          p_extras?: unknown
+          p_confirm?: boolean
+          p_idempotency_key?: string | null
+        }
+        Returns: RentalRow
+      }
+      rental_add_charge: {
+        Args: {
+          p_rental_id: string
+          p_kind: RentalChargeKind
+          p_description: string
+          p_quantity: number
+          p_unit_amount_minor: number
+          p_is_taxable: boolean
+          p_tax_ids?: string[]
+          p_sort_order?: number
+        }
+        Returns: RentalLineItemRow
+      }
       rental_distance_reconciliation: {
         Args: { p_rental_id: string; p_return_odometer?: number | null }
         Returns: RentalDistanceReconciliationRow[]
@@ -4469,6 +4523,15 @@ export interface Database {
         Args: { p_rental_id: string; p_reason?: string | null; p_fee_minor?: number }
         Returns: RentalRow
       }
+      rental_cancel_taxed: {
+        Args: {
+          p_rental_id: string
+          p_reason?: string | null
+          p_fee_minor?: number
+          p_tax_ids?: string[]
+        }
+        Returns: RentalRow
+      }
       rental_move_to_account: {
         Args: { p_rental_id: string; p_amount_minor: number; p_idempotency_key: string | null }
         Returns: PaymentRow
@@ -4477,8 +4540,21 @@ export interface Database {
         Args: { p_rental_id: string; p_fee_minor: number }
         Returns: RentalRow
       }
+      rental_set_cancellation_fee_taxed: {
+        Args: { p_rental_id: string; p_fee_minor: number; p_tax_ids?: string[] }
+        Returns: RentalRow
+      }
       rental_record_no_show: {
         Args: { p_rental_id: string; p_fee_minor: number; p_reason: string | null }
+        Returns: RentalRow
+      }
+      rental_record_no_show_taxed: {
+        Args: {
+          p_rental_id: string
+          p_fee_minor?: number
+          p_reason?: string | null
+          p_tax_ids?: string[]
+        }
         Returns: RentalRow
       }
       rental_correct_return_odometer: {

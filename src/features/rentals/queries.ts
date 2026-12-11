@@ -650,7 +650,8 @@ export function useSetCancellationFee(rentalId: string) {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (feeMinor: number) => setCancellationFee(rentalId, feeMinor),
+    mutationFn: (input: { feeMinor: number; taxIds: readonly string[] }) =>
+      setCancellationFee(rentalId, input.feeMinor, input.taxIds),
     onSuccess: () => invalidateRentals(client, organization.id),
   })
 }
@@ -667,8 +668,8 @@ export function useRecordNoShow(rentalId: string) {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { feeMinor: number; reason: string | null }) =>
-      recordNoShow(rentalId, input.feeMinor, input.reason),
+    mutationFn: (input: { feeMinor: number; reason: string | null; taxIds: readonly string[] }) =>
+      recordNoShow(rentalId, input.feeMinor, input.reason, input.taxIds),
     onSuccess: () => client.invalidateQueries({ queryKey: ['organization', organization.id] }),
   })
 }

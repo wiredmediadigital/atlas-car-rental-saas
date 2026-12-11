@@ -152,6 +152,8 @@ export interface QuoteLine {
   /** Signed: a discount is negative, exactly as the column stores it. */
   readonly amountMinor: number
   readonly isTaxable: boolean
+  /** Server-resolved agency tax identities selected for this line. */
+  readonly taxIds?: readonly string[]
   /**
    * True when this line reverses an earlier charge rather than discounting the
    * hire. Both are negative; they are not the same thing and must not be
@@ -178,6 +180,50 @@ export interface Quote {
   readonly taxMinor: number
   readonly taxRateBps: number
   readonly totalMinor: number
+}
+
+export interface TaxQuoteDefinition {
+  readonly taxId: string
+  readonly displayName: string
+  readonly ratePpm: number
+}
+
+/** Matches PostgreSQL round(numeric), including negative half values. */
+export function roundHalfAwayFromZero(value: number): number {
+  return value < 0 ? Math.ceil(value - 0.5) : Math.floor(value + 0.5)
+}
+
+export function taxMinorForComponents(
+  baseMinor: number,
+  taxes: readonly TaxQuoteDefinition[],
+): number {
+  return taxes.reduce(
+    (total, tax) => total + roundHalfAwayFromZero((baseMinor * tax.ratePpm) / 1_000_000),
+    0,
+  )
+}
+
+export function quoteFromLinesWithTaxes(
+  lines: readonly QuoteLine[],
+  currency: string,
+  taxes: readonly TaxQuoteDefinition[],
+): Quote {
+  const quote = quoteFromLines(lines, currency, 0)
+  const taxMinor = lines.reduce((total, line) => {
+    const selected = line.taxIds ? taxes.filter((tax) => line.taxIds?.includes(tax.taxId)) : taxes
+    return total + (line.isTaxable ? taxMinorForComponents(line.amountMinor, selected) : 0)
+  }, 0)
+  return {
+    ...quote,
+    taxMinor,
+    taxRateBps: 0,
+    totalMinor:
+      quote.subtotalMinor +
+      quote.extrasMinor -
+      quote.discountMinor -
+      quote.reversalMinor +
+      taxMinor,
+  }
 }
 
 /**
@@ -263,6 +309,7 @@ export function quoteFromRows(
       unitAmountMinor: row.unit_amount_minor,
       amountMinor: row.amount_minor,
       isTaxable: row.is_taxable,
+      taxIds: [],
       /*
        * The column the database already keeps: a line that reverses another
        * names it. Nothing here guesses from the sign.

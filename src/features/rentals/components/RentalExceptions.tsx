@@ -16,6 +16,7 @@ import {
 import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { Rental } from '@/types/database'
+import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 
 import { noShowFeeSummary } from '../exception-copy'
 import { useCorrectReturnOdometer, useRecordNoShow } from '../queries'
@@ -57,6 +58,7 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
   const [openNoShow, setOpenNoShow] = useState(false)
   const [openCorrection, setOpenCorrection] = useState(false)
   const [fee, setFee] = useState('')
+  const [taxIds, setTaxIds] = useState<readonly string[] | null>(null)
   const [noShowReason, setNoShowReason] = useState('')
   const [odometer, setOdometer] = useState('')
   const [correctionReason, setCorrectionReason] = useState('')
@@ -89,6 +91,7 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
       await noShow.mutateAsync({
         feeMinor: feeMinor ?? 0,
         reason: noShowReason.trim() === '' ? null : noShowReason.trim(),
+        taxIds: taxIds ?? [],
       })
       toast.success(
         'Recorded as a no-show',
@@ -191,6 +194,12 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
                 suffix={rental.currency}
               />
             </Field>
+
+            <TaxSelectionControl
+              selectedTaxIds={taxIds}
+              onChange={setTaxIds}
+              label="No-show fee taxes"
+            />
 
             <Field label="What happened" id="no-show-reason" hint="Optional, and worth writing.">
               <Textarea

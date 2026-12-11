@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button, Field, Input, Select } from '@/components/ui'
+import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { parseMoneyToMinor } from '@/lib/money/money'
 import type { RentalChargeKind } from '@/types/database'
 
@@ -30,7 +31,7 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
   const [kind, setKind] = useState<RentalChargeKind | 'discount'>('other')
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
-  const [isTaxable, setIsTaxable] = useState(true)
+  const [taxIds, setTaxIds] = useState<readonly string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const submit = () => {
@@ -53,7 +54,8 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
       quantity: 1,
       unitAmountMinor: minor,
       amountMinor: kind === 'discount' ? -minor : minor,
-      isTaxable,
+      isTaxable: (taxIds ?? []).length > 0,
+      taxIds: taxIds ?? [],
     })
 
     setDescription('')
@@ -96,17 +98,9 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
         </Field>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="text-ink flex items-center gap-2 text-[0.8125rem]">
-          <input
-            type="checkbox"
-            checked={isTaxable}
-            onChange={(event) => setIsTaxable(event.target.checked)}
-            className="accent-brand-600 size-4 rounded"
-          />
-          Include in the tax base
-        </label>
+      <TaxSelectionControl selectedTaxIds={taxIds} onChange={setTaxIds} />
 
+      <div className="flex flex-wrap justify-end gap-3">
         <Button
           variant="secondary"
           size="sm"

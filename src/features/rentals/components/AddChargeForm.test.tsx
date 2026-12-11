@@ -6,6 +6,10 @@ import { ADDABLE_CHARGE_KINDS, CHARGE_KIND_LABELS, CHARGE_KIND_PLACEHOLDERS } fr
 
 import { AddChargeForm } from './AddChargeForm'
 
+vi.mock('@/features/taxes/queries', () => ({
+  useOrganizationTaxes: () => ({ data: [], isLoading: false, isError: false }),
+}))
+
 describe('adding a charge to a contract', () => {
   it('shows an example that belongs to the kind that is selected', async () => {
     /*

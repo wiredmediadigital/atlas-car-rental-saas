@@ -29,6 +29,10 @@ vi.mock('../queries', () => ({
   useCorrectReturnOdometer: () => ({ mutateAsync: correct, isPending: false }),
 }))
 
+vi.mock('@/features/taxes/queries', () => ({
+  useOrganizationTaxes: () => ({ data: [], isLoading: false, isError: false }),
+}))
+
 function makeRental(overrides: Partial<Rental> = {}): Rental {
   return {
     id: 'rental-1',
@@ -105,7 +109,7 @@ describe('recording a no-show', () => {
     await user.click(screen.getByRole('button', { name: /Record a no-show/i }))
     await user.click(screen.getByRole('button', { name: /^Record$/i }))
 
-    expect(noShow).toHaveBeenCalledWith({ feeMinor: 0, reason: null })
+    expect(noShow).toHaveBeenCalledWith({ feeMinor: 0, reason: null, taxIds: [] })
   })
 
   it('sends what the agency keeps, and why', async () => {
@@ -117,7 +121,11 @@ describe('recording a no-show', () => {
     await user.type(screen.getByLabelText('What happened'), 'Waited until 18:00.')
     await user.click(screen.getByRole('button', { name: /^Record$/i }))
 
-    expect(noShow).toHaveBeenCalledWith({ feeMinor: 4_500, reason: 'Waited until 18:00.' })
+    expect(noShow).toHaveBeenCalledWith({
+      feeMinor: 4_500,
+      reason: 'Waited until 18:00.',
+      taxIds: [],
+    })
   })
 
   it('describes an unpaid no-show as a fee and an outstanding charge', () => {

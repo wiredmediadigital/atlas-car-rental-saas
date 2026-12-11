@@ -669,8 +669,7 @@ export interface CreateRentalInput {
   readonly dailyRateMinor: number
   readonly billableDays: number
   readonly depositMinor: number
-  readonly taxRateBps: number
-  readonly taxLabel: string | null
+  readonly baseTaxIds: readonly string[]
   readonly notes: string | null
   /**
    * The pricing terms AGREED for this contract, snapshotted from the vehicle.
@@ -732,18 +731,17 @@ export interface CreateRentalInput {
  * extras the desk added, and nothing else.
  */
 export async function createRental(input: CreateRentalInput): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_create', {
+  const { data, error } = await getSupabaseClient().rpc('rental_create_taxed', {
     p_vehicle_id: input.vehicleId,
     p_customer_id: input.customerId,
     p_primary_driver_id: input.primaryDriverId,
     p_starts_at: input.startsAt,
     p_ends_at: input.endsAt,
     p_billable_days: input.billableDays,
-    p_tax_rate_bps: input.taxRateBps,
+    p_base_tax_ids: input.baseTaxIds,
     p_additional_driver_ids: input.additionalDriverIds.filter((id) => id !== input.primaryDriverId),
     p_pickup_location: input.pickupLocation,
     p_return_location: input.returnLocation,
-    p_tax_label: input.taxLabel,
     p_notes: input.notes,
     p_deposit_minor: input.depositMinor,
     p_pricing_model: input.pricingModel,
@@ -759,6 +757,7 @@ export async function createRental(input: CreateRentalInput): Promise<Rental> {
       unit_amount_minor: line.unitAmountMinor,
       amount_minor: line.amountMinor,
       is_taxable: line.isTaxable,
+      tax_ids: line.taxIds ?? [],
     })),
     p_confirm: input.confirm,
     p_idempotency_key: input.idempotencyKey,
@@ -887,13 +886,15 @@ export interface CancelRentalInput {
   readonly reason: string | null
   /** What the agency keeps. Zero is the ordinary case and means nothing is kept. */
   readonly feeMinor: number
+  readonly taxIds: readonly string[]
 }
 
 export async function cancelRental(rentalId: string, input: CancelRentalInput): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_cancel', {
+  const { data, error } = await getSupabaseClient().rpc('rental_cancel_taxed', {
     p_rental_id: rentalId,
     p_reason: input.reason,
     p_fee_minor: input.feeMinor,
+    p_tax_ids: input.taxIds,
   })
   if (error) throw toAppError(error)
   return firstRow(data)
@@ -905,10 +906,15 @@ export async function cancelRental(rentalId: string, input: CancelRentalInput): 
  * Also the way a booking cancelled before fees existed is brought up to date:
  * a fee of nothing settles it, clearing a hire charge that is not happening.
  */
-export async function setCancellationFee(rentalId: string, feeMinor: number): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_set_cancellation_fee', {
+export async function setCancellationFee(
+  rentalId: string,
+  feeMinor: number,
+  taxIds: readonly string[],
+): Promise<Rental> {
+  const { data, error } = await getSupabaseClient().rpc('rental_set_cancellation_fee_taxed', {
     p_rental_id: rentalId,
     p_fee_minor: feeMinor,
+    p_tax_ids: taxIds,
   })
   if (error) throw toAppError(error)
   return firstRow(data)
@@ -1018,25 +1024,21 @@ export interface AddChargeInput {
   readonly unitAmountMinor: number
   readonly amountMinor: number
   readonly isTaxable: boolean
+  readonly taxIds: readonly string[]
   readonly sortOrder: number
 }
 
 export async function addCharge(input: AddChargeInput): Promise<RentalLineItem> {
-  const { data, error } = await getSupabaseClient()
-    .from('rental_line_items')
-    .insert({
-      organization_id: input.organizationId,
-      rental_id: input.rentalId,
-      kind: input.kind,
-      description: input.description,
-      quantity: input.quantity,
-      unit_amount_minor: input.unitAmountMinor,
-      amount_minor: input.amountMinor,
-      is_taxable: input.isTaxable,
-      sort_order: input.sortOrder,
-    })
-    .select()
-    .single()
+  const { data, error } = await getSupabaseClient().rpc('rental_add_charge', {
+    p_rental_id: input.rentalId,
+    p_kind: input.kind,
+    p_description: input.description,
+    p_quantity: input.quantity,
+    p_unit_amount_minor: input.unitAmountMinor,
+    p_is_taxable: input.isTaxable,
+    p_tax_ids: input.taxIds,
+    p_sort_order: input.sortOrder,
+  })
 
   if (error) throw toAppError(error)
   return data
@@ -1303,11 +1305,13 @@ export async function recordNoShow(
   rentalId: string,
   feeMinor: number,
   reason: string | null,
+  taxIds: readonly string[],
 ): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_record_no_show', {
+  const { data, error } = await getSupabaseClient().rpc('rental_record_no_show_taxed', {
     p_rental_id: rentalId,
     p_fee_minor: feeMinor,
     p_reason: reason,
+    p_tax_ids: taxIds,
   })
   if (error) throw toAppError(error)
   return firstRow(data)

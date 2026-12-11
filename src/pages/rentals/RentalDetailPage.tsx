@@ -101,6 +101,7 @@ import { collectionPlace, returnPlace } from '@/features/rentals/places'
 import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import { EMPTY_DEPOSIT_POSITION, refundRoute } from '@/features/rentals/deposits'
+import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 
 /**
  * One rental contract, and everything the desk does to it.
@@ -217,8 +218,10 @@ export function RentalDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelFee, setCancelFee] = useState('')
+  const [cancelTaxIds, setCancelTaxIds] = useState<readonly string[] | null>(null)
   const [isSettingFee, setIsSettingFee] = useState(false)
   const [feeDraft, setFeeDraft] = useState('')
+  const [feeTaxIds, setFeeTaxIds] = useState<readonly string[] | null>(null)
   const [isKeeping, setIsKeeping] = useState(false)
   const [keepDraft, setKeepDraft] = useState('')
 
@@ -356,7 +359,11 @@ export function RentalDetailPage() {
     }
 
     try {
-      await cancelRental.mutateAsync({ reason: cancelReason.trim() || null, feeMinor })
+      await cancelRental.mutateAsync({
+        reason: cancelReason.trim() || null,
+        feeMinor,
+        taxIds: cancelTaxIds ?? [],
+      })
       toast.success(
         'Reservation cancelled',
         feeMinor > 0
@@ -366,6 +373,7 @@ export function RentalDetailPage() {
       setIsCancelling(false)
       setCancelReason('')
       setCancelFee('')
+      setCancelTaxIds(null)
     } catch (error) {
       toast.error('Could not cancel this', toErrorMessage(error))
     }
@@ -398,7 +406,7 @@ export function RentalDetailPage() {
     }
 
     try {
-      await setCancellationFee.mutateAsync(feeMinor)
+      await setCancellationFee.mutateAsync({ feeMinor, taxIds: feeTaxIds ?? [] })
       toast.success(
         feeMinor > 0 ? `Keeping ${money(feeMinor)}` : 'Nothing kept',
         'The customer’s account has been updated.',
@@ -1044,6 +1052,7 @@ export function RentalDetailPage() {
           if (!open) {
             setCancelReason('')
             setCancelFee('')
+            setCancelTaxIds(null)
           }
         }}
         title="Cancel this reservation"
@@ -1073,6 +1082,12 @@ export function RentalDetailPage() {
               placeholder="0.00"
             />
           </Field>
+
+          <TaxSelectionControl
+            selectedTaxIds={cancelTaxIds}
+            onChange={setCancelTaxIds}
+            label="Cancellation fee taxes"
+          />
         </div>
       </ConfirmDialog>
 
@@ -1098,7 +1113,10 @@ export function RentalDetailPage() {
 
       <ConfirmDialog
         open={isSettingFee}
-        onOpenChange={setIsSettingFee}
+        onOpenChange={(open) => {
+          setIsSettingFee(open)
+          if (!open) setFeeTaxIds(null)
+        }}
         title="Cancellation fee"
         description={CANCELLATION_FEE_DIALOG_DESCRIPTION}
         confirmLabel="Save"
@@ -1114,6 +1132,11 @@ export function RentalDetailPage() {
             autoFocus
           />
         </Field>
+        <TaxSelectionControl
+          selectedTaxIds={feeTaxIds}
+          onChange={setFeeTaxIds}
+          label="Cancellation fee taxes"
+        />
       </ConfirmDialog>
 
       <ConfirmDialog

@@ -1,29 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { Alert, Button, Card, CardBody, CardHeader, Field, Input, useToast } from '@/components/ui'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
-import {
-  archiveOrganizationTax,
-  createOrganizationTax,
-  listOrganizationTaxes,
-  updateOrganizationTax,
-} from '../api'
+import { archiveOrganizationTax, createOrganizationTax, updateOrganizationTax } from '../api'
 import { formatTaxRatePpm, parseTaxRatePpm } from '../precision'
-
-const key = (organizationId: string) =>
-  ['organization', organizationId, 'tax-configuration'] as const
+import { taxConfigurationQueryKey, useOrganizationTaxes } from '../queries'
 
 export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
   const organization = useOrganization()
   const queryClient = useQueryClient()
   const toast = useToast()
-  const query = useQuery({
-    queryKey: key(organization.id),
-    queryFn: () => listOrganizationTaxes(organization.id),
-  })
+  const query = useOrganizationTaxes()
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [rate, setRate] = useState('')
@@ -34,7 +24,8 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
   const [editRegistration, setEditRegistration] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: key(organization.id) })
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: taxConfigurationQueryKey(organization.id) })
   const create = useMutation({
     mutationFn: () => {
       const ratePpm = parseTaxRatePpm(rate)

@@ -152,10 +152,10 @@ export function QuoteTotals({ quote, locale, depositMinor, taxLabel }: QuoteTota
           </dd>
         </div>
       ) : null}
-      {quote.taxRateBps > 0 ? (
+      {quote.taxRateBps > 0 || quote.taxMinor !== 0 ? (
         <div className="flex justify-between gap-3">
           <dt className="text-ink-muted text-[0.8125rem]">
-            {taxLabel || 'Tax'} ({formatTaxRate(quote.taxRateBps)})
+            {taxLabel || 'Tax'} {quote.taxRateBps > 0 ? `(${formatTaxRate(quote.taxRateBps)})` : ''}
           </dt>
           <dd data-numeric="" className="text-ink text-[0.8125rem]">
             {cash(quote.taxMinor)}

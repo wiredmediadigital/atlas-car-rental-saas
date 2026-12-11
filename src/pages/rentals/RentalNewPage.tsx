@@ -24,13 +24,13 @@ import { CustomerPicker } from '@/features/rentals/components/CustomerPicker'
 import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
 import { QuoteSummary } from '@/features/rentals/components/QuoteSummary'
 import { VehiclePicker } from '@/features/rentals/components/VehiclePicker'
+import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
+import { useOrganizationTaxes } from '@/features/taxes/queries'
 import {
   baseRentalLine,
   billableDays,
   describeDayRounding,
-  formatTaxRate,
-  parseTaxRatePercent,
-  quoteFromLines,
+  quoteFromLinesWithTaxes,
   type QuoteLine,
 } from '@/features/rentals/pricing'
 import {
@@ -215,12 +215,10 @@ export function RentalNewPage() {
   const [vehicleAwaitingConfirmation, setVehicleAwaitingConfirmation] =
     useState<VehicleFleetEntry | null>(null)
   const [deposit, setDeposit] = useState('')
-  const [taxPercent, setTaxPercent] = useState('')
-  const [taxLabel, setTaxLabel] = useState('')
+  const [baseTaxIds, setBaseTaxIds] = useState<readonly string[] | null>(null)
   const [extraLines, setExtraLines] = useState<QuoteLine[]>([])
   const [notes, setNotes] = useState('')
   const [hasTouchedDeposit, setHasTouchedDeposit] = useState(false)
-  const [hasTouchedTax, setHasTouchedTax] = useState(false)
   const [prefillResolved, setPrefillResolved] = useState(prefill.vehicleId === null)
 
   const startsAt = useMemo(() => fromDateTimeLocalValue(startsAtLocal, zone), [startsAtLocal, zone])
@@ -228,15 +226,14 @@ export function RentalNewPage() {
   const periodIsValid = Boolean(startsAt && endsAt && endsAt > startsAt)
 
   const settings = settingsQuery.data
+  const taxesQuery = useOrganizationTaxes()
+  const activeTaxes = (taxesQuery.data ?? []).filter((tax) => tax.archived_at === null)
+  const selectedBaseTaxIds = baseTaxIds ?? activeTaxes.map((tax) => tax.tax_id)
 
   // Agency defaults fill the fields until somebody types over them. Following
   // the source afterwards would overwrite a deliberate figure.
   if (settings && !hasTouchedDeposit && deposit === '' && settings.default_deposit_minor > 0) {
     setDeposit(minorToDecimalString(settings.default_deposit_minor, currency))
-  }
-  if (settings && !hasTouchedTax && taxPercent === '' && settings.tax_rate_bps > 0) {
-    setTaxPercent(String(settings.tax_rate_bps / 100))
-    if (settings.tax_label) setTaxLabel(settings.tax_label)
   }
   /**
    * Loads a vehicle's own price list into the form, whole.
@@ -298,7 +295,6 @@ export function RentalNewPage() {
   const estimatedDistanceUnits =
     estimatedDistance.trim() === '' ? null : Number(estimatedDistance.replace(/\D/g, '') || 0)
   const depositMinor = parseMoneyToMinor(deposit || '0', currency) ?? 0
-  const taxRateBps = parseTaxRatePercent(taxPercent) ?? 0
 
   /*
    * Normalised here, not only at the point of submission, so the quote on the
@@ -384,8 +380,9 @@ export function RentalNewPage() {
   }, [days, timeMinor, uses.baseCharge, dailyRateMinor])
 
   const lines = useMemo<QuoteLine[]>(
-    () => (hireLine ? [hireLine, ...extraLines] : [...extraLines]),
-    [hireLine, extraLines],
+    () =>
+      hireLine ? [{ ...hireLine, taxIds: selectedBaseTaxIds }, ...extraLines] : [...extraLines],
+    [hireLine, extraLines, selectedBaseTaxIds],
   )
 
   /*
@@ -408,9 +405,22 @@ export function RentalNewPage() {
   )
 
   const quote = useMemo(
-    () => quoteFromLines(lines, currency, taxRateBps),
-    [lines, currency, taxRateBps],
+    () =>
+      quoteFromLinesWithTaxes(
+        lines,
+        currency,
+        activeTaxes.map((tax) => ({
+          taxId: tax.tax_id,
+          displayName: tax.display_name,
+          ratePpm: tax.rate_ppm,
+        })),
+      ),
+    [lines, currency, activeTaxes],
   )
+  const taxDisplayLabel = activeTaxes
+    .filter((tax) => selectedBaseTaxIds.includes(tax.tax_id))
+    .map((tax) => tax.display_name)
+    .join(' + ')
 
   /**
    * Resolving a vehicle handed over by the Calendar.
@@ -528,8 +538,7 @@ export function RentalNewPage() {
         dailyRateMinor: terms.dailyRateMinor,
         billableDays: days,
         depositMinor,
-        taxRateBps,
-        taxLabel: taxLabel.trim() || null,
+        baseTaxIds: selectedBaseTaxIds,
         notes: notes.trim() || null,
         pricingModel: terms.pricingModel,
         baseChargeMinor: terms.baseChargeMinor,
@@ -1024,26 +1033,12 @@ export function RentalNewPage() {
                       }}
                     />
                   </Field>
-                  <Field label="Tax rate" hint={`Applied as ${formatTaxRate(taxRateBps)}.`}>
-                    <Input
-                      value={taxPercent}
-                      inputMode="decimal"
-                      placeholder="0"
-                      onChange={(event) => {
-                        setHasTouchedTax(true)
-                        setTaxPercent(event.target.value)
-                      }}
-                    />
-                  </Field>
-                </div>
-
-                <Field label="What the tax is called" hint="Printed on the contract, e.g. VAT.">
-                  <Input
-                    value={taxLabel}
-                    onChange={(event) => setTaxLabel(event.target.value)}
-                    maxLength={40}
+                  <TaxSelectionControl
+                    selectedTaxIds={baseTaxIds}
+                    onChange={setBaseTaxIds}
+                    label="Base rental taxes"
                   />
-                </Field>
+                </div>
 
                 <AddChargeForm
                   currency={currency}
@@ -1211,7 +1206,7 @@ export function RentalNewPage() {
                     quote={quote}
                     locale={locale}
                     depositMinor={depositMinor}
-                    taxLabel={taxLabel || settings?.tax_label || null}
+                    taxLabel={taxDisplayLabel || null}
                     onRemoveLine={(index) =>
                       setExtraLines((current) =>
                         current.filter((_, position) => position !== index - 1),
