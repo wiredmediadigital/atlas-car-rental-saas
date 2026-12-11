@@ -1,7 +1,7 @@
 # PEVVY MP-026 Final Closure Report
 
-**Closure state:** **PARTIAL — Final Presentation 4 corrections deployed to staging; final owner acceptance remains open**
-**Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
+**Closure state:** **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**
+**Application candidate:** `22bffd9f0442e710d432e3f114d71da941415266`
 
 MP-026 authoritative invoice settlement attribution is corrected in the forward-only migration `20261206100400_mp026_authoritative_invoice_settlement.sql`.
 
@@ -52,3 +52,54 @@ The exact candidate `22bffd9f0442e710d432e3f114d71da941415266` was promoted non-
 ## Final owner acceptance handoff
 
 Use `https://quantum-lavenderblush-buffalo-97.hostingersite.com/` with the existing authorized staging account. Verify the cancellation fee dialog; discrepancy banner including a partially credited scenario where available; standard taxable invoice; untaxed cancellation invoice `INV-00029`; mixed-taxability evidence if needed; voided invoice `INV-00020`; and credit note `CRN-00018`. Do not recreate or mutate previously accepted financial scenarios. No visual PDF acceptance is claimed by this report.
+
+## Formal Owner 2 closure — 2026-12-11
+
+**Final classification:** **MP-026 — CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**.
+
+The owner completed final staging acceptance on the approved staging host. The accepted application SHA is `22bffd9f0442e710d432e3f114d71da941415266`, deployed to `origin/staging`; the local integration worktree is `E:\pevvy-master-integration` on `integration/master-roadmap`. No production action, push, or additional deployment was performed by this closure execution.
+
+### Overpaid replacement invoice PDF attribution — PASS
+
+The previously identified `RNT-2026-00019` / `INV-00029` scenario is correctly attributed at document level:
+
+- rental receipt total: `$240.00`;
+- replacement invoice total: `$100.00`;
+- document settlement: `$100.00`;
+- invoice outstanding: `$0.00`;
+- customer credit: `$140.00`;
+- invoice status: `Paid`.
+
+The authoritative source is the `public.invoice_ledger` projection defined by `supabase/migrations/20261206100400_mp026_authoritative_invoice_settlement.sql`. Its `settled_minor` is document-attributable settlement; `rental_paid_minor` remains the rental-level receipt total. `src/features/invoices/download.ts` passes `ledger.settled_minor` to the PDF data adapter. The existing regression `supabase/tests/invoice-ledger.test.ts` covers “caps document settlement while preserving an overpayment at rental level,” and `src/features/invoices/download.test.ts` covers the PDF settlement input with `rental_paid_minor: 24000` and `settled_minor: 10000`. This is authoritative attribution, not an arbitrary display cap.
+
+Representative synthetic PDF evidence is available for owner inspection:
+
+- `E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf`
+- `E:\pevvy-master-integration\.qa-scratch\MP026-invoice-header.pdf`
+- `E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf`
+
+No real customer personal information is included in these synthetic files. The owner’s final PDF review passed for standard taxable, untaxed cancellation, mixed-taxability, voided and replacement-invoice presentation. The credit-note visual review is **QUALIFIED PASS**: the owner accepted the presentation and history, while separate taxable-subtotal/VAT/rental-reference compliance remains a future requirement.
+
+### Final owner acceptance evidence
+
+The owner recorded seven staging tests: cancellation dialog **PASS**; discrepancy banner **PASS**; standard taxable invoice/PDF **PASS**; untaxed cancellation replacement `INV-00029` **PASS**; mixed-taxability replacement chain **PASS**; voided invoice `INV-00020` **PASS**; and credit note `CRN-00018` **QUALIFIED PASS**. The accepted staging evidence reports 7 tests, 6 PASS and 1 QUALIFIED PASS. No historical financial records, payments, allocations or customer-credit records were mutated.
+
+### Closure evidence and remaining gates
+
+- Canonical regression: 263/263 files and 5,493/5,493 tests; targeted tests: 72/72; baseline guard PASS.
+- TypeScript PASS; ESLint 0 errors / 14 existing warnings; formatting and whitespace PASS.
+- Guarded staging build PASS: 208 files, SHA-256 `bb17b5490cd694f5ed356ce72b561efedd9cc891ccd3dad5d34a00a69f5c93d2`.
+- Authenticated harness 11/11 PASS; real-PostgreSQL concurrency 3/3 and overpaid attribution 1/1; migration history synchronized and dry-run up to date.
+- Hosted staging verification PASS for identity, noindex and direct routes; hosted artifact hash `8c71e37e873512d46b6db988f5e72ccccdcfbfa0328476c03fc5dff65573f2bb`.
+- Current HEAD at closure is the documentation checkpoint descended from accepted candidate `22bffd9f0442e710d432e3f114d71da941415266`; worktree was clean before documentation changes. The exact documentation-only closure commit is recorded in the execution handoff after commit.
+- Marketing promotion remains **ON HOLD**; production remains **UNAUTHORIZED**; WP8 remains **GATED**. The remaining visual acceptance gate is owner inspection of the representative PDFs, with no rasterized PASS claimed by automation. The remaining deployment gate is separate owner authorization for any future staging or production action.
+
+### Deferred closure-register requirements
+
+These are recorded as `MP026-DR-*` closure-register identifiers, not new work-package authorization:
+
+- `MP026-DR-A`: Customer Rental Eligibility and Do Not Rent controls — perform a read-only architecture assessment before implementation.
+- `MP026-DR-B`: Configurable cancellation/no-show fee taxation — future financial/tax configuration work.
+- `MP026-DR-C`: Credit-note tax breakdown and document compliance — future document-compliance work; do not infer full jurisdictional compliance from this acceptance.
+
+Outstanding separate obligations remain: React Router dependency advisories before production certification; four undeployed Edge Functions; the pre-existing build alias; optional exact overpaid-PDF byte-level coverage; hosted provenance limitations; multi-currency and tenant-isolation qualifications; noindex versus access protection; existing ESLint warnings; and production readiness/certification. No source, migration, financial logic, Marketing, Hostinger configuration, Edge Function or WP8 change was made for formal closure.

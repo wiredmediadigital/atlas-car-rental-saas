@@ -413,3 +413,13 @@ financial series and accounting-compatible exports already exist and passed the 
 WP8 certification (4 files / 155 tests). The next WP8 work must preserve the existing
 cash-versus-internal-transfer distinction and resolve the recorded accrual classification
 question for applied deposits. No production deployment is authorized.
+
+## 2026-12-11 — MP-026 formal owner closure
+
+MP-026 is **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**. The accepted staging application SHA is `22bffd9f0442e710d432e3f114d71da941415266`, on the `integration/master-roadmap` workstream and approved Supabase project `yeklucfthspvejlkffln`. The owner completed seven final staging tests: six PASS and one QUALIFIED PASS for credit-note presentation/compliance scope.
+
+The overpaid replacement invoice PDF scenario is accepted as **PASS**. `public.invoice_ledger.settled_minor` is the authoritative document settlement, while `rental_paid_minor` remains the rental-level receipt total; the PDF adapter consumes the document settlement. For `RNT-2026-00019` / `INV-00029`, the accepted values are `$240.00` rental receipt, `$100.00` invoice total and settlement, `$0.00` outstanding and `$140.00` customer credit. Existing regression coverage remains authoritative; no financial record or ledger semantics were changed during closure.
+
+Closure-register deferred requirements (not new work-package authorization): `MP026-DR-A` — read-only Customer Rental Eligibility / Do Not Rent architecture assessment, proposed for the WP9 Rental Exceptions backlog or a separately authorized work package; `MP026-DR-B` — configurable cancellation/no-show fee taxation, future WP6 Rental Invoicing/tax-compliance work; `MP026-DR-C` — credit-note tax breakdown and document compliance, future WP6/document-compliance work. No implementation is authorized by this record.
+
+The prior WP8 activation text above is historical and does not authorize execution under the current directive. WP8 remains **GATED** pending separate owner authorization. Marketing promotion remains **ON HOLD**; production remains **UNAUTHORIZED**. Outstanding obligations include React Router advisories, four undeployed Edge Functions, build-contract alias review, hosted provenance limitations, optional exact PDF byte-level coverage, multi-currency/tenant-isolation qualifications, noindex versus access protection, existing lint warnings and production certification.

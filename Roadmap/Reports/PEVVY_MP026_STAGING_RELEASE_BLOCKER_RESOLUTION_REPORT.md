@@ -5,7 +5,7 @@
 **Authorized worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Approved staging project:** `yeklucfthspvejlkffln`  
-**Result:** **PASS — Final Presentation 4 corrections deployed to staging; final owner acceptance remains open**
+**Result:** **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**
 
 ## 1. Executive result
 
@@ -380,3 +380,13 @@ Synthetic evidence is preserved at `E:\pevvy-master-integration\.qa-scratch\MP02
 The exact candidate `22bffd9f0442e710d432e3f114d71da941415266` was promoted non-force to `origin/staging`. Hostinger automatic deployment propagated. Hosted manifest evidence is staging mode, approved project `yeklucfthspvejlkffln`, 208 files, SHA-256 `8c71e37e873512d46b6db988f5e72ccccdcfbfa0328476c03fc5dff65573f2bb`; no production ref is present. Root and direct routes return HTTP 200 with staging noindex metadata. The deployed route bundle contains the corrected banner/dialog wording and the PDF bundle contains both new summary labels; the old wording is absent. Hostinger exposes no public deployment ID; deployment was observed at `Last-Modified: Fri, 11 Dec 2026 00:33:58 GMT`. Recovery target remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; no rollback executed.
 
 **Current result: PASS — deployed to staging and ready for final manual owner acceptance.** Stop here: do not deploy again, access production, modify Marketing, deploy Edge Functions, change Hostinger configuration, begin WP8, or formally close MP-026.
+
+## Formal Owner 2 closure — 2026-12-11
+
+The preceding handoff is historical. The owner has now completed final staging acceptance and formally classified MP-026 as **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** on accepted application SHA `22bffd9f0442e710d432e3f114d71da941415266`.
+
+The outstanding overpaid replacement invoice PDF attribution is **PASS**. For `RNT-2026-00019` / `INV-00029`, the authoritative `public.invoice_ledger` projection reports `$240.00` at rental level, `$100.00` settled on the replacement document, `$0.00` outstanding and `$140.00` customer credit. `src/features/invoices/download.ts` uses `settled_minor`, and the existing tests `supabase/tests/invoice-ledger.test.ts` and `src/features/invoices/download.test.ts` cover this distinction. No display cap was introduced and no records were mutated.
+
+Final owner evidence is 7 tests: 6 PASS and 1 QUALIFIED PASS. The qualified item is credit note `CRN-00018`; future tax breakdown and document-compliance requirements remain deferred. Representative synthetic files are `E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf`, `E:\pevvy-master-integration\.qa-scratch\MP026-invoice-header.pdf` and `E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf`.
+
+Closure does not authorize production, Marketing promotion, WP8, Edge Function deployment, Hostinger configuration changes or further financial changes. React Router advisories, four undeployed Edge Functions, the build alias, hosted provenance limitations, optional exact PDF byte-level coverage, multi-currency/tenant-isolation qualifications, noindex versus access protection and production certification remain separate obligations. Deferred closure IDs are `MP026-DR-A` (Do Not Rent / eligibility architecture assessment), `MP026-DR-B` (configurable cancellation/no-show taxation) and `MP026-DR-C` (credit-note tax breakdown/document compliance).

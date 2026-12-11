@@ -1,7 +1,7 @@
 # PEVVY MP-026 Owner Acceptance Checklist
 
 **Candidate:** `22bffd9f0442e710d432e3f114d71da941415266`
-**Status:** **PASS — Final Presentation 4 corrections deployed to staging; final owner acceptance remains open**
+**Status:** **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**
 
 | Gate | Status | Evidence / next action |
 |---|---|---|
@@ -25,7 +25,7 @@
 | PDF rasterized visual review | OPEN | Owner must inspect representative PDFs; no rasterized PASS claimed |
 | Staging migration | PASS | Authorized migration applied; no unrelated migration or history repair |
 | Authenticated target-tenant financial/currency verification | PASS | Owner-authenticated staging evidence: `INV-00029` document settlement `$100`, due `$0`, credit `$140`; `INV-00025` settlement `$528`, due `$132`; existing harness remains 11/11 |
-| Frontend staging promotion/deployment | PASS | Exact candidate `80f76d3459a15c54e8dad8f9faa50021ecd30652` promoted non-force; Hostinger automatic deployment propagated |
+| Frontend staging promotion/deployment | PASS | Accepted candidate `22bffd9f0442e710d432e3f114d71da941415266` is deployed non-force; Hostinger automatic deployment propagated |
 | Hosted artifact and staging identity | PASS with provenance note | Hosted manifest: staging mode, project `yeklucfthspvejlkffln`, 208 files; no production ref; public hash differs from local guarded hash because the host build environment is not byte-identical |
 | Hosted indexing and direct routes | PASS with note | Noindex metadata present on `/`, `/invoices`, `/customers`, `/vehicles`; robots has wildcard allow plus existing Googlebot disallow; all checked routes HTTP 200 |
 | Frontend recovery target | PASS | Prior `6c38af14e5789bb57b8fcbe0c4dae0950397048b` remains an ancestor and recorded rollback target; no rollback executed |
@@ -73,3 +73,23 @@ Rasterized visual inspection was unavailable because no PDF rendering utility wa
 Staging URL: `https://quantum-lavenderblush-buffalo-97.hostingersite.com/`
 
 Verify the cancellation fee dialog, discrepancy banner, standard taxable PDF, `INV-00029` untaxed cancellation PDF, `INV-00020` voided PDF and `CRN-00018` credit note/header. Use existing records only; use an isolated QA fixture for mixed-taxability or partially credited scenarios if needed. Do not repeat the full MP-026 acceptance cycle.
+
+## Formal Owner 2 acceptance record — 2026-12-11
+
+**Result:** **MP-026 — CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**
+
+Accepted staging application SHA: `22bffd9f0442e710d432e3f114d71da941415266`.
+
+Owner acceptance is 7 tests: 6 PASS and 1 QUALIFIED PASS. The qualified result is `CRN-00018`; presentation and document history were accepted, while jurisdiction-specific taxable subtotal/VAT/rental-reference compliance remains deferred.
+
+The overpaid replacement invoice scenario is **PASS**. `RNT-2026-00019` / `INV-00029` shows a `$240.00` rental receipt, `$100.00` replacement invoice total, `$100.00` document settlement, `$0.00` outstanding, `$140.00` customer credit and `Paid`. The authoritative source is `public.invoice_ledger.settled_minor`, not the rental-level `rental_paid_minor`; `src/features/invoices/download.ts` passes the document settlement to the PDF adapter. Regression evidence is in `supabase/tests/invoice-ledger.test.ts` and `src/features/invoices/download.test.ts`.
+
+Owner PDF evidence paths:
+
+```text
+E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-invoice-header.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf
+```
+
+The approved staging host remains `https://quantum-lavenderblush-buffalo-97.hostingersite.com/`. Marketing remains ON HOLD, production is UNAUTHORIZED and WP8 is GATED. Remaining obligations and deferred requirements are tracked in the formal closure section of `PEVVY_MP026_FINAL_CLOSURE_REPORT.md`.

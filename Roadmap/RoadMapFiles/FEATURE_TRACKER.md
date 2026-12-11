@@ -7,7 +7,7 @@
 | Incident Management | Preserved | Staging baseline |
 | Billing | Preserved | Base `112cc994` |
 | Rental Financial Adjustments | **FUNCTIONALLY ACCEPTED — CLOSED** (scenarios 30-35) | `Reports/PEVVY_RENTAL_FINANCIAL_ADJUSTMENTS_IMPLEMENTATION.md` |
-| MP-026 Invoice lifecycle, credit and Void eligibility | **IMPLEMENTED — TECHNICAL CLOSURE PENDING** | `Reports/PEVVY_MP026_CONSOLIDATED_INVOICE_LIFECYCLE_CREDIT_VOID_REMEDIATION_REPORT.md`; migration `20261206100300` |
+| MP-026 Invoice lifecycle, credit and Void eligibility | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266`; migrations `20261206100300`, `20261206100400` |
 
 Roadmap identifiers P3-05 (maintenance work orders), P3-06 (repair expenses),
 and P3-07 (vehicle downtime) are implemented locally and database-validated;

@@ -1,9 +1,9 @@
 # Core Product Execution Checkpoint — MP-026
 
-**Checkpoint date:** 2026-12-10
+**Checkpoint date:** 2026-12-11
 **Worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
-**Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
+**Application candidate:** `22bffd9f0442e710d432e3f114d71da941415266`
 **Current HEAD:** one or more documentation-only commits beyond the application candidate; see the live Git checkpoint for the exact documentation commit.
 **Staging baseline:** `6c38af14e5789bb57b8fcbe0c4dae0950397048b`
 
@@ -128,3 +128,19 @@ E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 - Existing recovery target `6c38af14e5789bb57b8fcbe0c4dae0950397048b` remains recorded; no rollback occurred. Marketing remains on hold, production unauthorized, and WP8 gated.
 
 **Current result: PASS — deployed to staging and ready for final manual owner acceptance.** Stop after handoff; do not redeploy or formally close MP-026 without explicit final owner acceptance.
+
+## Formal Owner 2 closure — 2026-12-11
+
+The prior stop condition is superseded by the owner's final staging acceptance. **MP-026 — CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS.** Accepted application SHA: `22bffd9f0442e710d432e3f114d71da941415266`; approved staging project: `yeklucfthspvejlkffln`; staging host: `https://quantum-lavenderblush-buffalo-97.hostingersite.com/`.
+
+Owner evidence: 7 tests, 6 PASS and 1 QUALIFIED PASS. The overpaid replacement invoice PDF attribution is **PASS**: `RNT-2026-00019` / `INV-00029` distinguishes the `$100.00` document settlement from the `$240.00` rental receipt, leaves `$0.00` outstanding and preserves `$140.00` customer credit. The authoritative source is `public.invoice_ledger.settled_minor`, consumed by `src/features/invoices/download.ts`; regression coverage is in `supabase/tests/invoice-ledger.test.ts` and `src/features/invoices/download.test.ts`.
+
+Representative synthetic PDF files remain available at:
+
+```text
+E:\pevvy-master-integration\.qa-scratch\MP026-overpaid-replacement-invoice-corrected.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-invoice-header.pdf
+E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf
+```
+
+The credit-note result is QUALIFIED PASS because tax breakdown and jurisdiction-specific document compliance remain future requirements. Deferred closure-register IDs: `MP026-DR-A` Do Not Rent/eligibility architecture assessment; `MP026-DR-B` configurable cancellation/no-show taxation; `MP026-DR-C` credit-note tax breakdown/document compliance. Marketing remains ON HOLD, production remains UNAUTHORIZED and WP8 remains GATED. No code, migration, financial record, Marketing, Hostinger, Edge Function or production change was made in this closure.
