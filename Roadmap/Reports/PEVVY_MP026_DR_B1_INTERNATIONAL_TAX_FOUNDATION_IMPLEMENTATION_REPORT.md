@@ -192,9 +192,10 @@ No separate independent reviewer was available in this execution. The implementa
 Local source candidate commits: `4600b791360926aaa484a61f504583b0306639a3` (`feat: add MP-026 international tax foundation`), `b464faf` (`fix: close tax foundation security boundaries`) and `0c5a7f4` (`test: record DR-B1 regression coverage`).
 
 - Source candidate `HEAD`: `0c5a7f47b06a094f1209a4da36424bfd302bce2f`.
-- Final documentation `HEAD`: `c5f6afe4526e4e87e9b895a094ffd220b4e220fc`.
+- Documentation after the source candidate is documentation-only; the live final
+  `HEAD` is recorded by the execution checkpoint and final handoff below.
 - `origin/staging`: `22bffd9f0442e710d432e3f114d71da941415266`.
-- Ahead/behind: `9/0` from the staging baseline at final documentation `HEAD`.
+- Source candidate ahead/behind: `7/0` from the staging baseline.
 - Candidate ancestry check: PASS; staging baseline is an ancestor.
 - Worktree at final documentation `HEAD`: clean.
 - No push was performed.
