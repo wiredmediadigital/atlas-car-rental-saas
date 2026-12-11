@@ -1,7 +1,7 @@
 # PEVVY MP-026 Owner Acceptance Checklist
 
-**Candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
-**Status:** **PARTIAL — Final Presentation 4 corrections validated locally; controlled staging deployment remains unauthorized**
+**Candidate:** `22bffd9f0442e710d432e3f114d71da941415266`
+**Status:** **PASS — Final Presentation 4 corrections deployed to staging; final owner acceptance remains open**
 
 | Gate | Status | Evidence / next action |
 |---|---|---|
@@ -66,4 +66,10 @@ E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-voided.pdf
 E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-credit-note.pdf
 ```
 
-Rasterized visual inspection was unavailable because no PDF rendering utility was installed; automated PDF generation and text/regression coverage passed, but visual acceptance remains open. The local candidate is ready for separate controlled staging authorization. Remote staging remains `80f76d3459a15c54e8dad8f9faa50021ecd30652`; no push or deployment occurred in this directive.
+Rasterized visual inspection was unavailable because no PDF rendering utility was installed; automated PDF generation and text/regression coverage passed, but visual acceptance remains open. Candidate `22bffd9f0442e710d432e3f114d71da941415266` is deployed to staging. Hosted manifest: 208 files, SHA-256 `8c71e37e873512d46b6db988f5e72ccccdcfbfa0328476c03fc5dff65573f2bb`; no public deployment ID is exposed by Hostinger. Recovery target remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`.
+
+## Current deployment handoff
+
+Staging URL: `https://quantum-lavenderblush-buffalo-97.hostingersite.com/`
+
+Verify the cancellation fee dialog, discrepancy banner, standard taxable PDF, `INV-00029` untaxed cancellation PDF, `INV-00020` voided PDF and `CRN-00018` credit note/header. Use existing records only; use an isolated QA fixture for mixed-taxability or partially credited scenarios if needed. Do not repeat the full MP-026 acceptance cycle.

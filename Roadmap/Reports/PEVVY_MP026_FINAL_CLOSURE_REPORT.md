@@ -1,6 +1,6 @@
 # PEVVY MP-026 Final Closure Report
 
-**Closure state:** **PARTIAL — Final Presentation 4 corrections validated locally; staging remains at the prior candidate**
+**Closure state:** **PARTIAL — Final Presentation 4 corrections deployed to staging; final owner acceptance remains open**
 **Application candidate:** `80f76d3459a15c54e8dad8f9faa50021ecd30652`
 
 MP-026 authoritative invoice settlement attribution is corrected in the forward-only migration `20261206100400_mp026_authoritative_invoice_settlement.sql`.
@@ -47,4 +47,8 @@ Validation: targeted suites passed **72/72 tests** across invoice panel, invoice
 
 Guarded staging build passed with 208 files and artifact SHA-256 `bb17b5490cd694f5ed356ce72b561efedd9cc891ccd3dad5d34a00a69f5c93d2`, using approved staging project `yeklucfthspvejlkffln`. Synthetic PDF evidence is preserved under `E:\pevvy-master-integration\.qa-scratch\`; no rasterization utility was available, so no visual inspection PASS is claimed.
 
-The local candidate is the next commit after deployed application revision `80f76d3459a15c54e8dad8f9faa50021ecd30652`. Remote `origin/staging` remains unchanged at that deployed revision. **Do not push or deploy.** Final result: **PASS — corrections complete and validated locally; ready for separately authorized controlled staging deployment.** Formal closure remains open.
+The exact candidate `22bffd9f0442e710d432e3f114d71da941415266` was promoted non-force to `origin/staging`, and Hostinger automatic deployment propagated. Hosted verification passed for HTTP 200/noindex on `/`, `/invoices`, `/customers`, and `/vehicles`; the hosted runtime contains `yeklucfthspvejlkffln` and no production ref; the deployed route bundle contains the new banner/dialog wording and the PDF bundle contains `Taxable subtotal` and `Untaxed charges`, with old wording absent. Hosted manifest: 208 files, SHA-256 `8c71e37e873512d46b6db988f5e72ccccdcfbfa0328476c03fc5dff65573f2bb`, observed `Last-Modified: Fri, 11 Dec 2026 00:33:58 GMT`. The public Hostinger response exposes no deployment ID; the prior recorded automatic-deployment configuration and recovery target `6c38af14e5789bb57b8fcbe0c4dae0950397048b` remain the recovery evidence. **Current result: PASS — deployed to staging and ready for final manual owner acceptance.** Formal closure remains open.
+
+## Final owner acceptance handoff
+
+Use `https://quantum-lavenderblush-buffalo-97.hostingersite.com/` with the existing authorized staging account. Verify the cancellation fee dialog; discrepancy banner including a partially credited scenario where available; standard taxable invoice; untaxed cancellation invoice `INV-00029`; mixed-taxability evidence if needed; voided invoice `INV-00020`; and credit note `CRN-00018`. Do not recreate or mutate previously accepted financial scenarios. No visual PDF acceptance is claimed by this report.

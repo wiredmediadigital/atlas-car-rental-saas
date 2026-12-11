@@ -5,7 +5,7 @@
 **Authorized worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
 **Approved staging project:** `yeklucfthspvejlkffln`  
-**Result:** **PARTIAL — Final Presentation 4 corrections validated locally; controlled staging deployment remains unauthorized**
+**Result:** **PASS — Final Presentation 4 corrections deployed to staging; final owner acceptance remains open**
 
 ## 1. Executive result
 
@@ -377,4 +377,6 @@ Targeted tests passed 72/72. Canonical regression passed 263/263 files and 5,493
 
 Synthetic evidence is preserved at `E:\pevvy-master-integration\.qa-scratch\MP026-final-presentation-*.pdf`. The six files contain synthetic identities only. No rasterized PDF visual inspection was possible because no PDF rendering utility was available; automated generation and text/regression validation must not be represented as visual acceptance.
 
-The local candidate is ready for controlled staging deployment authorization. Remote `origin/staging` remains unchanged at `80f76d3459a15c54e8dad8f9faa50021ecd30652`. **Final Presentation 4 result: PASS locally; do not push, deploy, or formally close MP-026.**
+The exact candidate `22bffd9f0442e710d432e3f114d71da941415266` was promoted non-force to `origin/staging`. Hostinger automatic deployment propagated. Hosted manifest evidence is staging mode, approved project `yeklucfthspvejlkffln`, 208 files, SHA-256 `8c71e37e873512d46b6db988f5e72ccccdcfbfa0328476c03fc5dff65573f2bb`; no production ref is present. Root and direct routes return HTTP 200 with staging noindex metadata. The deployed route bundle contains the corrected banner/dialog wording and the PDF bundle contains both new summary labels; the old wording is absent. Hostinger exposes no public deployment ID; deployment was observed at `Last-Modified: Fri, 11 Dec 2026 00:33:58 GMT`. Recovery target remains `6c38af14e5789bb57b8fcbe0c4dae0950397048b`; no rollback executed.
+
+**Current result: PASS — deployed to staging and ready for final manual owner acceptance.** Stop here: do not deploy again, access production, modify Marketing, deploy Edge Functions, change Hostinger configuration, begin WP8, or formally close MP-026.

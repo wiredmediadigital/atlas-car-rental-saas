@@ -117,4 +117,14 @@ E:\pevvy-master-integration\.qa-scratch\MP026-voided-invoice-final-staging.pdf
 - Guarded staging build passed: 208 files, artifact SHA-256 `bb17b5490cd694f5ed356ce72b561efedd9cc891ccd3dad5d34a00a69f5c93d2`, project `yeklucfthspvejlkffln`.
 - Six synthetic PDFs were generated under `E:\pevvy-master-integration\.qa-scratch\` for standard taxable, untaxed cancellation, mixed taxable/untaxed, part-paid, voided and credit-note cases. No PDF rasterizer was available; visual PASS is not claimed.
 
-**Final Presentation 4 result: PASS — three corrections complete and validated locally; ready for separately authorized controlled staging deployment.** Do not push, deploy, apply migrations, access production, modify Marketing, deploy Edge Functions, or begin WP8.
+**Historical Final Presentation 4 result:** PASS — three corrections complete and validated locally; controlled staging deployment was subsequently authorized and completed below. Do not redeploy, apply migrations, access production, modify Marketing, deploy Edge Functions, or begin WP8.
+
+## Controlled staging deployment continuation — 2026-12-11
+
+- Mandatory preflight passed; exact candidate `22bffd9f0442e710d432e3f114d71da941415266` was promoted non-force from baseline `80f76d3459a15c54e8dad8f9faa50021ecd30652` to `origin/staging`.
+- Migration history remains synchronized through `20261206100400`; linked dry-run reports `upToDate=true` with no pending migrations.
+- Hostinger automatic deployment propagated. Hosted manifest reports staging mode, approved project `yeklucfthspvejlkffln`, 208 files, SHA-256 `8c71e37e873512d46b6db988f5e72ccccdcfbfa0328476c03fc5dff65573f2bb`. Public Hostinger deployment ID is not exposed; observed `Last-Modified` is `Fri, 11 Dec 2026 00:33:58 GMT`.
+- Hosted `/`, `/invoices`, `/customers`, and `/vehicles` return HTTP 200 with noindex metadata. The deployed route bundle contains the corrected discrepancy and cancellation dialog wording, old wording is absent, and the PDF bundle contains `Taxable subtotal` and `Untaxed charges`.
+- Existing recovery target `6c38af14e5789bb57b8fcbe0c4dae0950397048b` remains recorded; no rollback occurred. Marketing remains on hold, production unauthorized, and WP8 gated.
+
+**Current result: PASS — deployed to staging and ready for final manual owner acceptance.** Stop after handoff; do not redeploy or formally close MP-026 without explicit final owner acceptance.
