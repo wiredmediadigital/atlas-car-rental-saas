@@ -166,3 +166,57 @@ whitespace; staging guard 2/2; and guarded staging build 208 files with SHA-256
 
 Local implementation is complete. Hosted migration verification, visual owner
 acceptance and staging/frontend deployment authorization remain outstanding.
+
+## 2026-12-11 — MP026-DR-B1 international tax foundation
+
+The owner-authorized DR-B1 foundation was implemented locally in candidate
+`4600b791360926aaa484a61f504583b0306639a3` on `integration/master-roadmap`.
+This is a new local candidate beyond the accepted MP-026 staging application;
+it has not been pushed or deployed.
+
+The implementation establishes agency tax identities and append-only versions,
+exact ppm rate precision (`9.975% = 99750`), registration identifiers,
+administrator-controlled configuration RPCs/UI, decimal tax-component
+arithmetic, per-charge snapshot storage and reversal snapshot propagation.
+Existing rental, settlement, cancellation/no-show and invoice semantics remain
+unchanged. New rentals stop explicitly when the configured tax set requires
+DR-B2 instead of silently selecting or rounding a tax.
+
+Validation evidence: new B1 suite 3/3 PASS; existing rental suite 78/78 PASS;
+combined focused result 81/81 PASS; real disposable PostgreSQL concurrency
+5 files/26 tests PASS; TypeScript PASS; targeted ESLint PASS with 0 errors;
+changed-file Prettier and Git whitespace PASS. The pre-change canonical run
+was 262 files/5,478 tests PASS with one worker-start timeout reported by the
+runner for `help-search.test.tsx`; no assertion failure was reported. The
+post-change guarded build was correctly blocked because the local process did
+not contain the approved staging URL and browser publishable key.
+
+Full DR-B1 report:
+
+`E:\pevvy-master-integration\Roadmap\Reports\PEVVY_MP026_DR_B1_INTERNATIONAL_TAX_FOUNDATION_IMPLEMENTATION_REPORT.md`
+
+DR-B1 result: **PASS locally / BLOCKED for staging deployment**. The migration
+must not be applied to shared staging and the application must not be pushed or
+deployed without separate authorization. Production remains unauthorized,
+Marketing remains on hold and WP8 remains gated.
+
+## 2026-12-11 — DR-B1 final local certification
+
+The first full candidate run identified and corrected repository integration
+requirements for the new public tables: explicit tenant policies, account
+closure purge/initialization coverage and security-definer RPC registration.
+The correction is committed as `b464faf`; the intentional test-baseline
+update is `0c5a7f4`.
+
+Final evidence is **264/264 files and 5,496/5,496 tests PASS**, with the
+test-run guard accounting for the intentional +1 file/+3 tests. Focused
+foundation/security/closure verification is **8 files / 247 tests PASS**. The
+final disposable PostgreSQL concurrency replay is **5 files / 26 tests PASS**.
+TypeScript, targeted ESLint, formatting and whitespace checks pass. The
+guarded build remains blocked by absent local approved staging URL and browser
+publishable key, so no staging action was attempted.
+
+Final local candidate is `0c5a7f47b06a094f1209a4da36424bfd302bce2f` (`HEAD` at the time of this entry); remote
+staging remains unchanged. DR-B1 is **PASS locally / BLOCKED for staging
+deployment**. Production remains unauthorized, Marketing remains on hold and
+WP8 remains gated.

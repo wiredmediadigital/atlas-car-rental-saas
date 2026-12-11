@@ -157,3 +157,61 @@ Tax Compliance** and `MP026-DR-D` **Agency Products & Fees Catalogue**.
 Customer-facing selectable items are **Optional Products**. The earlier
 independent cancellation/no-show tax-settings proposal is superseded. These
 remain deferred and unauthorized.
+
+## MP026-DR-B1 International Tax Foundation — 2026-12-11
+
+Owner-authorized DR-B1 was implemented locally in source candidate
+`4600b791360926aaa484a61f504583b0306639a3` on `integration/master-roadmap`.
+The implementation adds exact `rate_ppm` agency tax definitions, immutable
+version history, admin-only configuration RPCs/UI, per-line tax snapshot
+infrastructure and reversal snapshot propagation. Existing rental, invoice,
+payment, allocation, settlement, cancellation and no-show semantics were not
+changed.
+
+The legacy one-rate path now refuses new rentals when multiple active taxes or
+an exact rate that cannot be represented by the legacy basis-point field is
+configured. It does not choose a tax silently or round the configured exact
+rate. DR-B2 remains required for charge-level selection and ordinary,
+cancellation and no-show integration.
+
+Evidence: new B1 database suite 3/3 PASS; existing rental suite 78/78 PASS;
+combined focused result 81/81 PASS; real disposable PostgreSQL concurrency
+5 files/26 tests PASS; TypeScript PASS; targeted ESLint PASS with 0 errors;
+changed-file Prettier and Git whitespace PASS. `npm run build:staging` was
+correctly blocked because the local process lacked the required approved
+staging URL and browser publishable key.
+
+Current Git evidence after the source commit: `HEAD`
+`4600b791360926aaa484a61f504583b0306639a3`; `origin/staging`
+`22bffd9f0442e710d432e3f114d71da941415266`; ahead/behind `5/0`; staging is an
+ancestor. The worktree was clean after the source commit; report/checkpoint
+updates are documentation-only changes after that point.
+
+Full implementation report:
+
+`E:\pevvy-master-integration\Roadmap\Reports\PEVVY_MP026_DR_B1_INTERNATIONAL_TAX_FOUNDATION_IMPLEMENTATION_REPORT.md`
+
+DR-B1 local technical result: **PASS**. Staging migration/deployment remains
+**BLOCKED and unauthorized**. Do not push, apply the migration to shared
+staging, deploy the frontend, access production, modify Marketing, deploy Edge
+Functions or begin WP8.
+
+### DR-B1 final certification correction — 2026-12-11
+
+The first canonical run exposed missing repository integration coverage for the
+new public tables and security-definer RPCs. The migration was corrected to
+add explicit tenant read policies, closure initialization/purge integration,
+the existing billing write gate, and the repository security allowlist. The
+correction was committed as `b464faf`; intentional regression growth was
+recorded in `0c5a7f4`.
+
+Final evidence is now **264/264 test files and 5,496/5,496 tests PASS**;
+`check-test-files-ran` confirms the baseline is accounted for. Focused
+security/foundation/closure verification is **8 files / 247 tests PASS**. The
+final real PostgreSQL concurrency replay is **5 files / 26 tests PASS**.
+
+Final local candidate: `0c5a7f47b06a094f1209a4da36424bfd302bce2f`; current
+local ahead/behind is `7/0` against `origin/staging` at
+`22bffd9f0442e710d432e3f114d71da941415266`. The guarded staging build remains
+correctly blocked by missing local approved staging URL and browser key. No
+push, hosted migration or deployment occurred.
