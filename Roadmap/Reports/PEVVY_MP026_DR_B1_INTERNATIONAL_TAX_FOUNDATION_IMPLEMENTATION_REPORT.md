@@ -84,7 +84,7 @@ Configuration writes use the security-definer RPCs:
 - `public.organization_tax_archive`;
 - `public.organization_tax_list` for the tenant-scoped read model.
 
-Each write checks administrator role and `app.require_write`, and locks the agency row to serialize version creation.
+Each write checks administrator role and `app.billing_require_write`, and locks the agency row to serialize version creation.
 
 ## 9. Versioning and historical truth
 
@@ -133,7 +133,7 @@ Configuration mutations are security-definer functions with a fixed `search_path
 
 ## 17. RLS, grants and tenant isolation
 
-The new tables have RLS enabled and no direct authenticated write policies. The list RPC first checks `app.is_org_member`; mutation RPCs check `app.has_min_role` and `app.require_write`. Composite tenant keys prevent a version or snapshot from being associated with another agency’s identity.
+The new tables have RLS enabled and no direct authenticated write policies. The list RPC first checks `app.is_org_member`; mutation RPCs check `app.has_min_role` and `app.billing_require_write`. Composite tenant keys prevent a tax definition or version from being associated with another agency’s identity. Snapshot tenant isolation derives through the referenced rental line item and its RLS-protected agency relationship; snapshots intentionally do not duplicate an organization key.
 
 ## 18. Migration safety
 
@@ -185,20 +185,19 @@ The previously recorded guarded build evidence for the accepted MP-026 applicati
 
 ## 25. Independent review and assumptions
 
-The source was independently checked against the existing rental integrity, settings RLS, invoice settlement and migration replay contracts. The main assumption is that DR-B2 will use the new snapshot table for charge-level application and will not infer new tax components from legacy rows. No jurisdiction, compound-tax or historical legal classification was assumed.
+No separate independent reviewer was available in this execution. The implementation was self-reviewed against the existing rental integrity, settings RLS, invoice settlement and migration replay contracts, and the automated security, closure, concurrency and regression evidence above was rerun. This is a qualification, not an independent-review PASS. The main assumption is that DR-B2 will use the new snapshot table for charge-level application and will not infer new tax components from legacy rows. No jurisdiction, compound-tax or historical legal classification was assumed.
 
 ## 26. Candidate, ancestry and worktree
 
 Local source candidate commits: `4600b791360926aaa484a61f504583b0306639a3` (`feat: add MP-026 international tax foundation`), `b464faf` (`fix: close tax foundation security boundaries`) and `0c5a7f4` (`test: record DR-B1 regression coverage`).
 
-- `HEAD`: `0c5a7f47b06a094f1209a4da36424bfd302bce2f`.
+- Source candidate `HEAD`: `0c5a7f47b06a094f1209a4da36424bfd302bce2f`.
+- Final documentation `HEAD`: `4cf655a37dda72298c9cc54b7e62e612397b0dc1`.
 - `origin/staging`: `22bffd9f0442e710d432e3f114d71da941415266`.
-- Ahead/behind: `7/0` from the staging baseline at final local candidate.
+- Ahead/behind: `8/0` from the staging baseline at final documentation `HEAD`.
 - Candidate ancestry check: PASS; staging baseline is an ancestor.
-- Worktree after source commit: clean.
+- Worktree at final documentation `HEAD`: clean.
 - No push was performed.
-
-The report and checkpoint updates that follow are documentation-only commits and will move `HEAD` beyond the source candidate while preserving these exact implementation commits.
 
 ## 27. Limitations and deferred work
 

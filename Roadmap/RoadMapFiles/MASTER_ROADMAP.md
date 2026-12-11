@@ -431,3 +431,25 @@ The read-only assessment is recorded in `Reports/PEVVY_INTERNATIONAL_TAX_PRODUCT
 The current deferred register is now `MP026-DR-A` through `MP026-DR-D`: A customer rental eligibility/Do Not Rent architecture; B **International Tax Configuration & Charge Tax Integration**; C **Financial Document Tax Compliance**; D **Agency Products & Fees Catalogue** built on the existing rental line ledger. All four remain **not implemented** and **not authorized**. The prior independent cancellation/no-show tax-settings proposal is superseded.
 
 Recommended next separately authorized package: **MP026-DR-B**, followed by D and C under the coordinated financial-foundation sequence and independent acceptance boundaries; A should precede any expansion of new-rental entry points that needs restriction enforcement. Customer-facing selectable catalogue items are **Optional Products**. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED**. The historical WP8 activation text above remains superseded by the current owner directive and does not authorize WP8 execution.
+
+## 2026-12-11 — MP026-DR-B1 local certification reconciliation
+
+The prior deferred-register language above is historical as of the architecture assessment.
+The owner separately authorized and the local worktree completed `MP026-DR-B1 International
+Tax Foundation`. B1 is **implemented and locally technically certified**; it is not a
+staging deployment and does not implement the remaining DR-B2 charge-level selection or
+ordinary/cancellation/no-show tax integration.
+
+The implementation report is
+`Reports/PEVVY_MP026_DR_B1_INTERNATIONAL_TAX_FOUNDATION_IMPLEMENTATION_REPORT.md`.
+The local evidence is 264/264 test files and 5,496/5,496 tests PASS, 8 focused files and
+247 tests PASS, 5 disposable PostgreSQL concurrency files and 26 tests PASS, TypeScript
+PASS, targeted ESLint PASS and guarded-build refusal for missing approved staging
+credentials. The source candidate is preserved locally; no push, hosted migration,
+production action, Marketing change or WP8 action occurred.
+
+Current governance status: MP-026 remains **CLOSED / OWNER ACCEPTED WITH DOCUMENTED
+QUALIFICATIONS**; DR-B1 is locally certified but **staging deployment remains BLOCKED / NOT
+AUTHORIZED**; DR-B2, DR-B3 and DR-D remain deferred and require separate owner
+authorization. Marketing remains **ON HOLD**, production remains **UNAUTHORIZED** and WP8
+remains **GATED**.

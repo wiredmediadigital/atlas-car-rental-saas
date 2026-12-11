@@ -226,3 +226,21 @@ acceptance and is preserved as history in `Handoff/KNOWN_ISSUES_AND_ACCEPTANCE.m
 collection, application, authorization, refund recording and cancellation were all
 unreachable. Corrected; no database change. The verification that preceded it asserted what
 the panel displayed and never that an operator could act on it.
+
+## 2026-12-11 — MP026-DR-B1 controlled local certification addendum
+
+The earlier `MP026-DR-B` row records the status at the time of the architecture assessment.
+Under the separately authorized `MP026-DR-B1 International Tax Foundation` directive, the
+foundation is now **implemented and locally certified** on `integration/master-roadmap`; it
+is **not deployed to staging** and does not activate the remaining DR-B2 charge-level
+integration.
+
+Evidence and implementation report:
+`Reports/PEVVY_MP026_DR_B1_INTERNATIONAL_TAX_FOUNDATION_IMPLEMENTATION_REPORT.md`.
+The local candidate provides agency-owned exact `rate_ppm` tax definitions, immutable
+versions, guarded configuration RPCs/UI, line-item snapshot infrastructure and
+backward-compatible DR-B2 stop conditions. Final local evidence is 264/264 test files and
+5,496/5,496 tests PASS, with 8 focused files/247 tests and 5 PostgreSQL concurrency
+files/26 tests PASS. Staging remains separately unauthorized; Marketing is ON HOLD,
+production is UNAUTHORIZED and WP8 is GATED. DR-B2, DR-B3 and DR-D remain deferred and
+require their own owner authorization.

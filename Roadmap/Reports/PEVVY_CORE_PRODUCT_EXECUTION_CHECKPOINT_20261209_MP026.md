@@ -210,8 +210,30 @@ Final evidence is now **264/264 test files and 5,496/5,496 tests PASS**;
 security/foundation/closure verification is **8 files / 247 tests PASS**. The
 final real PostgreSQL concurrency replay is **5 files / 26 tests PASS**.
 
-Final local candidate: `0c5a7f47b06a094f1209a4da36424bfd302bce2f`; current
-local ahead/behind is `7/0` against `origin/staging` at
+Final local source candidate: `0c5a7f47b06a094f1209a4da36424bfd302bce2f`; current
+local ahead/behind at the documentation checkpoint is `8/0` against `origin/staging` at
 `22bffd9f0442e710d432e3f114d71da941415266`. The guarded staging build remains
 correctly blocked by missing local approved staging URL and browser key. No
 push, hosted migration or deployment occurred.
+
+### DR-B1 current local handoff — 2026-12-11
+
+The final local documentation state is `HEAD`
+`4cf655a37dda72298c9cc54b7e62e612397b0dc1` on `integration/master-roadmap`,
+with a clean worktree and ahead/behind `8/0` against `origin/staging`
+`22bffd9f0442e710d432e3f114d71da941415266`. The source candidate remains
+`0c5a7f47b06a094f1209a4da36424bfd302bce2f`; the final commit after it is
+documentation-only. The staging baseline is an ancestor and no push occurred.
+
+Final local evidence is **264/264 test files and 5,496/5,496 tests PASS**;
+focused verification is **8 files / 247 tests PASS** and disposable PostgreSQL
+concurrency is **5 files / 26 tests PASS**. TypeScript, targeted ESLint,
+changed-file formatting and whitespace checks passed. The guarded staging build
+is blocked by missing approved staging URL and browser publishable key.
+
+DR-B1 is **PASS for local technical certification** and **BLOCKED / NOT
+AUTHORIZED for staging deployment**. No hosted migration, frontend deployment,
+production action, Marketing promotion or WP8 action occurred. DR-B2 remains a
+separate authorization for charge-level tax selection and transaction
+integration. Independent review was not performed by a separate reviewer; the
+implementation report records that qualification.
