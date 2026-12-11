@@ -96,7 +96,7 @@ describe('MP-026 DR-B1 international tax foundation', () => {
       ),
     )
     expect(rows[0]).toMatchObject({
-      active_tax_count: 2,
+      active_tax_count: 3,
       legacy_compatible: false,
       transaction_block_reason: 'Multiple taxes require DR-B2 charge selection.',
     })

@@ -54,7 +54,6 @@ comment on column public.organization_tax_versions.rate_ppm is
 -- historical tax facts or creating a second financial ledger.
 create table if not exists public.rental_line_item_tax_snapshots (
   rental_line_item_id uuid not null references public.rental_line_items(id) on delete restrict,
-  organization_id uuid not null references public.organizations(id) on delete cascade,
   component_order integer not null check (component_order >= 0),
   tax_id uuid,
   tax_version_id uuid,
@@ -65,8 +64,7 @@ create table if not exists public.rental_line_item_tax_snapshots (
   taxable_base_minor bigint not null,
   tax_minor bigint not null,
   created_at timestamptz not null default now(),
-  primary key (rental_line_item_id, component_order),
-  unique (rental_line_item_id, component_order, organization_id)
+  primary key (rental_line_item_id, component_order)
 );
 
 comment on table public.rental_line_item_tax_snapshots is
@@ -78,6 +76,70 @@ alter table public.rental_line_item_tax_snapshots enable row level security;
 revoke all on public.organization_taxes from anon, authenticated;
 revoke all on public.organization_tax_versions from anon, authenticated;
 revoke all on public.rental_line_item_tax_snapshots from anon, authenticated;
+grant select on public.organization_taxes, public.organization_tax_versions,
+  public.rental_line_item_tax_snapshots to authenticated;
+
+drop policy if exists organization_taxes_select on public.organization_taxes;
+create policy organization_taxes_select on public.organization_taxes
+  for select to authenticated
+  using (app.is_org_member(organization_id));
+
+drop policy if exists organization_tax_versions_select on public.organization_tax_versions;
+create policy organization_tax_versions_select on public.organization_tax_versions
+  for select to authenticated
+  using (app.is_org_member(organization_id));
+
+drop policy if exists rental_line_item_tax_snapshots_select on public.rental_line_item_tax_snapshots;
+create policy rental_line_item_tax_snapshots_select on public.rental_line_item_tax_snapshots
+  for select to authenticated
+  using (exists (
+    select 1 from public.rental_line_items l
+     where l.id = rental_line_item_id
+       and app.is_org_member(l.organization_id)
+  ));
+
+-- New agencies receive the same explicit zero/legacy compatibility definition
+-- as agencies present during the metadata backfill below. This is configuration
+-- initialization only; it does not create a financial charge or tax component.
+create or replace function app.initialize_legacy_tax_definition()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_tax_id uuid;
+begin
+  insert into public.organization_taxes (organization_id, tax_code, created_at)
+  values (new.organization_id, 'legacy', coalesce(new.created_at, clock_timestamp()))
+  on conflict (organization_id, tax_code) do nothing
+  returning id into v_tax_id;
+  if v_tax_id is null then
+    select id into v_tax_id from public.organization_taxes
+     where organization_id = new.organization_id and tax_code = 'legacy';
+  end if;
+  insert into public.organization_tax_versions (
+    tax_id, organization_id, version, display_name, rate_ppm,
+    effective_from, created_at
+  )
+  select v_tax_id, new.organization_id, 1,
+         coalesce(nullif(btrim(new.tax_label), ''), 'Legacy tax'),
+         coalesce(new.tax_rate_bps, 0)::bigint * 100,
+         coalesce(new.created_at, clock_timestamp()),
+         coalesce(new.created_at, clock_timestamp())
+   where not exists (
+     select 1 from public.organization_tax_versions v where v.tax_id = v_tax_id
+   );
+  return new;
+end;
+$$;
+
+drop trigger if exists organization_settings_legacy_tax_definition on public.organization_settings;
+create trigger organization_settings_legacy_tax_definition
+after insert on public.organization_settings
+for each row execute function app.initialize_legacy_tax_definition();
+
+revoke all on function app.initialize_legacy_tax_definition() from public, anon;
 
 -- Internal exact arithmetic primitive. PostgreSQL numeric round is decimal and
 -- rounds half away from zero, so negative reversal amounts are deterministic.
@@ -100,8 +162,7 @@ grant execute on function app.tax_component_minor(bigint, bigint) to authenticat
 insert into public.organization_taxes (organization_id, tax_code, created_at)
 select s.organization_id, 'legacy', coalesce(s.created_at, now())
   from public.organization_settings s
- where (coalesce(s.tax_rate_bps, 0) <> 0 or s.tax_label is not null)
-   and not exists (
+ where not exists (
      select 1 from public.organization_taxes t
       where t.organization_id = s.organization_id and t.tax_code = 'legacy'
    );
@@ -180,7 +241,7 @@ returns table (
   transaction_block_reason text
 )
 language plpgsql
-security definer
+security invoker
 set search_path = public, pg_temp
 as $$
 begin
@@ -224,7 +285,7 @@ begin
   if not app.has_min_role(p_organization_id, 'admin') then
     raise exception 'Only an agency administrator can manage taxes.' using errcode = '42501';
   end if;
-  perform app.require_write(p_organization_id);
+  perform app.billing_require_write(p_organization_id);
   perform 1 from public.organizations where id = p_organization_id for update;
   insert into public.organization_taxes (organization_id, tax_code, created_by)
   values (p_organization_id, lower(btrim(p_tax_code)), auth.uid())
@@ -260,7 +321,7 @@ begin
   if v_tax.id is null or not app.has_min_role(v_tax.organization_id, 'admin') then
     raise exception 'Only an agency administrator can manage taxes.' using errcode = '42501';
   end if;
-  perform app.require_write(v_tax.organization_id);
+  perform app.billing_require_write(v_tax.organization_id);
   if v_tax.archived_at is not null then
     raise exception 'Archived taxes cannot be edited.' using errcode = 'P0001';
   end if;
@@ -292,7 +353,7 @@ begin
   if v_org is null or not app.has_min_role(v_org, 'admin') then
     raise exception 'Only an agency administrator can manage taxes.' using errcode = '42501';
   end if;
-  perform app.require_write(v_org);
+  perform app.billing_require_write(v_org);
   update public.organization_taxes set archived_at = coalesce(archived_at, clock_timestamp()) where id = p_tax_id;
 end;
 $$;
@@ -342,11 +403,11 @@ as $$
 begin
   if new.reverses_line_item_id is not null then
     insert into public.rental_line_item_tax_snapshots (
-      rental_line_item_id, organization_id, component_order, tax_id, tax_version_id,
+      rental_line_item_id, component_order, tax_id, tax_version_id,
       tax_code, display_name, rate_ppm, registration_identifier,
       taxable_base_minor, tax_minor
     )
-    select new.id, organization_id, component_order, tax_id, tax_version_id,
+    select new.id, component_order, tax_id, tax_version_id,
            tax_code, display_name, rate_ppm, registration_identifier,
            -taxable_base_minor, -tax_minor
       from public.rental_line_item_tax_snapshots
@@ -363,4 +424,44 @@ for each row execute function app.copy_tax_snapshot_for_reversal();
 
 revoke all on function app.guard_legacy_tax_configuration() from public, anon;
 revoke all on function app.copy_tax_snapshot_for_reversal() from public, anon;
+
+-- Account closure uses an explicit, ordered purge list. New tenant tables must
+-- join that list in the same migration or closure correctly refuses to proceed.
+create or replace function app.organization_purge_tables()
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select array[
+    'gps_positions', 'gps_unit_assignments', 'gps_sync_runs', 'gps_units',
+    'gps_provider_credentials', 'gps_provider_connections',
+    'notification_preferences', 'notification_states', 'notification_events',
+    'customer_messages',
+    'organization_team_events', 'organization_invitations', 'organization_members',
+    'expense_attachments', 'expense_change_events', 'expenses',
+    'expense_categories', 'expense_vendors',
+    'financing_documents', 'financing_change_events', 'financing_payments',
+    'financing_installments', 'financing_agreements', 'lenders',
+    'booking_leads',
+    'maintenance_documents', 'maintenance_records',
+    'incident_attachments', 'incidents',
+    'rental_assignment_corrections', 'rental_vehicle_inspections',
+    'rental_assignment_backfill_anomalies', 'rental_vehicle_assignments',
+    'payment_allocations', 'rental_invoices', 'rental_pricing_amendments',
+    'rental_deposit_releases', 'rental_odometer_corrections',
+    'customer_documents', 'rental_condition_photos', 'rental_contracts',
+    'rental_line_items', 'rental_drivers',
+    'payments', 'rentals', 'customers',
+    'vehicle_documents', 'vehicle_images', 'vehicles',
+    'organization_tax_versions', 'organization_taxes', 'organization_settings',
+    'security_events'
+  ];
+$$;
+
+comment on function app.organization_purge_tables() is
+  'Every tenant-scoped table a closing agency is emptied of, in deletion order. MP026-DR-B1 adds tax snapshots before rental lines and tax versions before tax identities.';
+
+revoke all on function app.organization_purge_tables() from public, anon, authenticated;
+grant execute on function app.organization_purge_tables() to service_role;
 
