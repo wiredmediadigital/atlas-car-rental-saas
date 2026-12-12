@@ -474,3 +474,26 @@ DR-B2 status is **LOCALLY CERTIFIED / STAGING BLOCKED AND NOT AUTHORIZED**. Live
 migration, frontend or Edge deployment, production action, Marketing change or WP8
 action occurred. The implementation report is
 `Reports/PEVVY_MP026_DR_B2_CHARGE_TAX_INTEGRATION_IMPLEMENTATION_REPORT.md`.
+
+## 2026-12-12 — MP026-DR-B3 local implementation and certification
+
+Under the owner-authorized DR-B3 recovery directive, source candidate `5ca78d4`
+implements authoritative multi-tax document facts across rental presentation,
+invoice and contract snapshots, PDF render inputs, booking-lead conversion and
+historical credit-note handling. The implementation preserves the existing
+invoice-ledger settlement contract and fails closed for partial multi-tax credit
+allocation pending an approved DR-C policy.
+
+Local technical certification is **PASS**: 266/266 test files and 5,509/5,509
+tests, DR-B3 database integration 4/4, real-PostgreSQL DR-B3 concurrency 2/2,
+TypeScript PASS, ESLint 0 errors/14 warnings, touched-file formatting and
+whitespace PASS, and a guarded local staging artifact of 211 files with SHA-256
+`1c030265b106a05f8e0d1c41a8a9d5cc82707d86a32c55b46d4bce039852d27d`.
+
+Coordinated staging readiness remains **BLOCKED / NOT AUTHORIZED** pending the
+hosted migration, authenticated staging verification, browser/manual acceptance,
+and owner release decisions. MP-026 remains **CLOSED / OWNER ACCEPTED WITH
+DOCUMENTED QUALIFICATIONS**; Marketing remains **ON HOLD**, production remains
+**UNAUTHORIZED**, WP8 remains **GATED**, and DR-D remains deferred. No push,
+hosted migration, deployment or production action occurred. See
+`Reports/PEVVY_MP026_DR_B3_INTERNATIONAL_TAX_DOCUMENT_INTEGRATION_AND_CERTIFICATION_REPORT.md`.

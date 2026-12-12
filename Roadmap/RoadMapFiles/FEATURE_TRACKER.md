@@ -264,3 +264,21 @@ backward-compatible DR-B2 stop conditions. Final local evidence is 264/264 test 
 files/26 tests PASS. Staging remains separately unauthorized; Marketing is ON HOLD,
 production is UNAUTHORIZED and WP8 is GATED. DR-B2, DR-B3 and DR-D remain deferred and
 require their own owner authorization.
+
+## 2026-12-12 — MP026-DR-B3 International Tax Document Integration
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Authoritative multi-tax document facts and immutable historical snapshots | IMPLEMENTED AND LOCALLY CERTIFIED | DR-B3 migration, 4/4 database integration tests, invoice/contract PDF assertions |
+| Rental Financials, booking conversion and document presentation | IMPLEMENTED AND LOCALLY CERTIFIED | Component tests, booking conversion and canonical regression suite |
+| Full credit-note historical attribution | IMPLEMENTED AND LOCALLY CERTIFIED | Exact full-credit regression; partial multi-tax credit remains fail-closed |
+| Partial multi-tax credit allocation | BLOCKED BY OWNER DECISION | Requires an approved DR-C allocation policy |
+| Coordinated staging release | BLOCKED / NOT AUTHORIZED | Hosted migration, authenticated staging verification, browser/manual acceptance and owner release authorization remain open |
+
+Source candidate: `5ca78d4`. Local certification evidence is 266/266 test files,
+5,509/5,509 tests, DR-B3 PostgreSQL integration 4/4, DR-B3 real-PostgreSQL
+concurrency 2/2, TypeScript PASS, ESLint 0 errors/14 warnings, and guarded local
+staging artifact verification PASS. Marketing remains ON HOLD, production is
+UNAUTHORIZED, WP8 is GATED and DR-D remains deferred. No hosted migration,
+deployment or push occurred. Full evidence is in
+`Roadmap/Reports/PEVVY_MP026_DR_B3_INTERNATIONAL_TAX_DOCUMENT_INTEGRATION_AND_CERTIFICATION_REPORT.md`.

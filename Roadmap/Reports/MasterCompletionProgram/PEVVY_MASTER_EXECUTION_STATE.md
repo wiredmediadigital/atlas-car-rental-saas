@@ -469,3 +469,26 @@ term is **Optional Products**. The independent cancellation/no-show tax
 settings proposal is superseded; all three remain unimplemented and
 unauthorized.
 
+## 2026-12-12 MP-026 DR-B3 execution state
+
+The interrupted, owner-authorized DR-B3 execution was recovered without reset or
+cleanup. Local source candidate `5ca78d4` is **IMPLEMENTED AND LOCALLY CERTIFIED**.
+The candidate adds authoritative multi-tax document facts and immutable snapshots
+for rental presentation, invoices, contracts, PDFs, booking conversion and full
+credit-note attribution, while preserving invoice-ledger settlement semantics.
+
+Verified local evidence: 266/266 test files and 5,509/5,509 tests PASS; DR-B3
+database integration 4/4 PASS; real-PostgreSQL DR-B3 concurrency 2/2 PASS;
+TypeScript PASS; ESLint 0 errors/14 warnings; touched-file formatting and
+whitespace PASS; guarded local staging artifact verification PASS. Partial
+multi-tax credit allocation is deliberately fail-closed pending an approved DR-C
+policy.
+
+Coordinated staging release readiness is **BLOCKED / NOT AUTHORIZED** pending
+hosted migration, authenticated staging verification, browser/manual acceptance
+and owner release authorization. MP-026 remains **CLOSED / OWNER ACCEPTED WITH
+DOCUMENTED QUALIFICATIONS**. Marketing remains **ON HOLD**, production remains
+**UNAUTHORIZED**, WP8 remains **GATED**, and DR-D remains deferred. No push,
+hosted migration, deployment or production action occurred. See the DR-B3 report
+at `Roadmap/Reports/PEVVY_MP026_DR_B3_INTERNATIONAL_TAX_DOCUMENT_INTEGRATION_AND_CERTIFICATION_REPORT.md`.
+
