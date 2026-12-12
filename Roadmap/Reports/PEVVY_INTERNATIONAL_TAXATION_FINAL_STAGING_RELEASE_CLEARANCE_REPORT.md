@@ -1,0 +1,151 @@
+# International taxation final staging release clearance
+
+12 December 2026 • MP026-DR-B1 / DR-B2 / DR-B3
+
+**BLOCKED — OWNER DECISION OR TECHNICAL REMEDIATION REQUIRED**
+
+A replacement after a prior partial credit can balance gross money while leaving the remaining tax unattributed. The restricted UAT exception covers refusal of new partial multi-tax credits only. It does not approve this separate limitation. Hold promotion and hosted work.
+
+## Decision required
+
+Choose whether to commission DR-C allocation separately or authorize a separately scoped product rule for replacements following a partial credit, including how to present the unavailable attribution and handle existing customers. Until approved and tested, do not release. No allocation algorithm, bypass or new restriction was introduced. Final tax acceptance and production remain gated.
+
+## Repository and migration baseline
+
+- Worktree `E:\pevvy-master-integration` on `integration/master-roadmap`. Clean at preflight, 19 ahead and 0 behind. Remote staging and tracking ref both `22bffd9f0442e710d432e3f114d71da941415266`.
+- B1 `0c5a7f47b06a094f1209a4da36424bfd302bce2f`, B2 `e9ab3adad07fea920e0b16acd07eb78f212ce566`, B3 `5ca78d43fdbcbe3cc88af5ed577e75012b087123`, R1 `34315f13127aeb75d920af6f229509e626dbc636` are ancestors. Prior documentation HEAD `b13f7a4390cb3b172bdb29564643bd6409daddc3`.
+- Local source under review `2b203f9ea8c5964d8e465fb3138f86a1460952c1`. The signed-off release does not yet exist. Resolve this report's own documentation commit with `git log -1 --format=%H -- Roadmap/Reports/PEVVY_INTERNATIONAL_TAXATION_FINAL_STAGING_RELEASE_CLEARANCE_REPORT.md` and match the handoff. The commit cannot contain its own hash.
+- Marketing worktrees were excluded. MP-026 remains CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS. Marketing ON HOLD, WP8 GATED, DR-C pending, DR-D Products & Fees Catalogue deferred. No Public Optional Products or Edge deployment. Production UNAUTHORIZED.
+
+### Read-only staging checks
+
+Linked project `yeklucfthspvejlkffln`. Hosted migration list matched through `20261206100400`. The first four files were pending at preflight. The fifth was added locally during clearance. Apply in this order only after authorization.
+
+1. `20261211100000_mp026_dr_b1_international_tax_foundation.sql`
+2. `20261211110000_mp026_dr_b2_charge_tax_integration.sql`
+3. `20261211120000_mp026_dr_b3_tax_document_integration.sql`
+4. `20261212130000_mp026_dr_b3_r1_financial_integrity.sql`
+5. `20261212140000_mp026_tax_clearance.sql`
+
+GET https://quantum-lavenderblush-buffalo-97.hostingersite.com/ returned 200, HTML noindex, nofollow, noarchive and /assets/index-BEy_dtAU.js. /robots.txt returned 200 and Disallow /, which can prevent crawlers from seeing noindex. Check the new artifact policy after propagation. No hosted records were created. Hostinger configuration, deployed commit identity, backup recoverability, live schema beyond the ledger and authenticated compatibility remain unverified. Treat a staging push as a deployment trigger.
+
+## Financial corrections and preservation
+
+All database figures are synthetic minor units. Run `node --experimental-strip-types concurrency/tax-clearance.mjs` with disposable Docker PostgreSQL. The harness applies 190 baseline migrations, creates history and applies the next five. It compares complete ordered JSON rows except three newly introduced selection/default fields.
+
+| Historical fact                          |               Before |                After | Difference |
+| ---------------------------------------- | -------------------: | -------------------: | ---------: |
+| Rental net / tax / gross                 | 10000 / 1000 / 11000 | 10000 / 1000 / 11000 |          0 |
+| Rental balance due                       |                 6000 |                 6000 |          0 |
+| Invoice settled / credit settled         |             5000 / 0 |             5000 / 0 |          0 |
+| Prior credit                             |                 1100 |                 1100 |          0 |
+| Receipt / allocated from customer credit |          4000 / 1000 |          4000 / 1000 |          0 |
+| Customer credit residual from 3000       |                 2000 |                 2000 |          0 |
+| Deposit in / refund / held               |    2000 / 500 / 1500 |    2000 / 500 / 1500 |          0 |
+
+One rental, one line, one agreement, two invoice/credit documents, six payment rows, one allocation and two ledger rows compared equal. Customer residual is derived from preserved postings. The refund was an outbound deposit payment. No separate deposit-release rows, populated historical tax registration or pre-migration reversal were in this fixture. No components were fabricated. Historic stayed at 100000 ppm, with null registration, 10000 base, 1000 tax and legacy_unallocated. The immutable snapshots remained readable as JSON. Post-migration reversal evidence is separate.
+
+**Prior partial credit blocker.** Legacy 11000 gross less 1100 prior credit led to a 9900 remainder credit with zero recorded tax. Replacement gross 12000, tax 1000, settlement 5000. On a versioned single-tax 10998 invoice, the allowed 1000 partial and 9998 remainder each had zero tax and `unavailable_without_line_allocation`. Gross exhaustion cannot recover which taxable lines an earlier amount corrected. Do not infer exempt treatment or reconstruct at current rates.
+
+**Approved restriction.** A 1000 partial on 11498 multi-tax fails with the domain message “A partial multi-tax credit requires an approved tax allocation policy.” No credit row survives. Full credit remains possible for 11498 and preserves tax 1498 split 998 and 500. The existing R1 check compares against remaining creditable value. Exact attribution requires no prior issued credit and a full original amount. Full credit and void are distinct actions.
+
+## Concurrent operations
+
+Independent sessions on disposable PostgreSQL. The retained B3 tests cover ordinary posting and version changes. The clearance script starts concurrent requests with Promise.allSettled and checks committed results. It does not force every possible lock ordering. Retained payment, allocation, numbering, rental and lifecycle tests complement these cases.
+
+| Family                    | Observed evidence                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ordinary selected charges | Retained B3 test preserved both charges and components.                                                                                    |
+| Duplicate identity        | Two successful issue calls with the same key yielded one invoice for 11498. Ordinary add-charge has no equivalent request key.             |
+| Cancellation twice        | One success, one state refusal. Gross 1150, tax 150.                                                                                       |
+| Cancel versus no-show     | One transition and one state refusal. Gross 1150, tax 150. Separate no-show replacement produced the same amount.                          |
+| Tax update during posting | Retained B3 test verified a coherent version.                                                                                              |
+| Archive versus charge     | Archive won in the observed run. Rejected selection left gross 11498 and two components. A pre-archive post may instead complete at 12648. |
+| Reversal twice            | One reversal, six components across three lines, gross restored to 11498. The loser surfaced the raw uniqueness error, a UX issue.         |
+| Invoice issue twice       | One live 11498 invoice and a domain refusal.                                                                                               |
+| Replacement twice         | Original and offset 11498 each, one replacement 12648 including tax 1648. Second replacement refused.                                      |
+| Competing full credits    | One full offset, no collectible invoice and no over-credit. Second credit refused.                                                         |
+
+Taxed cancellation and no-show offsets preserve original components. Untaxed cancellation instead produced 1000 gross and zero tax. Live invoice assertions use positive remaining amounts, with zero settlement in unpaid cases. No separate customer ledger read was made after every race. Do not infer general retry safety for operations lacking request identities.
+
+## Amendment and security review
+
+Franklin's separate static follow-up examined the incoming R1 state and recommended withholding clearance. The following dispositions include implementer verification of subsequent changes. They are not a second independent sign-off on the amended candidate.
+
+| Finding                    | Disposition and limits                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Critical helper exposure   | Actual authenticated calls to app.rebuild_line_tax_snapshots and app.line_tax_ids failed with SQLSTATE 42501.                                                                                                                                                                                                                                                              |
+| Critical credit enrichment | R1 validates organization and rental before copying source facts. B3 integration attempts a foreign invoice reference. Same-agency different-rental guard inspected in SQL.                                                                                                                                                                                                |
+| Tenant scope               | R1 made tax_selection_rows invoker-scoped. The new migration also switches organization_tax_status and assert_tax_selection to invoker. A foreign owner observed zero taxes and failed validation of real foreign IDs.                                                                                                                                                     |
+| Credit gating              | Partial multi-tax request rejected atomically. Remaining-credit attribution is blocked as above.                                                                                                                                                                                                                                                                           |
+| Ordinary taxed reversal    | Original component amounts negated. Concurrent duplicate refused.                                                                                                                                                                                                                                                                                                          |
+| Purge                      | Line FK cascades snapshots. Keep the dependent table out of direct organization_id purge iteration.                                                                                                                                                                                                                                                                        |
+| Authoritative totals       | Rental detail falls back to persisted rental.tax_minor while tax facts are unavailable. Agreement summary now uses frozen gross minus tax to include extras and discounts.                                                                                                                                                                                                 |
+| Distance preview           | New reconciliation lines use rental defaults. Preview now resolves those same identities and sums per-rate rounding instead of depending on estimate rows. No new effective date rule. Archived-default behavior needs end-to-end confirmation.                                                                                                                            |
+| Amendments                 | R1 recalculates updates with stored component rates. After a change from 9.975% to 20%, repricing, checkout and extension left the amended 15000 base at 9.975% and 5%, tax 2246. Fee change reversed 1000 and its original 150 tax, then posted 2000 at revised 20% plus 5% for 500 tax. Additional selected charges create new snapshots. Prior documents remain frozen. |
+| Identity                   | Invoice JSON now includes line_item_id with UUID tie-breaker. Ordinal fallback remains for older input. Live invoice checks require source IDs.                                                                                                                                                                                                                            |
+| Label length               | Compatibility field limited to 40, preserving full names in tax snapshots.                                                                                                                                                                                                                                                                                                 |
+| Legacy callers             | Two-argument lead call adopts a sole active version or rejects multiple. Omitted selection now omits the third parameter. Legacy creation is conditional on representability.                                                                                                                                                                                              |
+| Initialization             | New rental blocks missing/error tax data. Charge, fee, no-show and conversion paths guard unresolved selections before taxable submissions. Explicit empty selection remains possible.                                                                                                                                                                                     |
+| Evidence quality           | Browser component, adapter, live hosted and independent evidence are recorded separately.                                                                                                                                                                                                                                                                                  |
+
+## Public quotation, exports and transition
+
+The request form now describes estimates as before tax. The public request does not create a taxed rental. Staff conversion resolves selected identities through rental_create_taxed with integer ppm. A missing selection cannot silently pick one of multiple active taxes. The legacy wrapper handles a sole version without rounding to basis points. Confirm the final price with the customer after staff review, particularly for distance charges and price drift. The pre-tax figure is not a tax-inclusive guarantee.
+
+The rental CSV uses stored gross, paid and balance values. The deposit_minor column is now labelled Deposit agreed alongside held funds. The CSV is not a component liability report. No broad reconciliation of every export against hosted data was performed. WP8 stays gated.
+
+Do not promise uninterrupted migration-first compatibility. Before introducing a second tax or a non-basis-point rate, retire old clients. Old forms cannot pass multiple identities, and legacy creation guards can refuse unsupported configurations. Confirm existing configuration eligibility before the window, suspend agency writes and public conversion during transition, verify the old compatible path with a synthetic legacy rental, then the new client with exact and multiple taxes. Stop if legacy behavior, version selection or permissions drift. Never treat a frontend rollback as a database rollback.
+
+## Local interaction and document evidence
+
+Offline Chromium exercised the production Add Charge form with synthetic query data. Loading blocked submission. 10.00 submitted 1000 minor units with both identities, one and none. Full authenticated local browser workflows for settings, rental lifecycle, lead, invoicing and credit were NOT RUN. No live staging fixture or write was used.
+
+Production React PDF adapters generated test bytes. Existing text extraction plus a temporary taxable replacement case passed 37/37. Windows PDF raster inspection covered representative first pages. Synthetic snapshots are separate from the PostgreSQL posting tests.
+
+| Document                    | Observed                                                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Legacy                      | GBP 285 net, 57 VAT, 342 due.                                                                                                                      |
+| Multi-tax                   | GBP 100 plus 5 and 9.98 equals 114.98.                                                                                                             |
+| Selective                   | GBP 100 taxable, 50 untaxed, 20 VAT, 170 total.                                                                                                    |
+| Taxed replacement example   | GBP 100 fee plus 20 VAT equals 120.                                                                                                                |
+| Untaxed replacement example | GBP 100 fee paid, zero VAT and due.                                                                                                                |
+| Part paid                   | GBP 342 less 100 paid leaves 242.                                                                                                                  |
+| Void                        | Historical 342 retained with VOID and Not payable.                                                                                                 |
+| Full credit                 | GBP 114.98 with 5 and 9.98 reversed.                                                                                                               |
+| Agreement                   | MAD 2400 net plus 112.50 and 224.44 equals 2736.94. Fixed the multi-tax fixture's stale legacy total and added extracted net and gross assertions. |
+
+## Candidate verification
+
+- Canonical npm run test with VITEST_MAX_THREADS=3 passed 266/266 files, 5520/5520 tests, integrity and baseline check passed. The initial run missed a worker, so it was superseded by a complete rerun. Growth from 5518 is two lead dialog cases covering loading and a quote larger than the daily portion. React act warnings in dialog tests were nonfatal.
+- Included B1 3/3, B2 4/4, B3 12/12, booking, financial lifecycle, payments, settlement, invoice/credit, authorization, tenant isolation and account closure. No skipped-file allowance added.
+- npm run test:concurrency passed 6/6 files and 28/28 tests including 2/2 B3. The additional disposable script passed separately and is outside the canonical Vitest count. Existing lifecycle races rejected void after credit and after payment.
+- TypeScript passed. Full ESLint reported zero errors and 14 warnings. Changed-file format and Git whitespace checks passed. The final lead edit also passed the focused 12/12 tests and guarded build.
+- Guarded node --env-file=.env.local scripts/build-staging.mjs passed in staging mode for yeklucfthspvejlkffln. Manifest count 211, SHA-256 `6100fcf1f31242aefbc85fb7c32de898b8a30399a392e7755a0511e9183bf16a`. The build guard checked production-reference exclusion. HTML had noindex, nofollow, noarchive, a resolved Pevvy title and robots Allow / for directive discovery. VITE_APP_NAME interpolation warnings and chunks above 600 kB warrant metadata and performance checks. Earlier hashes are superseded. Only scripts/test-baseline.json changed between this build and the final source commit.
+- Final read-only linked ledger showed exactly the five pending tails above. Staging ref was unchanged. Source is 20 ahead / 0 behind. With this documentation commit expect 21 ahead / 0 behind.
+
+## Proposed controlled release, not executed
+
+1. Resolve the prior-partial blocker and incomplete checks. Re-certify any changed source. Obtain written authorization naming exact source, documentation HEAD, expected staging SHA, project, migration list, window, permitted synthetic records and Hostinger deployment.
+2. Verify clean branch, ancestor chain, live remote via `git ls-remote origin refs/heads/staging`, linked project and `supabase migration list --linked`. Verify backup and restore authority, last good artifact for 22bffd9f0442e710d432e3f114d71da941415266, maintenance controls, Hostinger branch, build guard and automatic trigger. Abort on any drift or missing recovery target.
+3. Quiesce writes, capture financial control totals, check pending list with linked dry run and apply only the five reviewed migrations in order. Check each ledger entry, functions, overloads, grants, RLS, cascade, unauthorized calls and unchanged history before proceeding. Stop on any discrepancy.
+4. Under approved synthetic user accounts smoke-test legacy creation, selected charges, issuance, replacement, exact full credit, rejected partial, void eligibility, settlement and cross-tenant denial. Recheck live staging SHA. Confirm release source is its descendant with `git merge-base --is-ancestor 22bffd9f0442e710d432e3f114d71da941415266 2b203f9ea8c5964d8e465fb3138f86a1460952c1`. Only if the same candidate is cleared and expressly authorized, use `git push origin 2b203f9ea8c5964d8e465fb3138f86a1460952c1:refs/heads/staging` without force. Any changed candidate requires a revised plan.
+5. Watch Hostinger trigger and logs, confirm exact commit, staging build mode, project and manifest hash. Verify active HTML and hashed assets including cache refresh, noindex and robots. Compare deployed bytes to guarded output. Retest authentication and financial workflows before reopening writes.
+6. Stop on data/security drift, duplicate posting, indexing or project mismatch, stale bundle, blocked ordinary operation or failed smoke. Keep writes suspended. Preserve evidence. With separate approval restore a compatible known-good frontend or use a reviewed forward repair. Database restoration requires explicit authorization and reconciliation of intervening writes.
+7. Owner records scenario, expected/actual values, document references and PASS/FAIL for each check below, then explicitly accepts or rejects restricted staging only. No implied production approval.
+
+## Owner UAT after separate authorization
+
+Use disposable synthetic agency, customer, driver and vehicle fixtures. Use a two-decimal currency. Keep each correction scenario independent.
+
+- Settings → Taxes. Create 9.975% and 5%, verify names and registrations, edit one after issuance. Historical documents retain prior facts.
+- Rentals → New. Two days at 50 with both taxes gives 100 net, 14.98 tax, 114.98 gross. Review Financials and agreement PDF.
+- Rental → Add Charge. 10 with both adds 11.50, only 5% adds 10.50, none adds 10. Reconcile balances and deposit separately. Test extension, repricing, distance preview and reversal across a version change.
+- Rental → Cancel or No-show. Replace issued invoices. A 10 taxed fee gives 11.50, untaxed gives 10. Amend a fee and verify reversal of old tax before a fresh posting.
+- Booking requests → Convert. Compare before-tax estimate, explicit selected taxes, new rental, exact rates and authoritative totals. Verify loading and error handling.
+- Rental → Financials → Invoices. Issue, download, add a charge and replace. One collectible invoice remains with payments counted once. Inspect part-paid and voided PDFs and confirm invalid void attempts are refused.
+- Invoice → Credit note. Refuse a 10 partial on the multi-tax invoice without posting or balance changes. Full 114.98 credit restores exactly 9.98 and 5. Check historical exports, legacy attribution and repeat requests. Retest a prior single-tax partial only after blocker resolution.
+
+## Mandatory stop
+
+No push, hosted migration, frontend or Edge deployment, production access, Marketing change or WP8 activation. Await separate authorization. This report grants none.

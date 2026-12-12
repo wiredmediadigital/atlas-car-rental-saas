@@ -514,3 +514,9 @@ DR-B3 concurrency families were exercised and browser, raster-PDF, hosted
 migration, authenticated staging acceptance and owner authorization remain
 open. Staging is **BLOCKED / NOT AUTHORIZED**; no push, hosted migration,
 deployment or production action occurred.
+
+## International taxation clearance — 12 December 2026
+
+**BLOCKED** at local source 2b203f9ea8c5964d8e465fb3138f86a1460952c1. Replacing a previously partially credited invoice exhausted gross value without attributable tax. DR-C owner decision and retest required. The partial multi-tax refusal remains mandatory. Five migrations pending, no promotion or hosted change. See Roadmap/Reports/PEVVY_INTERNATIONAL_TAXATION_FINAL_STAGING_RELEASE_CLEARANCE_REPORT.md.
+
+MP-026 CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS. Marketing ON HOLD. WP8 GATED. DR-D deferred. Production UNAUTHORIZED.
