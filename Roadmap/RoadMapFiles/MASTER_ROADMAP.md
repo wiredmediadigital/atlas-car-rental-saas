@@ -497,3 +497,20 @@ DOCUMENTED QUALIFICATIONS**; Marketing remains **ON HOLD**, production remains
 **UNAUTHORIZED**, WP8 remains **GATED**, and DR-D remains deferred. No push,
 hosted migration, deployment or production action occurred. See
 `Reports/PEVVY_MP026_DR_B3_INTERNATIONAL_TAX_DOCUMENT_INTEGRATION_AND_CERTIFICATION_REPORT.md`.
+
+## 2026-12-12 — MP026-DR-B3-R1 review remediation reconciliation
+
+Source commit `34315f1` records the independent-review remediation. The final
+local gate is **PASS for the exercised scope**: 266/266 test files and
+5,518/5,518 tests, all files accounted for, DR-B3 integration 12/12, TypeScript
+PASS, ESLint PASS, and supported-file formatting/whitespace PASS. The release
+candidate hardens mutation-helper access, tenant-scopes tax reads, validates
+credit-note source boundaries, preserves historical tax facts through
+amendment/reversal paths, corrects multi-tax previews, and deletes dependent
+tax snapshots safely.
+
+Full DR-B3 certification remains **PARTIAL / BLOCKED** because only 2/10
+DR-B3 concurrency families were exercised and browser, raster-PDF, hosted
+migration, authenticated staging acceptance and owner authorization remain
+open. Staging is **BLOCKED / NOT AUTHORIZED**; no push, hosted migration,
+deployment or production action occurred.

@@ -6,7 +6,7 @@ Branch: `integration/master-roadmap`
 
 ## 1. Executive result
 
-DR-B3 local implementation and technical certification: **PASS**.
+DR-B3 local implementation and exercised-scope certification: **PASS WITH R1 REVIEW REMEDIATIONS**.
 
 Coordinated DR-B1/DR-B2/DR-B3 staging release readiness: **BLOCKED pending hosted migration, authenticated staging verification, browser/manual acceptance, and owner release authorization**.
 
@@ -30,8 +30,9 @@ This recovery continued the owner-authorized `Roadmap/Prompts/PEVVY — MP026-DR
 - Certified DR-B2 source candidate: `e9ab3adad07fea920e0b16acd07eb78f212ce566`.
 - Accepted staging baseline: `22bffd9f0442e710d432e3f114d71da941415266`.
 - Approved staging project: `yeklucfthspvejlkffln`.
-- Final source commit: `5ca78d4` (`feat: implement MP026 DR-B3 tax document integration`).
-- Before documentation, local `HEAD` was 14 commits ahead and 0 behind `origin/staging`; no remote reference was changed.
+- Initial source commit: `5ca78d4` (`feat: implement MP026 DR-B3 tax document integration`).
+- Review-remediation source commit: `34315f1` (`fix: remediate MP026 DR-B3 review findings`).
+- Before documentation, local `HEAD` was 15 commits ahead and 0 behind `origin/staging`; no remote reference was changed.
 - The final source candidate was 0 commits behind the accepted staging baseline and retained the prior local lineage.
 - The current local worktree was clean after the implementation commit and before documentation reconciliation; the final documentation commit is reported below after it is created.
 
@@ -39,14 +40,14 @@ This recovery continued the owner-authorized `Roadmap/Prompts/PEVVY — MP026-DR
 
 | Area | Result | Evidence |
 |---|---|---|
-| Exact tax identity/rate/version storage | IMPLEMENTED AND VERIFIED | Existing DR-B1/DR-B2 contract plus DR-B3 migration and 4-test integration suite |
+| Exact tax identity/rate/version storage | IMPLEMENTED AND VERIFIED | Existing DR-B1/DR-B2 contract plus DR-B3/R1 migrations and 12-test integration suite |
 | Multiple, selective, untaxed and legacy tax presentation | IMPLEMENTED AND VERIFIED locally | `rental_tax_document_facts`, snapshot assertions, invoice/contract PDF tests |
 | Rental Financials presentation | IMPLEMENTED AND VERIFIED by component tests | `FinancialOverview` tax breakdown test; live browser interaction not run |
 | Booking-lead conversion | IMPLEMENTED AND VERIFIED | 15 booking conversion tests and 27 public-booking pricing tests in canonical suite |
-| Invoice and contract snapshots | IMPLEMENTED AND VERIFIED | DR-B3 integration suite 4/4; PDF text assertions |
+| Invoice and contract snapshots | IMPLEMENTED AND VERIFIED | DR-B3 integration suite 12/12; PDF text assertions |
 | Full credit-note historical attribution | IMPLEMENTED AND VERIFIED | Exact full-credit test |
 | Partial multi-tax credit allocation | BLOCKED BY OWNER DECISION / FAIL-CLOSED | Requires an approved DR-C allocation policy |
-| Security and tenant boundary | IMPLEMENTED AND VERIFIED locally | Canonical security suite and updated definer allowlist |
+| Security and tenant boundary | IMPLEMENTED AND VERIFIED locally | Canonical security suite; private mutation helpers, invoker-scoped tax resolution, source-bound credit validation |
 | Ten required concurrency families | PARTIALLY VERIFIED | Two new real-PostgreSQL DR-B3 scenarios plus existing retained concurrency evidence; broader 10-family DR-B3 expansion remains open |
 | Browser interaction and visual PDF inspection | NOT RUN | No browser session/raster inspection was available in this execution |
 | Hosted staging migration/runtime | NOT RUN / UNAUTHORIZED | No hosted migration or deployment was authorized |
@@ -64,6 +65,14 @@ Migration `supabase/migrations/20261211120000_mp026_dr_b3_tax_document_integrati
 - The existing vehicle pricing model, distance terms and recorded estimate preserved during conversion; this repaired a regression found by the canonical suite.
 
 Source integration adds reusable tax document types, Rental Financials presentation, invoice and contract PDF breakdowns, tax-facts querying, booking conversion tax selection, and exact RPC array typing.
+
+R1 review remediation adds private access for mutation-oriented tax helpers, an
+invoker-scoped read resolver protected by tenant RLS, same-agency and same-rental
+credit-note source validation, correct single-tax partial-credit handling,
+ordinary taxed reversal support, frozen-rate amendment recalculation, stable
+invoice line identity, forty-character compatibility-label protection,
+multi-tax distance-preview arithmetic, single-tax legacy-wrapper adoption of the
+versioned definition, and declarative tax-snapshot deletion with rental lines.
 
 ## 7. Final authoritative taxation contract
 
@@ -114,13 +123,13 @@ The existing DR-B1/DR-B2 concurrency evidence remains preserved. The remaining c
 
 ## 17. Frontend and document evidence
 
-Affected renderer/UI/component tests passed in the canonical suite. The final canonical run passed `266/266` test files and `5,509/5,509` tests. No authenticated browser interaction, responsive visual acceptance, accessibility session, or rasterized PDF inspection was claimed.
+Affected renderer/UI/component tests passed in the canonical suite. The final canonical run passed `266/266` test files and `5,518/5,518` tests with the repository test-file integrity check. No authenticated browser interaction, responsive visual acceptance, accessibility session, or rasterized PDF inspection was claimed.
 
 ## 18. Canonical regression and technical certification
 
-- Canonical suite: **PASS**, 266/266 files and 5,509/5,509 tests.
-- Test-file reconciliation: **PASS**, baseline updated from 265/5,500 to 266/5,509 for intentional DR-B3 growth.
-- DR-B3 database integration: **PASS**, 4/4.
+- Canonical suite: **PASS**, 266/266 files and 5,518/5,518 tests.
+- Test-file reconciliation: **PASS**, baseline updated from 5,509 to 5,518 tests for intentional R1 regression coverage; all 266 files ran.
+- DR-B3 database integration: **PASS**, 12/12.
 - DR-B3 PostgreSQL concurrency: **PASS**, 2/2 final post-commit.
 - Affected renderer/UI/booking/security focused run: **PASS**, 50/50 on the three previously failing files; earlier affected renderer/UI run was 68/68.
 - TypeScript: **PASS**, `npx tsc -b --noEmit`.
@@ -141,9 +150,28 @@ Read-only setup checks confirmed the ignored `.env.local` names the approved sta
 
 This is a local artifact only. It is not hosted deployment evidence.
 
-## 20. Independent review
+## 20. Independent review and R1 remediation
 
-No independent reviewer was available. A structured implementer self-review covered financial source-of-truth preservation, historical attribution, security allowlisting, migration replay through the disposable harness, PDF text assertions, canonical regression, and release boundaries. It is not independent certification.
+An independent whole-branch review identified two critical and ten important
+findings. The critical findings were direct authenticated access to mutation
+helpers and cross-tenant credit-note source enrichment. Important findings
+covered partial-credit gating, taxed reversals, purge dependency handling,
+authoritative UI totals, distance-preview arithmetic, frozen amendment rates,
+stable invoice line identity, compatibility-label length, legacy-wrapper drift,
+tax-selector initialization, and certification overstatement.
+
+The R1 migration and regression additions address the critical findings and the
+exercised important findings. `tax_selection_rows` is explicitly invoker-scoped
+and remains tenant-filtered by RLS; mutation helpers remain service-only. Tax
+snapshots are deleted declaratively with their line because the snapshot table
+does not itself carry `organization_id`, so it is not placed in the catalogue
+purge list. The final focused DR-B3 suite is 12/12 and the affected security,
+booking, closure and pricing suites are green.
+
+The selector-error path and the legacy wrapper are covered by the current
+application/database behavior, but browser interaction was not run. The ten
+family concurrency requirement remains only partially exercised: this package
+adds 2/10 DR-B3-specific concurrency scenarios, not a claim of 10/10.
 
 ## 21. Coordinated release readiness
 
@@ -182,21 +210,21 @@ No production, Hostinger, Edge Function, Marketing or WP8 action is authorized b
 
 ## 24. Final Git state and handoff
 
-- Final source candidate: `5ca78d4`.
+- Final source candidate: `34315f1` (initial implementation `5ca78d4`).
 - Final documentation HEAD: the documentation commit that records this report and the dated roadmap reconciliation; its exact SHA is returned in the final handoff.
 - Branch: `integration/master-roadmap`.
 - Remote: no push occurred; no hosted migration or deployment occurred.
 - Marketing worktrees were not modified.
 - Production was not accessed.
 - WP8 was not activated.
-- New migration: `supabase/migrations/20261211120000_mp026_dr_b3_tax_document_integration.sql`.
-- New DB integration test: `supabase/tests/mp026-dr-b3-tax-document-integration.test.ts`.
+- New migrations: `supabase/migrations/20261211120000_mp026_dr_b3_tax_document_integration.sql` and `supabase/migrations/20261212130000_mp026_dr_b3_r1_financial_integrity.sql`.
+- New/expanded DB integration test: `supabase/tests/mp026-dr-b3-tax-document-integration.test.ts`.
 - New concurrency test: `concurrency/mp026-dr-b3-tax-document.concurrency.test.ts`.
 
 ## 25. Final verdict
 
-**Local DR-B3 implementation: PASS.**<br>
-**Local technical certification: PASS.**<br>
+**Local DR-B3 implementation: PASS WITH R1 REVIEW REMEDIATIONS FOR EXERCISED SCOPE.**<br>
+**Full DR-B3 certification: PARTIAL / BLOCKED pending the unexecuted browser, raster, hosted and broader concurrency gates.**<br>
 **Coordinated staging release readiness: BLOCKED pending hosted/runtime/manual gates and owner decisions.**
 
 Recommended next directive: owner review of this report, then a staging-only migration/runtime/UAT directive that explicitly resolves the partial multi-tax credit policy and authorizes hosted actions.

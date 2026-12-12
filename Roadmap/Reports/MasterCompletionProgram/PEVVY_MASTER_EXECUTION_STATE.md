@@ -492,3 +492,19 @@ DOCUMENTED QUALIFICATIONS**. Marketing remains **ON HOLD**, production remains
 hosted migration, deployment or production action occurred. See the DR-B3 report
 at `Roadmap/Reports/PEVVY_MP026_DR_B3_INTERNATIONAL_TAX_DOCUMENT_INTEGRATION_AND_CERTIFICATION_REPORT.md`.
 
+## 2026-12-12 MP-026 DR-B3-R1 review remediation state
+
+Independent review findings were remediated in source commit `34315f1`. The
+complete local gate is **PASS for the exercised scope**: 266/266 test files and
+5,518/5,518 tests, all files accounted for, DR-B3 integration 12/12, TypeScript
+PASS, ESLint PASS, and supported-file formatting/whitespace PASS. Mutation
+helpers remain private, tax selection reads are invoker-scoped under tenant RLS,
+credit-note source boundaries are enforced, and tax snapshots are removed
+declaratively with their rental lines.
+
+Full DR-B3 certification remains **PARTIAL / BLOCKED**. Only 2/10 DR-B3
+concurrency families were exercised; browser, raster-PDF, hosted migration,
+authenticated staging acceptance and owner release authorization remain open.
+Staging is **BLOCKED / NOT AUTHORIZED**. No push, hosted migration, deployment
+or production action occurred. The detailed evidence is in the DR-B3 report.
+
