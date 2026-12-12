@@ -41,12 +41,11 @@ export interface World {
   stop(): Promise<void>
 }
 
-export async function startWorld(): Promise<World> {
+export async function startWorld(files = migrationFiles()): Promise<World> {
   const db: DisposablePostgres = await startDisposablePostgres({ label: 'concurrency' })
   const sessions: Session[] = []
 
   try {
-    const files = migrationFiles()
     const migrationsApplied = await replayMigrations(db.containerName, { files })
 
     const open = async (): Promise<Session> => {

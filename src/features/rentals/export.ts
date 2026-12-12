@@ -67,7 +67,7 @@ const HEADERS = [
   'Total',
   'Paid',
   'Balance due',
-  'Deposit taken',
+  'Deposit agreed',
   'Deposit held',
   'Payment status',
   'Contract status',

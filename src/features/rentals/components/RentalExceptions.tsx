@@ -86,7 +86,7 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
   })()
 
   const submitNoShow = async () => {
-    if (feeUnreadable) return
+    if (feeUnreadable || (feeMinor > 0 && taxIds === null)) return
     try {
       await noShow.mutateAsync({
         feeMinor: feeMinor ?? 0,
@@ -173,7 +173,7 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
               </Button>
               <Button
                 onClick={() => void submitNoShow()}
-                disabled={feeUnreadable}
+                disabled={feeUnreadable || (feeMinor > 0 && taxIds === null)}
                 isLoading={noShow.isPending}
               >
                 Record

@@ -514,6 +514,10 @@ export function RentalNewPage() {
   }
 
   const submit = async (confirm: boolean) => {
+    if (!taxesQuery.data || taxesQuery.isError) {
+      toast.error('Check the agency tax configuration')
+      return
+    }
     if (!startsAt || !endsAt || !vehicle || !renter || !primaryDriver) return
 
     /*

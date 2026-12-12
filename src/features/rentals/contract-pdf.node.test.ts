@@ -247,6 +247,8 @@ describe('the contract PDF', () => {
     const priced = snapshot({
       pricing: {
         ...snapshot().pricing,
+        tax_minor: 33_694,
+        total_minor: 273_694,
         tax_document: {
           tax_treatment: 'multiple',
           allocation_available: true,
@@ -274,6 +276,9 @@ describe('the contract PDF', () => {
     expect(text).toContain('QST(9.975%)')
     expect(text).toContain('112.50')
     expect(text).toContain('224.44')
+    expect(text).toContain('Netchargesafterdiscounts')
+    expect(text).toContain('2,400.00')
+    expect(text).toContain('2,736.94')
   }, 30_000)
 
   it('prints the agency wording and nothing invented', () => {

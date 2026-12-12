@@ -35,6 +35,7 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
   const [error, setError] = useState<string | null>(null)
 
   const submit = () => {
+    if (taxIds === null) return
     const trimmed = description.trim()
     if (trimmed === '') {
       setError('Say what this charge is for.')
@@ -106,6 +107,7 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
           size="sm"
           leadingIcon={<Plus />}
           onClick={submit}
+          disabled={taxIds === null}
           isLoading={isPending}
         >
           Add charge

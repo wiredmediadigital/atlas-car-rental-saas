@@ -75,6 +75,7 @@ export function ConvertLeadDialog({
   const projectedTotal = (currentRate ?? lead.dailyRateMinor) * lead.billableDays
 
   async function convert() {
+    if (taxIds === null) return
     setError(null)
     setIsConverting(true)
     try {
@@ -84,10 +85,7 @@ export function ConvertLeadDialog({
         email,
         phone,
       }
-      const result =
-        taxIds === null
-          ? await convertLead(lead.id, overrides)
-          : await convertLead(lead.id, overrides, taxIds)
+      const result = await convertLead(lead.id, overrides, taxIds)
       onConverted(result)
     } catch (caught) {
       /*
@@ -117,7 +115,7 @@ export function ConvertLeadDialog({
               isLoading={isConverting}
               /* A second press would be a second rental, and the car can only
                  be let once. The database locks the lead as well. */
-              disabled={isConverting}
+              disabled={isConverting || taxIds === null}
             >
               Create customer and rental
             </Button>
@@ -132,16 +130,20 @@ export function ConvertLeadDialog({
               <p className="font-medium">{DRIFT_LABEL}</p>
               <p className="text-[0.8125rem]">
                 Quoted {formatMoney(lead.dailyRateMinor, lead.currency)} per day, now{' '}
-                {formatMoney(currentRate, lead.currency)}. The rental will be created at
-                today&rsquo;s rate: {formatMoney(projectedTotal, lead.currency)} for{' '}
-                {lead.billableDays} days. The renter was told{' '}
+                {formatMoney(currentRate, lead.currency)}. The daily portion at today&rsquo;s rate
+                is {formatMoney(projectedTotal, lead.currency)} before tax for {lead.billableDays}{' '}
+                days. The original estimate before tax was{' '}
                 {formatMoney(lead.quotedTotalMinor, lead.currency)}.
               </p>
             </Alert>
           ) : (
             <p className="text-ink-muted text-sm">
-              {formatMoney(projectedTotal, lead.currency)} for {lead.billableDays} days, the same as
-              quoted.
+              {formatMoney(projectedTotal, lead.currency)} before tax for {lead.billableDays} days,
+              {projectedTotal === lead.quotedTotalMinor
+                ? 'the same as quoted.'
+                : 'using the daily rate alone. The original estimate before tax was ' +
+                  formatMoney(lead.quotedTotalMinor, lead.currency) +
+                  '.'}
             </p>
           )}
 

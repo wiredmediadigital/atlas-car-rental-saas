@@ -285,12 +285,13 @@ export function RentalDetailPage() {
         lines,
         rental?.currency ?? organization.default_currency,
         rental?.tax_rate_bps ?? 0,
-        taxFactsQuery.data,
+        taxFactsQuery.data ?? { total_tax_minor: rental?.tax_minor ?? 0 },
       ),
     [
       lines,
       rental?.currency,
       rental?.tax_rate_bps,
+      rental?.tax_minor,
       organization.default_currency,
       taxFactsQuery.data,
     ],
@@ -362,6 +363,10 @@ export function RentalDetailPage() {
 
   const confirmCancel = async () => {
     const feeMinor = parseKeptAmount(cancelFee, currency)
+    if (feeMinor && cancelTaxIds === null) {
+      toast.error('Wait for taxes to load')
+      return
+    }
     if (feeMinor === null) {
       toast.error('Could not cancel this', 'Enter the amount you are keeping, or leave it empty.')
       return
@@ -409,6 +414,10 @@ export function RentalDetailPage() {
 
   const confirmFee = async () => {
     const feeMinor = parseKeptAmount(feeDraft, currency)
+    if (feeMinor && feeTaxIds === null) {
+      toast.error('Wait for taxes to load')
+      return
+    }
     if (feeMinor === null) {
       toast.error('Could not save that', 'Enter the amount you are keeping, or leave it empty.')
       return

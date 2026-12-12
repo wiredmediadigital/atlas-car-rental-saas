@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     marginBottom: 16,
   },
-  agencyName: { fontSize: 15, fontFamily: 'Helvetica-Bold', letterSpacing: -0.3 },
+  agencyName: { marginBottom: 5, fontSize: 15, fontFamily: 'Helvetica-Bold', letterSpacing: -0.3 },
   agencyLine: { fontSize: 8, color: muted },
   documentTitle: {
     fontSize: 8,
@@ -466,15 +466,9 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
 
         <View style={styles.totals}>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Rental</Text>
-            <Text style={styles.totalValue}>{cash(pricing.subtotal_minor)}</Text>
+            <Text style={styles.totalLabel}>Net charges after discounts</Text>
+            <Text style={styles.totalValue}>{cash(pricing.total_minor - pricing.tax_minor)}</Text>
           </View>
-          {pricing.discount_minor > 0 ? (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Discount</Text>
-              <Text style={styles.totalValue}>−{cash(pricing.discount_minor)}</Text>
-            </View>
-          ) : null}
           {pricing.tax_rate_bps > 0 && contractTaxRows(pricing).length === 0 ? (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>

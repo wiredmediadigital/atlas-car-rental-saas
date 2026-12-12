@@ -188,7 +188,7 @@ export async function convertLead(
   const { data, error } = await getSupabaseClient().rpc('convert_booking_lead', {
     p_lead_id: leadId,
     p_customer_overrides: overrides as never,
-    p_base_tax_ids: taxIds === undefined ? null : [...(taxIds ?? [])],
+    ...(taxIds === undefined ? {} : { p_base_tax_ids: [...(taxIds ?? [])] }),
   })
 
   if (error) throw toAppError(error)

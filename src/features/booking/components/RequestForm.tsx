@@ -149,7 +149,7 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
             <dd>{readable}</dd>
           </div>
           <div className="flex gap-2">
-            <dt className="text-ink-muted">Estimate</dt>
+            <dt className="text-ink-muted">Estimate before tax</dt>
             <dd>{total}</dd>
           </div>
         </dl>
@@ -186,7 +186,7 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
       <div className="space-y-1">
         <h2 className="text-lg font-semibold">Request {name}</h2>
         <p className="text-ink-muted text-sm">
-          {readable} · {total} estimated
+          {readable} · {total} estimated before tax
         </p>
       </div>
 
@@ -254,7 +254,7 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
             <dd>{formatMoney(distanceCharge, vehicle.currency)}</dd>
           </div>
           <div className="flex justify-between gap-4 font-medium">
-            <dt>Estimated total</dt>
+            <dt>Estimated total before tax</dt>
             <dd>
               {formatMoney(
                 vehicle.dailyRateMinor * vehicle.billableDays + distanceCharge,

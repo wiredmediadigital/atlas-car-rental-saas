@@ -46,7 +46,7 @@ function renderDialog(onConverted = vi.fn(), lead: Lead = LEAD) {
 beforeEach(() => {
   convertLead.mockReset()
   fetchCurrentDailyRate.mockReset()
-  useOrganizationTaxes.mockReturnValue({ data: [], isLoading: true, isError: false })
+  useOrganizationTaxes.mockReturnValue({ data: [], isLoading: false, isError: false })
   convertLead.mockResolvedValue({ customerId: 'cus-1', rentalId: 'rental-1' })
   fetchCurrentDailyRate.mockResolvedValue({ dailyRateMinor: 4500, currency: 'EUR' })
 })
@@ -67,6 +67,11 @@ describe('the price', () => {
     expect(warning.textContent).toMatch(/180[.,]00/) // what the renter was told
   })
 
+  it('distinguishes the daily portion from a larger original estimate', () => {
+    renderDialog(vi.fn(), { ...LEAD, quotedTotalMinor: 21000 })
+    expect(screen.queryByText(/the same as quoted/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/daily rate alone/i).textContent).toMatch(/210[.,]00/)
+  })
   it('says nothing special when the rate has not moved', async () => {
     renderDialog()
     await waitFor(() => expect(fetchCurrentDailyRate).toHaveBeenCalled())
@@ -103,8 +108,15 @@ describe('the customer it will create', () => {
       expect(convertLead).toHaveBeenCalledWith(
         'lead-1',
         expect.objectContaining({ first_name: 'Grace', last_name: 'Hopper-Murray' }),
+        [],
       ),
     )
+  })
+
+  it('blocks conversion until agency taxes load', () => {
+    useOrganizationTaxes.mockReturnValue({ data: undefined, isLoading: true, isError: false })
+    renderDialog()
+    expect(screen.getByRole('button', { name: /create customer and rental/i })).toBeDisabled()
   })
 
   it('shows what the renter wrote', () => {
