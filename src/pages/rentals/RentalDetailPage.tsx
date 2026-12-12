@@ -102,6 +102,7 @@ import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import { EMPTY_DEPOSIT_POSITION, refundRoute } from '@/features/rentals/deposits'
 import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
+import { useRentalTaxDocumentFacts } from '@/features/taxes/queries'
 
 /**
  * One rental contract, and everything the desk does to it.
@@ -113,6 +114,7 @@ import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionCon
  */
 export function RentalDetailPage() {
   const { rentalId } = useParams<{ rentalId: string }>()
+  const taxFactsQuery = useRentalTaxDocumentFacts(rentalId)
   const organization = useOrganization()
   const distanceUnit = useDistanceUnit()
   const navigate = useNavigate()
@@ -524,6 +526,7 @@ export function RentalDetailPage() {
         depositHeldMinor={rental.deposit_held_minor}
         depositAppliedMinor={depositPosition.applied_minor}
         canViewCosts={canViewExpenses}
+        taxFacts={taxFactsQuery.data}
       />
 
       {next && !state(next).available ? (
@@ -773,6 +776,7 @@ export function RentalDetailPage() {
                       unitAmountMinor: line.unitAmountMinor,
                       amountMinor: line.amountMinor,
                       isTaxable: line.isTaxable,
+                      taxIds: line.taxIds ?? [],
                       sortOrder: lines.length,
                     })
                   }

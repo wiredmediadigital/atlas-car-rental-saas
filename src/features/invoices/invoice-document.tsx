@@ -5,10 +5,13 @@ import { formatMoney } from '@/lib/money/money'
 
 import { describeChargeLine } from '../rentals/charge-description'
 import { CHARGE_KIND_LABELS, formatTaxRate } from '../rentals/pricing'
+import { formatTaxRatePpm } from '../taxes/precision'
 import {
   chargeLines,
   formatAddress,
   isReversal,
+  type TaxComponentSnapshot,
+  type TaxDocumentSnapshot,
   type CreditNoteSnapshot,
   type InvoiceSnapshot,
 } from './snapshot'
@@ -155,6 +158,7 @@ const styles = StyleSheet.create({
   grandValue: { fontSize: 9.5, fontFamily: 'Helvetica-Bold' },
 
   note: { fontSize: 7.5, color: muted, marginTop: 10 },
+  taxNote: { fontSize: 7.5, color: muted, marginTop: 2, width: 230, textAlign: 'right' },
   footer: {
     position: 'absolute',
     bottom: 28,
@@ -194,6 +198,30 @@ function Rows({ entries }: { entries: ReadonlyArray<readonly [string, string]> }
 function kindLabel(kind: string): string {
   const labels = CHARGE_KIND_LABELS as Readonly<Record<string, string>>
   return labels[kind] ?? kind.replace(/_/g, ' ')
+}
+
+function documentTaxRows(document: TaxDocumentSnapshot | null | undefined): TaxComponentSnapshot[] {
+  if (!document) return []
+  return [
+    ...(document.legacy ? [document.legacy] : []),
+    ...(Array.isArray(document.components) ? document.components : []),
+  ]
+}
+
+function taxRowLabel(component: TaxComponentSnapshot): string {
+  const name = component.display_name?.trim() || component.tax_code?.trim() || 'Tax'
+  const rate =
+    typeof component.rate_ppm === 'number' ? ` (${formatTaxRatePpm(component.rate_ppm)})` : ''
+  const registration = component.registration_identifier?.trim()
+    ? ` · ${component.registration_identifier.trim()}`
+    : ''
+  return `${name}${rate}${registration}`
+}
+
+function taxBaseLabel(component: TaxComponentSnapshot, currency: string): string {
+  return typeof component.taxable_base_minor === 'number'
+    ? ` · taxable base ${formatMoney(component.taxable_base_minor, currency)}`
+    : ''
 }
 
 /**
@@ -304,6 +332,9 @@ export function InvoiceDocument({
     ? lines.reduce((sum, line) => (line.is_taxable === false ? sum + line.amount_minor : sum), 0)
     : 0
   const subtotalLabel = hasUntaxedCharges ? 'Taxable subtotal' : 'Subtotal'
+  const taxDocument = snapshot.tax_document
+  const taxRows = documentTaxRows(taxDocument)
+  const hasDetailedTaxRows = taxRows.length > 0
 
   const vehicleLine = [vehicle.make, vehicle.model, vehicle.model_year]
     .filter((part) => part !== null && part !== undefined && part !== '')
@@ -409,15 +440,45 @@ export function InvoiceDocument({
               <Text style={styles.totalValue}>{money(-Math.abs(totals.discount_minor))}</Text>
             </View>
           ) : null}
-          <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>
-              {totals.tax_label ?? 'Tax'}
-              {typeof totals.tax_rate_bps === 'number' && totals.tax_rate_bps > 0
-                ? ` (${formatTaxRate(totals.tax_rate_bps)})`
-                : ''}
+          {hasDetailedTaxRows ? (
+            taxRows.map((component, index) => (
+              <View
+                style={styles.totalRow}
+                key={`${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
+              >
+                <Text style={styles.totalLabel}>
+                  {taxRowLabel(component)}
+                  {component.tax_code === 'legacy' ? ' · line allocation unavailable' : ''}
+                </Text>
+                <Text style={styles.totalValue}>{money(component.tax_minor)}</Text>
+              </View>
+            ))
+          ) : (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>
+                {totals.tax_label ?? 'Tax'}
+                {typeof totals.tax_rate_bps === 'number' && totals.tax_rate_bps > 0
+                  ? ` (${formatTaxRate(totals.tax_rate_bps)})`
+                  : ''}
+              </Text>
+              <Text style={styles.totalValue}>{money(totals.tax_minor)}</Text>
+            </View>
+          )}
+          {taxRows.map((component, index) => (
+            <Text
+              style={styles.taxNote}
+              key={`base-${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
+            >
+              {taxRowLabel(component)}
+              {taxBaseLabel(component, currency)}
             </Text>
-            <Text style={styles.totalValue}>{money(totals.tax_minor)}</Text>
-          </View>
+          ))}
+          {taxDocument?.tax_treatment === 'legacy_unallocated' ||
+          taxDocument?.tax_treatment === 'mixed' ? (
+            <Text style={styles.taxNote}>
+              Historical line-level tax allocation was not recorded for the legacy portion.
+            </Text>
+          ) : null}
 
           <View style={styles.grandRow}>
             <Text style={styles.grandLabel}>Total</Text>
@@ -488,6 +549,8 @@ export function CreditNoteDocument({
   const currency = (invoice.totals?.currency ?? 'USD').toUpperCase()
   const amount = snapshot.amount_minor ?? 0
   const zone: DateDisplayOptions = { locale, timeZone: agency.time_zone || 'UTC' }
+  const creditTax = snapshot.credit_tax_document
+  const creditedTaxRows = documentTaxRows(creditTax?.tax_document)
 
   return (
     <Document title={`Credit note ${documentNumber}`} author={agency.name ?? undefined}>
@@ -528,6 +591,30 @@ export function CreditNoteDocument({
             <Text style={styles.grandValue}>{formatMoney(amount, currency)}</Text>
           </View>
         </View>
+
+        {creditTax?.tax_attribution === 'full_document_snapshot' && creditedTaxRows.length > 0 ? (
+          <>
+            <Text style={styles.sectionHeading}>TAX FACTS REVERSED</Text>
+            <View style={styles.panel}>
+              {creditedTaxRows.map((component, index) => (
+                <View
+                  style={styles.row}
+                  key={`${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
+                >
+                  <Text style={styles.rowLabel}>{taxRowLabel(component)}</Text>
+                  <Text style={styles.rowValue}>
+                    {formatMoney(component.tax_minor ?? 0, currency)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </>
+        ) : creditTax?.tax_attribution === 'unavailable_without_line_allocation' ? (
+          <Text style={styles.note}>
+            Tax component attribution is unavailable for this partial credit. No current tax
+            settings were used.
+          </Text>
+        ) : null}
 
         <Text style={styles.note}>
           This credit note reduces the invoice named above. That invoice is unchanged and remains

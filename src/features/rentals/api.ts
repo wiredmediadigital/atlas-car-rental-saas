@@ -738,7 +738,7 @@ export async function createRental(input: CreateRentalInput): Promise<Rental> {
     p_starts_at: input.startsAt,
     p_ends_at: input.endsAt,
     p_billable_days: input.billableDays,
-    p_base_tax_ids: input.baseTaxIds,
+    p_base_tax_ids: [...input.baseTaxIds],
     p_additional_driver_ids: input.additionalDriverIds.filter((id) => id !== input.primaryDriverId),
     p_pickup_location: input.pickupLocation,
     p_return_location: input.returnLocation,
@@ -894,7 +894,7 @@ export async function cancelRental(rentalId: string, input: CancelRentalInput): 
     p_rental_id: rentalId,
     p_reason: input.reason,
     p_fee_minor: input.feeMinor,
-    p_tax_ids: input.taxIds,
+    p_tax_ids: [...input.taxIds],
   })
   if (error) throw toAppError(error)
   return firstRow(data)
@@ -914,7 +914,7 @@ export async function setCancellationFee(
   const { data, error } = await getSupabaseClient().rpc('rental_set_cancellation_fee_taxed', {
     p_rental_id: rentalId,
     p_fee_minor: feeMinor,
-    p_tax_ids: taxIds,
+    p_tax_ids: [...taxIds],
   })
   if (error) throw toAppError(error)
   return firstRow(data)
@@ -1036,7 +1036,7 @@ export async function addCharge(input: AddChargeInput): Promise<RentalLineItem> 
     p_quantity: input.quantity,
     p_unit_amount_minor: input.unitAmountMinor,
     p_is_taxable: input.isTaxable,
-    p_tax_ids: input.taxIds,
+    p_tax_ids: [...input.taxIds],
     p_sort_order: input.sortOrder,
   })
 
@@ -1311,7 +1311,7 @@ export async function recordNoShow(
     p_rental_id: rentalId,
     p_fee_minor: feeMinor,
     p_reason: reason,
-    p_tax_ids: taxIds,
+    p_tax_ids: [...taxIds],
   })
   if (error) throw toAppError(error)
   return firstRow(data)

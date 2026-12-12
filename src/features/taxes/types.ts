@@ -13,3 +13,24 @@ export interface TaxConfigurationRow {
   legacy_compatible: boolean
   transaction_block_reason: string | null
 }
+
+export interface TaxDocumentFactComponent {
+  tax_id: string | null
+  tax_version_id: string | null
+  tax_code: string | null
+  display_name: string | null
+  rate_ppm: number | null
+  registration_identifier: string | null
+  taxable_base_minor: number | null
+  tax_minor: number | null
+}
+
+export interface TaxDocumentFacts {
+  document_version: number
+  contract: string
+  tax_treatment: string
+  allocation_available: boolean
+  legacy: TaxDocumentFactComponent | null
+  components: TaxDocumentFactComponent[]
+  total_tax_minor: number
+}

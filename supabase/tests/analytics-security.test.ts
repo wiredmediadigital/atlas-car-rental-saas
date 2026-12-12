@@ -321,6 +321,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_settle_deposit_release',
       'rental_substitute_vehicle',
       'rental_swap_vehicle',
+      'rental_tax_document_facts',
       'rental_void_payment',
       'resend_team_invitation',
       'revoke_team_invitation',

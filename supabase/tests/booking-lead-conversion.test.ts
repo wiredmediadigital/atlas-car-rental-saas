@@ -32,13 +32,18 @@ function convert(
   lead: string = leadId,
   overrides: Record<string, unknown> | null = null,
   claims: { aal?: 'aal1' | 'aal2' } = {},
+  taxIds: string[] | null = null,
 ): Promise<Converted[]> {
   return db.asUser(
     userId,
     (session) =>
       session.sql<Converted>(
-        `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb))`,
-        [lead, overrides === null ? null : JSON.stringify(overrides)],
+        taxIds === null
+          ? `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb))`
+          : `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb), $3::uuid[])`,
+        taxIds === null
+          ? [lead, overrides === null ? null : JSON.stringify(overrides)]
+          : [lead, overrides === null ? null : JSON.stringify(overrides), taxIds],
       ),
     claims,
   )
@@ -247,6 +252,45 @@ describe('the price at conversion', () => {
 })
 
 describe('what conversion refuses', () => {
+  it('requires and preserves explicit tax identities for a multi-tax agency', async () => {
+    const [vat] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'vat', 'VAT', 99750, 'VAT-CONVERT') as id`,
+        [organizationId],
+      ),
+    )
+    const [local] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'local', 'Local tax', 50000, 'LOCAL-CONVERT') as id`,
+        [organizationId],
+      ),
+    )
+
+    await db.expectRejection(() => convert(), /multiple active taxes|select the applicable taxes/i)
+    expect(await rentalsFor()).toHaveLength(0)
+
+    const [result] = await convert(staffId, leadId, null, {}, [vat!.id, local!.id])
+    const [rental] = await db.sql<{
+      tax_contract_v2: boolean
+      tax_minor: string | number
+      total_minor: string | number
+    }>(`select tax_contract_v2, tax_minor, total_minor from public.rentals where id = $1`, [
+      result!.rental_id,
+    ])
+    expect(rental).toMatchObject({ tax_contract_v2: true, tax_minor: 2696, total_minor: 20696 })
+    const components = await db.sql<{ registration_identifier: string; tax_minor: number }>(
+      `select registration_identifier, tax_minor
+         from public.rental_line_item_tax_snapshots s
+         join public.rental_line_items l on l.id = s.rental_line_item_id
+        where l.rental_id = $1 order by component_order`,
+      [result!.rental_id],
+    )
+    expect(components).toEqual([
+      { registration_identifier: 'VAT-CONVERT', tax_minor: 1796 },
+      { registration_identifier: 'LOCAL-CONVERT', tax_minor: 900 },
+    ])
+  })
+
   it('refuses a lead that is already converted', async () => {
     await convert()
     await db.expectRejection(() => convert(), /already/i)

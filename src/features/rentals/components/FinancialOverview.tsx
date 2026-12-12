@@ -1,4 +1,6 @@
 import { useRentalExpenseSummary } from '@/features/expenses/queries'
+import { formatTaxRatePpm } from '@/features/taxes/precision'
+import type { TaxDocumentFacts, TaxDocumentFactComponent } from '@/features/taxes/types'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
 
@@ -18,6 +20,8 @@ export interface FinancialOverviewProps {
   depositAppliedMinor?: number
   /** Agency costs are shown only to staff allowed to see what the hire cost. */
   canViewCosts: boolean
+  /** Authoritative tax facts; never recomputed from the rental total here. */
+  taxFacts?: TaxDocumentFacts | null
 }
 
 interface Figure {
@@ -56,6 +60,7 @@ export function FinancialOverview({
   depositHeldMinor,
   depositAppliedMinor = 0,
   canViewCosts,
+  taxFacts,
 }: FinancialOverviewProps) {
   const costs = useRentalExpenseSummary(canViewCosts ? rentalId : undefined)
   const cash = (minor: number) => formatMoney(minor, currency, { locale })
@@ -144,34 +149,77 @@ export function FinancialOverview({
     })
   }
 
+  const taxRows: TaxDocumentFactComponent[] = [
+    ...(taxFacts?.legacy ? [taxFacts.legacy] : []),
+    ...(taxFacts?.components ?? []),
+  ]
+
   return (
-    <dl
-      className={cn(
-        'border-line bg-surface grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border p-4',
-        'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7',
-      )}
-    >
-      {figures.map((figure) => (
-        <div key={figure.label} className="min-w-0">
-          <dt className="text-ink-subtle text-[0.6875rem] tracking-wide uppercase">
-            {figure.label}
-          </dt>
-          <dd
-            data-numeric=""
-            className={cn(
-              'mt-1 truncate text-[1.0625rem] font-semibold',
-              figure.tone === 'critical' && 'text-critical-700',
-              figure.tone === 'positive' && 'text-positive-700',
-              !figure.tone && 'text-ink',
-            )}
-          >
-            {figure.isLoading ? '—' : figure.value}
-          </dd>
-          {figure.hint ? (
-            <p className="text-ink-subtle mt-0.5 truncate text-[0.6875rem]">{figure.hint}</p>
+    <>
+      <dl
+        className={cn(
+          'border-line bg-surface grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border p-4',
+          'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7',
+        )}
+      >
+        {figures.map((figure) => (
+          <div key={figure.label} className="min-w-0">
+            <dt className="text-ink-subtle text-[0.6875rem] tracking-wide uppercase">
+              {figure.label}
+            </dt>
+            <dd
+              data-numeric=""
+              className={cn(
+                'mt-1 truncate text-[1.0625rem] font-semibold',
+                figure.tone === 'critical' && 'text-critical-700',
+                figure.tone === 'positive' && 'text-positive-700',
+                !figure.tone && 'text-ink',
+              )}
+            >
+              {figure.isLoading ? '—' : figure.value}
+            </dd>
+            {figure.hint ? (
+              <p className="text-ink-subtle mt-0.5 truncate text-[0.6875rem]">{figure.hint}</p>
+            ) : null}
+          </div>
+        ))}
+      </dl>
+      {taxFacts && taxRows.length > 0 ? (
+        <section
+          className="border-line bg-surface rounded-lg border p-4"
+          aria-label="Tax breakdown"
+        >
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h3 className="text-ink text-sm font-semibold">Tax breakdown</h3>
+            <span className="text-ink-subtle text-xs">Authoritative recorded facts</span>
+          </div>
+          <div className="space-y-2">
+            {taxRows.map((row, index) => (
+              <div
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-sm"
+                key={`${row.tax_version_id ?? row.tax_code ?? 'tax'}-${index}`}
+              >
+                <span className="min-w-0 truncate">
+                  {row.display_name ?? row.tax_code ?? 'Tax'}
+                  {typeof row.rate_ppm === 'number' ? ` (${formatTaxRatePpm(row.rate_ppm)})` : ''}
+                  {row.tax_code === 'legacy' ? ' · line allocation unavailable' : ''}
+                </span>
+                <span className="text-ink-subtle whitespace-nowrap">
+                  base {cash(row.taxable_base_minor ?? 0)}
+                </span>
+                <span data-numeric="" className="text-ink whitespace-nowrap">
+                  {cash(row.tax_minor ?? 0)}
+                </span>
+              </div>
+            ))}
+          </div>
+          {taxFacts.tax_treatment === 'legacy_unallocated' || taxFacts.tax_treatment === 'mixed' ? (
+            <p className="text-ink-subtle mt-3 text-xs">
+              Historical line-level tax allocation was not recorded for the legacy portion.
+            </p>
           ) : null}
-        </div>
-      ))}
-    </dl>
+        </section>
+      ) : null}
+    </>
   )
 }

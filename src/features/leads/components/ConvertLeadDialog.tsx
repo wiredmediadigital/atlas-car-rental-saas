@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { Alert, Button, Dialog, DialogContent, Field, Input } from '@/components/ui'
+import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { formatMoney } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
@@ -49,6 +50,7 @@ export function ConvertLeadDialog({
   const [lastName, setLastName] = useState(parsed.last)
   const [email, setEmail] = useState(lead.email)
   const [phone, setPhone] = useState(lead.phone ?? '')
+  const [taxIds, setTaxIds] = useState<readonly string[] | null>(null)
 
   const [currentRate, setCurrentRate] = useState<number | null>(null)
   const [isConverting, setIsConverting] = useState(false)
@@ -76,12 +78,16 @@ export function ConvertLeadDialog({
     setError(null)
     setIsConverting(true)
     try {
-      const result = await convertLead(lead.id, {
+      const overrides = {
         first_name: firstName,
         last_name: lastName,
         email,
         phone,
-      })
+      }
+      const result =
+        taxIds === null
+          ? await convertLead(lead.id, overrides)
+          : await convertLead(lead.id, overrides, taxIds)
       onConverted(result)
     } catch (caught) {
       /*
@@ -160,6 +166,13 @@ export function ConvertLeadDialog({
               <Input type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
             </Field>
           </div>
+
+          <TaxSelectionControl
+            selectedTaxIds={taxIds}
+            onChange={setTaxIds}
+            label="Base rental taxes"
+            hint="For agencies with multiple active taxes, choose the tax identities that apply to this booking request."
+          />
 
           {lead.note === null ? null : (
             <div className="border-line bg-surface-muted rounded-md border px-4 py-3">

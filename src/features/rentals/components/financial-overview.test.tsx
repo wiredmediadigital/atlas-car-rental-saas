@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { FinancialOverview, type FinancialOverviewProps } from './FinancialOverview'
 import { RentalTabs, isRentalTab } from './RentalTabs'
+import type { TaxDocumentFacts } from '@/features/taxes/types'
 
 const useRentalExpenseSummary = vi.hoisted(() => vi.fn())
 vi.mock('@/features/expenses/queries', () => ({ useRentalExpenseSummary }))
@@ -97,6 +98,45 @@ describe('FinancialOverview', () => {
 
     const costs = screen.getByText('Agency costs').parentElement
     expect(costs?.textContent).toMatch(/could not be read/i)
+  })
+
+  it('shows recorded individual tax facts without recomputing the rental total', () => {
+    const taxFacts: TaxDocumentFacts = {
+      document_version: 1,
+      contract: 'charge_level_v2',
+      tax_treatment: 'multiple',
+      allocation_available: true,
+      legacy: null,
+      components: [
+        {
+          tax_id: 'gst',
+          tax_version_id: 'gst-v1',
+          tax_code: 'gst',
+          display_name: 'GST',
+          rate_ppm: 50_000,
+          registration_identifier: null,
+          taxable_base_minor: 10_000,
+          tax_minor: 500,
+        },
+        {
+          tax_id: 'qst',
+          tax_version_id: 'qst-v1',
+          tax_code: 'qst',
+          display_name: 'QST',
+          rate_ppm: 99_750,
+          registration_identifier: null,
+          taxable_base_minor: 10_000,
+          tax_minor: 998,
+        },
+      ],
+      total_tax_minor: 1_498,
+    }
+    renderOverview({ taxFacts })
+
+    expect(screen.getByRole('region', { name: 'Tax breakdown' })).toHaveTextContent('GST (5%)')
+    expect(screen.getByRole('region', { name: 'Tax breakdown' })).toHaveTextContent('QST (9.975%)')
+    expect(screen.getByRole('region', { name: 'Tax breakdown' })).toHaveTextContent('€5.00')
+    expect(screen.getByRole('region', { name: 'Tax breakdown' })).toHaveTextContent('€9.98')
   })
 })
 

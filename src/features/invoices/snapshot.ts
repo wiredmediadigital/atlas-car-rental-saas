@@ -51,6 +51,30 @@ export interface InvoiceVehicle {
   category?: string | null
 }
 
+export type TaxTreatment =
+  'taxable' | 'zero_rated' | 'untaxed' | 'legacy_unallocated' | 'mixed' | 'multiple'
+
+export interface TaxComponentSnapshot {
+  tax_id?: string | null
+  tax_version_id?: string | null
+  tax_code?: string | null
+  display_name?: string | null
+  rate_ppm?: number | null
+  registration_identifier?: string | null
+  taxable_base_minor?: number | null
+  tax_minor?: number | null
+}
+
+export interface TaxDocumentSnapshot {
+  document_version?: number
+  contract?: 'legacy' | 'charge_level_v2' | null
+  tax_treatment?: TaxTreatment | null
+  allocation_available?: boolean | null
+  legacy?: TaxComponentSnapshot | null
+  components?: TaxComponentSnapshot[] | null
+  total_tax_minor?: number | null
+}
+
 export interface InvoiceRental {
   reference?: string | null
   starts_at?: string | null
@@ -77,6 +101,9 @@ export interface InvoiceLine {
   unit_amount_minor?: number | null
   amount_minor: number
   is_taxable?: boolean | null
+  tax_selection_recorded?: boolean | null
+  tax_treatment?: TaxTreatment | null
+  tax_components?: TaxComponentSnapshot[] | null
   reverses_line_item_id?: string | null
   reversal_reason?: string | null
 }
@@ -90,6 +117,7 @@ export interface InvoiceTotals {
   tax_label?: string | null
   tax_minor?: number | null
   total_minor?: number | null
+  tax_document?: TaxDocumentSnapshot | null
 }
 
 export interface InvoiceDeposit {
@@ -114,6 +142,7 @@ export interface InvoiceSnapshot {
   totals?: InvoiceTotals | null
   deposit?: InvoiceDeposit | null
   payments_at_issue?: InvoicePaymentsAtIssue | null
+  tax_document?: TaxDocumentSnapshot | null
 }
 
 /** What a credit note freezes: the invoice it corrects, and why. */
@@ -128,6 +157,11 @@ export interface CreditNoteSnapshot {
   reason?: string | null
   amount_minor?: number | null
   invoice_snapshot?: InvoiceSnapshot | null
+  credit_tax_document?: {
+    scope?: 'full' | 'partial' | null
+    tax_attribution?: string | null
+    tax_document?: TaxDocumentSnapshot | null
+  } | null
 }
 
 /**

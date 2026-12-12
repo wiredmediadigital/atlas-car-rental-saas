@@ -9,6 +9,7 @@ import type { ContractSnapshot } from '@/types/database'
 import { describeChargeLine } from './charge-description'
 import { describePricing, usageCaveat } from './distance-pricing'
 import { CHARGE_KIND_LABELS, formatTaxRate } from './pricing'
+import { formatTaxRatePpm } from '@/features/taxes/precision'
 
 /**
  * The rental contract, as a real PDF.
@@ -179,6 +180,36 @@ function vehicleName(vehicle: ContractSnapshot['vehicle']): string {
   return [vehicle.make, vehicle.model, vehicle.model_year ? `(${vehicle.model_year})` : null]
     .filter(Boolean)
     .join(' ')
+}
+
+function contractTaxRows(pricing: ContractSnapshot['pricing']) {
+  const document = pricing.tax_document
+  if (!document) return []
+  return [...(document.legacy ? [document.legacy] : []), ...(document.components ?? [])]
+}
+
+function contractTaxLabel(component: {
+  display_name?: string | null
+  tax_code?: string | null
+  rate_ppm?: number | null
+  registration_identifier?: string | null
+}): string {
+  const name = component.display_name?.trim() || component.tax_code?.trim() || 'Tax'
+  const rate =
+    typeof component.rate_ppm === 'number' ? ` (${formatTaxRatePpm(component.rate_ppm)})` : ''
+  const registration = component.registration_identifier?.trim()
+    ? ` · ${component.registration_identifier.trim()}`
+    : ''
+  return `${name}${rate}${registration}`
+}
+
+function contractTaxBaseLabel(
+  component: { taxable_base_minor?: number | null },
+  cash: (minor: number) => string,
+) {
+  return typeof component.taxable_base_minor === 'number'
+    ? ` · taxable base ${cash(component.taxable_base_minor)}`
+    : ''
 }
 
 export interface ContractDocumentProps {
@@ -444,13 +475,40 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
               <Text style={styles.totalValue}>−{cash(pricing.discount_minor)}</Text>
             </View>
           ) : null}
-          {pricing.tax_rate_bps > 0 ? (
+          {pricing.tax_rate_bps > 0 && contractTaxRows(pricing).length === 0 ? (
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>
                 {pricing.tax_label || 'Tax'} ({formatTaxRate(pricing.tax_rate_bps)})
               </Text>
               <Text style={styles.totalValue}>{cash(pricing.tax_minor)}</Text>
             </View>
+          ) : null}
+          {contractTaxRows(pricing).map((component, index) => (
+            <View
+              style={styles.totalRow}
+              key={`${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
+            >
+              <Text style={styles.totalLabel}>
+                {contractTaxLabel(component)}
+                {component.tax_code === 'legacy' ? ' · line allocation unavailable' : ''}
+              </Text>
+              <Text style={styles.totalValue}>{cash(component.tax_minor ?? 0)}</Text>
+            </View>
+          ))}
+          {contractTaxRows(pricing).map((component, index) => (
+            <Text
+              style={styles.depositNote}
+              key={`base-${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
+            >
+              {contractTaxLabel(component)}
+              {contractTaxBaseLabel(component, cash)}
+            </Text>
+          ))}
+          {pricing.tax_document?.tax_treatment === 'legacy_unallocated' ||
+          pricing.tax_document?.tax_treatment === 'mixed' ? (
+            <Text style={styles.depositNote}>
+              Historical line-level tax allocation was not recorded for the legacy portion.
+            </Text>
           ) : null}
           <View style={styles.grandRow}>
             <Text style={styles.grandLabel}>Total</Text>

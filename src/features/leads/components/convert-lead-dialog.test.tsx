@@ -9,11 +9,14 @@ import { ConvertLeadDialog, DRIFT_LABEL } from './ConvertLeadDialog'
 
 const convertLead = vi.hoisted(() => vi.fn())
 const fetchCurrentDailyRate = vi.hoisted(() => vi.fn())
+const useOrganizationTaxes = vi.hoisted(() => vi.fn())
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof LeadsApi>()
   return { ...actual, convertLead, fetchCurrentDailyRate }
 })
+
+vi.mock('@/features/taxes/queries', () => ({ useOrganizationTaxes }))
 
 const LEAD: Lead = {
   id: 'lead-1',
@@ -43,6 +46,7 @@ function renderDialog(onConverted = vi.fn(), lead: Lead = LEAD) {
 beforeEach(() => {
   convertLead.mockReset()
   fetchCurrentDailyRate.mockReset()
+  useOrganizationTaxes.mockReturnValue({ data: [], isLoading: true, isError: false })
   convertLead.mockResolvedValue({ customerId: 'cus-1', rentalId: 'rental-1' })
   fetchCurrentDailyRate.mockResolvedValue({ dailyRateMinor: 4500, currency: 'EUR' })
 })

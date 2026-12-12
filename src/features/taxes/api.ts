@@ -1,7 +1,15 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 
-import type { TaxConfigurationRow } from './types'
+import type { TaxConfigurationRow, TaxDocumentFacts } from './types'
+
+export async function fetchRentalTaxDocumentFacts(rentalId: string): Promise<TaxDocumentFacts> {
+  const { data, error } = await getSupabaseClient().rpc('rental_tax_document_facts', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  return data as unknown as TaxDocumentFacts
+}
 
 export async function listOrganizationTaxes(
   organizationId: string,

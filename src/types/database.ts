@@ -765,6 +765,10 @@ type RentalRow = {
   /** The rate applied to this contract, frozen against later agency changes. */
   tax_rate_bps: number
   tax_label: string | null
+  /** True when this rental was created through the DR-B2 charge-tax contract. */
+  tax_contract_v2: boolean
+  /** Tax identities inherited by system-generated lines on this rental. */
+  tax_default_ids: string[]
   pickup_odometer: number | null
   return_odometer: number | null
   pickup_fuel_percent: number | null
@@ -893,6 +897,30 @@ export type ContractSnapshot = {
       amount_minor: number
       is_taxable: boolean
     }>
+    /** Immutable tax facts added to contracts issued after MP026-DR-B3. */
+    tax_document?: {
+      tax_treatment?: string | null
+      allocation_available?: boolean | null
+      legacy?: {
+        tax_version_id?: string | null
+        tax_code?: string | null
+        display_name?: string | null
+        rate_ppm?: number | null
+        registration_identifier?: string | null
+        taxable_base_minor?: number | null
+        tax_minor?: number | null
+      } | null
+      components?: ReadonlyArray<{
+        tax_id?: string | null
+        tax_version_id?: string | null
+        tax_code?: string | null
+        display_name?: string | null
+        rate_ppm?: number | null
+        registration_identifier?: string | null
+        taxable_base_minor?: number | null
+        tax_minor?: number | null
+      }> | null
+    } | null
   }
   handover: {
     picked_up_at: string | null
@@ -3928,7 +3956,11 @@ export interface Database {
         Returns: boolean | null
       }
       convert_booking_lead: {
-        Args: { p_lead_id: string; p_customer_overrides?: Json }
+        Args: {
+          p_lead_id: string
+          p_customer_overrides?: Json
+          p_base_tax_ids?: string[] | null
+        }
         Returns: { customer_id: string; rental_id: string }[]
       }
       rental_apply_deposit: {
@@ -4687,6 +4719,10 @@ export interface Database {
       organization_tax_list: {
         Args: { p_organization_id: string }
         Returns: TaxConfigurationRpcRow[]
+      }
+      rental_tax_document_facts: {
+        Args: { p_rental_id: string }
+        Returns: Json
       }
       organization_tax_create: {
         Args: {

@@ -243,6 +243,39 @@ describe('the contract PDF', () => {
     expect(compact(text)).toContain('5,000.00')
   })
 
+  it('shows independent historical tax facts in the agreed pricing section', async () => {
+    const priced = snapshot({
+      pricing: {
+        ...snapshot().pricing,
+        tax_document: {
+          tax_treatment: 'multiple',
+          allocation_available: true,
+          components: [
+            {
+              display_name: 'GST',
+              rate_ppm: 50_000,
+              taxable_base_minor: 225_000,
+              tax_minor: 11_250,
+            },
+            {
+              display_name: 'QST',
+              rate_ppm: 99_750,
+              taxable_base_minor: 225_000,
+              tax_minor: 22_444,
+            },
+          ],
+        },
+      },
+    })
+    const pdf = await render(priced)
+    const text = compact(extractText(pdf))
+
+    expect(text).toContain('GST(5%)')
+    expect(text).toContain('QST(9.975%)')
+    expect(text).toContain('112.50')
+    expect(text).toContain('224.44')
+  }, 30_000)
+
   it('prints the agency wording and nothing invented', () => {
     const text = contractText
 

@@ -311,6 +311,76 @@ describe('what the document must not get wrong', () => {
     expect(text).toContain('170.00')
   }, 60_000)
 
+  it('shows independent historical tax names, rates, bases and amounts', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          lines: [
+            {
+              kind: 'base_rental',
+              description: 'Multi-tax hire',
+              quantity: 1,
+              amount_minor: 10_000,
+              is_taxable: true,
+              tax_selection_recorded: true,
+              tax_treatment: 'taxable',
+              tax_components: [
+                {
+                  display_name: 'GST',
+                  rate_ppm: 50_000,
+                  taxable_base_minor: 10_000,
+                  tax_minor: 500,
+                },
+                {
+                  display_name: 'QST',
+                  rate_ppm: 99_750,
+                  taxable_base_minor: 10_000,
+                  tax_minor: 998,
+                },
+              ],
+            },
+          ],
+          totals: {
+            currency: 'GBP',
+            subtotal_minor: 10_000,
+            discount_minor: 0,
+            tax_minor: 1_498,
+            total_minor: 11_498,
+          },
+          tax_document: {
+            contract: 'charge_level_v2',
+            tax_treatment: 'multiple',
+            allocation_available: true,
+            components: [
+              {
+                display_name: 'GST',
+                rate_ppm: 50_000,
+                taxable_base_minor: 10_000,
+                tax_minor: 500,
+              },
+              {
+                display_name: 'QST',
+                rate_ppm: 99_750,
+                taxable_base_minor: 10_000,
+                tax_minor: 998,
+              },
+            ],
+            total_tax_minor: 1_498,
+          },
+        }),
+        documentNumber: 'INV-MULTI-TAX',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('GST(5%)')
+    expect(text).toContain('QST(9.975%)')
+    expect(text).toContain('taxablebase£100.00')
+    expect(text).toContain('5.00')
+    expect(text).toContain('9.98')
+    expect(text).toContain('114.98')
+  }, 60_000)
+
   it.each([
     ['Issued / Unpaid', 0, 0],
     ['Issued / Part paid', 0, 10000],
@@ -432,6 +502,33 @@ describe('a credit note renders', () => {
       }),
     )
     expect(compact(extractText(pdf))).toContain('Thatinvoiceisunchanged')
+  }, 60_000)
+
+  it('shows full-credit historical tax facts without using current settings', async () => {
+    const note: CreditNoteSnapshot = {
+      credits: { document_number: 'INV-MULTI', total_minor: 11_498 },
+      reason: 'Full correction',
+      amount_minor: 11_498,
+      invoice_snapshot: snapshot(),
+      credit_tax_document: {
+        scope: 'full',
+        tax_attribution: 'full_document_snapshot',
+        tax_document: {
+          tax_treatment: 'multiple',
+          components: [
+            { display_name: 'GST', rate_ppm: 50_000, tax_minor: 500 },
+            { display_name: 'QST', rate_ppm: 99_750, tax_minor: 998 },
+          ],
+        },
+      },
+    }
+    const pdf = await renderToBuffer(
+      await creditNoteElement({ snapshot: note, documentNumber: 'CRN-MULTI', issuedAt: null }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('TAXFACTSREVERSED')
+    expect(text).toContain('GST(5%)')
+    expect(text).toContain('QST(9.975%)')
   }, 60_000)
 })
 
