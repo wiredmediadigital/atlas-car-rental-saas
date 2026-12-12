@@ -1,4 +1,5 @@
 import { assertSafeMinor, parseMoneyToMinor } from '@/lib/money/money'
+import type { TaxDocumentFacts } from '@/features/taxes/types'
 import type { RentalChargeKind, RentalLineItem } from '@/types/database'
 
 /**
@@ -300,8 +301,9 @@ export function quoteFromRows(
   rows: readonly RentalLineItem[],
   currency: string,
   taxRateBps: number,
+  taxFacts?: Pick<TaxDocumentFacts, 'total_tax_minor'> | null,
 ): Quote {
-  return quoteFromLines(
+  const quote = quoteFromLines(
     rows.map((row) => ({
       kind: row.kind,
       description: row.description,
@@ -328,6 +330,14 @@ export function quoteFromRows(
     currency,
     taxRateBps,
   )
+
+  if (!taxFacts) return quote
+
+  return {
+    ...quote,
+    taxMinor: taxFacts.total_tax_minor,
+    totalMinor: quote.totalMinor - quote.taxMinor + taxFacts.total_tax_minor,
+  }
 }
 
 /** A tax rate as a percentage string for display: 2000 bps reads as "20%". */

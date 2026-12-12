@@ -285,8 +285,15 @@ export function RentalDetailPage() {
         lines,
         rental?.currency ?? organization.default_currency,
         rental?.tax_rate_bps ?? 0,
+        taxFactsQuery.data,
       ),
-    [lines, rental?.currency, rental?.tax_rate_bps, organization.default_currency],
+    [
+      lines,
+      rental?.currency,
+      rental?.tax_rate_bps,
+      organization.default_currency,
+      taxFactsQuery.data,
+    ],
   )
 
   if (rentalQuery.isError) {

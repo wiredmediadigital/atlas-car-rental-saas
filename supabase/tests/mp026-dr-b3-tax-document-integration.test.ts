@@ -28,6 +28,7 @@ type TaxDocument = {
 type InvoiceSnapshotRecord = {
   tax_document: TaxDocument
   lines: Array<{
+    line_item_id?: string
     tax_treatment?: string
     tax_components: TaxComponent[]
   }>
@@ -122,6 +123,79 @@ afterAll(async () => {
 })
 
 describe('MP-026 DR-B3 authoritative tax document integration', () => {
+  it('keeps tax mutation helpers unavailable while read resolution stays tenant-scoped', async () => {
+    const [privileges] = await db.asUser(ownerId, (session) =>
+      session.sql<{
+        rebuild: boolean
+        lineIds: boolean
+        selectionRows: boolean
+      }>(`select
+        has_function_privilege('authenticated', 'app.rebuild_line_tax_snapshots(uuid,uuid[],bigint)', 'execute') as rebuild,
+        has_function_privilege('authenticated', 'app.line_tax_ids(uuid)', 'execute') as "lineIds",
+        has_function_privilege('authenticated', 'app.tax_selection_rows(uuid,uuid[])', 'execute') as "selectionRows"`),
+    )
+
+    expect(privileges).toEqual({ rebuild: false, lineIds: false, selectionRows: true })
+  })
+
+  it('rejects a credit note that references an invoice from another agency', async () => {
+    const other = await signUp(db, {
+      email: 'mp026-dr-b3-other-owner@example.test',
+      fullName: 'Other B3 Owner',
+      organizationName: 'Other B3 Agency',
+      currency: 'EUR',
+    })
+    const [otherVehicle] = await db.sql<{ id: string }>(
+      `insert into public.vehicles
+         (organization_id, make, model, registration_plate, currency, daily_rate_minor)
+       values ($1, 'Other', 'Tax', 'B3-OTHER-001', 'EUR', 5000) returning id`,
+      [other.organizationId],
+    )
+    const [otherCustomer] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, 'Other', 'Customer') returning id`,
+      [other.organizationId],
+    )
+    const [otherDriver] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, 'Other', 'Driver') returning id`,
+      [other.organizationId],
+    )
+    const [otherRental] = await db.asUser(other.userId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_create_taxed(
+           $1, $2, $3, '2039-02-01 09:00+00', '2039-02-03 09:00+00', 2,
+           '{}', '{}', null, null, null, 0, 'daily', 5000, 0, 0, 0, null,
+           '[]'::jsonb, false, gen_random_uuid()
+         )`,
+        [otherVehicle!.id, otherCustomer!.id, otherDriver!.id],
+      ),
+    )
+    const [otherInvoice] = await db.asUser(other.userId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_invoice_issue($1, gen_random_uuid())`,
+        [otherRental!.id],
+      ),
+    )
+
+    const ownerRentalId = await createRental([])
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(
+          `insert into public.rental_invoices (
+             organization_id, rental_id, kind, status, version, document_number,
+             credits_invoice_id, snapshot, currency, subtotal_minor, discount_minor,
+             tax_minor, total_minor, issued_at, issued_by, created_by
+           ) values (
+             $1, $2, 'credit_note', 'issued', 99, 'CROSS-TENANT-B3-CREDIT',
+             $3, '{}'::jsonb, 'EUR', 1, 0, 0, 1, now(), $4, $4
+           )`,
+          [organizationId, ownerRentalId, otherInvoice!.id, ownerId],
+        ),
+      ),
+    ).rejects.toThrow(/same agency and rental/i)
+  })
+
   it('freezes line and aggregate tax facts in invoice and contract snapshots', async () => {
     const rentalId = await createRental()
     const invoice = await issueInvoice(rentalId)
@@ -143,6 +217,11 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       snapshot.tax_document.components.map((row: TaxComponent) => row.registration_identifier),
     ).toEqual(['VAT-B3', 'LOCAL-B3'])
     expect(snapshot.lines[0]!.tax_components).toHaveLength(2)
+    const [baseLine] = await db.sql<{ id: string }>(
+      `select id from public.rental_line_items where rental_id = $1 and kind = 'base_rental'`,
+      [rentalId],
+    )
+    expect(snapshot.lines[0]!.line_item_id).toBe(baseLine!.id)
 
     await db.asUser(ownerId, (session) =>
       session.sql(`select public.rental_confirm($1)`, [rentalId]),
@@ -216,6 +295,153 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       [invoice.id],
     )
     expect(notes).toHaveLength(0)
+  })
+
+  it('allows a partial single-tax credit while preserving the document facts', async () => {
+    const rentalId = await createRental([vatId])
+    const invoice = await issueInvoice(rentalId)
+
+    const [credit] = await db.asUser(ownerId, (session) =>
+      session.sql<{ snapshot: CreditSnapshotRecord; total_minor: number }>(
+        `select snapshot, total_minor::int as total_minor
+           from public.rental_credit_note_issue($1, 'Single-tax partial correction', 1000, gen_random_uuid())`,
+        [invoice.id],
+      ),
+    )
+
+    expect(credit!.total_minor).toBe(1000)
+    expect(credit!.snapshot.credit_tax_document).toMatchObject({
+      scope: 'partial',
+      tax_attribution: 'unavailable_without_line_allocation',
+    })
+  })
+
+  it('reverses an ordinary taxed charge through the existing manager workflow', async () => {
+    const rentalId = await createRental([vatId])
+    const [charge] = await db.sql<{ id: string }>(
+      `insert into public.rental_line_items (
+         organization_id, rental_id, kind, description, quantity,
+         unit_amount_minor, amount_minor, currency, is_taxable, sort_order, created_by
+       ) values ($1, $2, 'other', 'Taxed reversal candidate', 1, 1000, 1000, 'EUR', true, 1, $3)
+       returning id`,
+      [organizationId, rentalId, ownerId],
+    )
+
+    const [reversal] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string; tax_selection_recorded: boolean }>(
+        `select id, tax_selection_recorded
+           from public.rental_reverse_charge($1, 'Taxed charge entered in error')`,
+        [charge!.id],
+      ),
+    )
+
+    expect(reversal!.tax_selection_recorded).toBe(true)
+  })
+
+  it('removes tax snapshots before rental lines during account purge', async () => {
+    const [purge] = await db.sql<{ tables: string[] }>(
+      `select app.organization_purge_tables() as tables`,
+    )
+    expect(purge!.tables).not.toContain('rental_line_item_tax_snapshots')
+    const [foreignKey] = await db.sql<{ definition: string }>(
+      `select pg_get_constraintdef(oid) as definition
+         from pg_constraint
+        where conname = 'rental_line_item_tax_snapshots_rental_line_item_id_fkey'`,
+    )
+    expect(foreignKey!.definition).toMatch(/on delete cascade/i)
+  })
+
+  it('preserves the applied tax version when an existing charge is amended', async () => {
+    const rentalId = await createRental([vatId])
+    const [lineBefore] = await db.sql<{ id: string; tax_version_id: string; rate_ppm: number }>(
+      `select l.id, s.tax_version_id, s.rate_ppm
+         from public.rental_line_items l
+         join public.rental_line_item_tax_snapshots s on s.rental_line_item_id = l.id
+        where l.rental_id = $1 and l.kind = 'base_rental'
+        order by s.component_order limit 1`,
+      [rentalId],
+    )
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.organization_tax_update($1, 'Amendment version', 250000, 'VAT-B3-AMEND')`,
+        [vatId],
+      ),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`update public.rental_line_items set amount_minor = 11000 where id = $1`, [
+        lineBefore!.id,
+      ]),
+    )
+
+    const [lineAfter] = await db.sql<{ tax_version_id: string; rate_ppm: number }>(
+      `select tax_version_id, rate_ppm
+         from public.rental_line_item_tax_snapshots
+        where rental_line_item_id = $1
+        order by component_order limit 1`,
+      [lineBefore!.id],
+    )
+    expect(lineAfter).toEqual({
+      tax_version_id: lineBefore!.tax_version_id,
+      rate_ppm: lineBefore!.rate_ppm,
+    })
+  })
+
+  it('keeps long tax names valid through the forty-character compatibility field', async () => {
+    const longName = 'A tax display name that is deliberately longer than forty characters'
+    const [tax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'long_name', $2, 50000, 'LONG-B3') as id`,
+        [organizationId, longName],
+      ),
+    )
+    const [rental] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string; tax_label: string }>(
+        `select id, tax_label from public.rental_create_taxed(
+           $1, $2, $3, '2039-05-01 09:00+00', '2039-05-03 09:00+00', 2,
+           $4::uuid[], '{}', null, null, null, 0, 'daily', 5000, 0, 0, 0, null,
+           '[]'::jsonb, false, gen_random_uuid()
+         )`,
+        [vehicleId, customerId, driverId, [tax!.id]],
+      ),
+    )
+    expect(rental!.tax_label.length).toBeLessThanOrEqual(40)
+  })
+
+  it('uses independent component rates for a multi-tax distance reconciliation preview', async () => {
+    const [distanceTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'distance_b3', 'Distance B3', 100000, 'DIST-B3') as id`,
+        [organizationId],
+      ),
+    )
+    const [localTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'distance_local_b3', 'Distance local B3', 50000, 'DIST-LOCAL-B3') as id`,
+        [organizationId],
+      ),
+    )
+    const [rental] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_create_taxed(
+           $1, $2, $3, '2039-06-01 09:00+00', '2039-06-03 09:00+00', 2,
+           $4::uuid[], '{}', null, null, null, 0, 'daily_distance', 0, 0, 100, 0, 10,
+           '[]'::jsonb, false, gen_random_uuid()
+         )`,
+        [vehicleId, customerId, driverId, [distanceTax!.id, localTax!.id]],
+      ),
+    )
+    await db.sql(`update public.rentals set pickup_odometer = 0 where id = $1`, [rental!.id])
+
+    const [preview] = await db.asUser(ownerId, (session) =>
+      session.sql<{ adjustment_minor: number; tax_adjustment_minor: number }>(
+        `select adjustment_minor, tax_adjustment_minor
+           from public.rental_distance_reconciliation($1, 20)`,
+        [rental!.id],
+      ),
+    )
+
+    expect(preview).toMatchObject({ adjustment_minor: 1000, tax_adjustment_minor: 150 })
   })
 
   it('labels legacy invoice tax as unavailable at line level without rewriting it', async () => {

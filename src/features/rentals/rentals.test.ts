@@ -11,9 +11,11 @@ import {
   formatTaxRate,
   parseKeptAmount,
   parseTaxRatePercent,
+  quoteFromRows,
   quoteFromLines,
 } from './pricing'
 import type { QuoteLine } from './pricing'
+import type { RentalLineItem } from '@/types/database'
 import { buildRentalSchema, handoverSchema } from './schemas'
 
 /**
@@ -114,6 +116,29 @@ describe('quotes', () => {
     // 20% of (15000 + 3000 - 1800)
     expect(quote.taxMinor).toBe(3240)
     expect(quote.totalMinor).toBe(15000 + 3000 - 1800 + 3240)
+  })
+
+  it('uses authoritative document tax facts for a multi-tax rental total', () => {
+    const quote = quoteFromRows(
+      [
+        {
+          kind: 'base_rental',
+          description: 'Hire',
+          quantity: 1,
+          unit_amount_minor: 10000,
+          amount_minor: 10000,
+          is_taxable: true,
+          reverses_line_item_id: null,
+          distance_role: null,
+        } as RentalLineItem,
+      ],
+      'EUR',
+      0,
+      { total_tax_minor: 1498 },
+    )
+
+    expect(quote.taxMinor).toBe(1498)
+    expect(quote.totalMinor).toBe(11498)
   })
 
   it('leaves an exempt line out of the tax base', () => {
