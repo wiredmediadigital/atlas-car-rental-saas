@@ -211,7 +211,7 @@ No production, Hostinger, Edge Function, Marketing or WP8 action is authorized b
 ## 24. Final Git state and handoff
 
 - Final source candidate: `34315f1` (initial implementation `5ca78d4`).
-- Final documentation HEAD: `9295bda` (`docs: reconcile MP026 DR-B3 R1 certification`).
+- Documentation reconciliation follows source commit `34315f1`; the exact final clean HEAD is returned in the handoff.
 - Branch: `integration/master-roadmap`.
 - Remote: no push occurred; no hosted migration or deployment occurred.
 - Marketing worktrees were not modified.
