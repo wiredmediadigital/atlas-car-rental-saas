@@ -453,3 +453,24 @@ QUALIFICATIONS**; DR-B1 is locally certified but **staging deployment remains BL
 AUTHORIZED**; DR-B2, DR-B3 and DR-D remain deferred and require separate owner
 authorization. Marketing remains **ON HOLD**, production remains **UNAUTHORIZED** and WP8
 remains **GATED**.
+
+## 2026-12-11 — MP026-DR-B2 local charge-tax integration certification
+
+The separately authorized DR-B2 package is implemented locally on
+`integration/master-roadmap` at source candidate
+`e9ab3adad07fea920e0b16acd07eb78f212ce566`. It integrates agency-selected,
+server-resolved tax components into the existing rental line ledger for ordinary
+charges, new rentals, cancellation/no-show fees, amendments and reversals. Immutable
+tax snapshots preserve historical rates and no second financial ledger was added.
+
+Local evidence: 265/265 test files and 5,500/5,500 tests PASS; DR-B2 4/4 PASS;
+focused compatibility/security/permission/purge 211/211 PASS; disposable PostgreSQL
+concurrency 5 files/26 tests PASS; TypeScript PASS; ESLint 0 errors/14 existing
+warnings; changed-file formatting and whitespace PASS. The guarded build remains
+blocked by missing approved staging URL and browser publishable key inputs.
+
+DR-B2 status is **LOCALLY CERTIFIED / STAGING BLOCKED AND NOT AUTHORIZED**. Live
+`origin/staging` remains `22bffd9f0442e710d432e3f114d71da941415266`; no push, hosted
+migration, frontend or Edge deployment, production action, Marketing change or WP8
+action occurred. The implementation report is
+`Reports/PEVVY_MP026_DR_B2_CHARGE_TAX_INTEGRATION_IMPLEMENTATION_REPORT.md`.

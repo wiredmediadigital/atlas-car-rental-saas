@@ -236,3 +236,30 @@ production action, Marketing promotion or WP8 action occurred. DR-B2 remains a
 separate authorization for charge-level tax selection and transaction
 integration. Independent review was not performed by a separate reviewer; the
 implementation report records that qualification.
+
+## MP026-DR-B2 charge-level tax integration — 2026-12-11
+
+The owner-authorized DR-B2 package is locally implemented and technically certified
+in source candidate `e9ab3adad07fea920e0b16acd07eb78f212ce566`. The existing
+`rental_line_items` ledger remains authoritative. Server-side selected tax identities
+resolve through the DR-B1 tax definitions and immutable versions, and signed component
+facts are stored in `rental_line_item_tax_snapshots`; no second ledger or display cap
+was introduced.
+
+Evidence: canonical regression **265/265 files and 5,500/5,500 tests PASS**; focused
+DR-B2 **4/4 PASS**; compatibility/security/permission/purge set **211/211 PASS**;
+real disposable PostgreSQL concurrency **5 files / 26 tests PASS**; TypeScript PASS;
+ESLint 0 errors with 14 existing warnings; changed-file Prettier and Git whitespace
+PASS. The guarded staging build was invoked and correctly blocked because approved
+staging URL and browser publishable key inputs were absent from the local process.
+
+Implementation report:
+`Reports/PEVVY_MP026_DR_B2_CHARGE_TAX_INTEGRATION_IMPLEMENTATION_REPORT.md`.
+
+The source candidate is 12 commits ahead and 0 behind live `origin/staging` at
+`22bffd9f0442e710d432e3f114d71da941415266`; DR-B1 and the staging baseline are
+ancestors. No push, hosted migration, staging deployment, production action,
+Marketing change, Edge Function deployment or WP8 action occurred. DR-B2 is **PASS
+for local technical certification / BLOCKED and NOT AUTHORIZED for staging** pending
+authorized build inputs and separate owner deployment authorization. Independent
+review by a separate reviewer was not available.

@@ -26,6 +26,26 @@ existing production-readiness requirements.
 
 Assessment: `Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`. The prior independent cancellation/no-show tax-settings proposal is superseded. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED** pending separate owner authorization. These rows do not activate a work package or authorize implementation.
 
+## 2026-12-11 — MP026-DR-B2 charge-level tax integration
+
+Under separate owner authorization, DR-B2 is implemented and locally technically
+certified in source candidate `e9ab3adad07fea920e0b16acd07eb78f212ce566`. The
+existing rental line ledger remains authoritative; selected tax identities resolve
+server-side to immutable versions and signed line tax snapshots. Ordinary charges,
+new rentals, cancellation fees, no-show fees, system-generated amendments and
+reversals use the shared server contract, with legacy compatibility preserved.
+
+Evidence is 265/265 test files and 5,500/5,500 tests PASS, DR-B2 4/4 PASS, focused
+compatibility/security/permission/purge 211/211 PASS, disposable PostgreSQL
+concurrency 5 files/26 tests PASS, TypeScript PASS, ESLint 0 errors and 14 existing
+warnings, changed-file formatting PASS and whitespace PASS. The guarded build is
+blocked by absent approved local staging inputs. Report:
+`Reports/PEVVY_MP026_DR_B2_CHARGE_TAX_INTEGRATION_IMPLEMENTATION_REPORT.md`.
+
+DR-B2 is **PASS locally / BLOCKED and NOT AUTHORIZED for staging deployment**. No
+push, hosted migration, production, Marketing, Edge Function or WP8 action occurred.
+Marketing remains ON HOLD, production remains UNAUTHORIZED and WP8 remains GATED.
+
 The approved architecture now derives maintenance-related effective vehicle
 status from maintenance records and operational restrictions, not a standalone
 manual maintenance toggle. Incident Details provides the primary Create
