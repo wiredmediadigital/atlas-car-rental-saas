@@ -74,7 +74,10 @@ begin
   end if;
   if full_only then
     if p_net is not null or (coalesce(p_gross,remaining)<>remaining and
-       (src.tax_minor<>0 or src.tax_rate_bps<>0 or coalesce(src.snapshot #>> '{tax_document,contract}','')='charge_level_v2')) then
+       (src.tax_minor<>0 or src.tax_rate_bps<>0 or exists(
+          select 1 from jsonb_array_elements(lines) l where (l->>'amount_minor')::bigint<=0
+            or jsonb_array_length(coalesce(l->'tax_components','[]'))>0)
+        or coalesce(src.snapshot #>> '{tax_document,contract}','')='charge_level_v2')) then
       raise exception 'Line allocation unavailable for historical or signed lines. Review the original document for a full correction.' using errcode='23514';
     end if;
     gross := coalesce(p_gross,remaining);
@@ -184,6 +187,15 @@ begin
     raise exception 'Only a manager with billing access can issue a credit note.' using errcode='42501';
   end if;
   plan := app.invoice_credit_plan(src.id,request,new.total_minor);
+  -- Even direct inserts claiming an RPC operation must match its semantics.
+  if (new.snapshot->>'credit_operation'='allocate' and
+        (new.snapshot->>'requested_gross_minor' is not null or
+          (request is null and new.total_minor<>src.total_minor-(plan->>'previous_minor')::bigint)))
+     or (new.snapshot->>'credit_operation'='legacy' and
+        (request is not null or new.total_minor<>coalesce((new.snapshot->>'requested_gross_minor')::bigint,
+           src.total_minor-(plan->>'previous_minor')::bigint))) then
+    raise exception 'Credit request does not match the posted correction.' using errcode='23514';
+  end if;
   new.subtotal_minor := (plan->>'net_minor')::bigint;
   new.discount_minor := 0;
   new.tax_minor := (plan->>'tax_minor')::bigint;
@@ -194,6 +206,7 @@ begin
   new.snapshot := jsonb_build_object('document_version',2,'captured_at',now(),
     'credits',jsonb_build_object('document_number',src.document_number,'issued_at',src.issued_at,'total_minor',src.total_minor),
     'reason',reason,'amount_minor',new.total_minor,'invoice_snapshot',src.snapshot,
+    'credit_operation',coalesce(new.snapshot->>'credit_operation','direct'),
     'credit_request',request,'requested_gross_minor',new.snapshot->'requested_gross_minor','credit_tax_document',plan-'available');
   return new;
 end;
@@ -220,7 +233,8 @@ begin
   if p_key is not null then
     select * into note from public.rental_invoices where organization_id=src.organization_id and issue_idempotency_key=p_key;
     if found then
-      if note.credits_invoice_id is distinct from src.id or
+      if note.snapshot->>'credit_operation' is distinct from 'allocate' or
+         note.snapshot->>'requested_gross_minor' is not null or note.credits_invoice_id is distinct from src.id or
          (note.snapshot#>>'{credit_tax_document,previous_minor}')::bigint is distinct from p_previous_minor or
          note.snapshot->'credit_request' is distinct from coalesce(p_lines,'null'::jsonb) or
          note.snapshot->>'reason' is distinct from left(btrim(p_reason),500) then
@@ -245,7 +259,7 @@ begin
   ) values (
     src.organization_id,src.rental_id,'credit_note','issued',seq,
     app.assign_invoice_number(src.organization_id,'credit_note'),src.id,
-    jsonb_build_object('reason',p_reason) || case when p_lines is null then '{}'::jsonb else jsonb_build_object('credit_request',p_lines) end,
+    jsonb_build_object('credit_operation','allocate','reason',p_reason) || case when p_lines is null then '{}'::jsonb else jsonb_build_object('credit_request',p_lines) end,
     src.currency,gross,0,0,gross,src.tax_rate_bps,src.tax_label,p_key,now(),auth.uid(),auth.uid()
   ) returning * into note;
   return to_jsonb(note);
@@ -358,8 +372,10 @@ begin
     select * into v_note from public.rental_invoices i
       where i.organization_id=v_invoice.organization_id and i.issue_idempotency_key=p_idempotency_key;
     if found then
-      if v_note.kind<>'credit_note' or v_note.credits_invoice_id is distinct from p_invoice_id or
+      if coalesce(v_note.snapshot->>'credit_operation','legacy')<>'legacy' or v_note.kind<>'credit_note' or v_note.credits_invoice_id is distinct from p_invoice_id or
         v_note.snapshot->>'reason' is distinct from left(btrim(p_reason),500) or
+        (p_amount_minor is null and not (v_note.snapshot ? 'requested_gross_minor')
+          and v_note.total_minor<>v_invoice.total_minor) or
         (p_amount_minor is not null and v_note.total_minor<>p_amount_minor) or
         (v_note.snapshot ? 'requested_gross_minor' and
           (v_note.snapshot->>'requested_gross_minor')::bigint is distinct from p_amount_minor) or
@@ -404,7 +420,7 @@ begin
     v_invoice.organization_id, v_invoice.rental_id, 'credit_note', 'issued',
     v_version, v_number, p_invoice_id,
     jsonb_build_object(
-      'document_version', 1, 'captured_at', now(), 'requested_gross_minor',p_amount_minor,
+      'document_version', 1, 'captured_at', now(), 'credit_operation','legacy','requested_gross_minor',p_amount_minor,
       'credits', jsonb_build_object('document_number', v_invoice.document_number,
         'issued_at', v_invoice.issued_at, 'total_minor', v_invoice.total_minor),
       'reason', left(btrim(p_reason), 500), 'amount_minor', v_amount,
@@ -422,6 +438,13 @@ $$;
 create function app.protect_issued_credit() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin
+  -- Retain the existing nested ON DELETE SET NULL for auth.users.
+  if old.status='void' and ((new.status,new.voided_at,new.void_reason)
+     is distinct from (old.status,old.voided_at,old.void_reason)
+     or (new.voided_by is distinct from old.voided_by and
+         not (pg_trigger_depth()>1 and new.voided_by is null))) then
+    raise exception 'A voided document stays voided. Void evidence is immutable.' using errcode='23514';
+  end if;
   if old.kind='credit_note' then
     if new.status<>old.status or new.credits_invoice_id is distinct from old.credits_invoice_id then
       raise exception 'Issued credits are immutable. Review the original invoice.' using errcode='23514';

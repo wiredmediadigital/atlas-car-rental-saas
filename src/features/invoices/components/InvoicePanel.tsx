@@ -1,5 +1,6 @@
 import { Download, FileText, Receipt, Undo2 } from 'lucide-react'
-import { useState } from 'react'
+import { recoverIssuedCredit } from '../credit-retry'
+import { useEffect, useState } from 'react'
 
 import {
   Alert,
@@ -114,6 +115,25 @@ export function InvoicePanel({
   const [reason, setReason] = useState('')
   const [creditAmount, setCreditAmount] = useState('')
 
+  useEffect(() => {
+    if (!canCorrect) return
+    for (const note of invoicesQuery.data ?? []) {
+      if (recoverIssuedCredit(note)) {
+        if (crediting?.id === note.credits_invoice_id) {
+          // Finish processing the refreshed document list before closing its draft.
+          queueMicrotask(() => {
+            setCrediting(null)
+            setReason('')
+            setCreditAmount('')
+          })
+        }
+        toast.success(
+          'Credit note ' + (note.document_number ?? '') + ' confirmed',
+          'The earlier request succeeded. Review the issued note before making another correction.',
+        )
+      }
+    }
+  }, [canCorrect, crediting, invoicesQuery.data, toast])
   const invoices = invoicesQuery.data ?? []
   const zone = { locale, timeZone }
   const position = positionQuery.data

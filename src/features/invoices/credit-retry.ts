@@ -36,3 +36,21 @@ export async function issueCreditSafely(
     }
   }
 }
+
+// A committed correction may have exhausted the line or the entire invoice.
+// Reconcile from the authorized document list without a new preview or write.
+export function recoverIssuedCredit(note: InvoiceRow) {
+  if (
+    note.kind !== 'credit_note' ||
+    note.status !== 'issued' ||
+    !note.credits_invoice_id ||
+    !note.issue_idempotency_key
+  )
+    return false
+  const storageKey = 'pevvy:credit:' + note.credits_invoice_id
+  const stored = sessionStorage.getItem(storageKey)
+  if (!stored || (JSON.parse(stored) as { key: string }).key !== note.issue_idempotency_key)
+    return false
+  sessionStorage.removeItem(storageKey)
+  return true
+}

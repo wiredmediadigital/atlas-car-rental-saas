@@ -375,6 +375,39 @@ describe('attribution, which is where the records stop supporting a guess', () =
     })
     await receive(b, 10_000)
 
+    const source = await document(b.rentalId, {
+      number: 'INV-SOURCE',
+      version: 3,
+      totalMinor: 10000,
+    })
+    await expect(
+      db.sql(
+        `insert into rental_invoices (organization_id,rental_id,kind,status,document_number,credits_invoice_id,version,currency,subtotal_minor,total_minor,issued_at,snapshot)
+      values ($1,$2,'credit_note','issued','CN-TEST',$3,1,'USD',1000,1000,now(),jsonb_build_object('reason','Correction','credit_operation','allocate'))`,
+        [organizationId, b.rentalId, source],
+      ),
+    ).rejects.toThrow(/does not match the posted correction/)
+    await expect(
+      db.sql("update rental_invoices set void_reason='changed' where id=$1", [voided]),
+    ).rejects.toThrow(/immutable/)
+    // Simulate a departed actor on a historical void without changing the agency owner.
+    const [actor] = await db.sql<{ id: string }>(
+      "insert into auth.users(email, raw_user_meta_data) values ('void-actor@example.test','{}') returning id",
+    )
+    const [historic] = await db.sql<{ id: string }>(
+      `insert into rental_invoices(organization_id,rental_id,kind,status,document_number,version,currency,subtotal_minor,total_minor,issued_at,voided_at,voided_by,void_reason,snapshot)
+      values ($1,$2,'invoice','void','INV-OLD-VOID',4,'USD',1000,1000,now(),now(),$3,'Historical','{}') returning id`,
+      [organizationId, b.rentalId, actor!.id],
+    )
+    await expect(
+      asOwner((s) =>
+        s.sql('update rental_invoices set voided_by=null where id=$1', [historic!.id]),
+      ),
+    ).rejects.toThrow(/immutable/)
+    await db.sql('delete from auth.users where id=$1', [actor!.id])
+    expect(
+      await db.sql('select voided_by,void_reason from rental_invoices where id=$1', [historic!.id]),
+    ).toEqual([{ voided_by: null, void_reason: 'Historical' }])
     for (const id of [draft, voided]) {
       const row = await ledger(id)
       expect(row.settlement).toBe('not_applicable')

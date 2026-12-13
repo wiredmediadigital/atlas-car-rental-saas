@@ -646,6 +646,9 @@ export function CreditNoteDocument({
         ) : creditTax?.tax_attribution === 'full_document_snapshot' &&
           creditTax.tax_minor != null ? (
           <Text>
+            {creditTax.net_minor != null
+              ? 'Net credit ' + formatMoney(creditTax.net_minor, currency) + ' · '
+              : null}
             Original aggregate tax {formatMoney(creditTax.tax_minor, currency)} · Line attribution
             unavailable
           </Text>

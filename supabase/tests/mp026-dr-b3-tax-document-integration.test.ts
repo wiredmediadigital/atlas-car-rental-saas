@@ -307,14 +307,22 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     const rentalId = await createRental([originalTax!.id])
     const invoice = await issueInvoice(rentalId)
 
+    const requestKey = crypto.randomUUID()
     const [credit] = await db.asUser(ownerId, (session) =>
       session.sql<{ snapshot: CreditSnapshotRecord; total_minor: number }>(
-        `select snapshot, total_minor::int as total_minor
-           from public.rental_credit_note_issue($1, 'Single-tax partial correction', 1000, gen_random_uuid())`,
-        [invoice.id],
+        "select snapshot, total_minor::int as total_minor from public.rental_credit_note_issue($1, 'Single-tax partial correction', 1000, $2)",
+        [invoice.id, requestKey],
       ),
     )
 
+    await expect(
+      db.asUser(ownerId, (s) =>
+        s.sql("select rental_credit_allocate($1,null,0,'Single-tax partial correction',$2)", [
+          invoice.id,
+          requestKey,
+        ]),
+      ),
+    ).rejects.toThrow(/different correction/)
     expect(credit!.total_minor).toBe(1000)
     expect(credit!.snapshot.credit_tax_document).toMatchObject({
       scope: 'partial',

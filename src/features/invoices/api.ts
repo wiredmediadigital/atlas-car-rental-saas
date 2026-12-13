@@ -156,7 +156,7 @@ export async function fetchRentalInvoices(rentalId: string): Promise<InvoiceRow[
   const [documents, ledger] = await Promise.all([
     client
       .from('rental_invoices')
-      .select(ROW_COLUMNS)
+      .select(ROW_COLUMNS + ', issue_idempotency_key')
       .eq('rental_id', rentalId)
       .order('created_at', { ascending: false }),
     client.from('invoice_ledger').select('*').eq('rental_id', rentalId),

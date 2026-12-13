@@ -173,7 +173,7 @@ export function useCreditInvoice() {
   return useMutation({
     mutationFn: (input: Parameters<typeof creditInvoice>[0]) =>
       issueCreditSafely(input, creditInvoice),
-    onSuccess: () => invalidateInvoices(client, organization.id),
+    onSettled: () => invalidateInvoices(client, organization.id),
   })
 }
 
