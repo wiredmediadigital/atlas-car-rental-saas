@@ -422,3 +422,37 @@ Manual owner UAT, synthetic records only:
 7. Attempt representative unsupported historical correction; confirm it is refused without posting or changing any historical document/payment fact.
 
 Do not mark taxation formally accepted until the owner completes and records this UAT. No deployment SHA exists yet. The source SHA remains `b464391448b91ac77fdb64ee7519801af2627109`; the remote staging SHA remains `22bffd9f0442e710d432e3f114d71da941415266`; current isolation state is unchanged (Data API ON per owner evidence; Auth/Storage controls not changed). The six migrations remain pending.
+
+## Controlled taxation staging release execution — 2026-12-13
+
+This later continuation supersedes the prior “stopped before isolation” and “no deployment SHA exists yet” status above. Owner authorized the release and reconfirmed Data API OFF, signup restriction, approved staging project URL, Hostinger auto-deploy, and exclusive release priority.
+
+### Isolation controls and verification
+
+After confirming no name collisions, three temporary restrictive policies were created on `storage.objects` and verified active for `authenticated`:
+
+- `mp026_staging_release_freeze_insert_20261213` — INSERT `WITH CHECK (false)`.
+- `mp026_staging_release_freeze_update_20261213` — UPDATE `USING (false) WITH CHECK (false)`.
+- `mp026_staging_release_freeze_delete_20261213` — DELETE `USING (false)`.
+
+The approved anonymous REST write probe returned `503/PGRST002` while Data API was disabled. A deliberately invalid/stale-shaped bearer was refused with `401/PGRST301`; a valid authenticated user JWT was not available to this runner. The owner-confirmed project-wide Data API OFF setting prevents authenticated, anonymous, and service-role PostgREST writes irrespective of RLS. The staging public-booking Edge Function was called with a synthetic, verified-nonexistent agency slug; it returned `503` at its database lookup, before lead creation or notification. No delivery or payment endpoint was called. An anonymous Storage upload returned `400` with RLS violation; the authenticated restrictive Storage policies were confirmed in `pg_policies`. `pg_stat_activity` showed zero active or open transactions. GitHub's scheduled account-closure workflow target is non-staging; no staging application cron job was found. Public-booking `verify_jwt=false` was preserved.
+
+### Migrations and post-migration checks
+
+All six pending migrations were applied in the approved order and `supabase migration list --linked` now reports zero pending. `db push --linked --skip-vault` completed with exit 0. Read-only checks verified the four tax/credit objects exist; organization tax tables and tax snapshot rows have RLS enabled, authenticated SELECT only and no direct anon/authenticated writes; `invoice_credit_allocations` is a `security_invoker` view over `rental_invoices`, whose RLS is enabled. Tax, rental, invoice-credit and conversion RPCs have no anon EXECUTE; intended authenticated/service-role grants and service-role-only helpers were verified. The rental-line insert policy requires authenticated staff, `billing_may_write`, and the certified tax-selection boundary. Temporary Storage policies remained active after migration.
+
+Migration source inspection found the only executed historical backfill inserts legacy tax configuration metadata. No migration-level UPDATE/DELETE rewrites issued invoice, credit, payment or deposit rows; DML inside newly defined transaction functions is not run by migration installation. No owner financial assessment was repeated. The accepted owner classification and historical restrictions remain as recorded above.
+
+### Source push and Hostinger artifact
+
+Immediately before push, the worktree was clean and `origin/staging` was still `22bffd9f0442e710d432e3f114d71da941415266`. The exact certified source was pushed non-force:
+
+`22bffd9..b464391 b464391448b91ac77fdb64ee7519801af2627109 -> staging`
+
+`origin/staging` now resolves to `b464391448b91ac77fdb64ee7519801af2627109`. Hostinger auto-deployment produced a newly served asset `/assets/index-C6hjd2Ah.js`; cache-bypassing GET returned HTTP 200, title `Pevvy · Car Rental Management SaaS`, and a 211-file `staging-build-manifest.json` with project ref `yeklucfthspvejlkffln`. The HTML has `<meta name="robots" content="noindex, nofollow, noarchive">`; `robots.txt` disallows Googlebot and allows other agents, while the HTML meta applies `noindex` to crawlers. Hostinger dashboard deployment history was not available to this runner, so the exact dashboard-reported deployment commit/status and rollback record still require owner confirmation. The served manifest does not carry a commit SHA.
+
+### Current state and required closeout
+
+The temporary Storage policies remain active. Data API remains OFF per owner setting and live REST result. Signup and anonymous sign-in restrictions remain as confirmed by the owner. No authenticated product smoke test was run because the Data API is still OFF and no valid synthetic authenticated session is available. Do not remove the three policies until the owner completes synthetic UAT; no formal taxation acceptance is recorded. Current staging source is `b464391448b91ac77fdb64ee7519801af2627109`; all six migrations are applied; documentation remains local-only.
+
+**Owner actions to continue:** (1) confirm in Hostinger Deployments that the successful build’s commit is exactly `b464391448b91ac77fdb64ee7519801af2627109`; (2) when ready for controlled authenticated smoke/UAT, set Data API ON in the approved project while leaving signup controls and the three Storage write policies in their recorded state; notify the runner so it can perform non-destructive read/smoke checks; (3) complete the manual UAT list above using synthetic records, including the historical correction refusal; (4) after successful UAT, remove only the three named Storage policies and restore prior Auth/Data API settings as the owner directs. Hostinger automatic deployment remains enabled. No production access, restoration, Marketing or WP8 action occurred.

@@ -351,3 +351,15 @@ See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPOR
 ## Controlled taxation staging deployment preflight — 2026-12-13
 
 **BLOCKED BEFORE ISOLATION.** The certified source `b464391448b91ac77fdb64ee7519801af2627109` is fast-forward from the verified staging baseline; six pending migrations and latest available physical backup were verified. Five active Edge Function bundles match local source; `billing` has a narrow wrapper/error-path difference. Account-closure scheduled workflow targets a non-staging project. Auth signup and authenticated Storage object mutations remain outside the Data API barrier; temporary reversible controls and verification are specified in the final clearance report. The served staging HTML responds but does not reveal the Supabase project ref; verify Hostinger build environment. No isolation, migration, push or deployment occurred.
+
+## Controlled taxation staging release result — 2026-12-13
+
+| Gate | Status | Result / remaining action |
+|---|---|---|
+| Temporary isolation | **ACTIVE; CONTROLLED REOPENING PENDING** | Data API OFF; signup restrictions retained; named restrictive Storage INSERT/UPDATE/DELETE policies active. Anonymous REST/Storage and synthetic public-booking probes failed before data/external effects; no active transactions. |
+| Six migrations | **APPLIED / IN PARITY** | Exact approved order applied; linked migration list has zero pending. Targeted schema, grants, RLS and key RPC privileges verified. Historical financial records were not rewritten by migration installation. |
+| Certified source promotion | **PUSHED** | Non-force push from `22bffd9f0442e710d432e3f114d71da941415266` to `b464391448b91ac77fdb64ee7519801af2627109`. `origin/staging` equals certified source SHA. |
+| Hostinger artifact | **SERVING; DEPLOYMENT RECORD CONFIRMATION OPEN** | New 211-file artifact, approved project ref, HTTP 200 and noindex metadata. Owner should confirm the exact successful hPanel deployment SHA is `b464391448b91ac77fdb64ee7519801af2627109`. |
+| Authenticated smoke / owner UAT | **PENDING** | Data API remains OFF. Owner to reopen in a controlled window; retain storage write restrictions through taxation UAT. Complete synthetic manual checklist before acceptance. |
+
+Do not remove the temporary Storage policies or restore Auth settings until successful owner UAT. No formal taxation acceptance; Terminal 2 ON HOLD; Production UNAUTHORIZED; Marketing ON HOLD; WP8 GATED.
