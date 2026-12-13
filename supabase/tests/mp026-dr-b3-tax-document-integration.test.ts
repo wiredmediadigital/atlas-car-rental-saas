@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { TestDatabase, signUp, addMember } from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -298,7 +298,13 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
   })
 
   it('allows a partial single-tax credit while preserving the document facts', async () => {
-    const rentalId = await createRental([vatId])
+    const [originalTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        "select organization_tax_create($1,'c1_exact','Exact',99750,'EXACT') id",
+        [organizationId],
+      ),
+    )
+    const rentalId = await createRental([originalTax!.id])
     const invoice = await issueInvoice(rentalId)
 
     const [credit] = await db.asUser(ownerId, (session) =>
@@ -312,7 +318,11 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     expect(credit!.total_minor).toBe(1000)
     expect(credit!.snapshot.credit_tax_document).toMatchObject({
       scope: 'partial',
-      tax_attribution: 'unavailable_without_line_allocation',
+      tax_attribution: 'line_allocated',
+      net_minor: 909,
+      tax_minor: 91,
+      gross_minor: 1000,
+      allocations: [{ net_minor: 909, components: [{ tax_minor: 91, rate_ppm: 99750 }] }],
     })
   })
 
@@ -491,5 +501,172 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     expect(invoice!.snapshot.tax_document.legacy!.display_name).toBe('Legacy VAT')
     expect(invoice!.snapshot.lines[0]!.tax_treatment).toBe('legacy_unallocated')
     expect(invoice!.snapshot.lines[0]!.tax_components).toEqual([])
+  })
+})
+
+describe('DR-C1 credits against issued facts', () => {
+  async function fixture(base = 10000) {
+    const ids: string[] = []
+    for (const [i, name] of ['GST', 'QST'].entries()) {
+      const [row] = await db.asUser(ownerId, (s) =>
+        s.sql<{ id: string }>('select organization_tax_create($1,$2,$3,$4,$5) id', [
+          organizationId,
+          'c' + crypto.randomUUID().replaceAll('-', '').slice(0, 10),
+          name,
+          i ? 99750 : 50000,
+          name + '-C1',
+        ]),
+      )
+      ids.push(row!.id)
+    }
+    const [gst, qst] = ids
+    const rental = await createRental([gst!, qst!])
+    if (base !== 10000)
+      await db.sql(
+        "update rental_line_items set amount_minor=$2::bigint,unit_amount_minor=$2::bigint/2 where rental_id=$1 and kind='base_rental'",
+        [rental, base],
+      )
+    return { rental, gst: gst!, qst: qst! }
+  }
+  const call = (
+    id: string,
+    lines: Record<string, number> | null,
+    previous: number | null = null,
+    key: string | null = null,
+  ) =>
+    db
+      .asUser(ownerId, (s) =>
+        s.sql<{
+          result: {
+            id: string
+            gross_minor: number
+            available: { line_item_id: string; description: string }[]
+            snapshot: {
+              credit_tax_document: {
+                gross_minor: number
+                net_minor: number
+                tax_minor: number
+                allocations: { components: TaxComponent[] }[]
+              }
+            }
+          }
+        }>('select rental_credit_allocate($1,$2::jsonb,$3,$4,$5) result', [
+          id,
+          lines ? JSON.stringify(lines) : null,
+          previous,
+          key ? 'Correction' : null,
+          key,
+        ]),
+      )
+      .then((rows) => rows[0]!.result)
+  it('isolates delivery GST and an untaxed charge from the dual-tax base', async () => {
+    const { rental, gst } = await fixture(40000)
+    for (const [label, ids] of [
+      ['Delivery', [gst]],
+      ['Untaxed', []],
+    ] as const) {
+      await db.asUser(ownerId, (s) =>
+        s.sql("select rental_add_charge($1,'other',$2,1,10000,true,$3::uuid[],5)", [
+          rental,
+          label,
+          ids,
+        ]),
+      )
+    }
+    const { id, total_minor } = await issueInvoice(rental)
+    expect(total_minor).toBe(66490)
+    const plan = await call(id, null)
+    let previous = 0
+    for (const [label, gross] of [
+      ['Delivery', 10500],
+      ['Untaxed', 10000],
+    ] as const) {
+      const line = plan.available.find((l) => l.description === label)!
+      const note = await call(id, { [line.line_item_id]: 10000 }, previous, crypto.randomUUID())
+      expect(note.snapshot.credit_tax_document).toMatchObject({
+        net_minor: 10000,
+        tax_minor: gross - 10000,
+        gross_minor: gross,
+      })
+      expect(
+        note.snapshot.credit_tax_document.allocations[0]!.components.map((c) => c.tax_minor),
+      ).toEqual(label === 'Delivery' ? [500] : [])
+      previous += gross
+    }
+    expect((await call(id, null)).gross_minor).toBe(45990)
+  })
+  it('exhausts rounded historical components through successive partial credits after a rate change', async () => {
+    const { rental, qst } = await fixture()
+    const { id } = await issueInvoice(rental)
+    const line = (await call(id, null)).available[0]!.line_item_id
+    await db.asUser(ownerId, (s) =>
+      s.sql("select organization_tax_update($1,'Changed',200000,'NEW')", [qst]),
+    )
+    let previous = 0
+    const totals = new Map<number, number>()
+    for (const net of [1, 3333, 3333, 3333]) {
+      const result = (await call(id, { [line]: net }, previous, crypto.randomUUID())).snapshot
+        .credit_tax_document
+      expect(result.net_minor).toBe(net)
+      previous += result.gross_minor
+      for (const c of result.allocations[0]!.components) {
+        totals.set(c.rate_ppm!, (totals.get(c.rate_ppm!) ?? 0) + c.tax_minor!)
+        expect(c.registration_identifier).toMatch(/-C1$/)
+      }
+    }
+    expect(previous).toBe(11498)
+    expect(totals).toEqual(
+      new Map([
+        [50000, 500],
+        [99750, 998],
+      ]),
+    )
+    await expect(call(id, null)).rejects.toThrow(/remaining/)
+  })
+  it('rejects foreign line IDs, stale previews, anonymous reads and mutation', async () => {
+    const { rental } = await fixture()
+    const { id } = await issueInvoice(rental)
+    const line = (await call(id, null)).available[0]!.line_item_id
+    await expect(call(id, { [crypto.randomUUID()]: 1 }, 0, crypto.randomUUID())).rejects.toThrow(
+      /only lines/,
+    )
+    await call(id, { [line]: 300 }, 0, crypto.randomUUID())
+    await expect(call(id, { [line]: 300 }, 0, crypto.randomUUID())).rejects.toThrow(/changed/)
+    await expect(
+      db.asUser(ownerId, (s) => s.sql('delete from invoice_credit_allocations')),
+    ).rejects.toThrow()
+    const staff = await signUp(db, {
+      email: 'credit-staff-c1@example.test',
+      fullName: 'Synthetic staff',
+    })
+    await addMember(db, organizationId, staff.userId, 'staff')
+    await expect(
+      db.asUser(staff.userId, (s) =>
+        s.sql("select rental_credit_allocate($1,null,0,'Staff',gen_random_uuid())", [id]),
+      ),
+    ).rejects.toThrow(/denied|permission/)
+    await expect(
+      db.asUser(ownerId, (s) =>
+        s.sql("update rental_invoices set status='void' where credits_invoice_id=$1", [id]),
+      ),
+    ).rejects.toThrow(/immutable/)
+    const [unchanged] = await db.asUser(ownerId, (s) =>
+      s.sql<{ net: string }>(
+        "update rental_invoices set snapshot='{}' where credits_invoice_id=$1 returning snapshot#>>'{credit_tax_document,net_minor}' net",
+        [id],
+      ),
+    )
+    expect(unchanged!.net).toBe('300')
+    await db.sql('set role anon')
+    try {
+      await expect(db.sql('select * from invoice_credit_allocations')).rejects.toThrow(
+        /permission denied/,
+      )
+      await expect(
+        db.sql('select rental_credit_allocate($1,null,null,null,null)', [id]),
+      ).rejects.toThrow(/permission denied/)
+    } finally {
+      await db.sql('reset role')
+    }
   })
 })

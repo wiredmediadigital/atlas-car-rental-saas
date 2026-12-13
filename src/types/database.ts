@@ -3780,6 +3780,16 @@ export interface Database {
         Args: { p_invoice_id: string; p_reason: string }
         Returns: RentalInvoiceRow
       }
+      rental_credit_allocate: {
+        Args: {
+          p_invoice_id: string
+          p_lines: Json
+          p_previous_minor: number | null
+          p_reason: string | null
+          p_key: string | null
+        }
+        Returns: Json
+      }
       rental_credit_note_issue: {
         Args: {
           p_invoice_id: string

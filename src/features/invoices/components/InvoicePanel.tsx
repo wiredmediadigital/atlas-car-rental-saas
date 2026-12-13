@@ -29,6 +29,7 @@ import {
   useVoidInvoice,
 } from '../queries'
 import { downloadDocument } from '../download'
+import { CreditLines } from './CreditLines'
 import { InvoicePositionNotice } from './InvoicePositionNotice'
 
 export interface InvoicePanelProps {
@@ -282,7 +283,15 @@ export function InvoicePanel({
 
               {canCorrect && creditEligible(invoice) ? (
                 <>
-                  <Button variant="ghost" size="sm" onClick={() => setCrediting(invoice)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setCreditAmount('')
+                      setReason('')
+                      setCrediting(invoice)
+                    }}
+                  >
                     Credit
                   </Button>
                   {voidEligible(invoice) ? (
@@ -334,42 +343,71 @@ export function InvoicePanel({
             The invoice is left exactly as it was. The credit note gets its own number and reduces
             the net invoiced amount. The underlying rental charges remain unchanged.
           </p>
-          <Field
-            label="Amount"
-            hint="Leave blank to credit the remaining creditable invoice amount."
-          >
-            {crediting ? (
-              <p className="mb-1 text-sm text-muted">
-                Remaining creditable amount:{' '}
-                {formatMoney(remainingCreditableMinor(crediting), crediting.currency)}
-              </p>
-            ) : null}
-            <Input
-              value={creditAmount}
-              onChange={(event) => setCreditAmount(event.target.value)}
-              placeholder={
-                crediting
-                  ? formatMoney(remainingCreditableMinor(crediting), crediting.currency)
-                  : undefined
-              }
+          {crediting &&
+          (crediting.tax_minor > 0 ||
+            crediting.tax_rate_bps > 0 ||
+            ('lines' in crediting.snapshot &&
+              crediting.snapshot.lines?.some(
+                (line) => line.tax_selection_recorded || line.amount_minor <= 0,
+              ))) ? (
+            <CreditLines
+              key={crediting.id}
+              invoice={crediting}
+              pending={credit.isPending}
+              onClose={() => setCrediting(null)}
+              onIssue={async (input) => {
+                const note = await credit.mutateAsync(input)
+                toast.success(
+                  'Credit note ' + (note.document_number ?? '') + ' issued',
+                  'The invoice it corrects is unchanged.',
+                )
+                setCrediting(null)
+              }}
             />
-          </Field>
-          <Field label="Reason" hint="Printed on the credit note.">
-            <Input value={reason} onChange={(event) => setReason(event.target.value)} />
-          </Field>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCrediting(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => void confirmCredit()}
-              isLoading={credit.isPending}
-              disabled={reason.trim() === ''}
-            >
-              Issue credit note
-            </Button>
-          </div>
+          ) : (
+            <>
+              <p className="text-sm">
+                Historical line tax attribution is unavailable. Amounts are gross. Taxed invoices
+                with prior unallocated credits require evidence review.
+              </p>
+              <Field
+                label="Amount"
+                hint="Leave blank to credit the remaining creditable invoice amount."
+              >
+                {crediting ? (
+                  <p className="mb-1 text-sm text-muted">
+                    Remaining creditable amount:{' '}
+                    {formatMoney(remainingCreditableMinor(crediting), crediting.currency)}
+                  </p>
+                ) : null}
+                <Input
+                  value={creditAmount}
+                  onChange={(event) => setCreditAmount(event.target.value)}
+                  placeholder={
+                    crediting
+                      ? formatMoney(remainingCreditableMinor(crediting), crediting.currency)
+                      : undefined
+                  }
+                />
+              </Field>
+              <Field label="Reason" hint="Printed on the credit note.">
+                <Input value={reason} onChange={(event) => setReason(event.target.value)} />
+              </Field>
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setCrediting(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={() => void confirmCredit()}
+                  isLoading={credit.isPending}
+                  disabled={reason.trim() === ''}
+                >
+                  Issue credit note
+                </Button>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </Card>

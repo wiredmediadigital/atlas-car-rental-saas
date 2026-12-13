@@ -97,6 +97,46 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
 > = [
   /* MP-026 invoice lifecycle conflicts. */
   [
+    /historical tax attribution unavailable/i,
+    'Historical tax attribution unavailable. Reconcile earlier credits against original evidence before correcting this invoice.',
+    'conflict',
+  ],
+  [
+    /credit exceeds the remaining net|credit exceeds the remaining creditable/i,
+    'Credit exceeds the remaining amount. Review the line balance and enter a smaller net credit.',
+    'validation',
+  ],
+  [
+    /invoice credits changed|request key belongs/i,
+    'Invoice credits changed. Refresh the invoice and review the remaining amounts.',
+    'conflict',
+  ],
+  [
+    /credit access denied/i,
+    'Check manager and billing permissions before issuing a credit.',
+    'validation',
+  ],
+  [
+    /positive net amount|select only lines/i,
+    'Select original charges and enter a positive net amount for each.',
+    'validation',
+  ],
+  [
+    /partial multi-tax credit|gross amount cannot be matched/i,
+    'Select the original charges and enter a net credit for each.',
+    'validation',
+  ],
+  [
+    /line allocation unavailable|original tax basis needs review/i,
+    'Line allocation unavailable. Review the original invoice for a full correction.',
+    'validation',
+  ],
+  [
+    /rental_line_items_one_reversal/i,
+    'This charge was already reversed. Refresh the rental before continuing.',
+    'conflict',
+  ],
+  [
     /an invoice already exists for this rental/i,
     'An invoice already exists for this rental. Open the existing invoice, or replace it if the rental charges have changed.',
     'conflict',

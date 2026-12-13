@@ -95,6 +95,7 @@ export interface InvoiceRental {
 }
 
 export interface InvoiceLine {
+  line_item_id?: string | null
   kind: string
   description?: string | null
   quantity?: number | string | null
@@ -158,6 +159,9 @@ export interface CreditNoteSnapshot {
   amount_minor?: number | null
   invoice_snapshot?: InvoiceSnapshot | null
   credit_tax_document?: {
+    allocations?: CreditAllocation[]
+    net_minor?: number
+    tax_minor?: number
     scope?: 'full' | 'partial' | null
     tax_attribution?: string | null
     tax_document?: TaxDocumentSnapshot | null
@@ -212,4 +216,12 @@ export function chargeLines(snapshot: InvoiceSnapshot | null | undefined): Invoi
 export function snapshotTotalMinor(snapshot: InvoiceSnapshot | null | undefined): number {
   const total = snapshot?.totals?.total_minor
   return typeof total === 'number' ? total : 0
+}
+
+export interface CreditAllocation {
+  line_item_id: string
+  description: string
+  net_minor: number
+  gross_minor: number
+  components: TaxComponentSnapshot[]
 }

@@ -546,3 +546,52 @@ describe('the download filename', () => {
     expect(invoiceFileName('///')).toBe('invoice.pdf')
   })
 })
+
+it('renders the allocation, original registration, net, tax and gross', async () => {
+  const note: CreditNoteSnapshot = {
+    credits: { document_number: 'INV-C1', total_minor: 66490 },
+    invoice_snapshot: snapshot(),
+    reason: 'Delivery correction',
+    amount_minor: 10500,
+    credit_tax_document: {
+      scope: 'partial',
+      tax_attribution: 'line_allocated',
+      net_minor: 10000,
+      tax_minor: 500,
+      allocations: [
+        {
+          line_item_id: 'delivery',
+          description: 'Selected delivery',
+          net_minor: 10000,
+          gross_minor: 10500,
+          components: [
+            {
+              display_name: 'GST',
+              rate_ppm: 50000,
+              tax_minor: 500,
+              taxable_base_minor: 10000,
+              registration_identifier: 'REG-ORIGINAL',
+            },
+          ],
+        },
+      ],
+    },
+  }
+  const pdf = await renderToBuffer(
+    await creditNoteElement({ snapshot: note, documentNumber: 'CRN-C1', issuedAt: null }),
+  )
+  const text = compact(extractText(pdf))
+  for (const fact of [
+    'CRN-C1',
+    'INV-C1',
+    'RNT-00318',
+    'Selecteddelivery',
+    'GST(5%)',
+    'REG-ORIGINAL',
+    '100.00',
+    '5.00',
+    '105.00',
+    'Deliverycorrection',
+  ])
+    expect(text).toContain(fact)
+}, 60000)

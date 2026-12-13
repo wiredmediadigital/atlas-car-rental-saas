@@ -18,6 +18,9 @@ import type { InvoiceRow } from '../api'
  * but a button that exists only to produce an error is worse than no button.
  */
 
+vi.mock('../api', () => ({
+  previewCredit: () => Promise.reject(new Error('Historical tax attribution unavailable.')),
+}))
 const issueMutate = vi.fn()
 const reissueMutate = vi.fn()
 const creditMutate = vi.fn()
@@ -188,7 +191,7 @@ describe('what a role is not offered', () => {
 
   it('shows the remaining creditable amount and explains that rental charges stay unchanged', async () => {
     const user = userEvent.setup()
-    invoices = [makeInvoice({ credited_minor: 6000 })]
+    invoices = [makeInvoice({ credited_minor: 6000, tax_minor: 0, tax_rate_bps: 0 })]
     await renderPanel()
 
     await user.click(screen.getByRole('button', { name: /^Credit$/i }))
@@ -204,7 +207,7 @@ describe('what a role is not offered', () => {
   it('rejects a credit amount above the remaining creditable amount before mutation', async () => {
     const user = userEvent.setup()
     creditMutate.mockReset()
-    invoices = [makeInvoice({ credited_minor: 6000 })]
+    invoices = [makeInvoice({ credited_minor: 6000, tax_minor: 0, tax_rate_bps: 0 })]
     await renderPanel()
 
     await user.click(screen.getByRole('button', { name: /^Credit$/i }))
@@ -216,6 +219,15 @@ describe('what a role is not offered', () => {
     expect(creditMutate).not.toHaveBeenCalled()
   })
 
+  it('requires review for a taxed historical invoice with a prior unallocated credit', async () => {
+    const user = userEvent.setup()
+    invoices = [makeInvoice({ credited_minor: 6000 })]
+    await renderPanel()
+    await user.click(screen.getByRole('button', { name: /^Credit$/i }))
+    expect(screen.queryByLabelText('Amount')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Issue credit note/i })).toBeDisabled()
+    expect(await screen.findByText(/Historical tax attribution unavailable/i)).toBeInTheDocument()
+  })
   it('hides void and credit from somebody who cannot correct', async () => {
     invoices = [makeInvoice()]
     await renderPanel({ canCorrect: false })

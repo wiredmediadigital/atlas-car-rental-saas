@@ -1,3 +1,4 @@
+import { issueCreditSafely } from './credit-retry'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 
@@ -170,12 +171,8 @@ export function useCreditInvoice() {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: {
-      invoiceId: string
-      reason: string
-      amountMinor: number | null
-      idempotencyKey: string
-    }) => creditInvoice(input),
+    mutationFn: (input: Parameters<typeof creditInvoice>[0]) =>
+      issueCreditSafely(input, creditInvoice),
     onSuccess: () => invalidateInvoices(client, organization.id),
   })
 }

@@ -16,7 +16,12 @@ import {
   type InvoiceSettlementFilter,
   type InvoiceStatusFilter,
 } from './ledger'
-import type { CreditNoteSnapshot, InvoiceSnapshot } from './snapshot'
+import type {
+  CreditNoteSnapshot,
+  InvoiceSnapshot,
+  TaxComponentSnapshot,
+  CreditAllocation,
+} from './snapshot'
 
 /**
  * Everything the invoicing module asks of the database.
@@ -248,7 +253,36 @@ export async function voidInvoice(invoiceId: string, reason: string): Promise<In
   return data
 }
 
+export interface CreditPlan {
+  available: Array<{
+    line_item_id: string
+    description: string
+    original_minor: number
+    remaining_minor: number
+    components: TaxComponentSnapshot[]
+  }>
+  allocations: CreditAllocation[]
+  previous_minor: number
+  net_minor: number
+  tax_minor: number
+  gross_minor: number
+}
+export async function previewCredit(
+  invoiceId: string,
+  lines: Record<string, number> | null,
+): Promise<CreditPlan> {
+  const { data, error } = await getSupabaseClient().rpc('rental_credit_allocate', {
+    p_invoice_id: invoiceId,
+    p_lines: lines,
+    p_previous_minor: null,
+    p_reason: null,
+    p_key: null,
+  })
+  if (error) throw toAppError(error)
+  return data as unknown as CreditPlan
+}
 export interface CreditInvoiceInput {
+  allocation?: { lines: Record<string, number> | null; previous: number }
   invoiceId: string
   reason: string
   /** Null credits whatever is left of the invoice. */
@@ -257,6 +291,17 @@ export interface CreditInvoiceInput {
 }
 
 export async function creditInvoice(input: CreditInvoiceInput): Promise<InvoiceRow> {
+  if (input.allocation) {
+    const { data, error } = await getSupabaseClient().rpc('rental_credit_allocate', {
+      p_invoice_id: input.invoiceId,
+      p_lines: input.allocation.lines,
+      p_previous_minor: input.allocation.previous,
+      p_reason: input.reason,
+      p_key: input.idempotencyKey,
+    })
+    if (error) throw toAppError(error)
+    return data as unknown as InvoiceRow
+  }
   const { data, error } = await getSupabaseClient()
     .rpc('rental_credit_note_issue', {
       p_invoice_id: input.invoiceId,

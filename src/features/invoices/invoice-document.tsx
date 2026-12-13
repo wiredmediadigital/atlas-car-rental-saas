@@ -577,6 +577,7 @@ export function CreditNoteDocument({
         <View style={styles.panel}>
           <Rows
             entries={[
+              ['Rental', invoice.rental?.reference ?? ''],
               ['Credits invoice', snapshot.credits?.document_number ?? ''],
               ['Invoice issued', dateOrBlank(snapshot.credits?.issued_at, zone)],
               ['Invoice total', formatMoney(snapshot.credits?.total_minor ?? 0, currency)],
@@ -592,16 +593,49 @@ export function CreditNoteDocument({
           </View>
         </View>
 
-        {creditTax?.tax_attribution === 'full_document_snapshot' && creditedTaxRows.length > 0 ? (
+        {creditTax?.allocations?.length ? (
+          <>
+            <Text style={styles.sectionHeading}>CREDITED CHARGES</Text>
+            {creditTax.allocations.map((line) => (
+              <View key={line.line_item_id} wrap={false} style={styles.panel}>
+                <Text>
+                  {line.description} · Net {formatMoney(line.net_minor, currency)}
+                </Text>
+                {line.components.map((c, i) => (
+                  <Text key={i}>
+                    {taxRowLabel(c)} · Base {formatMoney(c.taxable_base_minor ?? 0, currency)} · Tax{' '}
+                    {formatMoney(c.tax_minor ?? 0, currency)}
+                  </Text>
+                ))}
+              </View>
+            ))}
+            <Text>
+              Net credit {formatMoney(creditTax.net_minor ?? 0, currency)} · Total tax{' '}
+              {formatMoney(creditTax.tax_minor ?? 0, currency)}
+            </Text>
+          </>
+        ) : creditTax?.tax_attribution === 'full_document_snapshot' &&
+          creditedTaxRows.length > 0 ? (
           <>
             <Text style={styles.sectionHeading}>TAX FACTS REVERSED</Text>
+            {creditTax.net_minor != null && creditTax.tax_minor != null ? (
+              <Text>
+                Net credit {formatMoney(creditTax.net_minor, currency)} · Total tax{' '}
+                {formatMoney(creditTax.tax_minor, currency)}
+              </Text>
+            ) : null}
             <View style={styles.panel}>
               {creditedTaxRows.map((component, index) => (
                 <View
                   style={styles.row}
                   key={`${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
                 >
-                  <Text style={styles.rowLabel}>{taxRowLabel(component)}</Text>
+                  <Text style={styles.rowLabel}>
+                    {taxRowLabel(component)}
+                    {component.taxable_base_minor != null
+                      ? ' · Base ' + formatMoney(component.taxable_base_minor, currency)
+                      : ''}
+                  </Text>
                   <Text style={styles.rowValue}>
                     {formatMoney(component.tax_minor ?? 0, currency)}
                   </Text>
@@ -609,12 +643,18 @@ export function CreditNoteDocument({
               ))}
             </View>
           </>
-        ) : creditTax?.tax_attribution === 'unavailable_without_line_allocation' ? (
-          <Text style={styles.note}>
-            Tax component attribution is unavailable for this partial credit. No current tax
-            settings were used.
+        ) : creditTax?.tax_attribution === 'full_document_snapshot' &&
+          creditTax.tax_minor != null ? (
+          <Text>
+            Original aggregate tax {formatMoney(creditTax.tax_minor, currency)} · Line attribution
+            unavailable
           </Text>
-        ) : null}
+        ) : (
+          <Text style={styles.note}>
+            Tax component attribution is unavailable for this credit. No current tax settings were
+            used.
+          </Text>
+        )}
 
         <Text style={styles.note}>
           This credit note reduces the invoice named above. That invoice is unchanged and remains

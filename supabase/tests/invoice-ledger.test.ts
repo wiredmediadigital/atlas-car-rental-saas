@@ -89,8 +89,8 @@ async function document(
   const [row] = await db.sql<{ id: string }>(
     `insert into public.rental_invoices (organization_id, rental_id, kind, status,
        document_number, credits_invoice_id, version, currency, subtotal_minor, total_minor,
-       issued_at, voided_at, void_reason)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12)
+       issued_at, voided_at, void_reason, snapshot)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,case when $6::uuid is null then '{}'::jsonb else jsonb_build_object('reason','Synthetic correction') end)
      returning id`,
     [
       organizationId,
