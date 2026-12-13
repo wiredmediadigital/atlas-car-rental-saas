@@ -528,3 +528,7 @@ MP-026 remains CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS. DR-B1, DR
 **BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED**. Historical partial credits without original tax attribution still prevent ordinary replacement. Signed and zero-net handling requires owner direction. Final review and authenticated UAT remain release gates. See `Roadmap/Reports/PEVVY_MP026_DR_C1_CREDIT_ALLOCATION_AND_REPLACEMENT_INTEGRITY_REPORT.md`.
 
 DR-C2 financial document compliance deferred. DR-D Products & Fees Catalogue deferred until the taxation release checkpoint. Terminal 2 and Marketing ON HOLD. WP8 GATED. Production UNAUTHORIZED. No push, hosted migration, deployment or staging acceptance. Await separate controlled staging authorization.
+
+## DR-C1 staging operational clearance — 2026-12-12
+
+Restricted synthetic staging policy accepted by owner for historical unattributed credits and unsupported signed/zero-net partial allocation. Owner counts show 20 unattributed-credit invoices are credit-exhausted, zero remaining balance. Twelve negative-line invoices have remaining credit balance, while all 34 line snapshots fail the conservative completeness/reconciliation screen. Currency-specific query required to classify accurately. No previous restore validation evidence was recovered. Daily backups reported by owner; restoration testing and recovery operator remain unverified. Temporary database-wide write protection required and awaits authorization. See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md`.

@@ -1,0 +1,222 @@
+# MP026 DR-C1 Final Owner Policy and Staging Clearance
+
+**Verdict: BLOCKED — SPECIFIC RELEASE-CRITICAL REQUIREMENTS REMAIN**
+
+## Executive status
+
+The owner approved the restricted staging policies for historical invoices with unavailable tax attribution and for signed or zero-net financial lines. Those decisions are accepted as bounded staging UAT qualifications. They do not waive the remaining staging impact, maintenance-window, restoration, hosted UAT, or owner acceptance gates.
+
+This report records completed repository and migration preflight, the prepared owner-run SQL requested for staging impact counts, repository maintenance-control findings, and the exact dashboard evidence still needed. No staging SQL was run and no hosted records or controls were changed.
+
+## Candidate and repository state
+
+- Worktree: `E:\pevvy-master-integration`
+- Branch: `integration/master-roadmap`
+- Documentation HEAD: `15bed6175d020bb6ca2015dcae0674d584cf7ad6`
+- Certified source candidate: `b464391448b91ac77fdb64ee7519801af2627109`
+- Approved staging Git baseline: `22bffd9f0442e710d432e3f114d71da941415266`
+- Git relationship: 24 commits ahead, 0 behind at preflight
+- Worktree: clean at preflight
+- Supabase project reference: `yeklucfthspvejlkffln`
+- Marketing checkout: not modified. Separate Marketing worktree state has not been independently inspected for this directive.
+
+The source candidate includes C1 implementation and follow-up review commits. Existing certification is retained for that source. No source changes were made in this clearance continuation.
+
+## Approved policies
+
+### Historical prior credits with unavailable tax attribution
+
+Preserve issued invoices, credits, payment and settlement history. Do not create a tax split from totals, infer zero tax, or use current rates. Further credit or replacement is refused when attribution cannot be proven. The owner approved this temporary restriction for restricted staging UAT. Reconciliation requires original evidence and a separately authorized auditable process.
+
+### Signed, discount, negative and zero-net lines
+
+Exact full and residual corrections remain allowed when the original financial facts support them. Positive-line partial allocation remains supported under C1. A partial correction that requires unsupported negative, discount or zero-net allocation remains refused. No discount redistribution or arbitrary signed-line rule is introduced. This is a temporary staging UAT qualification.
+
+## Staging impact assessment
+
+The approved staging project was verified by local project reference and the linked read-only migration-list command. The aggregate financial classification query has been prepared for the owner to run in Supabase SQL Editor. It was not run by this agent. Therefore counts, amounts, overlapping cohorts, and confirmed affected populations are **PENDING OWNER RESULT**.
+
+The accompanying query classifies only issued invoice snapshots and linked issued credit notes. It uses C1's explicit `tax_attribution` marker, issued credit totals, invoice snapshot lines, line amounts, tax-selection marker, and tax components. It separately aggregates payment activity for rentals with an unattributed remaining balance. Output excludes document, customer and rental identifiers.
+
+Limitations to note when interpreting the results:
+
+- Pre-migration hosted snapshots may not contain every C1 field.
+- This is screening against historical facts and cannot prove every post-migration RPC outcome.
+- Snapshot discount representation may not have a universal `is_discount` flag. Reconcile the SQL discount count with the actual local snapshot schema before treating it as exhaustive.
+- Signed and zero-net cohorts can overlap with prior-credit cohorts.
+- Payment-purpose totals do not establish customer-credit allocation balances or prove that no duplicate customer credit exists.
+- The query uses the currently deployed schema. If a referenced column is absent, stop and return the SQL error and schema evidence. Do not improvise a hosted schema change.
+
+**Required owner action:** Execute the attached read-only script in the approved staging SQL Editor and return only its four aggregate result sets and any SQL error. Do not include row-level exports.
+
+## Migration preflight
+
+The Supabase CLI linked to `yeklucfthspvejlkffln` returned the expected six local versions with blank remote versions. The earlier migration history shown by the same read-only command matched local and remote through the pre-C1 baseline. Git staging remained at `22bffd9f0442e710d432e3f114d71da941415266`.
+
+Pending migrations, in order:
+
+1. `20261211100000_mp026_dr_b1_international_tax_foundation.sql`
+2. `20261211110000_mp026_dr_b2_charge_tax_integration.sql`
+3. `20261211120000_mp026_dr_b3_tax_document_integration.sql`
+4. `20261212130000_mp026_dr_b3_r1_financial_integrity.sql`
+5. `20261212140000_mp026_tax_clearance.sql`
+6. `20261212150000_mp026_dr_c1_credit_allocation.sql`
+
+No migration was applied. Recheck history and checksums immediately before any separately authorized deployment.
+
+## Maintenance-window repository investigation
+
+Repository evidence shows per-operation financial authorization and billing gates, but no single global staging write-suspension switch was established.
+
+- C1 credit RPC and legacy credit/void paths call `app.billing_may_write` and role checks in `supabase/migrations/20261212150000_mp026_dr_c1_credit_allocation.sql`.
+- Booking-lead conversion checks staff role and `app.billing_may_write` in `supabase/migrations/20261211120000_mp026_dr_b3_tax_document_integration.sql`.
+- Taxed rental creation and charge mutation have organization role and billing gates in `supabase/migrations/20261211110000_mp026_dr_b2_charge_tax_integration.sql`.
+- Financial insert policies and selected payment/void RPC boundaries use `app.billing_may_write`, including `supabase/migrations/20261206100100_financial_void_write_boundary.sql`, `supabase/migrations/20261206100200_financial_write_boundary_closure.sql`, and B3-R1.
+- The `public_booking_enabled` organization setting controls whether public booking is offered. It was not established as a complete write barrier for already submitted requests, lead conversion, or direct API calls.
+- I did not find evidence of an environment-wide maintenance gate that rejects all financial and public booking writes, nor a stale-client version gate that invalidates old browser sessions.
+
+This is a targeted repository search, not a complete proof that every write path has been enumerated. It does establish that existing billing checks are subscription/organization authorization checks, not a documented global deployment lock.
+
+**Maintenance blocker:** Before migration, the operator must have a verified staging-wide control at the database/API enforcement boundary that blocks direct authenticated financial writes, public booking submission, lead conversion, and stale-client RPC writes. A UI maintenance page alone cannot enforce that boundary.
+
+**Smallest proposed solution:** use a temporary, server-enforced staging write gate checked by every relevant public write RPC and RLS insert/update policy, with explicit narrow allowlisting only for the migration operator's required read checks. Add a client/build version check for stale clients as a secondary barrier. Enumerate and test all write entry points before implementation. This subsystem is not implemented or activated. Owner authorization is required before making this cross-cutting operational change.
+
+## Backup and restoration readiness
+
+No staging dashboard backup or recovery controls were inspected in this task. Backup existence, retention, PITR, restoration mechanism, operator permissions, named recovery operator, and prior restore testing are **UNVERIFIED**, not established as unavailable.
+
+Owner dashboard evidence checklist:
+
+1. Show the approved project reference and the database backup page.
+2. Record latest backup timestamp/type and retention window.
+3. State whether PITR is enabled, its recoverable time range, and point granularity.
+4. Identify available restore actions and whether restore replaces this project or creates a separate project.
+5. Provide evidence of any prior restore test with date, target, operator and validation result. A backup listing is not restore-test evidence.
+6. Identify the role/permission needed to initiate and approve restoration and the named recovery operator.
+7. Identify current frontend recovery commit/build and how it can be promoted without force.
+8. State database migration recovery limitations, including whether recovery means point-in-time restore or forward repair and what happens to writes after the restore point.
+9. Confirm whether a separate owner authorization is required for creating a backup or running a disposable restore exercise.
+
+No backup was created and no restoration was attempted.
+
+## Retained technical certification
+
+For source candidate `b464391448b91ac77fdb64ee7519801af2627109`, the accepted DR-C1 report records:
+
+- Canonical regression: 267 files, 5,526 tests passed; test-file integrity passed.
+- PostgreSQL concurrency: 6 files, 28 tests passed.
+- Disposable PostgreSQL migration replay: 196 migrations; exercised historical preservation and C1 flows passed.
+- Credit-note PDF suite: 27 tests passed.
+- TypeScript passed.
+- ESLint passed with zero errors and 14 existing warnings.
+- Formatting and Git whitespace checks passed.
+- Guarded staging build passed: 211 files, artifact SHA-256 `ef52942fd2b53fc67bbca6c5d8eafa6fadf5bf23f0acd44bb8d4fa898fec2aaa`.
+- Static independent review addressed identified P1 findings. It was not hosted runtime certification.
+
+Supported positive-line allocation, successive credits, exact residual replacement, historic tax preservation, settlement separation, cancellation/no-show integration, and targeted UI/PDF cases remain covered by that evidence.
+
+## Other clearance qualifications
+
+| Area                                                       | Current disposition                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Historical unattributed tax                                | Approved restricted staging qualification. Staging cohort count awaits owner SQL result.                                                                                                                                                                                                                     |
+| Signed, negative, discount and zero-net partial allocation | Approved restricted staging qualification. Population count awaits owner SQL result.                                                                                                                                                                                                                         |
+| Archived default tax behavior                              | Previously recorded qualification. Retain as UAT check and inspect archived configuration behavior during staging.                                                                                                                                                                                           |
+| Ordinary add-charge retry identity                         | Known limitation. Verify retry behavior in UAT; not waived by the two financial policy approvals.                                                                                                                                                                                                            |
+| Duplicate reversal                                         | Actionable error mapping implemented and locally tested. Confirm displayed behavior in authenticated UAT.                                                                                                                                                                                                    |
+| Public quotation and booking conversion                    | Existing local evidence retained. Hosted public and authenticated conversion checks remain required.                                                                                                                                                                                                         |
+| Aggregate exports                                          | Broader hosted reconciliation against posted credits not established. Remains UAT requirement.                                                                                                                                                                                                               |
+| Historical documents                                       | Local snapshot and PDF checks retained. Hosted legacy samples require privacy-safe owner inspection.                                                                                                                                                                                                         |
+| Browser retry and recovery                                 | Local retry, recovered-issued-note and panel checks retained. Authenticated hosted network-loss test remains required.                                                                                                                                                                                       |
+| Security                                                   | Prior targeted negative tests and static review retained. The trigger-depth actor-null exception is a bounded defense-in-depth concern; account deletion and direct mutation behavior have local regression coverage. Future privileged triggers must not be treated as proven safe solely by trigger depth. |
+| Independent review                                         | Targeted static review of amended source; not independent runtime or hosted certification.                                                                                                                                                                                                                   |
+| Staging migration, deployment and manual acceptance        | Not performed and still require subsequent authorization.                                                                                                                                                                                                                                                    |
+
+## Deployment preparation inputs
+
+This report does not authorize deployment. Before requesting the separate deployment authorization:
+
+1. Owner returns the four SQL aggregate result sets and dashboard backup/recovery evidence.
+2. Name the maintenance operator and recovery operator. Verify an effective staging-wide write gate, stale-client handling, and the recovery route before scheduling.
+3. Agree a maintenance window. Suspend writes, verify the gate against authenticated RPC, public booking, conversion, payment, deposit, credit and direct API paths.
+4. Capture an approved backup and verify its identity and timestamp. If restore capability is a release requirement, obtain separate authorization for a controlled restore test to a disposable target.
+5. Reconfirm project, staging Git SHA, migration order and no drift. Apply migrations only after separate deployment authorization.
+6. Verify database grants, RLS, function definitions, historical counts, invoice/credit totals, payment allocations, customer balances and deposits before frontend promotion.
+7. Promote the approved frontend without force. Verify Hostinger deployment completion, served artifact/source provenance, cache refresh, approved project, title, and `noindex, nofollow, noarchive` before reopening writes.
+8. Complete authenticated owner UAT below. Keep writes blocked on any mismatch. A frontend rollback does not reverse migration or financial postings.
+
+## Owner UAT checklist
+
+Use synthetic staging records only after deployment authorization. Capture screenshots or result identifiers without customer personal information.
+
+1. Configure multiple agency taxes, including 9.975%, and confirm active/archived selection rules.
+2. Create a rental with selectively taxed base charges. Add one taxable and one explicitly untaxed charge.
+3. Apply taxable and untaxed cancellation fees, then a taxable and untaxed no-show fee. Verify the original reversal facts and new fee tax versions.
+4. Convert a booking lead and verify the selected tax identities and resulting rental.
+5. Review Rental Financials, a multi-tax agreement and invoice. Confirm line/component names, rates, registration and totals.
+6. Issue a full-line credit, then partial credits on supported positive lines. Verify each tax component and exact final residual.
+7. Replace an invoice after an allocated partial. Confirm a single live invoice, no duplicate offset, preserved payments and customer credit.
+8. Change current tax configuration and verify old issued invoices/credits retain their original versions.
+9. Verify historical unattributed credit refusal with an approved synthetic legacy case. Confirm clear reconciliation explanation and no posting.
+10. Verify signed/zero-net partial refusal and exact whole/residual correction only where the original attribution supports it.
+11. Verify payment settlement, payment allocation, deposit separation, exports, PDF and browser retry/recovery.
+12. Verify unauthenticated, staff, manager and cross-tenant access expectations.
+
+## Consolidated owner actions
+
+1. Run the attached read-only SQL script in the approved staging Supabase SQL Editor and return only aggregate results for sections 01–04 plus errors.
+2. Provide the Supabase dashboard backup/PITR/restore evidence listed above, including named recovery operator and prior restoration test evidence.
+3. Identify who can configure and verify an effective staging write gate at the database/API boundary. Approve the narrowly scoped temporary gate investigation and implementation if no existing control is available.
+4. After those results are reviewed, issue separate authorization for controlled staging deployment. That authorization must include the maintenance window, backup/recovery conditions and named operators.
+
+## Mandatory stop
+
+No hosted financial records were queried by this report author, no migration was applied, and no write gate, backup, restoration, deployment or push was performed. Marketing remains ON HOLD, Terminal 2 remains ON HOLD, WP8 remains GATED, production remains UNAUTHORIZED, DR-C2 remains scheduled compliance work, and DR-D remains deferred until the taxation release checkpoint.
+
+**Await owner-provided staging aggregate results and dashboard recovery evidence.**
+## Addendum — owner evidence and operational blocker resolution
+
+### Owner financial assessment
+
+The owner confirms the staging project contains synthetic demonstration data. The owner-run aggregate assessment returned 34 issued invoices and 23 issued credits. Of 34 invoices, 20 had credits and all 20 were fully credited or credit-exhausted. Their aggregate issued credit amount was 744080 minor units, with zero remaining creditable amount in that unattributed cohort. This does not establish zero outstanding payment balances.
+
+The signed/line screen reported 12 negative-line invoices, zero zero-net lines, zero discount-flagged lines, 34 invoices with incomplete or nonreconciling line facts, and 12 potentially restricted invoices with remaining creditable balances. The screen is conservative: missing selection metadata and non-reconciling line sums were combined, so these results do not establish that all 12 are genuine signed-component allocation cases. The query did not provide currency-stratified balances or line-level evidence. Do not aggregate minor units across currencies.
+
+The approved restriction governs partial line allocation when signed/discount/zero-net facts cannot be attributed. It does not block ordinary rental creation or charges, exact whole-document credits, or replacement when the remaining original facts are attributable. The 12 flagged invoices require currency-separated classification before UAT scope is confirmed. The count alone is a bounded functional restriction, not proof of a financial integrity defect. Financial integrity remains fail-closed because unsupported allocation is rejected.
+
+Query 04 returned no rows for the historical unattributed-credit cohort with remaining creditable balance. It did not cover the signed-line cohort. The attached standalone query adds per-currency issued balances, prior credits, remaining creditable amount, negative-line counts, tax metadata gaps, genuine net/tax reconciliation failures and payment/deposit aggregates for the signed/partial restriction population.
+
+### Prior restoration evidence search
+
+Searched repository documentation and all locally available Git refs/log messages and paths for `pevvy-staging-restore-validation`, `20261123`, restore validation, backup restoration, disaster recovery and recovery certification. No supporting report describing successful restoration, database integrity validation or an exercised recovery procedure was recovered. The dashboard's removed-project entry is not evidence of success. Exact dashboard project record: `pevvy-staging-restore-validation`, 2026-11-23 02:03:49 UTC, status REMOVED. Related but non-equivalent repository references are `Roadmap/Handoff/WORKTREE_AND_BRANCH_INVENTORY.md` and `Roadmap/Reports/PEVVY_MAINTENANCE_REMEDIATION_RELEASE_CLOSURE.md`, which mention a separate branch; they do not certify the removed project restoration.
+
+### Recovery recommendation
+
+For synthetic staging, recommend scheduled daily physical backups, no paid PITR, and explicit owner acceptance that data written after the selected recovery point may be lost. Dashboard evidence shows seven daily backups for Dec 6–12, latest observed Dec 12 07:29:32 UTC, standard restore controls, beta restore-to-new-project, and storage objects excluded. Reconfirm a current recovery point before deployment. This remains a proposed policy until owner explicitly accepts the data-loss window and storage limitation.
+
+Name a recovery operator who has project-level permission to inspect backups and initiate restore, plus a second authorized approver if Supabase requires it. Operator must verify project reference, selected recovery timestamp, target project, database integrity checks, application compatibility, and explicit disposition of Storage objects. Prefer restore to a separately named staging recovery project, validate there, then decide on cutover. Do not overwrite the active project without separate authorization. No restore test evidence was recovered, so previous restoration validation is UNVERIFIED.
+
+### Temporary write protection
+
+No existing single global maintenance switch was found. Existing `app.billing_may_write(organization_id)` is an agency billing/closure gate, not a staging-wide migration lock. `public_booking_enabled` and withdrawal of published vehicles can reduce new public submissions but do not revoke existing sessions, stop conversion or all direct API writes. Frontend maintenance messaging is insufficient.
+
+Options considered:
+
+1. Frontend maintenance page or ask staff to stop. Low effort, inadequate. Existing sessions and direct APIs remain writable.
+2. Disable public booking settings/unpublish inventory plus subscription write restrictions. Partial only. Does not reliably block all writes, conversion, service-role jobs, or stale authenticated clients.
+3. Temporarily revoke API role table/function privileges or disable the staging API at project/network boundary. Broad and potentially blocks migration/verification access. Requires Supabase owner-level control; verify service-role/background paths and restoration of exact grants. High operational risk.
+4. Temporary database-level global write gate. Recommended if no existing platform-wide API freeze is available. Add a narrowly scoped maintenance flag checked by every mutating public RPC and relevant RLS policy, including anonymous booking, authenticated rental/financial writes, lead conversion and stale clients. Scheduled/service-role writers must be enumerated and gated too. Migration operator uses a separately controlled database connection and read-only verification; gate must not create an application bypass.
+
+Minimum implementation scope if option 4 is selected: forward-only migration adding a single staging gate and helper, guard all public mutation RPCs and INSERT/UPDATE/DELETE RLS policies, enumerate Edge Functions and scheduled jobs with DB credentials, and a tested operator runbook. Tests must prove anonymous booking, authenticated old sessions, conversion, rental amendments, invoice/credit, payment/deposit, background jobs and direct API writes fail while gated; reads and operator migration path remain available; reversal restores prior behavior. This is not implemented or authorized.
+
+Activation procedure: announce window, verify fresh backup, activate the gate through an approved operator path, test representative writes fail at database/API boundary using both stale authenticated session and anonymous request, inspect job queues and stop writers, then apply migrations and deploy under separate authorization. Verify schema/grants/financial aggregates and smoke tests before reopening. Reversal disables only the gate after compatibility checks. If migrations have applied, do not attempt schema rollback casually. A failed post-migration check keeps writes gated and requires forward repair or separately approved restore.
+
+### Remaining blockers and owner decisions
+
+- Return the new standalone SQL results, grouped by currency. Required to distinguish actual signed tax facts from missing legacy metadata among the 12.
+- Name a recovery operator and approve the proposed synthetic-data loss window, backup-only recovery, beta restore-to-new-project limitation, and lack of recovered prior restore certification.
+- Select/authorize a temporary global write-gate approach and name its operator. Application/database implementation requires separate owner authorization and targeted security, RLS, RPC, anonymous-path and stale-session tests.
+- Provide a current backup timestamp before scheduling.
+- Separate staging deployment authorization remains required after these gates. No migration, deployment, backup, restore or write control was performed here.
+
+**Verdict: BLOCKED — signed-line cohort classification, effective write protection and explicit recovery risk acceptance remain outstanding.**

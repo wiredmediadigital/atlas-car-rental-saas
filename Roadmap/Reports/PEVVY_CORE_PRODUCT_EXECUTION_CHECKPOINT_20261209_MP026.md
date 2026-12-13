@@ -277,3 +277,11 @@ MP-026 remains CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS. DR-B1, DR
 **BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED**. Historical partial credits without original tax attribution still prevent ordinary replacement. Signed and zero-net handling requires owner direction. Final review and authenticated UAT remain release gates. See `Roadmap/Reports/PEVVY_MP026_DR_C1_CREDIT_ALLOCATION_AND_REPLACEMENT_INTEGRITY_REPORT.md`.
 
 DR-C2 financial document compliance deferred. DR-D Products & Fees Catalogue deferred until the taxation release checkpoint. Terminal 2 and Marketing ON HOLD. WP8 GATED. Production UNAUTHORIZED. No push, hosted migration, deployment or staging acceptance. Await separate controlled staging authorization.
+
+## 2026-12-12 — staging operational clearance continuation
+
+Owner aggregate assessment received. 34 issued invoices, 23 credits; 20 invoices with credits were credit-exhausted, totaling 744080 minor units. The signed-line screen flags 12 invoices with negative lines and remaining creditable balance, but line facts are incomplete/nonreconciling on all 34, so per-currency SQL classification is required. Query 04 only covered the historical cohort.
+
+No prior restore-validation report recovered for `pevvy-staging-restore-validation`. Dashboard shows removed project, which does not prove success. Daily backup evidence is owner-reported, not independently dashboard inspected. No global write gate found. Proposed temporary database gate and operator process documented in final clearance report. Recovery policy remains proposed pending explicit owner risk acceptance.
+
+**BLOCKED** pending per-currency cohort results, named recovery operator and risk acceptance, and authorized effective staging write protection. Source candidate unchanged. No hosted action. Terminal 2 ON HOLD; Marketing ON HOLD; Production UNAUTHORIZED.
