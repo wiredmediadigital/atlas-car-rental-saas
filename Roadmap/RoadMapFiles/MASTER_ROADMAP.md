@@ -532,3 +532,7 @@ DR-C2 financial document compliance deferred. DR-D Products & Fees Catalogue def
 ## DR-C1 staging operational clearance — 2026-12-12
 
 Restricted synthetic staging policy accepted by owner for historical unattributed credits and unsupported signed/zero-net partial allocation. Owner counts show 20 unattributed-credit invoices are credit-exhausted, zero remaining balance. Twelve negative-line invoices have remaining credit balance, while all 34 line snapshots fail the conservative completeness/reconciliation screen. Currency-specific query required to classify accurately. No previous restore validation evidence was recovered. Daily backups reported by owner; restoration testing and recovery operator remain unverified. Temporary database-wide write protection required and awaits authorization. See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md`.
+
+## Final DR-C1 staging financial assessment — 2026-12-13
+
+Owner reports six USD negative-line invoices with remaining balance (151000 minor units; original tax 18500), no prior credits, and missing line/tax-selection facts. Two tax-component flags remain unclassified. Previous broad 12-record screen must not be conflated with the six confirmed negative-line cohort. Payment/deposit totals include voids and do not establish balances. Staging recovery and global write-isolation gates remain unresolved. See final owner clearance report. **BLOCKED pending owner decisions and operational controls.**

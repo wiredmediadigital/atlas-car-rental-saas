@@ -285,3 +285,9 @@ Owner aggregate assessment received. 34 issued invoices, 23 credits; 20 invoices
 No prior restore-validation report recovered for `pevvy-staging-restore-validation`. Dashboard shows removed project, which does not prove success. Daily backup evidence is owner-reported, not independently dashboard inspected. No global write gate found. Proposed temporary database gate and operator process documented in final clearance report. Recovery policy remains proposed pending explicit owner risk acceptance.
 
 **BLOCKED** pending per-currency cohort results, named recovery operator and risk acceptance, and authorized effective staging write protection. Source candidate unchanged. No hosted action. Terminal 2 ON HOLD; Marketing ON HOLD; Production UNAUTHORIZED.
+
+## Owner financial assessment update — 2026-12-13
+
+Supplemental USD results identify six actual negative-line invoices with remaining creditable balances (151000 minor units, original tax 18500), zero prior credits, absent tax-selection/line metadata and no negative-line tax components. Net reconciliation failures are zero; two tax-component flags remain unresolved and cannot be called verified inconsistencies or dismissed as metadata-only from aggregates. Earlier 12-candidate screen is broader; six are not confirmed negative-line invoices. Payment and deposit aggregates include voided activity and are not settlement balances. See final owner clearance report and supplemental SQL.
+
+No prior restore-validation evidence recovered. Daily physical backup-only recovery is proposed for synthetic staging, pending owner acceptance and named operator. Global staging write isolation remains unverified and is the primary operational gate. **BLOCKED.**

@@ -220,3 +220,37 @@ Activation procedure: announce window, verify fresh backup, activate the gate th
 - Separate staging deployment authorization remains required after these gates. No migration, deployment, backup, restore or write control was performed here.
 
 **Verdict: BLOCKED — signed-line cohort classification, effective write protection and explicit recovery risk acceptance remain outstanding.**
+
+## Final financial assessment — owner results received 2026-12-13
+
+### Signed-line population and impact
+
+The owner-provided supplemental USD assessment found six issued invoices with negative lines and remaining creditable balances. These are the six actual negative-line records in the previously broader 12-record candidate population. The other six records in that earlier screen are not established as signed-line invoices by these results and require no signed-line conclusion absent further facts.
+
+For the six records, the owner reports zero prior credits, 151000 minor units remaining and original gross, 18500 tax, 132500 derived net. There are no zero-net lines. All six lack tax-selection or line metadata, all six have negative lines without recorded tax components, and all six have positive lines missing tax selection. Net reconciliation failures are zero. Two tax-component reconciliation flags remain. Because negative-line components are absent, the flags cannot be called confirmed financial inconsistency from these aggregate facts. They may reflect missing legacy metadata, but the underlying snapshots must be reviewed through the approved read-only assessment before making that determination. No tax component may be invented.
+
+The certified C1 planner allows whole-document or residual correction only where original attribution is established. For these six records, absent component facts mean a full gross credit/replacement cannot be represented as an exactly attributed tax correction under the supported contract. The approved policy allows full or residual corrections only where attribution is complete. Therefore the current C1 path does not establish those operations as available for this cohort. The explicit temporary restriction is partial allocation when signed lines cannot be attributed. A full correction that would also conceal unknown tax attribution remains blocked by financial integrity. This is a cohort-specific limitation, not a general block on rentals, charges, credits, or replacement for fully attributed documents. Do not label the two flags resolved.
+
+The earlier 12-count was a broad candidate screen. The six actual negative-line invoices are a subset. The other six are not shown to have negative lines, but may remain in the broad incomplete-metadata cohort. Their correction eligibility depends on exact per-document facts. The owner aggregate results do not establish full attribution for them.
+
+### Payment and deposit activity
+
+Owner results for the six-invoice signed cohort are USD only: rental-charge inbound 10 rows / 216600 minor units (2 voided); rental-charge outbound 3 / 41600 (none voided); deposit inbound 2 / 40000 (none voided); deposit outbound 7 / 55000 (2 voided). Total 22 rows, 4 voided and 18 non-voided. These raw aggregates include voided rows. They are not settlement balances, debt, refund exposure or deposit balances. No complete settlement reconciliation is claimed.
+
+### Recovery policy proposed, not approved
+
+For synthetic staging, use scheduled physical backups without paid PITR, with explicit acceptance of loss of synthetic writes after the selected backup point. Reconfirm the latest backup immediately before the window. The owner-reported dashboard shows seven daily backups Dec 6–12, latest observed Dec 12 07:29:32 UTC, standard restore controls, beta restore-to-new-project and exclusion of Storage API objects. These are owner-provided snapshots, not a fresh dashboard check.
+
+Prior restore validation evidence for project `pevvy-staging-restore-validation` (recorded Nov 23 2026 02:03:49 UTC, now REMOVED) could not be recovered from repository documents or locally available Git history. The dashboard record does not prove restoration success or integrity testing. No new restoration is recommended unless the named operator cannot verify the restore workflow and recovery target from current dashboard controls. Any exercise requires separate authorization.
+
+Required operator: a named Supabase project owner/admin with permission to inspect backup history, initiate restore-to-new-project, inspect project settings and authorize cutover. Name a second approver if the account requires it. The operator must validate restored schema, migration history, sampled aggregate invariants, authentication/API health, and the Storage-object disposition. Production recovery requirements remain separate and cannot inherit these staging concessions.
+
+### Minimum staging write isolation
+
+No repository-wide switch or verified Hostinger/Supabase control that suspends every staging write was established. `app.billing_may_write` gates agency subscription/closure eligibility, not a deployment freeze. `public_booking_enabled`/unpublishing can reduce new public discovery but do not reliably stop already-open submissions, authenticated sessions, lead conversion, payment/deposit RPCs, service-role calls, or scheduled writers.
+
+Recommended minimum is a temporary infrastructure-level staging isolation window if Supabase offers a project API pause/disable control that blocks both anon and authenticated Data API and RPC traffic while leaving the database migration connection available. Before relying on it, verify in project settings that the control blocks both roles and all edge/background paths, identify whether it blocks dashboard SQL/migrations, and test from a stale authenticated session and anonymous request. Procedure: stop scheduled writers; enable isolation; verify representative public booking, lead conversion, rental amendment, invoice/credit, payment and deposit writes all fail while reads and the operator migration path behave as expected; perform separately authorized migration/deploy; run verification; restore normal API access; repeat smoke tests. Reverse by restoring the recorded prior setting. If no such project-wide control exists, the minimum effective alternative is a forward-only database maintenance gate covering all mutating RPCs and RLS writes plus enumerated Edge Functions/jobs, with an operator-only migration connection. It needs targeted role, anonymous, stale-token, service-role/job and rollback/reopen certification. Neither option has been activated or certified. Owner must confirm actual Supabase control availability before choosing.
+
+### Final verdict and owner decisions
+
+**BLOCKED — specific release-critical requirements remain.** Owner must resolve the two component-tax flags through privacy-safe aggregate/classification output, confirm the other six broad-screen records, name recovery operator and explicitly accept backup-only synthetic data loss and Storage exclusion, and verify/authorize effective staging-wide write isolation. Separate deployment authorization remains mandatory. Source candidate remains `b464391448b91ac77fdb64ee7519801af2627109`; no application changes were made. Six migrations remain pending. No hosted mutation, migration, backup, restore, push or deployment occurred.

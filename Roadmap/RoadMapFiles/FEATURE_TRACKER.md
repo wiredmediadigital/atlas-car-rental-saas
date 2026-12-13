@@ -318,3 +318,7 @@ DR-C2 financial document compliance deferred. DR-D Products & Fees Catalogue def
 ## DR-C1 staging clearance status — 2026-12-12
 
 **BLOCKED** pending currency-specific signed-line assessment, effective staging write gate and owner recovery risk acceptance/operator. Historical credit cohort is fully credit-exhausted per owner aggregate results. Prior restore validation could not be substantiated. See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md`.
+
+## DR-C1 final financial cohort — 2026-12-13
+
+Six confirmed USD negative-line invoices have 151000 minor units remaining and incomplete attribution. Two tax-component flags need privacy-safe classification. The broader 12-candidate screen includes six not confirmed as negative-line records. Global staging write isolation, recovery operator and explicit synthetic-data recovery risk acceptance remain open. See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md`.
