@@ -291,3 +291,17 @@ No prior restore-validation report recovered for `pevvy-staging-restore-validati
 Supplemental USD results identify six actual negative-line invoices with remaining creditable balances (151000 minor units, original tax 18500), zero prior credits, absent tax-selection/line metadata and no negative-line tax components. Net reconciliation failures are zero; two tax-component flags remain unresolved and cannot be called verified inconsistencies or dismissed as metadata-only from aggregates. Earlier 12-candidate screen is broader; six are not confirmed negative-line invoices. Payment and deposit aggregates include voided activity and are not settlement balances. See final owner clearance report and supplemental SQL.
 
 No prior restore-validation evidence recovered. Daily physical backup-only recovery is proposed for synthetic staging, pending owner acceptance and named operator. Global staging write isolation remains unverified and is the primary operational gate. **BLOCKED.**
+
+## Final DR-C1 clearance continuation — 2026-12-13
+
+The certified source is unchanged at `b464391448b91ac77fdb64ee7519801af2627109`. Preserve existing B1/B2/B3/C1 evidence: 267 regression test files, 5,526 passing tests, 28 passing PostgreSQL concurrency tests, guarded staging build PASS, and six pending migrations. No implementation or validation was repeated.
+
+Owner evidence confirms six USD negative-line invoices with remaining gross of 151000 minor units and original tax 18500, zero prior credits, missing tax-selection/component facts, and zero net reconciliation failures. Two component-tax flags remain unresolved; they cannot be called actual discrepancies or metadata-only from aggregate facts. The other six records in the broader 12-invoice screen are not confirmed negative-line records. A privacy-tokenized standalone query is prepared for owner execution. Do not reconstruct tax facts or modify history. Unattributed historical credits remain blocked without original evidence; partial allocation of signed/incomplete lines is refused; full/residual correction requires established original attribution.
+
+The six completed owner-executed financial assessment queries and their results remain preserved. The new targeted query is a follow-up for unresolved classifications and has not been run.
+
+Recovery policy remains proposed: scheduled daily physical backups, no paid PITR, explicit synthetic-data loss acceptance, and Storage exclusion. Prior restore validation is unverified. Named operator, current backup evidence, and owner risk acceptance remain outstanding; production recovery is separate.
+
+Infrastructure investigation found Supabase's Data API disable setting as the smallest candidate write barrier, subject to live project verification and inventory of Edge Functions, external schedulers, cron jobs, service-role routes, and direct Postgres writers. Hostinger auto-deployment pause prevents new deployments only. No infrastructure control was activated. Maintain the approved project/baseline, six-migration list, and separate controlled deployment gate.
+
+**FINAL VERDICT: BLOCKED / NOT AUTHORIZED FOR STAGING DEPLOYMENT.** Owner financial results, recovery operator/risk acceptance, read-only infrastructure inventory, authorized isolation verification, hosted UAT, and separate deployment authorization remain required. Terminal 2 ON HOLD; Marketing ON HOLD; WP8 GATED; Production UNAUTHORIZED. See `PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md`.

@@ -322,3 +322,14 @@ DR-C2 financial document compliance deferred. DR-D Products & Fees Catalogue def
 ## DR-C1 final financial cohort — 2026-12-13
 
 Six confirmed USD negative-line invoices have 151000 minor units remaining and incomplete attribution. Two tax-component flags need privacy-safe classification. The broader 12-candidate screen includes six not confirmed as negative-line records. Global staging write isolation, recovery operator and explicit synthetic-data recovery risk acceptance remain open. See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md`.
+
+## DR-C1 final clearance continuation — 2026-12-13
+
+| Gate | Status | Evidence / remaining action |
+|---|---|---|
+| B1/B2/B3/C1 source certification | **PASS locally; retained** | Candidate `b464391448b91ac77fdb64ee7519801af2627109`; 267 regression files / 5,526 tests; 28 PostgreSQL concurrency tests; guarded staging build PASS; six migrations pending. No repeat run. |
+| Targeted financial classification | **PARTIAL / BLOCKED** | Six actual USD negative-line invoices confirmed; two component-tax flags and the other six broad-screen invoices need owner execution of the privacy-tokenized query. No historical records or tax components may be reconstructed. |
+| Historical credit/replacement limits | **QUALIFIED / ENFORCED** | No further credit beyond remaining gross; unattributed prior credits remain blocked absent original evidence; partial signed/zero/discount line allocation requires complete original line/component facts; full/residual correction only where attribution is established. |
+| Synthetic staging recovery | **PROPOSED / OWNER DECISION REQUIRED** | Daily physical backups, no paid PITR, accepted synthetic loss window, Storage exclusion; prior restore validation unverified. Name operator and accept policy. Production recovery is separate. |
+| Temporary staging write isolation | **NOT ACTIVATED / BLOCKED** | Supabase Data API disable is the smallest candidate control after live inventory; verify scheduled/direct writers and Edge Function database failures. Hostinger auto-deployment pause is deployment-only. |
+| Staging deployment | **BLOCKED / NOT AUTHORIZED** | Owner query, recovery decisions, live infrastructure verification, controlled isolation authorization/verification, hosted UAT, and separate deployment authorization remain outstanding. Terminal 2 ON HOLD. |
