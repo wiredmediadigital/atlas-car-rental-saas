@@ -10,6 +10,10 @@ import { describeChargeLine } from './charge-description'
 import { describePricing, usageCaveat } from './distance-pricing'
 import { CHARGE_KIND_LABELS, formatTaxRate } from './pricing'
 import { formatTaxRatePpm } from '@/features/taxes/precision'
+import {
+  uniqueDocumentTaxRegistrations,
+  wrapLongPdfWord,
+} from '@/features/taxes/document-registrations'
 
 /**
  * The rental contract, as a real PDF.
@@ -66,6 +70,7 @@ const styles = StyleSheet.create({
   },
   agencyName: { marginBottom: 5, fontSize: 15, fontFamily: 'Helvetica-Bold', letterSpacing: -0.3 },
   agencyLine: { fontSize: 8, color: muted },
+  agencyTaxRegistration: { fontSize: 7.5, color: muted, lineHeight: 1.3 },
   documentTitle: {
     fontSize: 8,
     fontFamily: 'Helvetica-Bold',
@@ -199,24 +204,13 @@ function contractTaxLabel(component: {
   return `${name}${rate}`
 }
 
-function contractTaxRegistrationSummary(
-  components: readonly { display_name?: string | null; registration_identifier?: string | null }[],
-): string | null {
-  const registrations = components
-    .filter((component) => component.registration_identifier?.trim())
-    .map(
-      (component) =>
-        `${component.display_name?.trim() || 'Tax'}: ${component.registration_identifier!.trim()}`,
-    )
-  return registrations.length ? `Tax registrations: ${registrations.join(' · ')}` : null
-}
-
 export interface ContractDocumentProps {
   readonly snapshot: ContractSnapshot
 }
 
 export function ContractDocument({ snapshot }: ContractDocumentProps) {
   const { agency, vehicle, renter, drivers, rental, pricing, handover, terms, units } = snapshot
+  const taxRegistrations = uniqueDocumentTaxRegistrations(contractTaxRows(pricing))
   const locale = agency.locale || 'en'
   const zone = { locale, timeZone: agency.time_zone || 'UTC' }
   const cash = (minor: number) => formatMoney(minor, pricing.currency, { locale })
@@ -301,6 +295,15 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
             {agency.tax_identifier ? (
               <Text style={styles.agencyLine}>Tax ID {agency.tax_identifier}</Text>
             ) : null}
+            {taxRegistrations.map((registration) => (
+              <Text
+                key={`${registration.taxName}-${registration.registrationNumber}`}
+                style={styles.agencyTaxRegistration}
+                hyphenationCallback={wrapLongPdfWord}
+              >
+                {registration.taxName} Registration No.: {registration.registrationNumber}
+              </Text>
+            ))}
           </View>
 
           <View>
@@ -485,11 +488,6 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
               <Text style={styles.totalValue}>{cash(component.tax_minor ?? 0)}</Text>
             </View>
           ))}
-          {contractTaxRegistrationSummary(contractTaxRows(pricing)) ? (
-            <Text style={styles.depositNote}>
-              {contractTaxRegistrationSummary(contractTaxRows(pricing))}
-            </Text>
-          ) : null}
           {pricing.tax_document?.tax_treatment === 'legacy_unallocated' ||
           pricing.tax_document?.tax_treatment === 'mixed' ? (
             <Text style={styles.depositNote}>

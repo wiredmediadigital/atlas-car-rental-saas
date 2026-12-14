@@ -7,6 +7,11 @@ import { describeChargeLine } from '../rentals/charge-description'
 import { CHARGE_KIND_LABELS, formatTaxRate } from '../rentals/pricing'
 import { formatTaxRatePpm } from '../taxes/precision'
 import {
+  uniqueDocumentTaxRegistrations,
+  wrapLongPdfWord,
+  type DocumentTaxRegistration,
+} from '../taxes/document-registrations'
+import {
   chargeLines,
   formatAddress,
   isReversal,
@@ -81,6 +86,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   agencyLine: { fontSize: 8, lineHeight: 1.35, color: muted },
+  agencyTaxRegistration: { fontSize: 7.5, lineHeight: 1.3, color: muted },
   documentTitle: {
     fontSize: 8,
     fontFamily: 'Helvetica-Bold',
@@ -215,16 +221,6 @@ function taxRowLabel(component: TaxComponentSnapshot): string {
   return `${name}${rate}`
 }
 
-function taxRegistrationSummary(components: readonly TaxComponentSnapshot[]): string | null {
-  const registrations = components
-    .filter((component) => component.registration_identifier?.trim())
-    .map(
-      (component) =>
-        `${component.display_name?.trim() || 'Tax'}: ${component.registration_identifier!.trim()}`,
-    )
-  return registrations.length ? `Tax registrations: ${registrations.join(' · ')}` : null
-}
-
 /**
  * A date in the agency's own zone, or nothing at all.
  *
@@ -244,6 +240,7 @@ interface DocumentMastheadProps {
   zone: DateDisplayOptions
   isVoid?: boolean
   statusLabel?: string
+  taxRegistrations?: readonly DocumentTaxRegistration[]
 }
 
 function DocumentMasthead({
@@ -254,6 +251,7 @@ function DocumentMasthead({
   zone,
   isVoid = false,
   statusLabel,
+  taxRegistrations = [],
 }: DocumentMastheadProps) {
   const address = formatAddress(agency.address)
 
@@ -267,6 +265,15 @@ function DocumentMasthead({
           <Text style={styles.agencyLine}>Tax ID {agency.tax_identifier}</Text>
         ) : null}
         {agency.email ? <Text style={styles.agencyLine}>{agency.email}</Text> : null}
+        {taxRegistrations.map((registration) => (
+          <Text
+            key={`${registration.taxName}-${registration.registrationNumber}`}
+            style={styles.agencyTaxRegistration}
+            hyphenationCallback={wrapLongPdfWord}
+          >
+            {registration.taxName} Registration No.: {registration.registrationNumber}
+          </Text>
+        ))}
       </View>
       <View style={styles.documentIdentity}>
         <Text style={styles.documentTitle}>{title}</Text>
@@ -322,17 +329,13 @@ export function InvoiceDocument({
 
   const total = totals.total_minor ?? 0
   const outstanding = Math.max(total - creditedMinor - paidMinor, 0)
-  const hasUntaxedCharges = lines.some((line) => line.is_taxable === false)
-  const taxableSubtotal = hasUntaxedCharges
-    ? Math.max(
-        lines.reduce((sum, line) => (line.is_taxable === false ? sum : sum + line.amount_minor), 0),
-        0,
-      )
-    : (totals.subtotal_minor ?? 0)
-  const untaxedCharges = hasUntaxedCharges
-    ? lines.reduce((sum, line) => (line.is_taxable === false ? sum + line.amount_minor : sum), 0)
-    : 0
-  const subtotalLabel = hasUntaxedCharges ? 'Taxable subtotal' : 'Subtotal'
+  const subtotal = (totals.subtotal_minor ?? 0) + (totals.extras_minor ?? 0)
+  const untaxedCharges = lines.reduce((sum, line) => {
+    const hasRecordedTaxComponents = (line.tax_components?.length ?? 0) > 0
+    const isUntaxed =
+      !hasRecordedTaxComponents && (line.tax_treatment === 'untaxed' || line.is_taxable === false)
+    return isUntaxed ? sum + line.amount_minor : sum
+  }, 0)
   const taxDocument = snapshot.tax_document
   const taxRows = documentTaxRows(taxDocument)
   const hasDetailedTaxRows = taxRows.length > 0
@@ -355,6 +358,7 @@ export function InvoiceDocument({
           zone={zone}
           isVoid={isVoid}
           statusLabel={statusLabel}
+          taxRegistrations={uniqueDocumentTaxRegistrations(taxRows)}
         />
 
         <View style={styles.columns}>
@@ -426,14 +430,11 @@ export function InvoiceDocument({
 
         <View style={styles.totals}>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>{subtotalLabel}</Text>
-            <Text style={styles.totalValue}>{money(taxableSubtotal)}</Text>
+            <Text style={styles.totalLabel}>Subtotal</Text>
+            <Text style={styles.totalValue}>{money(subtotal)}</Text>
           </View>
-          {hasUntaxedCharges ? (
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Untaxed charges</Text>
-              <Text style={styles.totalValue}>{money(untaxedCharges)}</Text>
-            </View>
+          {untaxedCharges !== 0 ? (
+            <Text style={styles.taxNote}>Includes untaxed charges of {money(untaxedCharges)}.</Text>
           ) : null}
           {totals.discount_minor ? (
             <View style={styles.totalRow}>
@@ -462,9 +463,6 @@ export function InvoiceDocument({
               <Text style={styles.totalValue}>{money(totals.tax_minor)}</Text>
             </View>
           )}
-          {taxRegistrationSummary(taxRows) ? (
-            <Text style={styles.taxNote}>{taxRegistrationSummary(taxRows)}</Text>
-          ) : null}
           {taxDocument?.tax_treatment === 'legacy_unallocated' ||
           taxDocument?.tax_treatment === 'mixed' ? (
             <Text style={styles.taxNote}>
@@ -543,6 +541,13 @@ export function CreditNoteDocument({
   const zone: DateDisplayOptions = { locale, timeZone: agency.time_zone || 'UTC' }
   const creditTax = snapshot.credit_tax_document
   const creditedTaxRows = documentTaxRows(creditTax?.tax_document)
+  const creditRegistrationComponents = creditTax?.allocations?.length
+    ? creditTax.allocations.flatMap((line) => line.components)
+    : creditedTaxRows.length
+      ? creditedTaxRows
+      : creditTax?.tax_attribution === 'full_document_snapshot'
+        ? documentTaxRows(invoice.tax_document)
+        : []
 
   return (
     <Document title={`Credit note ${documentNumber}`} author={agency.name ?? undefined}>
@@ -553,6 +558,7 @@ export function CreditNoteDocument({
           documentNumber={documentNumber}
           issuedAt={issuedAt}
           zone={zone}
+          taxRegistrations={uniqueDocumentTaxRegistrations(creditRegistrationComponents)}
         />
 
         <Text style={styles.sectionHeading}>ISSUED TO</Text>
@@ -601,11 +607,6 @@ export function CreditNoteDocument({
                 ))}
               </View>
             ))}
-            {taxRegistrationSummary(creditTax.allocations.flatMap((line) => line.components)) ? (
-              <Text style={styles.note}>
-                {taxRegistrationSummary(creditTax.allocations.flatMap((line) => line.components))}
-              </Text>
-            ) : null}
             <Text>
               Net credit {formatMoney(creditTax.net_minor ?? 0, currency)} · Total tax{' '}
               {formatMoney(creditTax.tax_minor ?? 0, currency)}
@@ -639,9 +640,6 @@ export function CreditNoteDocument({
                 </View>
               ))}
             </View>
-            {taxRegistrationSummary(creditedTaxRows) ? (
-              <Text style={styles.note}>{taxRegistrationSummary(creditedTaxRows)}</Text>
-            ) : null}
           </>
         ) : creditTax?.tax_attribution === 'full_document_snapshot' &&
           creditTax.tax_minor != null ? (

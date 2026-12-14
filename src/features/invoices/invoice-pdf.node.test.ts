@@ -230,14 +230,6 @@ describe('what the document must not get wrong', () => {
         snapshot: snapshot({
           lines: [
             {
-              kind: 'base_rental',
-              description: 'Hire reversal',
-              quantity: 4,
-              amount_minor: -26_000,
-              is_taxable: true,
-              reverses_line_item_id: 'hire-1',
-            },
-            {
               kind: 'cancellation_fee',
               description: 'Cancellation fee',
               quantity: 1,
@@ -248,6 +240,7 @@ describe('what the document must not get wrong', () => {
           totals: {
             currency: 'GBP',
             subtotal_minor: 0,
+            extras_minor: 10_000,
             discount_minor: 0,
             tax_rate_bps: 2_000,
             tax_label: 'VAT',
@@ -261,11 +254,11 @@ describe('what the document must not get wrong', () => {
       }),
     )
     const text = compact(extractText(pdf))
-    expect(text).toContain('Taxablesubtotal')
-    expect(text).toContain('Untaxedcharges')
+    expect(text).toContain('Subtotal£100.00')
+    expect(text).toContain('Includesuntaxedchargesof£100.00')
     expect(text).toContain('VAT(20%)')
     expect(text).toContain('100.00')
-    expect(text).not.toContain('Subtotal0.00')
+    expect(text).not.toContain('Taxablesubtotal')
   }, 60_000)
 
   it('keeps a mixed taxable and untaxed breakdown reconciled to the snapshot total', async () => {
@@ -290,7 +283,8 @@ describe('what the document must not get wrong', () => {
           ],
           totals: {
             currency: 'GBP',
-            subtotal_minor: 15_000,
+            subtotal_minor: 10_000,
+            extras_minor: 5_000,
             discount_minor: 0,
             tax_rate_bps: 2_000,
             tax_label: 'VAT',
@@ -303,10 +297,8 @@ describe('what the document must not get wrong', () => {
       }),
     )
     const text = compact(extractText(pdf))
-    expect(text).toContain('Taxablesubtotal')
-    expect(text).toContain('100.00')
-    expect(text).toContain('Untaxedcharges')
-    expect(text).toContain('50.00')
+    expect(text).toContain('Subtotal£150.00')
+    expect(text).toContain('Includesuntaxedchargesof£50.00')
     expect(text).toContain('VAT(20%)')
     expect(text).toContain('170.00')
   }, 60_000)
@@ -377,12 +369,245 @@ describe('what the document must not get wrong', () => {
     const text = compact(extractText(pdf))
     expect(text).toContain('GST(5%)')
     expect(text).toContain('QST(9.975%)')
-    expect(text).toContain('Taxregistrations:GST:GST-REG-1')
+    expect(text).toContain('GSTRegistrationNo.:GST-REG-1')
+    expect(text).not.toContain('Taxregistrations:')
     expect(text).not.toContain('taxablebase')
     expect(text).not.toContain('GST(5%)·GST-REG-1')
     expect(text).toContain('5.00')
     expect(text).toContain('9.98')
     expect(text).toContain('114.98')
+  }, 60_000)
+
+  it('uses all frozen charge subtotals for a multi-tax hire and selectively taxed extra', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          lines: [
+            {
+              kind: 'base_rental',
+              description: '3 days of hire',
+              quantity: 3,
+              unit_amount_minor: 10_000,
+              amount_minor: 30_000,
+              is_taxable: true,
+              tax_selection_recorded: true,
+              tax_treatment: 'taxable',
+              tax_components: [
+                {
+                  display_name: 'GST',
+                  rate_ppm: 130_000,
+                  taxable_base_minor: 30_000,
+                  tax_minor: 3_900,
+                },
+                {
+                  display_name: 'GST1',
+                  rate_ppm: 99_750,
+                  taxable_base_minor: 30_000,
+                  tax_minor: 2_993,
+                },
+                {
+                  display_name: 'VAT',
+                  rate_ppm: 200_000,
+                  taxable_base_minor: 30_000,
+                  tax_minor: 6_000,
+                },
+              ],
+            },
+            {
+              kind: 'insurance',
+              description: 'Vehicle Protection',
+              quantity: 1,
+              unit_amount_minor: 10_000,
+              amount_minor: 10_000,
+              is_taxable: true,
+              tax_selection_recorded: true,
+              tax_treatment: 'taxable',
+              tax_components: [
+                {
+                  display_name: 'VAT',
+                  rate_ppm: 200_000,
+                  taxable_base_minor: 10_000,
+                  tax_minor: 2_000,
+                },
+              ],
+            },
+          ],
+          totals: {
+            currency: 'USD',
+            subtotal_minor: 30_000,
+            extras_minor: 10_000,
+            discount_minor: 0,
+            tax_minor: 14_893,
+            total_minor: 54_893,
+          },
+          tax_document: {
+            contract: 'charge_level_v2',
+            tax_treatment: 'multiple',
+            allocation_available: true,
+            components: [
+              {
+                display_name: 'GST',
+                rate_ppm: 130_000,
+                taxable_base_minor: 30_000,
+                tax_minor: 3_900,
+              },
+              {
+                display_name: 'VAT',
+                rate_ppm: 200_000,
+                taxable_base_minor: 40_000,
+                tax_minor: 8_000,
+              },
+              {
+                display_name: 'GST1',
+                rate_ppm: 99_750,
+                taxable_base_minor: 30_000,
+                tax_minor: 2_993,
+              },
+            ],
+            total_tax_minor: 14_893,
+          },
+        }),
+        documentNumber: 'INV-00040',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('VehicleProtection')
+    expect(text).toContain('Subtotal$400.00')
+    expect(text).toContain('GST(13%)$39.00')
+    expect(text).toContain('VAT(20%)$80.00')
+    expect(text).toContain('GST1(9.975%)$29.93')
+    expect(text).toContain('Total$548.93')
+    expect(text).toContain('Amountdue$548.93')
+    expect(text).not.toContain('Subtotal$300.00')
+  }, 60_000)
+
+  it('keeps discounts and signed adjustments separate from the frozen pre-discount subtotal', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          lines: [
+            {
+              kind: 'base_rental',
+              description: 'Hire',
+              quantity: 1,
+              amount_minor: 30_000,
+              is_taxable: true,
+            },
+            {
+              kind: 'insurance',
+              description: 'Protection',
+              quantity: 1,
+              amount_minor: 10_000,
+              is_taxable: true,
+            },
+            {
+              kind: 'insurance',
+              description: 'Reversed protection adjustment',
+              quantity: 1,
+              amount_minor: -5_000,
+              is_taxable: true,
+              tax_components: [
+                {
+                  display_name: 'VAT',
+                  rate_ppm: 200_000,
+                  taxable_base_minor: -5_000,
+                  tax_minor: -1_000,
+                },
+              ],
+              reverses_line_item_id: 'protection',
+              reversal_reason: 'Adjustment',
+            },
+          ],
+          totals: {
+            currency: 'USD',
+            subtotal_minor: 30_000,
+            extras_minor: 10_000,
+            discount_minor: 5_000,
+            tax_minor: 13_893,
+            total_minor: 48_893,
+          },
+          tax_document: {
+            tax_treatment: 'multiple',
+            allocation_available: true,
+            components: [
+              {
+                display_name: 'GST',
+                rate_ppm: 130_000,
+                taxable_base_minor: 30_000,
+                tax_minor: 3_900,
+              },
+              {
+                display_name: 'VAT',
+                rate_ppm: 200_000,
+                taxable_base_minor: 35_000,
+                tax_minor: 7_000,
+              },
+              {
+                display_name: 'GST1',
+                rate_ppm: 99_750,
+                taxable_base_minor: 30_000,
+                tax_minor: 2_993,
+              },
+            ],
+          },
+        }),
+        documentNumber: 'INV-ADJUSTED-SUBTOTAL',
+        issuedAt: null,
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('Subtotal$400.00')
+    expect(text).toContain('Discount-$50.00')
+    expect(text).toContain('GST(13%)$39.00')
+    expect(text).toContain('VAT(20%)$70.00')
+    expect(text).toContain('GST1(9.975%)$29.93')
+    expect(text).toContain('Total$488.93')
+    expect(text).toContain('Reversesanearliercharge')
+  }, 60_000)
+
+  it('places unique frozen tax registrations in the agency header and wraps long values', async () => {
+    const registration = 'GST-REGISTRATION-2026-123456789012345678901234567890'
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          tax_document: {
+            tax_treatment: 'multiple',
+            allocation_available: true,
+            components: [
+              { display_name: 'GST', registration_identifier: registration, tax_minor: 500 },
+              { display_name: 'GST', registration_identifier: registration, tax_minor: 250 },
+              { display_name: 'QST', registration_identifier: 'QST-REG-2', tax_minor: 100 },
+            ],
+          },
+        }),
+        documentNumber: 'INV-REGISTRATION',
+        issuedAt: null,
+      }),
+    )
+    const text = compact(extractText(pdf))
+    const pageCount = [...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length
+    expect(text).toContain(`GSTRegistrationNo.:${registration}`)
+    expect(text.match(/GSTRegistrationNo\./g)).toHaveLength(1)
+    expect(text).toContain('QSTRegistrationNo.:QST-REG-2')
+    expect(text).not.toContain('Taxregistrations:')
+    expect(pageCount).toBe(1)
+  }, 60_000)
+
+  it('omits registration details when no frozen registration number exists', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({
+          tax_document: {
+            tax_treatment: 'taxable',
+            components: [{ display_name: 'GST', tax_minor: 500 }],
+          },
+        }),
+        documentNumber: 'INV-NO-REGISTRATION',
+        issuedAt: null,
+      }),
+    )
+    expect(compact(extractText(pdf))).not.toContain('RegistrationNo.')
   }, 60_000)
 
   it.each([
@@ -591,13 +816,14 @@ it('renders the allocation, separate original registration, net, tax and gross',
     'RNT-00318',
     'Selecteddelivery',
     'GST(5%)',
-    'Taxregistrations:GST:REG-ORIGINAL',
+    'GSTRegistrationNo.:REG-ORIGINAL',
     '100.00',
     '5.00',
     '105.00',
     'Deliverycorrection',
   ])
     expect(text).toContain(fact)
+  expect(text).not.toContain('Taxregistrations:')
 }, 60000)
 
 it('does not mark a selected migrated tax as missing line attribution', async () => {

@@ -244,6 +244,7 @@ describe('the contract PDF', () => {
   })
 
   it('shows independent historical tax facts in the agreed pricing section', async () => {
+    const longRegistration = 'QST-REGISTRATION-2026-123456789012345678901234567890'
     const priced = snapshot({
       pricing: {
         ...snapshot().pricing,
@@ -265,6 +266,7 @@ describe('the contract PDF', () => {
               rate_ppm: 99_750,
               taxable_base_minor: 225_000,
               tax_minor: 22_444,
+              registration_identifier: longRegistration,
             },
           ],
         },
@@ -272,16 +274,20 @@ describe('the contract PDF', () => {
     })
     const pdf = await render(priced)
     const text = compact(extractText(pdf))
+    const pageCount = [...pdf.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)].length
 
     expect(text).toContain('GST(5%)')
     expect(text).toContain('QST(9.975%)')
     expect(text).toContain('112.50')
     expect(text).toContain('224.44')
-    expect(text).toContain('Taxregistrations:GST:GST-REG-1')
+    expect(text).toContain('GSTRegistrationNo.:GST-REG-1')
+    expect(text).toContain(`QSTRegistrationNo.:${longRegistration}`)
+    expect(text).not.toContain('Taxregistrations:')
     expect(text).not.toContain('taxablebase')
     expect(text).toContain('Netchargesafterdiscounts')
     expect(text).toContain('2,400.00')
     expect(text).toContain('2,736.94')
+    expect(pageCount).toBe(2)
   }, 30_000)
 
   it('prints the agency wording and nothing invented', () => {
