@@ -503,3 +503,32 @@ Build, full-suite, PostgreSQL harness and final source SHA results are recorded 
 - No authenticated staging browser session was available, so authenticated hosted browser UAT was not run. Read-only linked verification found INV-00019 ineligible and the three named temporary Storage policies absent. The only pending linked migrations are `20261213100000_mp026_restore_archived_tax.sql` followed by `20261213110000_mp026_historical_credit_tax_attribution_gate.sql`.
 
 No hosted migration, push, deployment, staging record mutation or production access occurred. **Remaining blockers:** separate authorization to promote this remediation candidate, migration-first staging application and verification, then owner synthetic UAT and formal acceptance. Do not issue a credit against INV-00019. Preserve the successful owner-tested INV-00037 to INV-00038 scenario. Terminal 2 remains ON HOLD, production remains unauthorized, and DR-D Optional Products remains the next product phase.
+
+## 2026-12-13 — authorized final taxation staging promotion
+
+Owner authorized release candidate `7c1723975c8f19ef2c2d498331d60686db9375e3`. Preflight confirmed a clean worktree, exact candidate HEAD, approved linked project `yeklucfthspvejlkffln`, `origin/staging` at baseline `b464391448b91ac77fdb64ee7519801af2627109`, and the latest completed daily physical backup at `2026-12-13T07:29:25.983Z` (PITR remains off under the accepted synthetic-staging policy). The live database reported zero other active sessions and transactions. Existing staging frontend remained available during migration; the additive migrations preserve existing public RPC signatures, so no Data API outage or temporary Storage freeze was needed.
+
+Exactly the two authorized migrations were applied in order and confirmed in the linked ledger:
+
+1. `20261213100000_mp026_restore_archived_tax.sql`
+2. `20261213110000_mp026_historical_credit_tax_attribution_gate.sql`
+
+The post-migration dry run reports remote database up to date with zero pending migrations. Read-only catalog checks confirm the restore RPC and guarded planner/helper are installed; `authenticated` has intended execute access, `anon` does not; the planner remains SECURITY INVOKER; `rental_invoices` and `organization_taxes` retain RLS. The credit preview, credit-note insert trigger and replacement RPC route through the shared planner. No financial correction was issued.
+
+Read-only invoice facts confirm INV-00019 has no frozen tax document/components (net 46,500; tax 9,300; gross 55,800). The shared planner refuses its full preview for missing original frozen tax components and refuses a partial preview because line allocation is unavailable. Replacement uses the same credit issuance/trigger gate and is therefore ineligible. The three temporary Storage freeze policies are absent; no temporary controls were introduced or changed. The unauthenticated Data API endpoint responds with 401, and no Auth settings were changed.
+
+The owner-tested scenario remains unchanged after migration: INV-00037 and INV-00038 are issued at 41,343 minor units each; CRN-00024/25/26 are 5,499/5,499/30,345, totaling 41,343; the inbound rental payment remains 20,000 and authoritative balance due remains 21,343. The records were inspected only; none were recreated or modified.
+
+The exact candidate was pushed non-force from the approved baseline: `b464391..7c17239`. `origin/staging` resolves to `7c1723975c8f19ef2c2d498331d60686db9375e3`. Hostinger automatic deployment produced a new 211-file artifact; cache-busted requests return HTTP 200, the manifest names project `yeklucfthspvejlkffln`, and the new Settings and RentalDetail chunks contain the archived-tax view and no-show fee presentation. HTML indexing metadata is `noindex, nofollow, noarchive`; `robots.txt` denies Googlebot and allows other agents. The served manifest content hash is `b3d7bec5e9b9e688314fc0b210ece5e184f669a0eba048d33cd86c42139e1651`. Hostinger response headers do not expose its dashboard-reported source commit; the remote staging ref is the exact candidate and the new artifact reflects the remediated UI.
+
+### Owner UAT — still required for formal acceptance
+
+Use synthetic staging data only. Do not recreate the certified INV-00037/38 scenario and do not issue a correction against INV-00019.
+
+1. Open archived taxes; restore one definition and confirm its code/identity and prior invoice snapshots remain unchanged. Check active duplicate and archived duplicate guidance; submit an empty tax form and confirm field-level validation.
+2. Verify per-charge tax selection, individual tax name/rate/amount quote display and default reset for the next Add charge form.
+3. Verify cancellation/no-show labels and outstanding/customer-credit amounts against recorded settlement facts.
+4. Preview INV-00019 partial and full correction and replacement eligibility; confirm refusal without issuance or financial postings. Use a separate disposable synthetic invoice for any permitted correction-path UAT.
+5. Generate a rental agreement/PDF while Storage writes are unrestricted, then check invoice/payment/deposit presentation.
+
+No Data API or Storage policy change was made during this promotion. Authenticated browser UAT was not run by this runner. Taxation remains **NOT FORMALLY ACCEPTED** pending owner UAT. Production remains unauthorized; Terminal 2 remains ON HOLD; DR-D Optional Products remains next.
