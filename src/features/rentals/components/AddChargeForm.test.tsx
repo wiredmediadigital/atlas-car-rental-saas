@@ -6,8 +6,12 @@ import { ADDABLE_CHARGE_KINDS, CHARGE_KIND_LABELS, CHARGE_KIND_PLACEHOLDERS } fr
 
 import { AddChargeForm } from './AddChargeForm'
 
+const taxRows = vi.hoisted(() => ({
+  data: [] as { tax_id: string; display_name: string; rate_ppm: number; archived_at: null }[],
+}))
+
 vi.mock('@/features/taxes/queries', () => ({
-  useOrganizationTaxes: () => ({ data: [], isLoading: false, isError: false }),
+  useOrganizationTaxes: () => ({ data: taxRows.data, isLoading: false, isError: false }),
 }))
 
 describe('adding a charge to a contract', () => {
@@ -88,5 +92,26 @@ describe('adding a charge to a contract', () => {
     await user.click(screen.getByRole('button', { name: /Add charge/ }))
 
     expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ amountMinor: -2500 })
+  })
+
+  it('reinitializes the next charge to the default taxes after an explicit exemption', async () => {
+    const user = userEvent.setup()
+    taxRows.data = [
+      { tax_id: 'gst', display_name: 'GST', rate_ppm: 99_750, archived_at: null },
+      { tax_id: 'vat', display_name: 'VAT', rate_ppm: 200_000, archived_at: null },
+    ]
+    const onAdd = vi.fn()
+    render(<AddChargeForm currency="USD" onAdd={onAdd} />)
+    await screen.findByRole('checkbox', { name: /GST/ })
+    await user.click(screen.getByRole('button', { name: 'No taxes' }))
+    await user.type(screen.getByLabelText('Description'), 'Untaxed administration')
+    await user.type(screen.getByLabelText('Amount'), '50.00')
+    await user.click(screen.getByRole('button', { name: /Add charge/ }))
+    expect(onAdd.mock.calls[0]?.[0]).toMatchObject({ taxIds: [], isTaxable: false })
+    await screen.findByRole('checkbox', { name: /GST/ })
+    expect(screen.getByRole('checkbox', { name: /GST/ })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /VAT/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: /Add charge/ })).toBeEnabled()
+    taxRows.data = []
   })
 })

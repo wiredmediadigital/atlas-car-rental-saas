@@ -4757,6 +4757,10 @@ export interface Database {
         Args: { p_tax_id: string }
         Returns: undefined
       }
+      organization_tax_restore: {
+        Args: { p_tax_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       org_role: OrgRole

@@ -32,6 +32,7 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [taxIds, setTaxIds] = useState<readonly string[] | null>(null)
+  const [taxResetKey, setTaxResetKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   const submit = () => {
@@ -61,6 +62,10 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
 
     setDescription('')
     setAmount('')
+    // A deliberate exemption applies only to this charge. Start the next one
+    // from the shared default-tax policy rather than carrying [] forward.
+    setTaxIds(null)
+    setTaxResetKey((key) => key + 1)
   }
 
   return (
@@ -99,7 +104,7 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
         </Field>
       </div>
 
-      <TaxSelectionControl selectedTaxIds={taxIds} onChange={setTaxIds} />
+      <TaxSelectionControl key={taxResetKey} selectedTaxIds={taxIds} onChange={setTaxIds} />
 
       <div className="flex flex-wrap justify-end gap-3">
         <Button

@@ -142,7 +142,12 @@ export function RentalExceptions({ rental, canRecord, distanceUnit }: RentalExce
                 released.
               </p>
               <p className="mt-2">
-                {noShowFeeSummary(rental.total_minor, rental.amount_paid_minor, rental.currency)}
+                {noShowFeeSummary(
+                  rental.total_minor,
+                  rental.amount_paid_minor,
+                  rental.currency,
+                  rental.balance_due_minor,
+                )}
               </p>
             </>
           </Alert>

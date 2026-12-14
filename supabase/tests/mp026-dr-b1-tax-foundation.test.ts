@@ -109,4 +109,25 @@ describe('MP-026 DR-B1 international tax foundation', () => {
       ),
     ).rejects.toThrow()
   })
+
+  it('restores an archived tax identity without changing its immutable versions', async () => {
+    const taxId = await db.asUser(
+      ownerId,
+      async () =>
+        (
+          await db.sql<{ id: string }>(
+            `select public.organization_tax_create($1, 'restore-me', 'Restore me', 75000, null) as id`,
+            [organizationId],
+          )
+        )[0]!.id,
+    )
+    await db.asUser(ownerId, () => db.sql(`select public.organization_tax_archive($1)`, [taxId]))
+    await db.asUser(ownerId, () => db.sql(`select public.organization_tax_restore($1)`, [taxId]))
+    const state = await db.sql<{ archived_at: string | null; versions: number }>(
+      `select t.archived_at, (select count(*)::int from public.organization_tax_versions v where v.tax_id=t.id) versions
+         from public.organization_taxes t where t.id=$1`,
+      [taxId],
+    )
+    expect(state[0]).toEqual({ archived_at: null, versions: 1 })
+  })
 })

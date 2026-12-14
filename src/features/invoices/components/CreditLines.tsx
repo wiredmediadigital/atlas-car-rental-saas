@@ -90,11 +90,12 @@ export function CreditLines({
         {cash(invoice.total_minor - (plan?.previous_minor ?? invoice.credited_minor ?? 0))}
       </p>
       <p>
-        Choose charges and enter net amounts before tax. Leave all unselected to credit the full
-        remaining balance.
+        {plan?.available.length === 0
+          ? 'Line amounts cannot be allocated from this invoice. A full credit is permitted only when the original tax detail is documented; if that is unclear, stop and review before issuing.'
+          : 'Choose charges and enter net amounts before tax. To credit everything left, keep all charges unselected and review the full-credit preview below.'}
       </p>
       {plan?.available.length === 0 && (
-        <p>Line allocation unavailable. Only the complete remaining credit can be issued.</p>
+        <p role="note">Only the complete remaining amount is available for this correction.</p>
       )}
       {plan?.available.map((line) => {
         const id = line.line_item_id
@@ -193,7 +194,7 @@ export function CreditLines({
           isLoading={pending}
           onClick={() => void issue()}
         >
-          Issue credit note
+          {plan?.available.length === 0 ? 'Issue full credit note' : 'Issue credit note'}
         </Button>
       </div>
     </div>

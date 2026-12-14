@@ -10,7 +10,13 @@ export function feeAdjustmentLabel(kind: FeeAdjustmentKind, settled: boolean): s
   return `${settled ? 'Change' : 'Set'} ${label}`
 }
 
-function feeSummary(label: string, feeMinor: number, paidMinor: number, currency: string): string {
+function feeSummary(
+  label: string,
+  feeMinor: number,
+  paidMinor: number,
+  currency: string,
+  balanceDueMinor?: number,
+): string {
   const fee = Math.max(0, feeMinor)
   const paid = Math.max(0, paidMinor)
   const feeText = formatMoney(fee, currency)
@@ -18,26 +24,33 @@ function feeSummary(label: string, feeMinor: number, paidMinor: number, currency
 
   if (fee === 0)
     return label === 'Cancellation fee' ? 'No cancellation fee applies.' : 'No no-show fee applies.'
-  if (paid === 0) {
-    return `${label}: ${feeText}. No payment has been received. ${feeText} remains outstanding.`
+  const due = balanceDueMinor === undefined ? fee - paid : balanceDueMinor
+  if (due > 0 && paid === 0) {
+    return `${label}: ${feeText}. No payment has been received. ${formatMoney(due, currency)} remains outstanding.`
   }
-  if (paid < fee) {
-    return `${label}: ${feeText}. Customer paid: ${paidText}. ${formatMoney(fee - paid, currency)} remains outstanding.`
+  if (due > 0) {
+    return `${label}: ${feeText}. Customer paid: ${paidText}. ${formatMoney(due, currency)} remains outstanding.`
   }
-  if (paid === fee) {
+  if (due === 0) {
     return `${label}: ${feeText}. The fee is fully covered by the customer's payment.`
   }
-  return `${label}: ${feeText}. Customer paid: ${paidText}. ${formatMoney(paid - fee, currency)} remains as customer credit.`
+  return `${label}: ${feeText}. Customer paid: ${paidText}. ${formatMoney(Math.abs(due), currency)} remains as customer credit.`
 }
 
 export function cancellationFeeSummary(
   feeMinor: number,
   paidMinor: number,
   currency: string,
+  balanceDueMinor?: number,
 ): string {
-  return feeSummary('Cancellation fee', feeMinor, paidMinor, currency)
+  return feeSummary('Cancellation fee', feeMinor, paidMinor, currency, balanceDueMinor)
 }
 
-export function noShowFeeSummary(feeMinor: number, paidMinor: number, currency: string): string {
-  return feeSummary('No-show fee', feeMinor, paidMinor, currency)
+export function noShowFeeSummary(
+  feeMinor: number,
+  paidMinor: number,
+  currency: string,
+  balanceDueMinor?: number,
+): string {
+  return feeSummary('No-show fee', feeMinor, paidMinor, currency, balanceDueMinor)
 }

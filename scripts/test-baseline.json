@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-12 DR-C1. Added three database allocation tests, one credit PDF test, a lost-response retry test and historical UI refusal coverage.",
-  "files": 267,
-  "tests": 5526,
+  "_recordedFor": "integration/master-roadmap, 2026-12-13 final UAT remediation. Added seven tax quote, default reset, settlement summary and archived-tax restore regression tests.",
+  "files": 268,
+  "tests": 5533,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

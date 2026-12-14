@@ -363,3 +363,7 @@ See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPOR
 | Authenticated smoke / owner UAT | **PENDING** | Data API remains OFF. Owner to reopen in a controlled window; retain storage write restrictions through taxation UAT. Complete synthetic manual checklist before acceptance. |
 
 Do not remove the temporary Storage policies or restore Auth settings until successful owner UAT. No formal taxation acceptance; Terminal 2 ON HOLD; Production UNAUTHORIZED; Marketing ON HOLD; WP8 GATED.
+
+## 2026-12-13 — taxation UAT remediation candidate (local only)
+
+Tax configuration usability, charge tax defaults, quote tax breakdown, cancellation/no-show settlement presentation and historical credit instructions have a local remediation candidate. Archived-tax restore requires additive migration `20261213100000_mp026_restore_archived_tax.sql`. Historical INV-00019 full-credit eligibility remains blocked pending component-attribution enforcement and regression coverage. This candidate is not staged or deployed, and manual owner acceptance remains open.

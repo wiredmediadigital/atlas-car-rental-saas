@@ -456,3 +456,27 @@ Immediately before push, the worktree was clean and `origin/staging` was still `
 The temporary Storage policies remain active. Data API remains OFF per owner setting and live REST result. Signup and anonymous sign-in restrictions remain as confirmed by the owner. No authenticated product smoke test was run because the Data API is still OFF and no valid synthetic authenticated session is available. Do not remove the three policies until the owner completes synthetic UAT; no formal taxation acceptance is recorded. Current staging source is `b464391448b91ac77fdb64ee7519801af2627109`; all six migrations are applied; documentation remains local-only.
 
 **Owner actions to continue:** (1) confirm in Hostinger Deployments that the successful build’s commit is exactly `b464391448b91ac77fdb64ee7519801af2627109`; (2) when ready for controlled authenticated smoke/UAT, set Data API ON in the approved project while leaving signup controls and the three Storage write policies in their recorded state; notify the runner so it can perform non-destructive read/smoke checks; (3) complete the manual UAT list above using synthetic records, including the historical correction refusal; (4) after successful UAT, remove only the three named Storage policies and restore prior Auth/Data API settings as the owner directs. Hostinger automatic deployment remains enabled. No production access, restoration, Marketing or WP8 action occurred.
+
+## 2026-12-13 — final owner UAT remediation candidate
+
+Owner UAT confirms the existing multiple-tax calculation, charge selection, document issuance, payments, successive credits, replacement attribution and deposit settlement scenarios listed in the owner directive. The remediation remains local and is not promoted.
+
+Implemented locally: removed the obsolete customer-facing B1 boundary alert while retaining database compatibility guards; added field-level tax form validation and active/archived duplicate-code guidance; added an Archived taxes view and same-identity Restore action; compacted multi-tax selection and reset a submitted charge form to the normal tax defaults; displayed quote taxes as separate names, rates and amounts; used recorded rental balance for cancellation/no-show outstanding and customer-credit summaries; used no-show wording for no-show actions; and changed historical credit guidance to explain the full-only path and label the action explicitly.
+
+The archived-tax Restore RPC is additive migration `20261213100000_mp026_restore_archived_tax.sql`. It only clears `archived_at` on the existing agency-owned tax row after administrator and billing-write checks. It does not edit tax versions, document snapshots or historic financial records. Stage the migration before promoting this UI, then verify authenticated authorization, same-tenant isolation and immutable version/snapshot counts.
+
+### Historical invoice INV-00019 — unresolved eligibility gate
+
+The certified C1 planner has a full-only branch for snapshots without usable line allocations. Source inspection shows that this branch permits an exact full remaining gross credit when there are no missing prior credits, without requiring the invoice snapshot to contain component-level original tax attribution. The owner-provided net/VAT/gross/payment aggregates do not prove that attribution. Accordingly, INV-00019 full-credit and replacement eligibility is **NOT VERIFIED** and must be refused pending original-document attribution review. No credit was issued. A server-side preview/posting guard and disposable-fixture atomicity regression are required before release; do not treat partial-allocation unavailability as sufficient protection.
+
+The current execution context has no approved staging database credential; live INV-00019 snapshot eligibility and absence of the three named temporary Storage policies could not be queried. Those live-state checks remain unverified. No hosted action, source push, migration application or deployment was performed.
+
+Taxation remains **BLOCKED / NOT FORMALLY ACCEPTED** until the historical credit gate and remaining owner UAT checks pass.
+
+### Candidate verification
+
+- Full Vitest run: **268/268 files, 5,533/5,533 tests passed**. The first canonical invocation reported only the deliberate test-baseline drift; after updating the recorded baseline from 267/5,526, `node scripts/check-test-files-ran.mjs` passed and confirmed all 268 files ran.
+- TypeScript: **PASS**. Full ESLint: **0 errors, 14 existing warnings**; changed-file ESLint: **PASS**. Focused post-edit credit-panel and charge-reset suites: **25/25 passed**.
+- Full formatting check remains **FAIL** on six unchanged files: `src/features/invoices/components/InvoiceCardList.tsx`, `src/pages/payments/OutstandingTab.tsx`, `supabase/tests/allocation-void-guard.test.ts`, `supabase/tests/financing.test.ts`, `supabase/tests/mp025-customer-deposit-reporting.test.ts`, and `concurrency/mp026-invoice-lifecycle.concurrency.test.ts`. Changed TypeScript files were formatted.
+- Guarded staging build is **BLOCKED** because the local build environment lacks `approved-staging-url` and `browser-publishable-key`. No credentials were read or supplied to bypass the guard.
+- No local authenticated browser session, hosted database credential, or deployment action was available. Manual hosted acceptance remains owner-controlled.

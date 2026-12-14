@@ -5,7 +5,12 @@ import { Alert, Button, Card, CardBody, CardHeader, Field, Input, useToast } fro
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
-import { archiveOrganizationTax, createOrganizationTax, updateOrganizationTax } from '../api'
+import {
+  archiveOrganizationTax,
+  createOrganizationTax,
+  restoreOrganizationTax,
+  updateOrganizationTax,
+} from '../api'
 import { formatTaxRatePpm, parseTaxRatePpm } from '../precision'
 import { taxConfigurationQueryKey, useOrganizationTaxes } from '../queries'
 
@@ -23,17 +28,16 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
   const [editRate, setEditRate] = useState('')
   const [editRegistration, setEditRegistration] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ code?: string; name?: string; rate?: string }>(
+    {},
+  )
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: taxConfigurationQueryKey(organization.id) })
   const create = useMutation({
     mutationFn: () => {
       const ratePpm = parseTaxRatePpm(rate)
-      if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(code.trim()))
-        throw new Error('Use a lowercase tax code such as vat.')
-      if (!name.trim()) throw new Error('Enter the name shown on documents.')
-      if (ratePpm === null)
-        throw new Error('Enter a percentage with up to four decimal places, such as 9.975.')
+      if (ratePpm === null) throw new Error('Enter a valid percentage.')
       return createOrganizationTax({
         organizationId: organization.id,
         taxCode: code,
@@ -48,8 +52,9 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
       setRate('')
       setRegistration('')
       setError(null)
+      setFieldErrors({})
       await refresh()
-      toast.success('Tax definition added', 'Its immutable version is now recorded.')
+      toast.success('Tax added')
     },
     onError: (failure) => {
       setError(toErrorMessage(failure))
@@ -77,25 +82,40 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
       setEditingId(null)
       setError(null)
       await refresh()
-      toast.success('Tax definition updated', 'A new immutable version was recorded.')
+      toast.success('Tax updated')
     },
     onError: (failure) => setError(toErrorMessage(failure)),
   })
+  const restore = useMutation({
+    mutationFn: restoreOrganizationTax,
+    onSuccess: refresh,
+    onError: (failure) => setError(toErrorMessage(failure)),
+  })
   const rows = query.data ?? []
-  const status = rows[0]
+  const submitCreate = () => {
+    const problems = {
+      ...(!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(code.trim())
+        ? { code: 'Enter a lowercase code, such as vat.' }
+        : {}),
+      ...(!name.trim() ? { name: 'Enter a tax name.' } : {}),
+      ...(parseTaxRatePpm(rate) === null
+        ? { rate: 'Enter a valid percentage, such as 9.975.' }
+        : {}),
+    }
+    const existing = rows.find((row) => row.tax_code === code.trim())
+    if (existing)
+      problems.code = existing.archived_at
+        ? 'This code belongs to an archived tax. Restore it to use this code.'
+        : 'This code is already in use. Edit the existing tax instead.'
+    setFieldErrors(problems)
+    if (Object.keys(problems).length) return
+    create.mutate()
+  }
 
   return (
     <Card>
-      <CardHeader
-        title="Tax configuration"
-        description="Agency-owned definitions with exact rates, registration identifiers and immutable history."
-      />
+      <CardHeader title="Tax configuration" description="Set the taxes your agency charges." />
       <CardBody className="space-y-5">
-        {status?.transaction_block_reason ? (
-          <Alert tone="info" title="Rental entry is held at the B1 boundary">
-            {status.transaction_block_reason}
-          </Alert>
-        ) : null}
         {query.isError ? <Alert tone="critical">{toErrorMessage(query.error)}</Alert> : null}
         {error ? <Alert tone="critical">{error}</Alert> : null}
         <div className="space-y-3">
@@ -130,7 +150,7 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
                         onClick={() => update.mutate()}
                         disabled={update.isPending}
                       >
-                        Save version
+                        Save changes
                       </Button>
                       <Button type="button" variant="secondary" onClick={() => setEditingId(null)}>
                         Cancel
@@ -146,7 +166,6 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
                       <p className="text-muted text-sm">
                         {formatTaxRatePpm(row.rate_ppm)}
                         {row.registration_identifier ? ` · ${row.registration_identifier}` : ''} ·
-                        version {row.version}
                       </p>
                     </div>
                     {canEdit ? (
@@ -183,21 +202,56 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
             </p>
           ) : null}
         </div>
+        {rows.some((row) => row.archived_at) ? (
+          <details className="space-y-3">
+            <summary className="cursor-pointer font-medium">Archived taxes</summary>
+            {rows
+              .filter((row) => row.archived_at)
+              .map((row) => (
+                <div
+                  key={row.tax_id}
+                  className="border-line flex items-center justify-between rounded-lg border p-3"
+                >
+                  <span>
+                    {row.display_name} ({row.tax_code}) · {formatTaxRatePpm(row.rate_ppm)}
+                  </span>
+                  {canEdit ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => restore.mutate(row.tax_id)}
+                      disabled={restore.isPending}
+                    >
+                      Restore
+                    </Button>
+                  ) : null}
+                </div>
+              ))}
+          </details>
+        ) : null}
         {canEdit ? (
           <div className="border-line grid gap-3 rounded-lg border p-4 md:grid-cols-2">
-            <Field label="Tax code" hint="Stable lowercase identifier.">
+            <Field label="Tax code" hint="A short code used to find this tax.">
               <Input
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
                 placeholder="vat"
+                aria-invalid={Boolean(fieldErrors.code)}
               />
+              {fieldErrors.code ? (
+                <span className="text-critical-600 text-sm">{fieldErrors.code}</span>
+              ) : null}
             </Field>
             <Field label="Name" hint="Shown on documents.">
               <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 placeholder="VAT"
+                aria-invalid={Boolean(fieldErrors.name)}
               />
+              {fieldErrors.name ? (
+                <span className="text-critical-600 text-sm">{fieldErrors.name}</span>
+              ) : null}
             </Field>
             <Field label="Rate" hint="Exact percentage; 9.975 is preserved.">
               <Input
@@ -205,16 +259,20 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
                 inputMode="decimal"
                 onChange={(event) => setRate(event.target.value)}
                 placeholder="9.975"
+                aria-invalid={Boolean(fieldErrors.rate)}
               />
+              {fieldErrors.rate ? (
+                <span className="text-critical-600 text-sm">{fieldErrors.rate}</span>
+              ) : null}
             </Field>
-            <Field label="Registration identifier" hint="Optional agency registration number.">
+            <Field label="Registration number" hint="Optional.">
               <Input
                 value={registration}
                 onChange={(event) => setRegistration(event.target.value)}
               />
             </Field>
             <div>
-              <Button type="button" onClick={() => create.mutate()} disabled={create.isPending}>
+              <Button type="button" onClick={submitCreate} disabled={create.isPending}>
                 Add tax
               </Button>
             </div>

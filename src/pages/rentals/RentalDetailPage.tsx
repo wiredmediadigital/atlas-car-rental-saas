@@ -73,6 +73,7 @@ import {
   CANCELLATION_FEE_DIALOG_DESCRIPTION,
   cancellationFeeSummary,
   feeAdjustmentLabel,
+  noShowFeeSummary,
 } from '@/features/rentals/exception-copy'
 import { formatMoney, minorToDecimalString } from '@/lib/money/money'
 import {
@@ -278,6 +279,21 @@ export function RentalDetailPage() {
   const feeLines = useMemo(() => lines.filter((line) => line.kind === 'cancellation_fee'), [lines])
   const cancellationFeeMinor = feeLines.reduce((total, line) => total + line.amount_minor, 0)
   const isSettled = feeLines.length > 0
+  const exceptionKind = rental?.no_show_at ? 'no_show' : 'cancellation'
+  const exceptionSummary = (feeMinor: number) =>
+    exceptionKind === 'no_show'
+      ? noShowFeeSummary(
+          feeMinor,
+          rental?.amount_paid_minor ?? 0,
+          currency,
+          rental?.balance_due_minor,
+        )
+      : cancellationFeeSummary(
+          feeMinor,
+          rental?.amount_paid_minor ?? 0,
+          currency,
+          rental?.balance_due_minor,
+        )
 
   const quote = useMemo(
     () =>
@@ -569,7 +585,7 @@ export function RentalDetailPage() {
                   setIsSettingFee(true)
                 }}
               >
-                {feeAdjustmentLabel('cancellation', isSettled)}
+                {feeAdjustmentLabel(exceptionKind, isSettled)}
               </Button>
             ) : null
           }
@@ -578,7 +594,7 @@ export function RentalDetailPage() {
           <p>
             {!isSettled
               ? 'This booking still carries the hire that did not happen, so the customer’s account shows everything paid as refundable. Settling it clears the charge.'
-              : cancellationFeeSummary(cancellationFeeMinor, rental.amount_paid_minor, currency)}
+              : exceptionSummary(cancellationFeeMinor)}
           </p>
         </Alert>
       ) : null}
@@ -1137,13 +1153,20 @@ export function RentalDetailPage() {
           setIsSettingFee(open)
           if (!open) setFeeTaxIds(null)
         }}
-        title="Cancellation fee"
+        title={exceptionKind === 'no_show' ? 'No-show fee' : 'Cancellation fee'}
         description={CANCELLATION_FEE_DIALOG_DESCRIPTION}
         confirmLabel="Save"
         isPending={setCancellationFee.isPending}
         onConfirm={() => void confirmFee()}
       >
-        <Field label="Cancellation fee" hint="Leave empty to apply no cancellation fee.">
+        <Field
+          label={exceptionKind === 'no_show' ? 'No-show fee' : 'Cancellation fee'}
+          hint={
+            exceptionKind === 'no_show'
+              ? 'Leave empty to apply no no-show fee.'
+              : 'Leave empty to apply no cancellation fee.'
+          }
+        >
           <Input
             value={feeDraft}
             onChange={(event) => setFeeDraft(event.target.value)}
@@ -1155,7 +1178,7 @@ export function RentalDetailPage() {
         <TaxSelectionControl
           selectedTaxIds={feeTaxIds}
           onChange={setFeeTaxIds}
-          label="Cancellation fee taxes"
+          label={exceptionKind === 'no_show' ? 'No-show fee taxes' : 'Cancellation fee taxes'}
         />
       </ConfirmDialog>
 

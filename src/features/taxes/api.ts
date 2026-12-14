@@ -58,3 +58,8 @@ export async function archiveOrganizationTax(taxId: string): Promise<void> {
   const { error } = await getSupabaseClient().rpc('organization_tax_archive', { p_tax_id: taxId })
   if (error) throw toAppError(error)
 }
+
+export async function restoreOrganizationTax(taxId: string): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('organization_tax_restore', { p_tax_id: taxId })
+  if (error) throw toAppError(error)
+}

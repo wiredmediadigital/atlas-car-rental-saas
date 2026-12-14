@@ -180,6 +180,12 @@ export interface Quote {
   readonly taxableMinor: number
   readonly taxMinor: number
   readonly taxRateBps: number
+  readonly taxBreakdown?: readonly {
+    taxId: string
+    displayName: string
+    ratePpm: number
+    amountMinor: number
+  }[]
   readonly totalMinor: number
 }
 
@@ -214,9 +220,21 @@ export function quoteFromLinesWithTaxes(
     const selected = line.taxIds ? taxes.filter((tax) => line.taxIds?.includes(tax.taxId)) : taxes
     return total + (line.isTaxable ? taxMinorForComponents(line.amountMinor, selected) : 0)
   }, 0)
+  const taxBreakdown = taxes
+    .map((tax) => ({
+      ...tax,
+      amountMinor: lines.reduce((total, line) => {
+        const selected = line.taxIds ? line.taxIds.includes(tax.taxId) : true
+        return (
+          total + (line.isTaxable && selected ? taxMinorForComponents(line.amountMinor, [tax]) : 0)
+        )
+      }, 0),
+    }))
+    .filter((tax) => tax.amountMinor !== 0)
   return {
     ...quote,
     taxMinor,
+    taxBreakdown,
     taxRateBps: 0,
     totalMinor:
       quote.subtotalMinor +
