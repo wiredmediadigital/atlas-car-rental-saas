@@ -311,7 +311,7 @@ describe('what the document must not get wrong', () => {
     expect(text).toContain('170.00')
   }, 60_000)
 
-  it('shows independent historical tax names, rates, bases and amounts', async () => {
+  it('shows tax names, rates and amounts without repeating taxable bases', async () => {
     const pdf = await renderToBuffer(
       await invoiceElement({
         snapshot: snapshot({
@@ -330,6 +330,7 @@ describe('what the document must not get wrong', () => {
                   rate_ppm: 50_000,
                   taxable_base_minor: 10_000,
                   tax_minor: 500,
+                  registration_identifier: 'GST-REG-1',
                 },
                 {
                   display_name: 'QST',
@@ -357,6 +358,7 @@ describe('what the document must not get wrong', () => {
                 rate_ppm: 50_000,
                 taxable_base_minor: 10_000,
                 tax_minor: 500,
+                registration_identifier: 'GST-REG-1',
               },
               {
                 display_name: 'QST',
@@ -375,7 +377,9 @@ describe('what the document must not get wrong', () => {
     const text = compact(extractText(pdf))
     expect(text).toContain('GST(5%)')
     expect(text).toContain('QST(9.975%)')
-    expect(text).toContain('taxablebase£100.00')
+    expect(text).toContain('Taxregistrations:GST:GST-REG-1')
+    expect(text).not.toContain('taxablebase')
+    expect(text).not.toContain('GST(5%)·GST-REG-1')
     expect(text).toContain('5.00')
     expect(text).toContain('9.98')
     expect(text).toContain('114.98')
@@ -547,7 +551,7 @@ describe('the download filename', () => {
   })
 })
 
-it('renders the allocation, original registration, net, tax and gross', async () => {
+it('renders the allocation, separate original registration, net, tax and gross', async () => {
   const note: CreditNoteSnapshot = {
     credits: { document_number: 'INV-C1', total_minor: 66490 },
     invoice_snapshot: snapshot(),
@@ -587,7 +591,7 @@ it('renders the allocation, original registration, net, tax and gross', async ()
     'RNT-00318',
     'Selecteddelivery',
     'GST(5%)',
-    'REG-ORIGINAL',
+    'Taxregistrations:GST:REG-ORIGINAL',
     '100.00',
     '5.00',
     '105.00',
@@ -595,3 +599,35 @@ it('renders the allocation, original registration, net, tax and gross', async ()
   ])
     expect(text).toContain(fact)
 }, 60000)
+
+it('does not mark a selected migrated tax as missing line attribution', async () => {
+  const pdf = await renderToBuffer(
+    await invoiceElement({
+      snapshot: snapshot({
+        tax_document: {
+          contract: 'charge_level_v2',
+          tax_treatment: 'taxable',
+          allocation_available: true,
+          components: [
+            {
+              tax_code: 'legacy',
+              tax_id: 'migrated-id',
+              tax_version_id: 'frozen-version',
+              display_name: 'VAT',
+              rate_ppm: 200_000,
+              taxable_base_minor: 30_000,
+              tax_minor: 6_000,
+            },
+          ],
+          total_tax_minor: 6_000,
+        },
+      }),
+      documentNumber: 'INV-MIGRATED-TAX',
+      issuedAt: '2041-02-02T10:00:00.000Z',
+    }),
+  )
+  const text = compact(extractText(pdf))
+  expect(text).toContain('VAT(20%)')
+  expect(text).not.toContain('lineallocationunavailable')
+  expect(text).not.toContain('taxablebase')
+}, 60_000)

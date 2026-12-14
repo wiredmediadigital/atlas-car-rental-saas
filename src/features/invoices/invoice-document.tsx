@@ -209,19 +209,20 @@ function documentTaxRows(document: TaxDocumentSnapshot | null | undefined): TaxC
 }
 
 function taxRowLabel(component: TaxComponentSnapshot): string {
-  const name = component.display_name?.trim() || component.tax_code?.trim() || 'Tax'
+  const name = component.display_name?.trim() || 'Tax'
   const rate =
     typeof component.rate_ppm === 'number' ? ` (${formatTaxRatePpm(component.rate_ppm)})` : ''
-  const registration = component.registration_identifier?.trim()
-    ? ` · ${component.registration_identifier.trim()}`
-    : ''
-  return `${name}${rate}${registration}`
+  return `${name}${rate}`
 }
 
-function taxBaseLabel(component: TaxComponentSnapshot, currency: string): string {
-  return typeof component.taxable_base_minor === 'number'
-    ? ` · taxable base ${formatMoney(component.taxable_base_minor, currency)}`
-    : ''
+function taxRegistrationSummary(components: readonly TaxComponentSnapshot[]): string | null {
+  const registrations = components
+    .filter((component) => component.registration_identifier?.trim())
+    .map(
+      (component) =>
+        `${component.display_name?.trim() || 'Tax'}: ${component.registration_identifier!.trim()}`,
+    )
+  return registrations.length ? `Tax registrations: ${registrations.join(' · ')}` : null
 }
 
 /**
@@ -446,10 +447,7 @@ export function InvoiceDocument({
                 style={styles.totalRow}
                 key={`${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
               >
-                <Text style={styles.totalLabel}>
-                  {taxRowLabel(component)}
-                  {component.tax_code === 'legacy' ? ' · line allocation unavailable' : ''}
-                </Text>
+                <Text style={styles.totalLabel}>{taxRowLabel(component)}</Text>
                 <Text style={styles.totalValue}>{money(component.tax_minor)}</Text>
               </View>
             ))
@@ -464,19 +462,13 @@ export function InvoiceDocument({
               <Text style={styles.totalValue}>{money(totals.tax_minor)}</Text>
             </View>
           )}
-          {taxRows.map((component, index) => (
-            <Text
-              style={styles.taxNote}
-              key={`base-${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
-            >
-              {taxRowLabel(component)}
-              {taxBaseLabel(component, currency)}
-            </Text>
-          ))}
+          {taxRegistrationSummary(taxRows) ? (
+            <Text style={styles.taxNote}>{taxRegistrationSummary(taxRows)}</Text>
+          ) : null}
           {taxDocument?.tax_treatment === 'legacy_unallocated' ||
           taxDocument?.tax_treatment === 'mixed' ? (
             <Text style={styles.taxNote}>
-              Historical line-level tax allocation was not recorded for the legacy portion.
+              Original tax was recorded as a total; tax by charge was not documented.
             </Text>
           ) : null}
 
@@ -609,6 +601,11 @@ export function CreditNoteDocument({
                 ))}
               </View>
             ))}
+            {taxRegistrationSummary(creditTax.allocations.flatMap((line) => line.components)) ? (
+              <Text style={styles.note}>
+                {taxRegistrationSummary(creditTax.allocations.flatMap((line) => line.components))}
+              </Text>
+            ) : null}
             <Text>
               Net credit {formatMoney(creditTax.net_minor ?? 0, currency)} · Total tax{' '}
               {formatMoney(creditTax.tax_minor ?? 0, currency)}
@@ -642,6 +639,9 @@ export function CreditNoteDocument({
                 </View>
               ))}
             </View>
+            {taxRegistrationSummary(creditedTaxRows) ? (
+              <Text style={styles.note}>{taxRegistrationSummary(creditedTaxRows)}</Text>
+            ) : null}
           </>
         ) : creditTax?.tax_attribution === 'full_document_snapshot' &&
           creditTax.tax_minor != null ? (
@@ -649,13 +649,13 @@ export function CreditNoteDocument({
             {creditTax.net_minor != null
               ? 'Net credit ' + formatMoney(creditTax.net_minor, currency) + ' · '
               : null}
-            Original aggregate tax {formatMoney(creditTax.tax_minor, currency)} · Line attribution
-            unavailable
+            Original tax {formatMoney(creditTax.tax_minor, currency)}. The original invoice recorded
+            tax only as a total, without a breakdown by charge.
           </Text>
         ) : (
           <Text style={styles.note}>
-            Tax component attribution is unavailable for this credit. No current tax settings were
-            used.
+            The original tax breakdown was not recorded on this invoice. Current tax settings were
+            not used.
           </Text>
         )}
 

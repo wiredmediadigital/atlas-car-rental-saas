@@ -202,7 +202,6 @@ export function FinancialOverview({
                 <span className="min-w-0 truncate">
                   {row.display_name ?? row.tax_code ?? 'Tax'}
                   {typeof row.rate_ppm === 'number' ? ` (${formatTaxRatePpm(row.rate_ppm)})` : ''}
-                  {row.tax_code === 'legacy' ? ' · line allocation unavailable' : ''}
                 </span>
                 <span className="text-ink-subtle whitespace-nowrap">
                   base {cash(row.taxable_base_minor ?? 0)}

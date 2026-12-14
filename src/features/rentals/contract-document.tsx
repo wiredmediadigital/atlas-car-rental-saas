@@ -192,24 +192,23 @@ function contractTaxLabel(component: {
   display_name?: string | null
   tax_code?: string | null
   rate_ppm?: number | null
-  registration_identifier?: string | null
 }): string {
-  const name = component.display_name?.trim() || component.tax_code?.trim() || 'Tax'
+  const name = component.display_name?.trim() || 'Tax'
   const rate =
     typeof component.rate_ppm === 'number' ? ` (${formatTaxRatePpm(component.rate_ppm)})` : ''
-  const registration = component.registration_identifier?.trim()
-    ? ` · ${component.registration_identifier.trim()}`
-    : ''
-  return `${name}${rate}${registration}`
+  return `${name}${rate}`
 }
 
-function contractTaxBaseLabel(
-  component: { taxable_base_minor?: number | null },
-  cash: (minor: number) => string,
-) {
-  return typeof component.taxable_base_minor === 'number'
-    ? ` · taxable base ${cash(component.taxable_base_minor)}`
-    : ''
+function contractTaxRegistrationSummary(
+  components: readonly { display_name?: string | null; registration_identifier?: string | null }[],
+): string | null {
+  const registrations = components
+    .filter((component) => component.registration_identifier?.trim())
+    .map(
+      (component) =>
+        `${component.display_name?.trim() || 'Tax'}: ${component.registration_identifier!.trim()}`,
+    )
+  return registrations.length ? `Tax registrations: ${registrations.join(' · ')}` : null
 }
 
 export interface ContractDocumentProps {
@@ -482,26 +481,19 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
               style={styles.totalRow}
               key={`${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
             >
-              <Text style={styles.totalLabel}>
-                {contractTaxLabel(component)}
-                {component.tax_code === 'legacy' ? ' · line allocation unavailable' : ''}
-              </Text>
+              <Text style={styles.totalLabel}>{contractTaxLabel(component)}</Text>
               <Text style={styles.totalValue}>{cash(component.tax_minor ?? 0)}</Text>
             </View>
           ))}
-          {contractTaxRows(pricing).map((component, index) => (
-            <Text
-              style={styles.depositNote}
-              key={`base-${component.tax_version_id ?? component.tax_code ?? 'tax'}-${index}`}
-            >
-              {contractTaxLabel(component)}
-              {contractTaxBaseLabel(component, cash)}
+          {contractTaxRegistrationSummary(contractTaxRows(pricing)) ? (
+            <Text style={styles.depositNote}>
+              {contractTaxRegistrationSummary(contractTaxRows(pricing))}
             </Text>
-          ))}
+          ) : null}
           {pricing.tax_document?.tax_treatment === 'legacy_unallocated' ||
           pricing.tax_document?.tax_treatment === 'mixed' ? (
             <Text style={styles.depositNote}>
-              Historical line-level tax allocation was not recorded for the legacy portion.
+              Original tax was recorded as a total; tax by charge was not documented.
             </Text>
           ) : null}
           <View style={styles.grandRow}>

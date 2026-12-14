@@ -138,6 +138,36 @@ describe('FinancialOverview', () => {
     expect(screen.getByRole('region', { name: 'Tax breakdown' })).toHaveTextContent('€5.00')
     expect(screen.getByRole('region', { name: 'Tax breakdown' })).toHaveTextContent('€9.98')
   })
+
+  it('does not call a selected migrated tax unallocated when frozen line facts exist', () => {
+    const taxFacts: TaxDocumentFacts = {
+      document_version: 1,
+      contract: 'charge_level_v2',
+      tax_treatment: 'taxable',
+      allocation_available: true,
+      legacy: null,
+      components: [
+        {
+          tax_id: 'migrated-tax',
+          tax_version_id: 'migrated-tax-v1',
+          tax_code: 'legacy',
+          display_name: 'VAT',
+          rate_ppm: 200_000,
+          registration_identifier: null,
+          taxable_base_minor: 30_000,
+          tax_minor: 6_000,
+        },
+      ],
+      total_tax_minor: 6_000,
+    }
+
+    renderOverview({ taxFacts })
+
+    const breakdown = screen.getByRole('region', { name: 'Tax breakdown' })
+    expect(breakdown).toHaveTextContent('VAT (20%)')
+    expect(breakdown).not.toHaveTextContent(/line allocation unavailable/i)
+    expect(breakdown).not.toHaveTextContent(/historical line-level tax allocation/i)
+  })
 })
 
 describe('RentalTabs', () => {

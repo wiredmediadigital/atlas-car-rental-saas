@@ -79,6 +79,14 @@ describe('adding a charge to a contract', () => {
     })
   })
 
+  it('labels the additional charge selector clearly', () => {
+    taxRows.data = [{ tax_id: 'gst', display_name: 'GST', rate_ppm: 130_000, archived_at: null }]
+    render(<AddChargeForm currency="USD" onAdd={vi.fn()} />)
+    expect(screen.getByText('Charge taxes')).toBeInTheDocument()
+    expect(screen.getByText('Taxes applied to this additional charge.')).toBeInTheDocument()
+    taxRows.data = []
+  })
+
   it('stores a discount negative while the desk types a positive amount', async () => {
     // The signed column is an implementation detail nobody at a desk should
     // have to know about.

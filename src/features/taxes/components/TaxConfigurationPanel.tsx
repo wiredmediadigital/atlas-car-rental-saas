@@ -165,7 +165,7 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
                       </p>
                       <p className="text-muted text-sm">
                         {formatTaxRatePpm(row.rate_ppm)}
-                        {row.registration_identifier ? ` · ${row.registration_identifier}` : ''} ·
+                        {row.registration_identifier ? ` · ${row.registration_identifier}` : ''}
                       </p>
                     </div>
                     {canEdit ? (

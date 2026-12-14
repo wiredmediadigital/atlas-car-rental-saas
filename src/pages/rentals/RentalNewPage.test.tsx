@@ -27,6 +27,7 @@ import { RentalNewPage } from './RentalNewPage'
 const state = vi.hoisted(() => ({
   created: null as Record<string, unknown> | null,
   canNegotiate: true,
+  taxes: [] as { tax_id: string; display_name: string; rate_ppm: number; archived_at: null }[],
 }))
 
 const createRental = vi.hoisted(() => vi.fn())
@@ -57,7 +58,7 @@ vi.mock('@/features/workspace/workspace-context', () => ({
 }))
 
 vi.mock('@/features/taxes/queries', () => ({
-  useOrganizationTaxes: () => ({ data: [], isLoading: false, isError: false }),
+  useOrganizationTaxes: () => ({ data: state.taxes, isLoading: false, isError: false }),
 }))
 
 vi.mock('@/features/workspace/useOrganizationSettings', () => ({
@@ -296,6 +297,25 @@ describe('the owner’s own figures', () => {
 })
 
 describe('the pricing the wizard inherits', () => {
+  it('labels base rental taxes as applying to the vehicle hire', async () => {
+    const user = userEvent.setup()
+    state.taxes = [{ tax_id: 'gst', display_name: 'GST', rate_ppm: 130_000, archived_at: null }]
+    try {
+      await reachPricing(user, 'DEMO-009')
+
+      expect(screen.getByText('Base rental taxes')).toBeInTheDocument()
+      expect(screen.getByText('Taxes applied to the vehicle hire.')).toBeInTheDocument()
+
+      const selectors = screen.getAllByRole('checkbox', { name: /include in the tax base/i })
+      expect(selectors).toHaveLength(1)
+      expect(selectors[0]).toBeChecked()
+      await user.click(selectors[0]!)
+      expect(selectors[0]).not.toBeChecked()
+    } finally {
+      state.taxes = []
+    }
+  })
+
   it('shows the chosen vehicle own terms, not a form to retype them', async () => {
     const user = userEvent.setup()
     await reachPricing(user, 'DEMO-009')

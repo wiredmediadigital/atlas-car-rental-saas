@@ -258,6 +258,7 @@ describe('the contract PDF', () => {
               rate_ppm: 50_000,
               taxable_base_minor: 225_000,
               tax_minor: 11_250,
+              registration_identifier: 'GST-REG-1',
             },
             {
               display_name: 'QST',
@@ -276,6 +277,8 @@ describe('the contract PDF', () => {
     expect(text).toContain('QST(9.975%)')
     expect(text).toContain('112.50')
     expect(text).toContain('224.44')
+    expect(text).toContain('Taxregistrations:GST:GST-REG-1')
+    expect(text).not.toContain('taxablebase')
     expect(text).toContain('Netchargesafterdiscounts')
     expect(text).toContain('2,400.00')
     expect(text).toContain('2,736.94')

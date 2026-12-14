@@ -1041,6 +1041,7 @@ export function RentalNewPage() {
                     selectedTaxIds={baseTaxIds}
                     onChange={setBaseTaxIds}
                     label="Base rental taxes"
+                    hint="Taxes applied to the vehicle hire."
                   />
                 </div>
 

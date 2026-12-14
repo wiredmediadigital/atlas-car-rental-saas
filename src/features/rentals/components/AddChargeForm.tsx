@@ -104,7 +104,13 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
         </Field>
       </div>
 
-      <TaxSelectionControl key={taxResetKey} selectedTaxIds={taxIds} onChange={setTaxIds} />
+      <TaxSelectionControl
+        key={taxResetKey}
+        selectedTaxIds={taxIds}
+        onChange={setTaxIds}
+        label="Charge taxes"
+        hint="Taxes applied to this additional charge."
+      />
 
       <div className="flex flex-wrap justify-end gap-3">
         <Button
