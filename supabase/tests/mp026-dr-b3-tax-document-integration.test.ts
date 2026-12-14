@@ -71,6 +71,30 @@ async function issueInvoice(rentalId: string): Promise<{ id: string; total_minor
   return row!
 }
 
+async function issueHistoricalFixture(
+  rentalId: string,
+  taxDocument: Record<string, unknown> | null,
+): Promise<string> {
+  const [row] = await db.sql<{ id: string }>(
+    `insert into public.rental_invoices (
+       organization_id, rental_id, kind, status, version, document_number, snapshot,
+       currency, subtotal_minor, tax_minor, total_minor, tax_rate_bps, tax_label,
+       issued_at, issued_by, created_by
+     ) values (
+       $1, $2, 'invoice', 'issued', 99, $3, $4::jsonb, 'EUR',
+       46500, 9300, 55800, 2000, 'VAT', now(), $5, $5
+     ) returning id`,
+    [
+      organizationId,
+      rentalId,
+      `H-${rentalId}`,
+      JSON.stringify(taxDocument ? { tax_document: taxDocument } : {}),
+      ownerId,
+    ],
+  )
+  return row!.id
+}
+
 beforeAll(async () => {
   db = await TestDatabase.create()
   const owner = await signUp(db, {
@@ -178,6 +202,12 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       ),
     )
 
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(`select app.invoice_credit_plan($1, null, null)`, [otherInvoice!.id]),
+      ),
+    ).rejects.toThrow(/issued invoice in this agency/i)
+
     const ownerRentalId = await createRental([])
     await expect(
       db.asUser(ownerId, (session) =>
@@ -275,6 +305,167 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     })
     expect(credit!.snapshot.credit_tax_document.tax_document.components[0]!.rate_ppm).toBe(99750)
     expect(Number(credit!.tax_minor)).toBe(998)
+  })
+
+  it('refuses historical partial and full credits when only aggregate tax facts remain', async () => {
+    const rentalId = await createRental([vatId])
+    const invoiceId = await issueHistoricalFixture(rentalId, null)
+    const before = await db.sql<{ docs: number; credits: number }>(
+      `select count(*)::int as docs,
+              count(*) filter (where kind='credit_note')::int as credits
+         from public.rental_invoices where rental_id=$1`,
+      [rentalId],
+    )
+
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(`select public.rental_credit_allocate($1, null, null, null, null)`, [
+          invoiceId,
+        ]),
+      ),
+    ).rejects.toThrow(/original frozen tax components/i)
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(
+          `select id from public.rental_credit_note_issue($1, 'Unsupported partial', 1000, gen_random_uuid())`,
+          [invoiceId],
+        ),
+      ),
+    ).rejects.toThrow(/line allocation unavailable/i)
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(
+          `select id from public.rental_credit_note_issue($1, 'Unsupported full', null, gen_random_uuid())`,
+          [invoiceId],
+        ),
+      ),
+    ).rejects.toThrow(/original frozen tax components/i)
+
+    const after = await db.sql<{ docs: number; credits: number }>(
+      `select count(*)::int as docs,
+              count(*) filter (where kind='credit_note')::int as credits
+         from public.rental_invoices where rental_id=$1`,
+      [rentalId],
+    )
+    expect(after).toEqual(before)
+  })
+
+  it('refuses a historical replacement atomically when tax attribution is absent', async () => {
+    const rentalId = await createRental([vatId])
+    await issueHistoricalFixture(rentalId, null)
+    const before = await db.sql<{ docs: number; credits: number; payments: number }>(
+      `select (select count(*)::int from public.rental_invoices where rental_id=$1) docs,
+              (select count(*)::int from public.rental_invoices where rental_id=$1 and kind='credit_note') credits,
+              (select count(*)::int from public.payments where rental_id=$1) payments`,
+      [rentalId],
+    )
+
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(
+          `select id from public.rental_invoice_reissue($1, 'Unsupported historical replacement', gen_random_uuid())`,
+          [rentalId],
+        ),
+      ),
+    ).rejects.toThrow(/original frozen tax components/i)
+
+    const after = await db.sql<{ docs: number; credits: number; payments: number }>(
+      `select (select count(*)::int from public.rental_invoices where rental_id=$1) docs,
+              (select count(*)::int from public.rental_invoices where rental_id=$1 and kind='credit_note') credits,
+              (select count(*)::int from public.payments where rental_id=$1) payments`,
+      [rentalId],
+    )
+    expect(after).toEqual(before)
+  })
+
+  it('permits a complete historical correction when the frozen legacy component is sufficient', async () => {
+    const rentalId = await createRental([vatId])
+    const invoiceId = await issueHistoricalFixture(rentalId, {
+      document_version: 1,
+      contract: 'legacy',
+      tax_treatment: 'legacy_unallocated',
+      allocation_available: false,
+      legacy: {
+        tax_code: 'legacy-vat',
+        display_name: 'VAT',
+        rate_ppm: 200_000,
+        taxable_base_minor: 46_500,
+        tax_minor: 9_300,
+      },
+      components: [],
+      total_tax_minor: 9_300,
+    })
+
+    const [credit] = await db.asUser(ownerId, (session) =>
+      session.sql<{ total_minor: number; tax_minor: number; snapshot: CreditSnapshotRecord }>(
+        `select total_minor::int as total_minor, tax_minor::int as tax_minor, snapshot
+           from public.rental_credit_note_issue($1, 'Supported frozen legacy correction', null, gen_random_uuid())`,
+        [invoiceId],
+      ),
+    )
+    expect(credit).toMatchObject({ total_minor: 55_800, tax_minor: 9_300 })
+    expect(credit!.snapshot.credit_tax_document).toMatchObject({
+      scope: 'full',
+      tax_attribution: 'full_document_snapshot',
+      tax_document: { legacy: { display_name: 'VAT', rate_ppm: 200_000, tax_minor: 9_300 } },
+    })
+  })
+
+  it('replaces a versioned invoice after earlier partial credits without rewriting its source document', async () => {
+    const rentalId = await createRental([vatId])
+    const invoice = await issueInvoice(rentalId)
+    const baseLine = await db.sql<{ id: string }>(
+      `select id from public.rental_line_items where rental_id = $1 and kind = 'base_rental'`,
+      [rentalId],
+    )
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.rental_credit_note_issue($1, 'First partial correction', 1000, gen_random_uuid())`,
+        [invoice.id],
+      ),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql("select public.rental_add_charge($1,'other','Damage',1,1000,true,$2::uuid[],5)", [
+        rentalId,
+        [vatId],
+      ]),
+    )
+
+    const [replacement] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string; total_minor: number }>(
+        `select id, total_minor::int as total_minor
+           from public.rental_invoice_reissue($1, 'Complete corrected invoice after partial credit', gen_random_uuid())`,
+        [rentalId],
+      ),
+    )
+    const credits = await db.sql<{ total_minor: number; snapshot: CreditSnapshotRecord }>(
+      `select total_minor::int as total_minor, snapshot
+         from public.rental_invoices where credits_invoice_id = $1 and kind = 'credit_note'
+        order by created_at`,
+      [invoice.id],
+    )
+    const [original] = await db.sql<{ total_minor: number; status: string }>(
+      `select total_minor::int as total_minor, status
+         from public.rental_invoices where id = $1`,
+      [invoice.id],
+    )
+
+    expect(replacement!.total_minor).toBeGreaterThan(invoice.total_minor)
+    expect(original).toEqual({ total_minor: invoice.total_minor, status: 'issued' })
+    expect(credits).toHaveLength(2)
+    expect(credits.reduce((sum, credit) => sum + credit.total_minor, 0)).toBe(invoice.total_minor)
+    const orderedCreditTotals = credits.map((credit) => credit.total_minor).sort((a, b) => a - b)
+    expect(orderedCreditTotals[0]).toBe(1000)
+    expect(orderedCreditTotals[1]).toBe(invoice.total_minor - orderedCreditTotals[0]!)
+    expect(
+      credits.find((credit) => credit.total_minor === orderedCreditTotals[1])!.snapshot
+        .credit_tax_document,
+    ).toMatchObject({
+      scope: 'partial',
+      tax_attribution: 'line_allocated',
+    })
+    expect(baseLine).toHaveLength(1)
   })
 
   it('fails closed for an unsupported partial multi-tax credit', async () => {

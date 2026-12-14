@@ -38,6 +38,112 @@ async function invoicedRental(label: string, amountMinor: number) {
 }
 
 describe('MP-026 credit and Void concurrency', () => {
+  it('refuses aggregate-only historical full credit and replacement atomically on PostgreSQL', async () => {
+    const rentalId = await addRental(setup, fixture, '24')
+    await addCharge(setup, fixture.organizationId, rentalId, 15_000)
+    const [current] = await setup.query<{
+      id: string
+      subtotal_minor: number
+      tax_minor: number
+      total_minor: number
+      currency: string
+    }>(
+      `select id, subtotal_minor::int, tax_minor::int, total_minor::int, currency
+         from public.rental_invoice_issue($1::uuid, null)`,
+      [rentalId],
+    )
+    await addCharge(setup, fixture.organizationId, rentalId, 1_000)
+    await setup.query(`update public.rentals set deposit_minor = 5000 where id = $1`, [rentalId])
+    await setup.asUser(fixture.ownerId)
+    await setup.query(`select public.rental_record_payment($1, 2000, 'inbound', 'rental_charge')`, [
+      rentalId,
+    ])
+    await setup.query(`select public.rental_record_payment($1, 5000, 'inbound', 'deposit')`, [
+      rentalId,
+    ])
+    await setup.reset()
+    const [historical] = await setup.query<{ id: string }>(
+      `insert into public.rental_invoices (
+         organization_id, rental_id, kind, status, version, document_number, snapshot,
+         currency, subtotal_minor, tax_minor, total_minor, tax_rate_bps, tax_label,
+         issued_at, issued_by, created_by
+       ) values (
+         $1, $2, 'invoice', 'issued', 99, $3, '{}'::jsonb,
+         $4, 15_000, 3_000, 18_000, 2000, 'VAT', now(), $5, $5
+       ) returning id`,
+      [
+        fixture.organizationId,
+        rentalId,
+        `H-${rentalId.slice(0, 8)}`,
+        current!.currency,
+        fixture.ownerId,
+      ],
+    )
+    const before = await setup.query<{ documents: string; payments: string }>(
+      `select (select count(*)::text from public.rental_invoices where rental_id = $1) documents,
+              (select count(*)::text from public.payments where rental_id = $1) payments`,
+      [rentalId],
+    )
+    const beforePayments = await setup.query(
+      `select id, amount_minor::text, direction::text, purpose::text,
+              settles_line_item_id, deposit_transfer_id
+         from public.payments where rental_id = $1 order by id`,
+      [rentalId],
+    )
+
+    const owner = await world.open()
+    await owner.asUser(fixture.ownerId)
+    await expect(
+      owner.query(`select app.invoice_credit_plan($1::uuid, null, null)`, [historical!.id]),
+    ).rejects.toThrow(/original frozen tax components/i)
+    await expect(
+      owner.query(
+        `select id from public.rental_credit_note_issue($1::uuid, 'Unsupported historical full credit', null, gen_random_uuid())`,
+        [historical!.id],
+      ),
+    ).rejects.toThrow(/original frozen tax components/i)
+    await expect(
+      owner.query(
+        `select id from public.rental_invoice_reissue($1::uuid, 'Unsupported historical replacement', gen_random_uuid())`,
+        [rentalId],
+      ),
+    ).rejects.toThrow(/original frozen tax components/i)
+    await owner.end()
+
+    const after = await setup.query<{ documents: string; payments: string }>(
+      `select (select count(*)::text from public.rental_invoices where rental_id = $1) documents,
+              (select count(*)::text from public.payments where rental_id = $1) payments`,
+      [rentalId],
+    )
+    expect(after).toEqual(before)
+    const paymentAttribution = () =>
+      setup.query<{
+        id: string
+        amount_minor: string
+        direction: string
+        purpose: string
+        settles_line_item_id: string | null
+        deposit_transfer_id: string | null
+      }>(
+        `select id, amount_minor::text, direction::text, purpose::text,
+                settles_line_item_id, deposit_transfer_id
+           from public.payments where rental_id = $1 order by id`,
+        [rentalId],
+      )
+    const preservedPayments = await paymentAttribution()
+    expect(preservedPayments).toHaveLength(2)
+    expect(preservedPayments).toEqual(beforePayments)
+    expect(preservedPayments.map((payment) => payment.purpose).sort()).toEqual([
+      'deposit',
+      'rental_charge',
+    ])
+    const credits = await setup.query(
+      `select id from public.rental_invoices where credits_invoice_id = $1`,
+      [historical!.id],
+    )
+    expect(credits).toHaveLength(0)
+  })
+
   it('serializes competing credit requests and never over-credits', async () => {
     const { invoiceId } = await invoicedRental('31', 10_000)
     const a = await world.open()
@@ -46,14 +152,14 @@ describe('MP-026 credit and Void concurrency', () => {
     await b.asUser(fixture.ownerId)
 
     const results = await Promise.allSettled([
-      a.query(`select id from public.rental_credit_note_issue($1::uuid, 'Correction A', 7000, $2::uuid)`, [
-        invoiceId,
-        '02600000-0000-4000-8000-000000000031',
-      ]),
-      b.query(`select id from public.rental_credit_note_issue($1::uuid, 'Correction B', 7000, $2::uuid)`, [
-        invoiceId,
-        '02600000-0000-4000-8000-000000000032',
-      ]),
+      a.query(
+        `select id from public.rental_credit_note_issue($1::uuid, 'Correction A', 7000, $2::uuid)`,
+        [invoiceId, '02600000-0000-4000-8000-000000000031'],
+      ),
+      b.query(
+        `select id from public.rental_credit_note_issue($1::uuid, 'Correction B', 7000, $2::uuid)`,
+        [invoiceId, '02600000-0000-4000-8000-000000000032'],
+      ),
     ])
 
     const [credited] = await setup.query<{ total: string }>(
