@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-15 MP026-DR-D Phase 1. Adds Optional Products catalogue, server posting and preview, frozen extension facts, lifecycle enforcement and rental selection coverage.",
+  "_recordedFor": "integration/master-roadmap, 2026-12-15 MP026-DR-D Phase 1 R1. Adds database certification for pricing bases, lifecycle policy boundaries, frozen repricing on pre-service schedule changes, and manager correction security.",
   "files": 270,
-  "tests": 5553,
+  "tests": 5564,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { addMember, TestDatabase, signUp } from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -11,6 +11,11 @@ let vehicleId: string
 let customerId: string
 let driverId: string
 let vatId: string
+let gstId: string
+let gst1Id: string
+let managerId: string
+let staffId: string
+let resourceSequence = 0
 
 async function taxVersionIds(): Promise<string[]> {
   const rows = await db.sql<{ id: string }>(
@@ -19,6 +24,134 @@ async function taxVersionIds(): Promise<string[]> {
     [vatId],
   )
   return rows.map((row) => row.id)
+}
+
+async function versionsFor(taxIds: string[]): Promise<string[]> {
+  if (taxIds.length === 0) return []
+  const rows = await db.sql<{ id: string }>(
+    `select latest.id
+       from unnest($1::uuid[]) with ordinality selected(tax_id, position)
+       cross join lateral (
+         select v.id from public.organization_tax_versions v
+          where v.tax_id = selected.tax_id and v.effective_to is null
+          order by v.version desc limit 1
+       ) latest
+      order by selected.position`,
+    [taxIds],
+  )
+  return rows.map((row) => row.id)
+}
+
+async function createProduct(options: {
+  name: string
+  chargeKind?: string
+  price: number
+  basis: string
+  lifecycle?: string
+  taxes?: string[]
+  actor?: string
+  organization?: string
+}): Promise<string> {
+  const [product] = await db.asUser(options.actor ?? ownerId, (session) =>
+    session.sql<{ id: string }>(
+      `select public.optional_product_create(
+         $1, $2, null, $3::public.rental_charge_kind, $4, 'USD', $5, $6, $7::uuid[]
+       ) as id`,
+      [
+        options.organization ?? organizationId,
+        options.name,
+        options.chargeKind ?? 'other',
+        options.price,
+        options.basis,
+        options.lifecycle ?? 'standard',
+        options.taxes ?? [],
+      ],
+    ),
+  )
+  return product!.id
+}
+
+type ProductSelection = {
+  productId: string
+  price: number
+  quantity?: number | string
+  taxes?: string[]
+}
+
+async function createRental(
+  options: {
+    startsAt?: string
+    endsAt?: string
+    billableDays?: number
+    baseTaxes?: string[]
+    products?: ProductSelection[]
+    actor?: string
+    organization?: string
+    currency?: string
+  } = {},
+): Promise<string> {
+  resourceSequence += 1
+  const organization = options.organization ?? organizationId
+  const currency = options.currency ?? 'USD'
+  const [vehicle] = await db.sql<{ id: string }>(
+    `insert into public.vehicles
+       (organization_id, make, model, registration_plate, currency, daily_rate_minor)
+     values ($1, 'Fixture', 'Product vehicle', $2, $3, 10000) returning id`,
+    [organization, `OPT-${resourceSequence.toString().padStart(4, '0')}`, currency],
+  )
+  const [customer] = await db.sql<{ id: string }>(
+    `insert into public.customers (organization_id, first_name, last_name)
+     values ($1, 'Optional', 'Renter') returning id`,
+    [organization],
+  )
+  const [driver] = await db.sql<{ id: string }>(
+    `insert into public.customers (organization_id, first_name, last_name)
+     values ($1, 'Optional', 'Driver') returning id`,
+    [organization],
+  )
+  const startsAt = options.startsAt ?? '2040-01-01T09:00:00Z'
+  const endsAt = options.endsAt ?? '2040-01-04T09:00:00Z'
+  const selections = await Promise.all(
+    (options.products ?? []).map(async (item) => ({
+      product_id: item.productId,
+      quantity: item.quantity ?? 1,
+      expected_price_minor: item.price,
+      expected_tax_version_ids: await versionsFor(item.taxes ?? []),
+      request_id: crypto.randomUUID(),
+    })),
+  )
+  const [rental] = await db.asUser(options.actor ?? ownerId, (session) =>
+    session.sql<{ id: string }>(
+      `select (public.rental_create_taxed_with_optional_products($1::jsonb, $2::jsonb)).id as id`,
+      [
+        JSON.stringify({
+          vehicle_id: vehicle!.id,
+          customer_id: customer!.id,
+          primary_driver_id: driver!.id,
+          starts_at: startsAt,
+          ends_at: endsAt,
+          billable_days: options.billableDays ?? 3,
+          base_tax_ids: options.baseTaxes ?? [],
+          additional_driver_ids: [],
+          pickup_location: null,
+          return_location: null,
+          notes: null,
+          deposit_minor: 0,
+          pricing_model: 'daily',
+          daily_rate_minor: 10000,
+          base_charge_minor: 0,
+          distance_rate_minor: 0,
+          included_distance: 0,
+          estimated_distance: null,
+          extras: [],
+          confirm: false,
+          idempotency_key: crypto.randomUUID(),
+        }),
+        JSON.stringify(selections),
+      ],
+    ),
+  )
+  return rental!.id
 }
 
 beforeAll(async () => {
@@ -69,6 +202,28 @@ beforeAll(async () => {
     ),
   )
   vatId = tax!.id
+
+  const [gst] = await db.asUser(ownerId, (session) =>
+    session.sql<{ id: string }>(
+      `select public.organization_tax_create($1, 'opt_gst', 'GST', 130000, 'GST-OPT') as id`,
+      [organizationId],
+    ),
+  )
+  gstId = gst!.id
+  const [gst1] = await db.asUser(ownerId, (session) =>
+    session.sql<{ id: string }>(
+      `select public.organization_tax_create($1, 'opt_gst1', 'GST1', 99750, 'GST1-OPT') as id`,
+      [organizationId],
+    ),
+  )
+  gst1Id = gst1!.id
+
+  const manager = await signUp(db, { email: 'optional-products-manager@example.test' })
+  managerId = manager.userId
+  await addMember(db, organizationId, managerId, 'manager')
+  const staff = await signUp(db, { email: 'optional-products-staff@example.test' })
+  staffId = staff.userId
+  await addMember(db, organizationId, staffId, 'staff')
 }, 120_000)
 
 afterAll(async () => {
@@ -201,7 +356,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
         db.asUser(secondOwnerId, (session) =>
           session.sql(`select public.optional_product_archive($1)`, [product!.id]),
         ),
-      /not found/i,
+      /only an agency administrator|not found/i,
     )
     await db.asUser(ownerId, (session) =>
       session.sql(`select public.optional_product_restore($1)`, [product!.id]),
@@ -420,8 +575,13 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
       ),
     )
 
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_extend($1, '2039-02-06 09:00+00', 20000, null, 2)`, [
+        created!.id,
+      ])
+    })
     await db.asUser(ownerId, (session) =>
-      session.sql(`select public.rental_extend($1, '2039-02-06 09:00+00', 20000, null, 2)`, [
+      session.sql(`select public.rental_extend($1, '2039-02-07 09:00+00', 10000, null, 1)`, [
         created!.id,
       ]),
     )
@@ -448,16 +608,30 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
         group by l.id, f.unit_price_minor, f.selection_id`,
       [created!.id],
     )
-    expect(lines).toEqual([
-      expect.objectContaining({
-        amount_minor: 5000,
-        unit_price_minor: 2500,
-        tax_minor: 1000,
-        tax_rate_ppm: 200000,
-        tax_version_id: originalVersions[0],
-        original_tax_version_id: originalVersions[0],
-      }),
-    ])
+    expect(lines).toHaveLength(2)
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          amount_minor: 5000,
+          unit_price_minor: 2500,
+          tax_minor: 1000,
+          tax_rate_ppm: 200000,
+          tax_version_id: originalVersions[0],
+          original_tax_version_id: originalVersions[0],
+        }),
+        expect.objectContaining({
+          amount_minor: 2500,
+          unit_price_minor: 2500,
+          tax_minor: 500,
+          tax_rate_ppm: 200000,
+          tax_version_id: originalVersions[0],
+          original_tax_version_id: originalVersions[0],
+        }),
+      ]),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.organization_tax_update($1, 'VAT', 200000, 'VAT-OPT')`, [vatId]),
+    )
   }, 120_000)
 
   it('prices an active per-day selection prospectively from the server-owned remaining period', async () => {
@@ -540,5 +714,926 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     )
     expect(posted).toMatchObject({ amount_minor: 3000, tax_minor: 600, billable_days: 3 })
     expect(Date.parse(posted!.service_starts_at)).toBeGreaterThan(Date.now() - 60_000)
+
+    const partialProduct = await createProduct({
+      name: 'Partial remaining period',
+      price: 1000,
+      basis: 'per_day',
+    })
+    const partialNow = Date.now()
+    const partialRental = await createRental({
+      startsAt: new Date(partialNow - 2 * 86_400_000).toISOString(),
+      endsAt: new Date(partialNow + 47 * 3_600_000).toISOString(),
+      billableDays: 4,
+    })
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [partialRental])
+      await session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [
+        partialRental,
+      ])
+    })
+    const partialVersions = await versionsFor([])
+    const [partialLine] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.rental_add_optional_product($1, $2, 1, 1000, $3::uuid[], gen_random_uuid()) as id`,
+        [partialRental, partialProduct, partialVersions],
+      ),
+    )
+    const [partialFacts] = await db.sql<{ amount_minor: number; billable_days: number }>(
+      `select l.amount_minor, f.billable_days
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+        where l.id = $1`,
+      [partialLine!.id],
+    )
+    expect(partialFacts).toEqual({ amount_minor: 2000, billable_days: 2 })
+  }, 120_000)
+
+  it('reconciles the approved combined multi-tax fixture from frozen tax identities', async () => {
+    const protection = await createProduct({
+      name: 'Fixture Protection',
+      chargeKind: 'insurance',
+      lifecycle: 'full_duration_protection',
+      price: 2500,
+      basis: 'per_day',
+      taxes: [vatId],
+    })
+    const additionalDriver = await createProduct({
+      name: 'Fixture Additional Driver',
+      chargeKind: 'additional_driver',
+      price: 1000,
+      basis: 'per_day',
+      taxes: [gstId, vatId],
+    })
+    const childSeat = await createProduct({
+      name: 'Fixture Child Seat',
+      chargeKind: 'child_seat',
+      price: 1500,
+      basis: 'per_unit',
+      taxes: [gstId],
+    })
+    const airport = await createProduct({
+      name: 'Fixture Airport Service',
+      chargeKind: 'delivery',
+      price: 5000,
+      basis: 'per_rental',
+      taxes: [],
+    })
+
+    const rentalId = await createRental({
+      baseTaxes: [gstId, gst1Id, vatId],
+      products: [
+        { productId: protection, price: 2500, taxes: [vatId] },
+        { productId: additionalDriver, price: 1000, taxes: [gstId, vatId] },
+        { productId: childSeat, price: 1500, quantity: 2, taxes: [gstId] },
+        { productId: airport, price: 5000 },
+      ],
+    })
+
+    const [totals] = await db.sql<{
+      subtotal_minor: number
+      tax_minor: number
+      total_minor: number
+      line_count: number
+    }>(
+      `select sum(l.amount_minor)::int as subtotal_minor,
+              sum(coalesce(t.tax_minor, 0))::int as tax_minor,
+              sum(l.amount_minor + coalesce(t.tax_minor, 0))::int as total_minor,
+              count(*)::int as line_count
+         from public.rental_line_items l
+         left join lateral (
+           select sum(s.tax_minor)::bigint as tax_minor
+             from public.rental_line_item_tax_snapshots s
+            where s.rental_line_item_id = l.id
+         ) t on true
+        where l.rental_id = $1 and l.reverses_line_item_id is null`,
+      [rentalId],
+    )
+    const componentTotals = await db.sql<{ display_name: string; tax_minor: number }>(
+      `select s.display_name, sum(s.tax_minor)::int as tax_minor
+         from public.rental_line_items l
+         join public.rental_line_item_tax_snapshots s on s.rental_line_item_id = l.id
+        where l.rental_id = $1 and l.reverses_line_item_id is null
+        group by s.display_name order by s.display_name`,
+      [rentalId],
+    )
+    expect(componentTotals).toEqual([
+      { display_name: 'GST', tax_minor: 4680 },
+      { display_name: 'GST1', tax_minor: 2993 },
+      { display_name: 'VAT', tax_minor: 8100 },
+    ])
+    expect(totals).toEqual({
+      subtotal_minor: 48500,
+      tax_minor: 15773,
+      total_minor: 64273,
+      line_count: 5,
+    })
+  }, 120_000)
+
+  it('prices all three bases and rejects invalid, fractional, excessive and stale selections atomically', async () => {
+    const perRental = await createProduct({
+      name: 'Per Rental Fixture',
+      price: 5000,
+      basis: 'per_rental',
+    })
+    const perDay = await createProduct({ name: 'Per Day Fixture', price: 1000, basis: 'per_day' })
+    const perUnit = await createProduct({ name: 'Per Unit Fixture', price: 1, basis: 'per_unit' })
+    const positive = await createRental({
+      products: [
+        { productId: perRental, price: 5000 },
+        { productId: perDay, price: 1000 },
+        { productId: perUnit, price: 1, quantity: 1000 },
+      ],
+    })
+    const amounts = await db.sql<{ product_name: string; amount_minor: number; quantity: number }>(
+      `select f.product_name, l.amount_minor, l.quantity::int as quantity
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+        where f.rental_id = $1 and not f.is_extension order by f.product_name`,
+      [positive],
+    )
+    expect(amounts).toEqual([
+      { product_name: 'Per Day Fixture', amount_minor: 3000, quantity: 3 },
+      { product_name: 'Per Rental Fixture', amount_minor: 5000, quantity: 1 },
+      { product_name: 'Per Unit Fixture', amount_minor: 1000, quantity: 1000 },
+    ])
+
+    for (const invalidQuantity of [0, -1, 1001, '1.5']) {
+      await expect(
+        createRental({ products: [{ productId: perUnit, price: 1, quantity: invalidQuantity }] }),
+      ).rejects.toThrow()
+    }
+
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(
+            `select public.optional_product_create(
+           $1, 'Bad protection basis', null, 'insurance', 1000, 'USD',
+           'per_rental', 'full_duration_protection', '{}'::uuid[]
+         )`,
+            [organizationId],
+          ),
+        ),
+      /full-duration|per-day/i,
+    )
+  }, 120_000)
+
+  it('keeps per-rental and per-unit prices unchanged across duration extensions', async () => {
+    const perRental = await createProduct({
+      name: 'Stable Per Rental',
+      price: 5000,
+      basis: 'per_rental',
+    })
+    const perUnit = await createProduct({ name: 'Stable Per Unit', price: 1200, basis: 'per_unit' })
+    const rentalId = await createRental({
+      products: [
+        { productId: perRental, price: 5000 },
+        { productId: perUnit, price: 1200, quantity: 3 },
+      ],
+    })
+
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [rentalId])
+      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
+        rentalId,
+      ])
+    })
+    const rows = await db.sql<{
+      product_name: string
+      amount_minor: number
+      quantity: number
+      extensions: number
+    }>(
+      `select f.product_name, l.amount_minor, l.quantity::int as quantity,
+              count(ext.line_item_id)::int as extensions
+         from public.rental_line_item_optional_products f
+         join public.rental_line_items l on l.id = f.line_item_id
+         left join public.rental_line_item_optional_products ext
+           on ext.selection_id = f.selection_id and ext.is_extension
+        where f.rental_id = $1 and not f.is_extension
+        group by f.product_name, l.amount_minor, l.quantity order by f.product_name`,
+      [rentalId],
+    )
+    expect(rows).toEqual([
+      { product_name: 'Stable Per Rental', amount_minor: 5000, quantity: 1, extensions: 0 },
+      { product_name: 'Stable Per Unit', amount_minor: 3600, quantity: 3, extensions: 0 },
+    ])
+  })
+
+  it('reconciles successive per-day extensions with frozen fractional tax rounding', async () => {
+    const [roundingTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'rounding_tax', 'Fractional VAT', 99750, null) as id`,
+        [organizationId],
+      ),
+    )
+    const taxIds = [roundingTax!.id]
+    const product = await createProduct({
+      name: 'Rounding GPS',
+      price: 2500,
+      basis: 'per_day',
+      taxes: taxIds,
+    })
+    const rentalId = await createRental({
+      products: [{ productId: product, price: 2500, taxes: taxIds }],
+    })
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [rentalId])
+      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
+        rentalId,
+      ])
+      await session.sql(`select public.rental_extend($1, '2040-01-07T09:00:00Z', 10000, null, 1)`, [
+        rentalId,
+      ])
+    })
+    const lines = await db.sql<{ amount_minor: number; tax_minor: number; version_id: string }>(
+      `select l.amount_minor, sum(s.tax_minor)::int as tax_minor,
+              min(s.tax_version_id::text)::uuid as version_id
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+         join public.rental_line_item_tax_snapshots s on s.rental_line_item_id = l.id
+        where f.rental_id = $1 and f.product_id = $2
+        group by l.id order by l.amount_minor desc`,
+      [rentalId, product],
+    )
+    const originalVersion = (await versionsFor(taxIds))[0]
+    expect(lines).toEqual([
+      { amount_minor: 7500, tax_minor: 748, version_id: originalVersion },
+      { amount_minor: 5000, tax_minor: 499, version_id: originalVersion },
+      { amount_minor: 2500, tax_minor: 249, version_id: originalVersion },
+    ])
+    expect(lines.reduce((sum, line) => sum + line.tax_minor, 0)).toBe(1496)
+  }, 120_000)
+
+  it('rejects archived products and taxes and preserves frozen extension facts after archival', async () => {
+    const archivedTax = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'archived_tax', 'Archived Tax', 50000, null) as id`,
+        [organizationId],
+      ),
+    )
+    const taxId = archivedTax[0]!.id
+    const productId = await createProduct({
+      name: 'Tax Archive Fixture',
+      price: 1000,
+      basis: 'per_day',
+      taxes: [taxId],
+    })
+    const rentalId = await createRental()
+    const versions = await versionsFor([taxId])
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.organization_tax_archive($1)`, [taxId]),
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(
+            `select public.rental_add_optional_product($1, $2, 1, 1000, $3::uuid[], gen_random_uuid())`,
+            [rentalId, productId, versions],
+          ),
+        ),
+      /tax|archiv|unavailable/i,
+    )
+
+    const [retainedTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'retained_vat', 'VAT', 200000, 'RET-VAT') as id`,
+        [organizationId],
+      ),
+    )
+    const protection = await createProduct({
+      name: 'Archived Frozen Protection',
+      chargeKind: 'insurance',
+      lifecycle: 'full_duration_protection',
+      price: 2500,
+      basis: 'per_day',
+      taxes: [retainedTax!.id],
+    })
+    const originalTaxVersions = await versionsFor([retainedTax!.id])
+    const protectedRental = await createRental({
+      products: [{ productId: protection, price: 2500, taxes: [retainedTax!.id] }],
+    })
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [protectedRental])
+      await session.sql(`select public.optional_product_archive($1)`, [protection])
+      await session.sql(`select public.organization_tax_archive($1)`, [retainedTax!.id])
+      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
+        protectedRental,
+      ])
+    })
+    const [extension] = await db.sql<{
+      amount_minor: number
+      tax_minor: number
+      version_id: string
+    }>(
+      `select l.amount_minor, sum(s.tax_minor)::int as tax_minor,
+              min(s.tax_version_id::text)::uuid as version_id
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+         join public.rental_line_item_tax_snapshots s on s.rental_line_item_id = l.id
+        where f.rental_id = $1 and f.is_extension
+        group by l.id`,
+      [protectedRental],
+    )
+    expect(extension).toEqual({
+      amount_minor: 5000,
+      tax_minor: 1000,
+      version_id: originalTaxVersions[0],
+    })
+  }, 120_000)
+
+  it('rejects stale tax versions, archived products and catalogue prices in another agency currency', async () => {
+    const staleTax = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'stale_tax', 'Stale tax', 50000, null) as id`,
+        [organizationId],
+      ),
+    )
+    const staleTaxId = staleTax[0]!.id
+    const staleProduct = await createProduct({
+      name: 'Stale Tax Product',
+      price: 2000,
+      basis: 'per_rental',
+      taxes: [staleTaxId],
+    })
+    const oldVersions = await versionsFor([staleTaxId])
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.organization_tax_update($1, 'Changed tax', 75000, null)`, [
+        staleTaxId,
+      ]),
+    )
+    const staleRental = await createRental()
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(
+            `select public.rental_add_optional_product($1, $2, 1, 2000, $3::uuid[], gen_random_uuid())`,
+            [staleRental, staleProduct, oldVersions],
+          ),
+        ),
+      /tax configuration changed/i,
+    )
+    const [staleCount] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.rental_line_item_optional_products where rental_id = $1`,
+      [staleRental],
+    )
+    expect(staleCount!.count).toBe(0)
+
+    const archivedProduct = await createProduct({
+      name: 'Archived Selection',
+      price: 1000,
+      basis: 'per_rental',
+    })
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.optional_product_archive($1)`, [archivedProduct]),
+    )
+    const archivedRental = await createRental()
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(
+            `select public.rental_add_optional_product($1, $2, 1, 1000, '{}'::uuid[], gen_random_uuid())`,
+            [archivedRental, archivedProduct],
+          ),
+        ),
+      /product is unavailable/i,
+    )
+
+    const currencyProduct = await createProduct({
+      name: 'Original Currency Product',
+      price: 1000,
+      basis: 'per_rental',
+    })
+    await db.sql(`update public.organizations set default_currency = 'CAD' where id = $1`, [
+      organizationId,
+    ])
+    try {
+      const cadRental = await createRental({ currency: 'CAD' })
+      await db.expectRejection(
+        () =>
+          db.asUser(ownerId, (session) =>
+            session.sql(
+              `select public.rental_add_optional_product($1, $2, 1, 1000, '{}'::uuid[], gen_random_uuid())`,
+              [cadRental, currencyProduct],
+            ),
+          ),
+        /product uses USD.*rental uses CAD/i,
+      )
+    } finally {
+      await db.sql(`update public.organizations set default_currency = 'USD' where id = $1`, [
+        organizationId,
+      ])
+    }
+  }, 120_000)
+
+  it('preserves declined protection through extension and keeps per-day billing at exact 24-hour and DST boundaries', async () => {
+    const declinedRental = await createRental()
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [declinedRental])
+      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
+        declinedRental,
+      ])
+    })
+    const [insuranceCount] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.rental_line_items where rental_id = $1 and kind = 'insurance'`,
+      [declinedRental],
+    )
+    expect(insuranceCount!.count).toBe(0)
+
+    const boundaries = await db.sql<{
+      exact: number
+      one_second_over: number
+      spring_dst_short: number
+      fall_dst_long: number
+    }>(
+      `select public.rental_billable_days('2040-02-01T09:00:00Z', '2040-02-02T09:00:00Z') as exact,
+              public.rental_billable_days('2040-02-01T09:00:00Z', '2040-02-02T09:00:01Z') as one_second_over,
+              public.rental_billable_days('2026-03-07T09:00:00-05:00', '2026-03-08T09:00:00-04:00') as spring_dst_short,
+              public.rental_billable_days('2026-10-31T09:00:00-04:00', '2026-11-01T09:00:00-05:00') as fall_dst_long`,
+    )
+    expect(boundaries[0]).toEqual({
+      exact: 1,
+      one_second_over: 2,
+      spring_dst_short: 1,
+      fall_dst_long: 2,
+    })
+  })
+
+  it('allows exact pre-service protection reversal and preserves product facts through cancellation/no-show settlement', async () => {
+    const protection = await createProduct({
+      name: 'Pre-service Protection',
+      chargeKind: 'insurance',
+      lifecycle: 'full_duration_protection',
+      price: 2500,
+      basis: 'per_day',
+      taxes: [vatId],
+    })
+    const removableRental = await createRental({
+      products: [{ productId: protection, price: 2500, taxes: [vatId] }],
+    })
+    const [source] = await db.sql<{ id: string; amount_minor: number; tax_minor: number }>(
+      `select l.id, l.amount_minor, sum(s.tax_minor)::int as tax_minor
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+         left join public.rental_line_item_tax_snapshots s on s.rental_line_item_id = l.id
+        where f.rental_id = $1 and not f.is_extension
+        group by l.id`,
+      [removableRental],
+    )
+    const [reversal] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select (public.rental_reverse_charge($1, 'Protection declined before collection')).id as id`,
+        [source!.id],
+      ),
+    )
+    const [reversed] = await db.sql<{
+      amount_minor: number
+      reversal_tax_minor: number
+      target: string
+    }>(
+      `select r.amount_minor,
+              (select sum(s.tax_minor)::int from public.rental_line_item_tax_snapshots s where s.rental_line_item_id = r.id) as reversal_tax_minor,
+              r.reverses_line_item_id::text as target
+         from public.rental_line_items r where r.id = $1`,
+      [reversal!.id],
+    )
+    expect(reversed).toEqual({ amount_minor: -7500, reversal_tax_minor: -1500, target: source!.id })
+    expect(source!.tax_minor).toBe(1500)
+
+    const standard = await createProduct({
+      name: 'Pre-service Standard',
+      price: 1000,
+      basis: 'per_day',
+    })
+    const standardRental = await createRental({ products: [{ productId: standard, price: 1000 }] })
+    const [standardLine] = await db.sql<{ id: string }>(
+      `select l.id from public.rental_line_items l
+        join public.rental_line_item_optional_products f on f.line_item_id = l.id
+       where f.rental_id = $1 and f.product_id = $2`,
+      [standardRental, standard],
+    )
+    const [standardReversal] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string; amount_minor: number }>(
+        `select (public.rental_reverse_charge($1, 'Standard product removed before service')).id as id`,
+        [standardLine!.id],
+      ),
+    )
+    const [standardReversalAmount] = await db.sql<{ amount_minor: number }>(
+      `select amount_minor from public.rental_line_items where id = $1`,
+      [standardReversal!.id],
+    )
+    expect(standardReversalAmount!.amount_minor).toBe(-3000)
+
+    const legacyInsuranceRental = await createRental()
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [legacyInsuranceRental]),
+    )
+    await db.exec(
+      `alter table public.rental_line_items disable trigger rental_line_items_capture_optional_product`,
+    )
+    try {
+      await db.sql(
+        `insert into public.rental_line_items
+           (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
+            amount_minor, currency, is_taxable, sort_order)
+         values ($1, $2, 'insurance', 'Legacy protection', 3, 2500, 7500, 'USD', false, 90)`,
+        [organizationId, legacyInsuranceRental],
+      )
+    } finally {
+      await db.exec(
+        `alter table public.rental_line_items enable trigger rental_line_items_capture_optional_product`,
+      )
+    }
+    const [legacyBefore] = await db.sql<{ ends_at: string }>(
+      `select ends_at::text from public.rentals where id = $1`,
+      [legacyInsuranceRental],
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
+            legacyInsuranceRental,
+          ]),
+        ),
+      /no frozen duration and tax attribution/i,
+    )
+    const [legacyAfter] = await db.sql<{ ends_at: string; extension_count: number }>(
+      `select ends_at::text, extension_count from public.rentals where id = $1`,
+      [legacyInsuranceRental],
+    )
+    expect(legacyAfter).toEqual({ ...legacyBefore, extension_count: 0 })
+
+    const cancelled = await createRental({
+      products: [{ productId: protection, price: 2500, taxes: [vatId] }],
+    })
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [cancelled])
+      await session.sql(`select public.rental_cancel($1, 'Synthetic cancellation', 0)`, [cancelled])
+    })
+    const cancellationFacts = await db.sql<{ source: number; reversals: number; net: number }>(
+      `select count(*) filter (where l.reverses_line_item_id is null)::int as source,
+              count(*) filter (where l.reverses_line_item_id is not null)::int as reversals,
+              sum(l.amount_minor)::int as net
+         from public.rental_line_items l
+        where l.rental_id = $1 and (
+          exists (select 1 from public.rental_line_item_optional_products f where f.line_item_id = l.id)
+          or exists (select 1 from public.rental_line_item_optional_products f where f.line_item_id = l.reverses_line_item_id)
+        )`,
+      [cancelled],
+    )
+    expect(cancellationFacts).toEqual([{ source: 1, reversals: 1, net: 0 }])
+
+    const noShow = await createRental({
+      products: [{ productId: protection, price: 2500, taxes: [vatId] }],
+    })
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [noShow])
+      await session.sql(`select public.rental_record_no_show($1, 0, 'Synthetic no-show')`, [noShow])
+    })
+    const [noShowNet] = await db.sql<{ net: number; reversals: number }>(
+      `select sum(l.amount_minor)::int as net,
+              count(*) filter (where l.reverses_line_item_id is not null)::int as reversals
+         from public.rental_line_items l
+        where l.rental_id = $1 and (
+          exists (select 1 from public.rental_line_item_optional_products p where p.line_item_id = l.id)
+          or exists (select 1 from public.rental_line_item_optional_products p where p.line_item_id = l.reverses_line_item_id)
+        )`,
+      [noShow],
+    )
+    expect(noShowNet).toEqual({ net: 0, reversals: 1 })
+  }, 120_000)
+
+  it('keeps a per-day product charge on early return after its service starts', async () => {
+    const product = await createProduct({ name: 'Early Return GPS', price: 1000, basis: 'per_day' })
+    const protection = await createProduct({
+      name: 'Early Return Protection',
+      chargeKind: 'insurance',
+      lifecycle: 'full_duration_protection',
+      price: 2500,
+      basis: 'per_day',
+      taxes: [vatId],
+    })
+    const rentalId = await createRental({
+      startsAt: '2040-01-01T09:00:00Z',
+      endsAt: '2040-01-06T09:00:00Z',
+      billableDays: 5,
+      products: [
+        { productId: product, price: 1000 },
+        { productId: protection, price: 2500, taxes: [vatId] },
+      ],
+    })
+    const [charge] = await db.sql<{ id: string; amount_minor: number }>(
+      `select l.id, l.amount_minor from public.rental_line_items l
+        join public.rental_line_item_optional_products f on f.line_item_id = l.id
+       where f.rental_id = $1 and not f.is_extension`,
+      [rentalId],
+    )
+    const [protectionLine] = await db.sql<{ id: string }>(
+      `select l.id from public.rental_line_items l
+        join public.rental_line_item_optional_products f on f.line_item_id = l.id
+       where f.rental_id = $1 and f.product_id = $2 and not f.is_extension`,
+      [rentalId, protection],
+    )
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [rentalId])
+      await session.sql(
+        `select public.rental_check_out($1, 100, null, null, '2040-01-01T09:00:00Z')`,
+        [rentalId],
+      )
+      await session.expectRejection(
+        () =>
+          session.sql(
+            `select public.rental_reverse_charge($1, 'Attempted active protection removal')`,
+            [protectionLine!.id],
+          ),
+        /protection is locked/i,
+      )
+      await session.sql(
+        `select public.rental_check_in($1, 100, null, null, '2040-01-02T09:00:00Z')`,
+        [rentalId],
+      )
+      await session.sql(`select public.rental_complete($1)`, [rentalId])
+    })
+    const [afterReturn] = await db.sql<{ amount_minor: number; reversals: number; status: string }>(
+      `select l.amount_minor, (select count(*)::int from public.rental_line_items r where r.reverses_line_item_id = l.id) as reversals,
+              r.status::text as status
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+         join public.rentals r on r.id = f.rental_id where l.id = $1`,
+      [charge!.id],
+    )
+    expect(afterReturn).toEqual({
+      amount_minor: charge!.amount_minor,
+      reversals: 0,
+      status: 'completed',
+    })
+    const protectionCharge = await db.sql<{ amount_minor: number; reversals: number }>(
+      `select l.amount_minor,
+              (select count(*)::int from public.rental_line_items r where r.reverses_line_item_id = l.id) as reversals
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+        where f.rental_id = $1 and f.product_id = $2 and not f.is_extension`,
+      [rentalId, protection],
+    )
+    expect(protectionCharge).toEqual([{ amount_minor: 12500, reversals: 0 }])
+  }, 120_000)
+
+  it('reprices pre-service per-day products through exact reversals and frozen facts after rescheduling', async () => {
+    const product = await createProduct({
+      name: 'Pre-service duration product',
+      price: 2500,
+      basis: 'per_day',
+      taxes: [vatId],
+    })
+    const originalVersions = await taxVersionIds()
+    const rentalId = await createRental({
+      startsAt: '2040-01-01T09:00:00Z',
+      endsAt: '2040-01-04T09:00:00Z',
+      billableDays: 3,
+      products: [{ productId: product, price: 2500, taxes: [vatId] }],
+    })
+    const [original] = await db.sql<{ line_item_id: string; amount_minor: number }>(
+      `select f.line_item_id::text, l.amount_minor
+         from public.rental_line_item_optional_products f
+         join public.rental_line_items l on l.id = f.line_item_id
+        where f.rental_id = $1 and f.line_item_id = f.selection_id`,
+      [rentalId],
+    )
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.rental_reschedule($1, '2040-01-01T09:00:00Z', '2040-01-03T09:00:00Z')`,
+        [rentalId],
+      ),
+    )
+
+    const facts = await db.sql<{
+      amount_minor: number
+      tax_minor: number
+      quantity: string
+      days: number
+      version_id: string
+      period_end: string
+      is_extension: boolean
+      reversal_count: number
+    }>(
+      `select l.amount_minor, sum(s.tax_minor)::int as tax_minor, l.quantity::text as quantity,
+              f.billable_days as days,
+              min(s.tax_version_id::text)::uuid as version_id,
+              f.service_ends_at::text as period_end,
+              f.is_extension,
+              (select count(*)::int from public.rental_line_items r where r.reverses_line_item_id = $2) as reversal_count
+         from public.rental_line_item_optional_products f
+         join public.rental_line_items l on l.id = f.line_item_id
+         join public.rental_line_item_tax_snapshots s on s.rental_line_item_id = l.id
+        where f.rental_id = $1 and f.line_item_id <> $2
+        group by l.id, f.billable_days, f.service_ends_at, f.is_extension`,
+      [rentalId, original!.line_item_id],
+    )
+    expect(original!.amount_minor).toBe(7500)
+    expect(facts).toHaveLength(1)
+    expect(facts[0]).toMatchObject({
+      amount_minor: 5000,
+      tax_minor: 1000,
+      quantity: '2.00',
+      days: 2,
+      version_id: originalVersions[0],
+      is_extension: false,
+      reversal_count: 1,
+    })
+    expect(facts[0]!.period_end).toContain('2040-01-03')
+  }, 120_000)
+
+  it('enforces bounded manager corrections, audit provenance and exact whole-line reversal', async () => {
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(
+            `select public.optional_product_create($1, 'Staff catalogue bypass', null, 'other', 1000, 'USD', 'per_unit', 'standard', '{}'::uuid[])`,
+            [organizationId],
+          ),
+        ),
+      /only an agency administrator|not found/i,
+    )
+    await db.asAnon((session) =>
+      session.expectRejection(
+        () => session.sql(`select public.optional_product_list($1)`, [organizationId]),
+        /permission denied|not authorized/i,
+      ),
+    )
+
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(
+            `insert into public.optional_products
+          (organization_id, name, charge_kind, lifecycle_class, unit_price_minor, currency, pricing_basis)
+         values ($1, 'Direct write bypass', 'other', 'standard', 1000, 'USD', 'per_unit')`,
+            [organizationId],
+          ),
+        ),
+      /permission denied/i,
+    )
+
+    const product = await createProduct({
+      name: 'Correction GPS',
+      price: 1000,
+      basis: 'per_day',
+      taxes: [vatId],
+    })
+    const correctionTaxVersions = await taxVersionIds()
+    const now = Date.now()
+    const rentalId = await createRental({
+      startsAt: new Date(now - 2 * 86_400_000).toISOString(),
+      endsAt: new Date(now + 3 * 86_400_000).toISOString(),
+      billableDays: 5,
+    })
+    await db.asUser(ownerId, async (session) => {
+      await session.sql(`select public.rental_confirm($1)`, [rentalId])
+      await session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [rentalId])
+    })
+    const [line] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.rental_add_optional_product($1, $2, 1, 1000, $3::uuid[], gen_random_uuid()) as id`,
+        [rentalId, product, correctionTaxVersions],
+      ),
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(secondOwnerId, (session) =>
+          session.sql(
+            `select public.rental_add_optional_product($1, $2, 1, 1000, $3::uuid[], gen_random_uuid())`,
+            [rentalId, product, correctionTaxVersions],
+          ),
+        ),
+      /rental not found/i,
+    )
+
+    for (const [actor, code, reason] of [
+      [staffId, 'wrong_quantity', 'Verified order correction evidence'],
+      [managerId, null, 'Verified order correction evidence'],
+      [managerId, 'unknown_code', 'Verified order correction evidence'],
+      [managerId, 'wrong_quantity', 'short'],
+    ] as const) {
+      await db.expectRejection(
+        () =>
+          db.asUser(actor, (session) =>
+            session.sql(`select public.rental_correct_optional_product_charge($1, $2, $3)`, [
+              line!.id,
+              code,
+              reason,
+            ]),
+          ),
+        /not found|supported billing correction|explain the evidence/i,
+      )
+    }
+    await db.expectRejection(
+      () =>
+        db.asUser(secondOwnerId, (session) =>
+          session.sql(
+            `select public.rental_correct_optional_product_charge($1, 'wrong_quantity', 'Verified cross-agency correction')`,
+            [line!.id],
+          ),
+        ),
+      /not found/i,
+    )
+
+    await db.sql(
+      `select app.billing_report_platform_state(true, 'test', 'Synthetic restricted billing state')`,
+    )
+    await db.sql(`select app.billing_replace_catalogue($1::jsonb)`, [
+      JSON.stringify([
+        {
+          plan_key: 'standard',
+          display_name: 'Standard',
+          stripe_price_id: 'price_test_standard',
+          currency: 'USD',
+          amount_minor: 4900,
+          interval: 'month',
+          interval_count: 1,
+          mode: 'test',
+          sort_order: 0,
+        },
+      ]),
+    ])
+    try {
+      await db.expectRejection(
+        () =>
+          db.asUser(managerId, (session) =>
+            session.sql(
+              `select public.rental_correct_optional_product_charge($1, 'wrong_quantity', 'Verified order correction evidence')`,
+              [line!.id],
+            ),
+          ),
+        /billing|write|subscription/i,
+      )
+    } finally {
+      await db.sql(`select app.billing_replace_catalogue('[]'::jsonb)`)
+      await db.sql(
+        `select app.billing_report_platform_state(false, 'test', 'Synthetic billing gate cleared')`,
+      )
+    }
+
+    const [invoice] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string; total_minor: number }>(
+        `select id, total_minor::int as total_minor
+           from public.rental_invoice_issue($1, gen_random_uuid())`,
+        [rentalId],
+      ),
+    )
+
+    const [reversal] = await db.asUser(managerId, (session) =>
+      session.sql<{ id: string; reversal_reason: string; created_by: string }>(
+        `select (public.rental_correct_optional_product_charge(
+          $1, 'wrong_quantity', 'Verified order correction evidence'
+        )).id as id`,
+        [line!.id],
+      ),
+    )
+    const [audit] = await db.sql<{
+      amount_minor: number
+      target_id: string
+      reason: string
+      created_by: string
+      tax_minor: number
+    }>(
+      `select r.amount_minor, r.reverses_line_item_id::text as target_id,
+              r.reversal_reason as reason, r.created_by::text as created_by,
+              coalesce((select sum(s.tax_minor)::int from public.rental_line_item_tax_snapshots s where s.rental_line_item_id = r.id), 0) as tax_minor
+         from public.rental_line_items r where r.id = $1`,
+      [reversal!.id],
+    )
+    expect(audit).toMatchObject({
+      amount_minor: -3000,
+      target_id: line!.id,
+      created_by: managerId,
+      tax_minor: -600,
+    })
+    expect(audit!.reason).toContain('wrong_quantity')
+    const [replacement] = await db.asUser(managerId, (session) =>
+      session.sql<{ id: string; total_minor: number }>(
+        `select id, total_minor::int as total_minor
+           from public.rental_invoice_reissue($1, 'Replace after approved Optional Product billing correction', gen_random_uuid())`,
+        [rentalId],
+      ),
+    )
+    const [originalInvoice] = await db.sql<{ status: string; total_minor: number }>(
+      `select status, total_minor::int as total_minor from public.rental_invoices where id = $1`,
+      [invoice!.id],
+    )
+    expect(invoice!.total_minor).toBe(53600)
+    expect(replacement!.total_minor).toBe(50000)
+    expect(originalInvoice).toEqual({ status: 'issued', total_minor: 53600 })
+    await db.expectRejection(
+      () =>
+        db.asUser(managerId, (session) =>
+          session.sql(
+            `select public.rental_correct_optional_product_charge($1, 'wrong_quantity', 'Verified second correction')`,
+            [line!.id],
+          ),
+        ),
+      /already been reversed/i,
+    )
   }, 120_000)
 })
