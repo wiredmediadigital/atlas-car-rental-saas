@@ -853,3 +853,11 @@ references, identifier consistency, whitespace and scope. No implementation or
 deployment follows automatically.
 
 Marketing remains ON HOLD. WP8 remains GATED. Production remains UNAUTHORIZED.
+
+## 2026-12-14 — accepted taxation baseline and DR-D dependency update
+
+The current accepted taxation application baseline is `ee6653a8175f295a4c236824215049b04b96eb83` on staging project `yeklucfthspvejlkffln`; MP-026 International Taxation is complete and owner accepted at 8/8. This supersedes the earlier pre-certification implementation-readiness state in this assessment. No tax foundation, charge tax, document or credit acceptance is reopened.
+
+The next planned package is `MP026-DR-D` Optional Products, but implementation is **not authorized** by the roadmap assessment. DR-D must consume the certified tax identities, effective versions, per-line tax selections, authoritative calculation, immutable components, invoice/credit allocation and document adapters already in the application. A catalogue selection should preload the configured tax identity choices; the posting transaction resolves the effective versions and stores applied facts with the existing rental line. Do not create a product tax engine, parallel tax ledger, or new financial document model. Owner decisions about per-rental/per-day/per-unit pricing, currency, tax overrides/version changes, extensions, early returns, amendments, cancellation/no-show and product removal remain open as enumerated in the Post-MP-026 roadmap handoff.
+
+The historical rules in this assessment remain controlling: never infer or fabricate historical tax facts; current catalogue or agency tax settings must not rewrite issued rentals, credits, agreements or invoices; a catalogue selection must preserve its actual applied description, price, quantity and tax facts. Public booking integration, mandatory/conditional fees, percent pricing, bundles and inventory remain later-phase candidates requiring separate authorization. This update is documentation-only.
