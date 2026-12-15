@@ -93,3 +93,9 @@ E:\pevvy-master-integration\.qa-scratch\MP026-credit-note-header.pdf
 ```
 
 The approved staging host remains `https://quantum-lavenderblush-buffalo-97.hostingersite.com/`. Marketing remains ON HOLD, production is UNAUTHORIZED and WP8 is GATED. Remaining obligations and deferred requirements are tracked in the formal closure section of `PEVVY_MP026_FINAL_CLOSURE_REPORT.md`.
+
+## 2026-12-14 — final taxation document acceptance addendum
+
+The owner completed final targeted UAT on the deployed taxation staging source `ee6653a8175f295a4c236824215049b04b96eb83`. All eight final document requirements passed: invoice subtotal, total, amount due, invoice registration placement, multiple registrations, long registration rendering, agreement registration placement, and credit note registration placement. Related lifecycle evidence and amounts are recorded in `PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`.
+
+**International Taxation: COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED.** Final targeted matrix: 8/8 PASS, 0 FAIL. This records the later taxation acceptance and does not erase the earlier qualified CRN-00018 result for its separate 2026-12-11 acceptance scope. Production remains NOT AUTHORIZED.

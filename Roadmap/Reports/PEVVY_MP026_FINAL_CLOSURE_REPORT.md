@@ -103,3 +103,9 @@ These are recorded as `MP026-DR-*` closure-register identifiers, not new work-pa
 - `MP026-DR-C`: Credit-note tax breakdown and document compliance — future document-compliance work; do not infer full jurisdictional compliance from this acceptance.
 
 Outstanding separate obligations remain: React Router dependency advisories before production certification; four undeployed Edge Functions; the pre-existing build alias; optional exact overpaid-PDF byte-level coverage; hosted provenance limitations; multi-currency and tenant-isolation qualifications; noindex versus access protection; existing ESLint warnings; and production readiness/certification. No source, migration, financial logic, Marketing, Hostinger configuration, Edge Function or WP8 change was made for formal closure.
+
+## 2026-12-14 — international taxation final owner acceptance addendum
+
+The owner accepted the deployed taxation candidate `ee6653a8175f295a4c236824215049b04b96eb83` after targeted staging UAT. All eight final document acceptance criteria passed. Lifecycle and document evidence is consolidated in `PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`. This supersedes the earlier open taxation and final document acceptance gates; prior qualified acceptance entries remain as historical records for their earlier scope.
+
+MP-026: CLOSED. International Taxation: COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED. Production: NOT AUTHORIZED. Terminal 2 Marketing ON HOLD; WP8 GATED; DR-D awaits separate authorization. No application, database, financial, historical-document, or hosted changes were made in this documentation closeout.

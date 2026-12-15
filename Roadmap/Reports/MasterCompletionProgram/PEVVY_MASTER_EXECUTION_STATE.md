@@ -522,3 +522,9 @@ MP-026 remains CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS. DR-B1, DR
 **BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED**. Historical partial credits without original tax attribution still prevent ordinary replacement. Signed and zero-net handling requires owner direction. Final review and authenticated UAT remain release gates. See `Roadmap/Reports/PEVVY_MP026_DR_C1_CREDIT_ALLOCATION_AND_REPLACEMENT_INTEGRITY_REPORT.md`.
 
 DR-C2 financial document compliance deferred. DR-D Products & Fees Catalogue deferred until the taxation release checkpoint. Terminal 2 and Marketing ON HOLD. WP8 GATED. Production UNAUTHORIZED. No push, hosted migration, deployment or staging acceptance. Await separate controlled staging authorization.
+
+## 2026-12-14 — MP-026 International Taxation closure state
+
+Owner accepted targeted manual UAT on deployed staging source `ee6653a8175f295a4c236824215049b04b96eb83`, project `yeklucfthspvejlkffln`. Eight targeted document requirements passed; zero failed or outstanding, and no new defects were reported. Detailed owner-reported amounts and qualifications are in `Roadmap/Reports/PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`.
+
+MP-026 CLOSED. International Taxation COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED. Production NOT AUTHORIZED. Terminal 2 Marketing ON HOLD; WP8 GATED; DR-D Optional Products awaits owner authorization.

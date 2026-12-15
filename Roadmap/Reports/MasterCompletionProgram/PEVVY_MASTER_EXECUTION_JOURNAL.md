@@ -1363,3 +1363,7 @@ owner acceptance remain open. The authorized staging ref was pushed at
 `index-B1PhpCUR.js`, so exact source-to-deployed provenance is not established.
 No owner record was changed; MP-025, WP6A and
 WP7A acceptance records remain preserved. Production was not accessed.
+
+## 2026-12-14 — MP-026 final international taxation owner acceptance
+
+Owner-reported manual staging UAT passed all eight targeted taxation document requirements for deployed source `ee6653a8175f295a4c236824215049b04b96eb83`. RNT-2026-00027 charge/reversal, selective taxation and extension; INV-00041 and INV-00042; and fresh RNT-2026-00028 / INV-00043 invoice, agreement and CRN-00028 checks are consolidated in `Roadmap/Reports/PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`. INV-00042 registration behavior is recorded as observation consistent with frozen snapshots, not as database-verified. No new defects; 8/8 acceptance items pass. MP-026 CLOSED; International Taxation COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED. Production NOT AUTHORIZED; Terminal 2 Marketing ON HOLD; WP8 GATED; DR-D awaits authorization.
