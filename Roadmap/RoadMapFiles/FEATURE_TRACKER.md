@@ -397,3 +397,17 @@ Tax configuration usability, charge tax defaults, quote tax breakdown, cancellat
 | DR-C2 and platform/release obligations | **DEFERRED / SEPARATE GATES** | Track jurisdictional document compliance and platform readiness independently from product feature work. |
 
 Earlier dated status rows remain historical. The December 14 final owner acceptance supersedes previous taxation-pending statuses. Marketing remains ON HOLD; production remains NOT AUTHORIZED.
+
+## 2026-12-15 — MP026-DR-D Phase 1 R1 status
+
+| Requirement | Current state | Evidence / next boundary |
+|---|---|---|
+| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved at accepted staging source `ee6653a8175f295a4c236824215049b04b96eb83`, final owner matrix 8/8 PASS. |
+| MP026-DR-D Phase 1 Optional Products | **LOCALLY IMPLEMENTED AND TECHNICALLY CERTIFIED — OWNER UAT PENDING** | Source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; 270/270 files, 5,564/5,564 tests; PostgreSQL concurrency 7/31; guarded build PASS. Two migrations pending in the existing report order. No staging authorization or owner acceptance is implied. |
+| DR-D visual inspection | **NOT VERIFIED IN AUTHENTICATED BROWSER** | Authenticated local browser session/screenshots unavailable; owner staging UAT remains required after separate migration-first promotion authorization. |
+| MP026-DR-A | **DEFERRED / NOT IMPLEMENTED** | Separate authorization required. |
+| WP8 | **GATED** | No activation or reporting-semantic changes. |
+| Terminal 2 Marketing | **ON HOLD** | Isolated Marketing worktrees remain untouched. |
+| Production | **NOT AUTHORIZED** | No production access or deployment. |
+
+The R1 status supersedes earlier DR-D PARTIAL verification rows. The accepted MP-026 taxation closeout remains unchanged.

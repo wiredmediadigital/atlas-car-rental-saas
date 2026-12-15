@@ -862,6 +862,10 @@ The next planned package is `MP026-DR-D` Optional Products, but implementation i
 
 The historical rules in this assessment remain controlling: never infer or fabricate historical tax facts; current catalogue or agency tax settings must not rewrite issued rentals, credits, agreements or invoices; a catalogue selection must preserve its actual applied description, price, quantity and tax facts. Public booking integration, mandatory/conditional fees, percent pricing, bundles and inventory remain later-phase candidates requiring separate authorization. This update is documentation-only.
 
+## 2026-12-15 — DR-D Phase 1 R1 status reconciliation
+
+The owner subsequently authorized Phase 1 implementation and approved the protection and ordinary-product lifecycle policies. Local candidate `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` is technically certified against the seven approved policies with 270/270 test files and 5,564/5,564 tests, 7 real PostgreSQL concurrency files/31 tests, and 17/17 focused Optional Products database tests. The implementation continues to use the existing tax identities, frozen versions, line ledger, credit allocation and document adapters. Two local migrations are pending in order; neither was applied to staging. Staging promotion, owner UAT and production access remain unauthorized. Earlier pending-decision and PARTIAL statements in this assessment are historical and superseded by the R1 report addendum.
+
 ## 2026-12-15 — DR-D Phase 1 implementation evidence
 
 The owner subsequently authorized local Optional Products implementation and resolved the protection and ordinary-product lifecycle policies. The earlier pending-owner-decision language is superseded. The current additive migration and implementation evidence are documented in `PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md`. DR-D uses existing frozen tax identities, versions and line-item snapshot machinery; no parallel product tax calculation or financial ledger is introduced.
