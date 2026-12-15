@@ -12,6 +12,7 @@ import {
   useToast,
 } from '@/components/ui'
 import { TaxConfigurationPanel } from '@/features/taxes/components/TaxConfigurationPanel'
+import { OptionalProductsSection } from './OptionalProductsSection'
 import { updateOrganizationSettings } from '@/features/workspace/api'
 import { useOrganizationSettings } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization } from '@/features/workspace/workspace-context'
@@ -140,6 +141,8 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
       </Alert>
 
       <TaxConfigurationPanel canEdit={canEdit} />
+
+      <OptionalProductsSection canEdit={canEdit} />
 
       <Card>
         <CardHeader

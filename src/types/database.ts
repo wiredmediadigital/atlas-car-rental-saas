@@ -18,6 +18,23 @@
 
 export type Json = string | number | boolean | null | { [key: string]: Json } | Json[]
 
+export type OptionalProductListRow = {
+  id: string
+  organization_id: string
+  name: string
+  description: string | null
+  charge_kind: RentalChargeKind
+  lifecycle_class: string
+  unit_price_minor: number
+  currency: string
+  pricing_basis: string
+  archived_at: string | null
+  tax_ids: string[]
+  tax_version_ids: string[]
+  tax_names: string[]
+  tax_rates_ppm: number[]
+}
+
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'staff'
 export type MemberStatus = 'active' | 'suspended'
 /**
@@ -4539,6 +4556,63 @@ export interface Database {
           p_idempotency_key?: string | null
         }
         Returns: RentalRow
+      }
+      rental_create_taxed_with_optional_products: {
+        Args: { p_rental_input: unknown; p_optional_products?: unknown }
+        Returns: RentalRow
+      }
+      optional_product_create: {
+        Args: {
+          p_organization_id: string
+          p_name: string
+          p_description: string | null
+          p_charge_kind: RentalChargeKind
+          p_unit_price_minor: number
+          p_currency: string
+          p_pricing_basis: string
+          p_lifecycle_class: string
+          p_tax_ids: string[]
+        }
+        Returns: string
+      }
+      optional_product_update: {
+        Args: {
+          p_product_id: string
+          p_name: string
+          p_description: string | null
+          p_charge_kind: RentalChargeKind
+          p_unit_price_minor: number
+          p_currency: string
+          p_pricing_basis: string
+          p_lifecycle_class: string
+          p_tax_ids: string[]
+        }
+        Returns: undefined
+      }
+      optional_product_archive: { Args: { p_product_id: string }; Returns: undefined }
+      optional_product_restore: { Args: { p_product_id: string }; Returns: undefined }
+      optional_product_list: {
+        Args: { p_organization_id: string }
+        Returns: OptionalProductListRow[]
+      }
+      rental_add_optional_product: {
+        Args: {
+          p_rental_id: string
+          p_product_id: string
+          p_quantity: number
+          p_expected_price_minor: number
+          p_expected_tax_version_ids: string[]
+          p_request_id: string
+        }
+        Returns: string
+      }
+      rental_optional_product_preview: {
+        Args: { p_rental_id: string; p_product_id: string; p_quantity?: number }
+        Returns: Json
+      }
+      rental_optional_product_timeline: {
+        Args: { p_rental_id: string }
+        Returns: Json[]
       }
       rental_add_charge: {
         Args: {

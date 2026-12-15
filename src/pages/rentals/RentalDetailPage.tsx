@@ -32,6 +32,8 @@ import {
 } from '@/components/ui'
 import { RentalCostPanel } from '@/features/expenses/components/RentalCostPanel'
 import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
+import { OptionalProductPicker } from '@/features/rentals/components/OptionalProductPicker'
+import { OptionalProductTimeline } from '@/features/rentals/components/OptionalProductTimeline'
 import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory'
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
 import { ConditionPhotos } from '@/features/rentals/components/ConditionPhotos'
@@ -95,6 +97,7 @@ import {
   useRentalLineItems,
   useRentalUsage,
   useSetCancellationFee,
+  useOptionalProducts,
 } from '@/features/rentals/queries'
 import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
@@ -141,6 +144,7 @@ export function RentalDetailPage() {
   const canRecordExpense = usePermission('expenses.create')
 
   const rentalQuery = useRental(rentalId)
+  const optionalProductsQuery = useOptionalProducts()
   /*
    * The deposit figures, read from the database rather than derived here. The
    * dialog's old `agreed - held` suggestion asked the desk to re-collect a
@@ -796,23 +800,55 @@ export function RentalDetailPage() {
                 showCaveat={rental.return_odometer === null}
               />
 
+              <OptionalProductTimeline rentalId={rental.id} />
+
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (
-                <AddChargeForm
-                  currency={rental.currency}
-                  isPending={addCharge.isPending}
-                  onAdd={(line) =>
-                    void addCharge.mutateAsync({
-                      kind: line.kind,
-                      description: line.description,
-                      quantity: line.quantity,
-                      unitAmountMinor: line.unitAmountMinor,
-                      amountMinor: line.amountMinor,
-                      isTaxable: line.isTaxable,
-                      taxIds: line.taxIds ?? [],
-                      sortOrder: lines.length,
-                    })
-                  }
-                />
+                <OptionalProductPicker rentalId={rental.id} />
+              ) : null}
+
+              {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (
+                (optionalProductsQuery.data ?? []).length > 0 ? (
+                  <details>
+                    <summary className="text-brand-700 focus-visible:ring-brand-500 cursor-pointer list-none text-sm font-medium focus-visible:ring-2">
+                      + Add custom charge
+                    </summary>
+                    <div className="mt-3">
+                      <AddChargeForm
+                        currency={rental.currency}
+                        isPending={addCharge.isPending}
+                        onAdd={(line) =>
+                          void addCharge.mutateAsync({
+                            kind: line.kind,
+                            description: line.description,
+                            quantity: line.quantity,
+                            unitAmountMinor: line.unitAmountMinor,
+                            amountMinor: line.amountMinor,
+                            isTaxable: line.isTaxable,
+                            taxIds: line.taxIds ?? [],
+                            sortOrder: lines.length,
+                          })
+                        }
+                      />
+                    </div>
+                  </details>
+                ) : (
+                  <AddChargeForm
+                    currency={rental.currency}
+                    isPending={addCharge.isPending}
+                    onAdd={(line) =>
+                      void addCharge.mutateAsync({
+                        kind: line.kind,
+                        description: line.description,
+                        quantity: line.quantity,
+                        unitAmountMinor: line.unitAmountMinor,
+                        amountMinor: line.amountMinor,
+                        isTaxable: line.isTaxable,
+                        taxIds: line.taxIds ?? [],
+                        sortOrder: lines.length,
+                      })
+                    }
+                  />
+                )
               ) : null}
             </CardBody>
           </Card>

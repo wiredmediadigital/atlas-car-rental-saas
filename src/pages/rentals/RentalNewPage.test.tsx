@@ -28,12 +28,14 @@ const state = vi.hoisted(() => ({
   created: null as Record<string, unknown> | null,
   canNegotiate: true,
   taxes: [] as { tax_id: string; display_name: string; rate_ppm: number; archived_at: null }[],
+  products: [] as Record<string, unknown>[],
 }))
 
 const createRental = vi.hoisted(() => vi.fn())
 
 vi.mock('@/features/rentals/queries', () => ({
   useCreateRental: () => ({ mutateAsync: createRental, isPending: false }),
+  useOptionalProducts: () => ({ data: state.products, isLoading: false, isError: false }),
   useAvailableVehicles: () => ({ data: [], isPending: false }),
   useDriverAvailability: (ids: string[]) => ({
     data: ids.map((id) => ({ customer_id: id, available: true })),
@@ -144,6 +146,7 @@ vi.mock('@/features/rentals/components/AddChargeForm', () => ({
 beforeEach(() => {
   state.created = null
   state.canNegotiate = true
+  state.products = []
   createRental.mockReset()
   createRental.mockImplementation((input: Record<string, unknown>) => {
     state.created = input
@@ -390,6 +393,46 @@ describe('what the wizard submits', () => {
     await bookVan(user, 'DEMO-100')
 
     expect(state.created?.lines).toEqual([])
+  })
+
+  it('submits a configured protection selection separately for server-side pricing', async () => {
+    state.taxes = [{ tax_id: 'vat-id', display_name: 'VAT', rate_ppm: 200_000, archived_at: null }]
+    state.products = [
+      {
+        id: 'protection-id',
+        name: 'Vehicle Protection',
+        description: null,
+        charge_kind: 'insurance',
+        lifecycle_class: 'full_duration_protection',
+        unit_price_minor: 2500,
+        currency: 'USD',
+        pricing_basis: 'per_day',
+        archived_at: null,
+        tax_ids: ['vat-id'],
+        tax_version_ids: ['vat-version'],
+        tax_names: ['VAT'],
+        tax_rates_ppm: [200_000],
+      },
+    ]
+    const user = userEvent.setup()
+    await reachPricing(user, 'DEMO-009')
+    const protection = screen.getByRole('checkbox', { name: /Vehicle Protection/ })
+    expect(protection).not.toBeChecked()
+    await user.click(protection)
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }))
+
+    expect(state.created?.lines).toEqual([])
+    expect(state.created?.optionalProducts).toEqual([
+      expect.objectContaining({
+        productId: 'protection-id',
+        quantity: 1,
+        expectedPriceMinor: 2500,
+        expectedTaxVersionIds: ['vat-version'],
+      }),
+    ])
+    state.taxes = []
+    state.products = []
   })
 })
 

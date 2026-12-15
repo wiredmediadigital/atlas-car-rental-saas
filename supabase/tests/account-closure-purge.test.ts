@@ -171,6 +171,38 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, 'Extra driver', 1500, 'EUR') returning id`,
     [org, rental.id],
   )
+  // DR-D catalogue rows and their immutable rental attribution belong to the
+  // agency and must be included in the account-closure purge contract.
+  const tax = await one<{ id: string }>(
+    `insert into public.organization_taxes (organization_id, tax_code)
+     values ($1, 'purge-fixture') returning id`,
+    [org],
+  )
+  const product = await one<{ id: string }>(
+    `insert into public.optional_products
+       (organization_id, name, charge_kind, lifecycle_class, unit_price_minor,
+        currency, pricing_basis, created_by, updated_by)
+     values ($1, 'Purge fixture product', 'other', 'standard', 1500,
+             'EUR', 'per_unit', $2, $2) returning id`,
+    [org, agency.owner],
+  )
+  await db.sql(
+    `insert into public.optional_product_taxes
+       (organization_id, optional_product_id, tax_id, component_order)
+     values ($1, $2, $3, 0)`,
+    [org, product.id, tax.id],
+  )
+  await db.sql(
+    `insert into public.rental_line_item_optional_products
+       (line_item_id, organization_id, rental_id, selection_id, product_id,
+        product_name, charge_kind, lifecycle_class, pricing_basis,
+        unit_price_minor, currency, quantity, service_starts_at, service_ends_at,
+        billable_days, selection_at)
+     values ($1, $2, $3, $1, $4, 'Purge fixture product',
+             'other', 'standard', 'per_unit', 1500, 'EUR', 1,
+             now() - interval '2 days', now() + interval '2 days', 1, now())`,
+    [line.id, org, rental.id, product.id],
+  )
   /*
    * A pricing amendment, which carries an organization_id and therefore has to
    * be purged. Written here directly because the table has no insert grant for

@@ -240,6 +240,14 @@ describe('nothing in the schema can bypass RLS', () => {
      * because a fact a client could write is a fact nobody can rely on.
      * Each restates, by hand, every check an invoker would have had applied to
      * it: membership, MANAGER role, and app.billing_require_write.
+     *
+     * And Optional Products, whose configuration tables have no direct client
+     * write grants. The five catalogue functions check tenant membership,
+     * administrator role and the billing write gate. Selection and atomic
+     * rental creation resolve all catalogue/tax/price facts server-side;
+     * preview and timeline establish tenant membership before returning facts.
+     * The correction entry point is narrowly scoped to an authorized manager,
+     * a pre-service whole-line correction and the established billing gate.
      */
     expect(definerFunctions.map((row) => row.proname).sort()).toEqual([
       'accept_team_invitation',
@@ -288,6 +296,11 @@ describe('nothing in the schema can bypass RLS', () => {
       'notification_preferences_for',
       'notification_snooze',
       'notification_unread_count',
+      'optional_product_archive',
+      'optional_product_create',
+      'optional_product_list',
+      'optional_product_restore',
+      'optional_product_update',
       'organization_request_closure',
       'organization_restore',
       'organization_tax_archive',
@@ -300,6 +313,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'record_terms_acceptance',
       'remove_team_member',
       'rental_add_charge',
+      'rental_add_optional_product',
       'rental_apply_deposit',
       'rental_authorize_deposit_release',
       'rental_cancel',
@@ -309,10 +323,14 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_check_out',
       'rental_complete',
       'rental_confirm',
+      'rental_correct_optional_product_charge',
       'rental_correct_return_odometer',
       'rental_create_taxed',
+      'rental_create_taxed_with_optional_products',
       'rental_deposit_position',
       'rental_extend',
+      'rental_optional_product_preview',
+      'rental_optional_product_timeline',
       'rental_record_no_show',
       'rental_record_no_show_taxed',
       'rental_reprice',

@@ -2,6 +2,7 @@ import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 import { collectForExport, EXPORT_ROW_LIMIT, type CollectedRows } from '@/lib/export/csv-export'
 import type {
+  Json,
   RentalAssignmentHistoryRow,
   RentalAssignmentReason,
   Payment,
@@ -21,6 +22,7 @@ import type {
   RentalLineItem,
   RentalLineItemWithDeposit,
   RentalPricingAmendment,
+  RentalChargeKind,
   RentalStatus,
   RentalUsageRow,
   DepositRelease,
@@ -33,6 +35,7 @@ import {
   type RentalDepositFilter,
 } from './deposit-board'
 import { EMPTY_DEPOSIT_POSITION, type DepositPosition } from './deposits'
+import type { OptionalProductRow } from './optional-products'
 import { NO_ALLOCATION_POSITION, type AllocationPosition } from './ledger'
 import type { QuoteLine } from './pricing'
 
@@ -696,6 +699,13 @@ export interface CreateRentalInput {
   /** What the customer thinks they will drive. Never charged. */
   readonly estimatedDistance: number | null
   readonly lines: readonly QuoteLine[]
+  readonly optionalProducts?: readonly {
+    productId: string
+    quantity: number
+    expectedPriceMinor: number
+    expectedTaxVersionIds: readonly string[]
+    requestId: string
+  }[]
   /** Confirm immediately, which is what a booked reservation means. */
   readonly confirm: boolean
 }
@@ -731,7 +741,7 @@ export interface CreateRentalInput {
  * extras the desk added, and nothing else.
  */
 export async function createRental(input: CreateRentalInput): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_create_taxed', {
+  const rentalInput = {
     p_vehicle_id: input.vehicleId,
     p_customer_id: input.customerId,
     p_primary_driver_id: input.primaryDriverId,
@@ -761,7 +771,21 @@ export async function createRental(input: CreateRentalInput): Promise<Rental> {
     })),
     p_confirm: input.confirm,
     p_idempotency_key: input.idempotencyKey,
-  })
+  }
+  const { data, error } = input.optionalProducts?.length
+    ? await getSupabaseClient().rpc('rental_create_taxed_with_optional_products', {
+        p_rental_input: Object.fromEntries(
+          Object.entries(rentalInput).map(([key, value]) => [key.replace(/^p_/, ''), value]),
+        ),
+        p_optional_products: input.optionalProducts.map((product) => ({
+          product_id: product.productId,
+          quantity: product.quantity,
+          expected_price_minor: product.expectedPriceMinor,
+          expected_tax_version_ids: [...product.expectedTaxVersionIds],
+          request_id: product.requestId,
+        })),
+      })
+    : await getSupabaseClient().rpc('rental_create_taxed', rentalInput)
 
   if (error) throw toAppError(error)
   return firstRow(data)
@@ -1042,6 +1066,131 @@ export async function addCharge(input: AddChargeInput): Promise<RentalLineItem> 
 
   if (error) throw toAppError(error)
   return data
+}
+
+export async function listOptionalProducts(organizationId: string): Promise<OptionalProductRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('optional_product_list', {
+    p_organization_id: organizationId,
+  })
+  if (error) throw toAppError(error)
+  return (data ?? []) as OptionalProductRow[]
+}
+
+export interface SaveOptionalProductInput {
+  organizationId: string
+  productId?: string
+  name: string
+  description: string | null
+  chargeKind: RentalChargeKind
+  unitPriceMinor: number
+  currency: string
+  pricingBasis: string
+  lifecycleClass: string
+  taxIds: readonly string[]
+}
+
+export async function saveOptionalProduct(input: SaveOptionalProductInput): Promise<void> {
+  const client = getSupabaseClient()
+  const invoke = client.rpc.bind(client) as unknown as (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<unknown>
+  const args = {
+    p_name: input.name,
+    p_description: input.description,
+    p_charge_kind: String(input.chargeKind),
+    p_unit_price_minor: input.unitPriceMinor,
+    p_currency: input.currency,
+    p_pricing_basis: input.pricingBasis,
+    p_lifecycle_class: input.lifecycleClass,
+    p_tax_ids: [...input.taxIds],
+  }
+  if (input.productId) {
+    const result: unknown = await invoke('optional_product_update', {
+      p_product_id: input.productId,
+      ...args,
+    })
+    const error = rpcError(result)
+    if (error) throw toAppError(error)
+  } else {
+    const result: unknown = await invoke('optional_product_create', {
+      p_organization_id: input.organizationId,
+      ...args,
+    })
+    const error = rpcError(result)
+    if (error) throw toAppError(error)
+  }
+}
+
+function rpcError(response: unknown): unknown {
+  return typeof response === 'object' && response !== null && 'error' in response
+    ? response.error
+    : null
+}
+
+export async function setOptionalProductArchived(productId: string, archived: boolean) {
+  const { error } = await getSupabaseClient().rpc(
+    archived ? 'optional_product_archive' : 'optional_product_restore',
+    { p_product_id: productId },
+  )
+  if (error) throw toAppError(error)
+}
+
+export async function addOptionalProduct(input: {
+  rentalId: string
+  product: OptionalProductRow
+  quantity: number
+  requestId: string
+}) {
+  const { data, error } = await getSupabaseClient().rpc('rental_add_optional_product', {
+    p_rental_id: input.rentalId,
+    p_product_id: input.product.id,
+    p_quantity: input.quantity,
+    p_expected_price_minor: input.product.unit_price_minor,
+    p_expected_tax_version_ids: input.product.tax_version_ids,
+    p_request_id: input.requestId,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+export interface OptionalProductPreview {
+  product_id: string
+  name: string
+  lifecycle_class: string
+  pricing_basis: string
+  currency: string
+  unit_price_minor: number
+  quantity: number
+  billable_days: number
+  service_starts_at: string
+  service_ends_at: string
+  net_minor: number
+  tax_components: { tax_id: string; display_name: string; rate_ppm: number; tax_minor: number }[]
+  tax_minor: number
+  gross_minor: number
+}
+
+export async function previewOptionalProduct(
+  rentalId: string,
+  productId: string,
+  quantity = 1,
+): Promise<OptionalProductPreview> {
+  const { data, error } = await getSupabaseClient().rpc('rental_optional_product_preview', {
+    p_rental_id: rentalId,
+    p_product_id: productId,
+    p_quantity: quantity,
+  })
+  if (error) throw toAppError(error)
+  return data as unknown as OptionalProductPreview
+}
+
+export async function fetchOptionalProductTimeline(rentalId: string): Promise<Json[]> {
+  const { data, error } = await getSupabaseClient().rpc('rental_optional_product_timeline', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
 }
 
 /**

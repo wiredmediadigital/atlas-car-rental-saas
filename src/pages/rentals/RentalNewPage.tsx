@@ -20,6 +20,9 @@ import {
 } from '@/components/ui'
 import { DriverLicenceBadge } from '@/features/customers/components/CustomerBadges'
 import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
+import { OptionalProductIcon } from '@/features/rentals/components/OptionalProductIcon'
+import { useOptionalProducts } from '@/features/rentals/queries'
+import { OPTIONAL_PRODUCT_BASIS_LABELS } from '@/features/rentals/optional-products'
 import { CustomerPicker } from '@/features/rentals/components/CustomerPicker'
 import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
 import { QuoteSummary } from '@/features/rentals/components/QuoteSummary'
@@ -133,6 +136,7 @@ export function RentalNewPage() {
   const navigate = useNavigate()
   const toast = useToast()
   const createRental = useCreateRental()
+  const optionalProductsQuery = useOptionalProducts()
 
   const zone = organization.time_zone
   const locale = organization.locale
@@ -217,6 +221,7 @@ export function RentalNewPage() {
   const [deposit, setDeposit] = useState('')
   const [baseTaxIds, setBaseTaxIds] = useState<readonly string[] | null>(null)
   const [extraLines, setExtraLines] = useState<QuoteLine[]>([])
+  const [selectedProducts, setSelectedProducts] = useState<Record<string, number>>({})
   const [notes, setNotes] = useState('')
   const [hasTouchedDeposit, setHasTouchedDeposit] = useState(false)
   const [prefillResolved, setPrefillResolved] = useState(prefill.vehicleId === null)
@@ -379,10 +384,43 @@ export function RentalNewPage() {
     return baseRentalLine(days, dailyRateMinor)
   }, [days, timeMinor, uses.baseCharge, dailyRateMinor])
 
+  const selectedOptionalProductRows = useMemo(
+    () =>
+      (optionalProductsQuery.data ?? []).filter(
+        (product) =>
+          selectedProducts[product.id] !== undefined &&
+          product.currency === currency &&
+          product.tax_ids.length === product.tax_version_ids.length,
+      ),
+    [optionalProductsQuery.data, selectedProducts, currency],
+  )
+  const optionalProductLines = useMemo(
+    () =>
+      selectedOptionalProductRows.map((product) => {
+        const quantity =
+          product.pricing_basis === 'per_day'
+            ? days
+            : product.pricing_basis === 'per_unit'
+              ? (selectedProducts[product.id] ?? 1)
+              : 1
+        return {
+          kind: product.charge_kind,
+          description: product.name,
+          quantity,
+          unitAmountMinor: product.unit_price_minor,
+          amountMinor: product.unit_price_minor * quantity,
+          isTaxable: product.tax_ids.length > 0,
+          taxIds: product.tax_ids,
+        } satisfies QuoteLine
+      }),
+    [selectedOptionalProductRows, selectedProducts, days],
+  )
   const lines = useMemo<QuoteLine[]>(
     () =>
-      hireLine ? [{ ...hireLine, taxIds: selectedBaseTaxIds }, ...extraLines] : [...extraLines],
-    [hireLine, extraLines, selectedBaseTaxIds],
+      hireLine
+        ? [{ ...hireLine, taxIds: selectedBaseTaxIds }, ...extraLines, ...optionalProductLines]
+        : [...extraLines, ...optionalProductLines],
+    [hireLine, extraLines, selectedBaseTaxIds, optionalProductLines],
   )
 
   /*
@@ -553,6 +591,13 @@ export function RentalNewPage() {
         // the agreed terms, so there is no second pricing engine here to
         // disagree with it.
         lines: extraLines,
+        optionalProducts: selectedOptionalProductRows.map((product) => ({
+          productId: product.id,
+          quantity: product.pricing_basis === 'per_unit' ? selectedProducts[product.id]! : 1,
+          expectedPriceMinor: product.unit_price_minor,
+          expectedTaxVersionIds: product.tax_version_ids,
+          requestId: crypto.randomUUID(),
+        })),
         confirm,
         idempotencyKey,
       })
@@ -1045,10 +1090,133 @@ export function RentalNewPage() {
                   />
                 </div>
 
-                <AddChargeForm
-                  currency={currency}
-                  onAdd={(line) => setExtraLines((current) => [...current, line])}
-                />
+                {(optionalProductsQuery.data ?? []).length > 0 ? (
+                  <section
+                    aria-labelledby="optional-products-title"
+                    className="border-line space-y-3 rounded-md border p-3"
+                  >
+                    <div>
+                      <h3 id="optional-products-title" className="text-ink text-sm font-semibold">
+                        Optional Products
+                      </h3>
+                      <p className="text-ink-subtle text-xs">
+                        Select any products for this rental. Nothing is selected by default.
+                      </p>
+                    </div>
+                    {optionalProductsQuery.isError ? (
+                      <Alert tone="critical">
+                        Could not load products. Refresh before continuing.
+                      </Alert>
+                    ) : null}
+                    {(optionalProductsQuery.data ?? []).map((product) => {
+                      const selected = selectedProducts[product.id] !== undefined
+                      const count =
+                        product.pricing_basis === 'per_day'
+                          ? days
+                          : product.pricing_basis === 'per_unit'
+                            ? (selectedProducts[product.id] ?? 1)
+                            : 1
+                      const amount = product.unit_price_minor * count
+                      return (
+                        <label
+                          key={product.id}
+                          className="border-line flex flex-wrap items-center gap-3 rounded-md border p-3"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            disabled={
+                              product.currency !== currency ||
+                              product.tax_ids.length !== product.tax_version_ids.length
+                            }
+                            onChange={() =>
+                              setSelectedProducts((current) => {
+                                const next = { ...current }
+                                if (selected) delete next[product.id]
+                                else next[product.id] = 1
+                                return next
+                              })
+                            }
+                            className="accent-brand-600 size-4"
+                          />
+                          <OptionalProductIcon
+                            kind={
+                              product.lifecycle_class === 'full_duration_protection'
+                                ? 'insurance'
+                                : product.charge_kind
+                            }
+                            aria-hidden="true"
+                            className="text-brand-700 size-4 shrink-0"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="text-ink block text-sm font-medium">
+                              {product.name}
+                            </span>
+                            <span className="text-ink-subtle block text-xs">
+                              {formatMoney(product.unit_price_minor, currency, { locale })}{' '}
+                              {OPTIONAL_PRODUCT_BASIS_LABELS[product.pricing_basis]}
+                              {' · '}
+                              {product.tax_names.length ? product.tax_names.join(', ') : 'No tax'}
+                              {product.lifecycle_class === 'full_duration_protection'
+                                ? ' · Full rental protection'
+                                : ''}
+                              {product.currency !== currency
+                                ? ` · Unavailable: product is priced in ${product.currency}`
+                                : ''}
+                            </span>
+                          </span>
+                          {selected && product.pricing_basis === 'per_unit' ? (
+                            <Field label={`${product.name} quantity`}>
+                              <Input
+                                type="number"
+                                min={1}
+                                max={1000}
+                                step={1}
+                                value={selectedProducts[product.id]}
+                                onChange={(event) =>
+                                  setSelectedProducts((current) => ({
+                                    ...current,
+                                    [product.id]: Math.max(
+                                      1,
+                                      Math.min(1000, Number(event.target.value) || 1),
+                                    ),
+                                  }))
+                                }
+                                className="w-24"
+                              />
+                            </Field>
+                          ) : null}
+                          {selected ? (
+                            <span data-numeric="" className="text-ink text-sm font-medium">
+                              {formatMoney(amount, currency, { locale })}
+                            </span>
+                          ) : null}
+                        </label>
+                      )
+                    })}
+                  </section>
+                ) : optionalProductsQuery.isLoading ? (
+                  <p className="text-ink-subtle text-sm">Loading Optional Products…</p>
+                ) : null}
+
+                {(optionalProductsQuery.data ?? []).length > 0 ? (
+                  <details className="group">
+                    <summary className="text-brand-700 focus-visible:ring-brand-500 cursor-pointer list-none text-sm font-medium focus-visible:ring-2">
+                      + Add custom charge
+                    </summary>
+                    <div className="mt-3">
+                      <AddChargeForm
+                        currency={currency}
+                        onAdd={(line) => setExtraLines((current) => [...current, line])}
+                      />
+                    </div>
+                  </details>
+                ) : (
+                  <AddChargeForm
+                    currency={currency}
+                    onAdd={(line) => setExtraLines((current) => [...current, line])}
+                  />
+                )}
 
                 <Field label="Notes" hint="Anything the desk should know. Printed on the contract.">
                   <Textarea

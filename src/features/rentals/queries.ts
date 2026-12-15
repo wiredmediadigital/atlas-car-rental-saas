@@ -28,6 +28,7 @@ import {
   type SignContractInput,
   type UpdateRentalInput,
   addCharge,
+  addOptionalProduct,
   cancelRental,
   checkInRental,
   checkOutRental,
@@ -67,6 +68,7 @@ import {
   fetchRentalSummary,
   fetchRentals,
   issueContract,
+  listOptionalProducts,
   recordPayment,
   removeCharge,
   reverseCharge,
@@ -77,6 +79,7 @@ import {
   updateRental,
   voidPayment,
 } from './api'
+import { optionalProductKeys, type OptionalProductRow } from './optional-products'
 import { deleteConditionPhoto, signRentalUrls, uploadConditionPhoto } from './storage'
 
 /**
@@ -139,6 +142,18 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'photo-urls', paths] as const,
   assignmentHistory: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'assignment-history', rentalId] as const,
+}
+
+export function useOptionalProducts(includeArchived = false) {
+  const organization = useOrganization()
+  return useQuery({
+    queryKey: optionalProductKeys.list(organization.id, includeArchived),
+    queryFn: async () =>
+      (await listOptionalProducts(organization.id)).filter(
+        (row) => includeArchived || !row.archived_at,
+      ),
+    staleTime: 15_000,
+  })
 }
 
 export const assignmentKeys = {
@@ -742,6 +757,16 @@ export function useAddCharge(rentalId: string) {
   return useMutation({
     mutationFn: (input: Omit<AddChargeInput, 'organizationId' | 'rentalId'>) =>
       addCharge({ ...input, organizationId: organization.id, rentalId }),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useAddOptionalProduct(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { product: OptionalProductRow; quantity: number; requestId: string }) =>
+      addOptionalProduct({ ...input, rentalId }),
     onSuccess: () => invalidateRentals(client, organization.id),
   })
 }
