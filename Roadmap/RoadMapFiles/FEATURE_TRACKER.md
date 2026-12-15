@@ -23,7 +23,7 @@ existing production-readiness requirements.
 | `MP026-DR-A` Customer Rental Eligibility & Do Not Rent | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Post-MP-026 assessment; WP9 Rental Exceptions or separately authorized Core Product package |
 | `MP026-DR-B` International Tax Configuration & Charge Tax Integration | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Backward-compatible multi-tax foundation; ordinary, cancellation and no-show charges use one shared tax contract |
 | `MP026-DR-C` Financial Document Tax Compliance | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Extend immutable contract/invoice/credit-note snapshots with explicit product and tax components |
-| `MP026-DR-D` Agency Products & Fees Catalogue | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Reusable agency catalogue resolving into existing rental line items; customer-facing selections are Optional Products |
+| `MP026-DR-D` Agency Products & Fees Catalogue | **LOCAL IMPLEMENTATION — TECHNICAL CERTIFICATION PARTIAL; STAGING NOT AUTHORIZED** | Phase 1 local catalogue and staff rental integration are in progress; see `../Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md`. The accepted staging baseline and taxation closure are unchanged. |
 
 Assessment: `Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`. The prior independent cancellation/no-show tax-settings proposal is superseded. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED** pending separate owner authorization. These rows do not activate a work package or authorize implementation.
 
