@@ -411,3 +411,7 @@ Earlier dated status rows remain historical. The December 14 final owner accepta
 | Production | **NOT AUTHORIZED** | No production access or deployment. |
 
 The R1 status supersedes earlier DR-D PARTIAL verification rows. The accepted MP-026 taxation closeout remains unchanged.
+
+## 2026-12-15 — DR-D R1 staging promotion preflight
+
+**DR-D Phase 1 R1: LOCAL SOURCE CERTIFIED — STAGING PROMOTION BLOCKED BEFORE HOSTED MUTATION.** Candidate `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; documentation baseline `b7e099194019343dd8c640e005aa80b4af97f437`; live remote staging remains `ee6653a8175f295a4c236824215049b04b96eb83`. Dry-run lists the two approved migrations only, in order. Current completed physical backup observed; PITR off. Awaiting owner dashboard verification of recovery permissions/target, Hostinger deploy and rollback controls, and no competing release. No hosted isolation, migration, push or deployment occurred. See the DR-D implementation report for the full evidence and owner checklist.
