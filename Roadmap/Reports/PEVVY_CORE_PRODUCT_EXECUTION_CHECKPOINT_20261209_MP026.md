@@ -10,7 +10,7 @@ R3 also corrects per-rental/per-unit timeline labels and hides ordinary charge r
 
 **Remaining technical blockers:** (1) implement a safe replacement invoice representation and authoritative preview that preserves standalone concessions, or keep replacement fail-closed; (2) implement an atomic early-handover schedule/pricing/product/availability operation and preview; (3) implement a server-bound extension quote/commit projection. Fresh generated R3-specific PDFs and authenticated visual acceptance remain outstanding. Exact details are in the R3 section of the DR-D implementation report.
 
-Local source candidate: `d814d0d3f95ae6c26dd4c8d0f9f139d8b078b8dc` on `integration/master-roadmap`, descendant of accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. Migrations R2 `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` and R3 `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` are unapplied to staging. The initial documentation closeout commit will be identified in a follow-up documentation record and final handoff. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+Local source candidate: `d814d0d3f95ae6c26dd4c8d0f9f139d8b078b8dc` on `integration/master-roadmap`, descendant of accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. Migrations R2 `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` and R3 `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` are unapplied to staging. Initial documentation closeout commit: `a338ed6ffb31e354820bed14ebd69890ff6c3187`; final documentation record commit follows. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 ## 2026-12-16 — DR-D R2 historical local remediation
 
