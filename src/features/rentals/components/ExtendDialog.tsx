@@ -7,7 +7,7 @@ import { formatMoney, minorToDecimalString, parseMoneyToMinor } from '@/lib/mone
 import { toErrorMessage } from '@/lib/supabase/errors'
 
 import { billableDays } from '../pricing'
-import { useExtendRental, usePeriodConflicts } from '../queries'
+import { useExtendRental, usePeriodConflicts, useRentalExtensionPreview } from '../queries'
 
 export interface ExtendDialogProps {
   open: boolean
@@ -82,6 +82,18 @@ export function ExtendDialog({
     rentalId,
   )
   const conflicts = conflictsQuery.data ?? []
+  const chargeMinorForPreview = parseMoneyToMinor(charge || '0', currency)
+  const extensionDescription =
+    additionalDays > 0
+      ? `Extension — ${additionalDays} ${additionalDays === 1 ? 'day' : 'days'}`
+      : 'Extension'
+  const previewQuery = useRentalExtensionPreview({
+    rentalId,
+    newEndsAt: isLater && newEndsAt ? newEndsAt.toISOString() : null,
+    chargeMinor: chargeMinorForPreview,
+    description: extensionDescription,
+    enabled: open && isLater && conflicts.length === 0,
+  })
 
   const submit = async () => {
     if (!newEndsAt || !isLater) {
@@ -98,14 +110,19 @@ export function ExtendDialog({
     setError(null)
 
     try {
+      const preview = previewQuery.data ?? (await previewQuery.refetch()).data
+      if (!preview?.quote_id) {
+        setError(
+          'The current extension price could not be confirmed. Review the preview and try again.',
+        )
+        return
+      }
       await extend.mutateAsync({
         newEndsAt: newEndsAt.toISOString(),
         chargeMinor,
-        description:
-          additionalDays > 0
-            ? `Extension — ${additionalDays} ${additionalDays === 1 ? 'day' : 'days'}`
-            : 'Extension',
+        description: extensionDescription,
         additionalDays: Math.max(additionalDays, 1),
+        quoteId: preview.quote_id,
       })
       toast.success(
         'Rental extended',
@@ -132,7 +149,9 @@ export function ExtendDialog({
               variant="primary"
               onClick={() => void submit()}
               isLoading={extend.isPending}
-              disabled={conflicts.length > 0}
+              disabled={
+                conflicts.length > 0 || previewQuery.isFetching || !previewQuery.data?.quote_id
+              }
             >
               Extend
             </Button>
@@ -176,6 +195,82 @@ export function ExtendDialog({
                 </p>
               ))}
             </Alert>
+          ) : null}
+          {previewQuery.isError ? (
+            <Alert tone="critical" title="Extension preview unavailable">
+              {toErrorMessage(previewQuery.error)} Refresh the date or try again before confirming.
+            </Alert>
+          ) : null}
+          {previewQuery.data ? (
+            <section
+              className="rounded-md border border-border p-3"
+              aria-label="Extension financial preview"
+            >
+              <h3 className="text-sm font-semibold">Extension financial preview</h3>
+              <dl className="mt-2 space-y-1 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt>Additional hire</dt>
+                  <dd>
+                    {formatMoney(previewQuery.data.additional_hire_minor, currency, { locale })}
+                  </dd>
+                </div>
+                {previewQuery.data.additional_products.map((product) => (
+                  <div className="space-y-1" key={product.line_id}>
+                    <div className="flex justify-between gap-3">
+                      <dt>{product.description}</dt>
+                      <dd>{formatMoney(product.amount_minor, currency, { locale })}</dd>
+                    </div>
+                    <p className="text-ink-subtle">
+                      {product.pricing_basis === 'per_day'
+                        ? `${product.billable_days} days × ${formatMoney(product.unit_price_minor, currency, { locale })}`
+                        : product.pricing_basis === 'per_unit'
+                          ? `${product.quantity} units × ${formatMoney(product.unit_price_minor, currency, { locale })}`
+                          : `Once per rental at ${formatMoney(product.unit_price_minor, currency, { locale })}`}
+                    </p>
+                    {product.taxes.map((tax) => (
+                      <div
+                        className="flex justify-between gap-3 text-ink-subtle"
+                        key={`${product.line_id}-${tax.display_name}`}
+                      >
+                        <dt>{tax.display_name}</dt>
+                        <dd>{formatMoney(tax.tax_minor, currency, { locale })}</dd>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3">
+                  <dt>Additional tax</dt>
+                  <dd>
+                    {formatMoney(
+                      previewQuery.data.additional_tax_facts.total_tax_minor ?? 0,
+                      currency,
+                      { locale },
+                    )}
+                  </dd>
+                </div>
+                {(previewQuery.data.additional_tax_facts.components ?? []).map((tax) => (
+                  <div
+                    className="flex justify-between gap-3"
+                    key={`${tax.display_name}-${tax.rate_ppm}`}
+                  >
+                    <dt>{tax.display_name}</dt>
+                    <dd>{formatMoney(tax.tax_minor, currency, { locale })}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3 font-medium">
+                  <dt>Total increase</dt>
+                  <dd>
+                    {formatMoney(previewQuery.data.additional_gross_minor, currency, { locale })}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3 font-semibold">
+                  <dt>Revised rental total</dt>
+                  <dd>
+                    {formatMoney(previewQuery.data.revised_total_minor, currency, { locale })}
+                  </dd>
+                </div>
+              </dl>
+            </section>
           ) : null}
         </div>
       </DialogContent>

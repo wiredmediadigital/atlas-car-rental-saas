@@ -30,6 +30,7 @@ import type { RentalPricingModel } from '../../src/types/database'
 
 import {
   TestDatabase,
+  checkOutAtAgreedStart,
   isWithdrawnPricingModel,
   signUp,
   withHistoricalPricing,
@@ -147,7 +148,7 @@ async function makeRental(
 /** Takes the vehicle out and brings it back, as a real signed-in member. */
 async function driveIt(rentalId: string, from: number, to: number, userId = ownerId) {
   await db.asUser(userId, async (s) => {
-    await s.sql(`select public.rental_check_out($1, $2, null, null, null)`, [rentalId, from])
+    await checkOutAtAgreedStart(s, rentalId, from)
     await s.sql(`select public.rental_check_in($1, $2, null, null, null)`, [rentalId, to])
   })
 }
@@ -376,7 +377,7 @@ describe('posting the actual usage charge', () => {
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
     await db.asUser(ownerId, async (s) => {
-      await s.sql(`select public.rental_check_out($1, 20000, null, null, null)`, [rental])
+      await checkOutAtAgreedStart(s, rental, 20000)
       await s.expectRejection(
         () => s.sql(`select public.rental_check_in($1, 19999, null, null, null)`, [rental]),
         /below the reading at hand-over/i,
@@ -392,7 +393,7 @@ describe('exactly once', () => {
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
     await db.asUser(ownerId, async (s) => {
-      await s.sql(`select public.rental_check_out($1, 30000, null, null, null)`, [rental])
+      await checkOutAtAgreedStart(s, rental, 30000)
       await s.sql(`select public.rental_check_in($1, 30150, null, null, null)`, [rental])
       await s.sql(`select public.rental_check_in($1, 30150, null, null, null)`, [rental])
     })
@@ -499,9 +500,7 @@ describe('the agreed pricing snapshot', () => {
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const vehicle = await makeVehicle(t)
     const rental = await makeRental(vehicle, t)
-    await db.asUser(ownerId, (s) =>
-      s.sql(`select public.rental_check_out($1, 70000, null, null, null)`, [rental]),
-    )
+    await db.asUser(ownerId, (s) => checkOutAtAgreedStart(s, rental, 70000))
 
     await db.sql(`update public.vehicles set distance_rate_minor = 500 where id = $1`, [vehicle])
 
@@ -525,9 +524,7 @@ describe('the agreed pricing snapshot', () => {
      */
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
-    await db.asUser(ownerId, (s) =>
-      s.sql(`select public.rental_check_out($1, 80000, null, null, null)`, [rental]),
-    )
+    await db.asUser(ownerId, (s) => checkOutAtAgreedStart(s, rental, 80000))
 
     await db.asUser(ownerId, (s) =>
       s.expectRejection(
@@ -553,9 +550,7 @@ describe('the agreed pricing snapshot', () => {
      */
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
-    await db.asUser(ownerId, (s) =>
-      s.sql(`select public.rental_check_out($1, 85000, null, null, null)`, [rental]),
-    )
+    await db.asUser(ownerId, (s) => checkOutAtAgreedStart(s, rental, 85000))
 
     await db.asServiceRole(ownerId, (s) =>
       s.expectRejection(
@@ -814,9 +809,7 @@ describe('units, money and the rest of the books', () => {
      */
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
-    await db.asUser(ownerId, (s2) =>
-      s2.sql(`select public.rental_check_out($1, 95000, null, null, null)`, [rental]),
-    )
+    await db.asUser(ownerId, (s2) => checkOutAtAgreedStart(s2, rental, 95000))
 
     await db.sql(`select app.billing_report_platform_state(true, 'test', 'Configured.')`)
     await db.sql(`select app.billing_replace_catalogue($1::jsonb)`, [

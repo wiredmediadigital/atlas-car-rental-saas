@@ -43,6 +43,36 @@ function asOwner<T>(run: (session: TestDatabase) => Promise<T>): Promise<T> {
   return db.asUser(ownerId, run)
 }
 
+async function reissueWithPreview(rentalId: string, reason: string, key: string | null = null) {
+  return asOwner(async (session) => {
+    const [preview] = await session.sql<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1) as preview`,
+      [rentalId],
+    )
+    const [row] = await session.sql<{ id: string; document_number?: string; total_minor?: number }>(
+      `select id, document_number, total_minor::int as total_minor
+         from public.rental_invoice_reissue_confirm($1, $2, $3::uuid, $4::uuid)`,
+      [rentalId, reason, key, preview!.preview.quote_id],
+    )
+    return row!
+  })
+}
+
+async function extendWithPreview(
+  rentalId: string,
+  endsAt: string,
+  chargeMinor: number,
+  reason: string,
+) {
+  return asOwner(async (session) => {
+    const [preview] = await session.sql<{ preview: { quote_id: string } }>(
+      `select public.rental_extension_preview($1,$2::timestamptz,$3,$4) preview`,
+      [rentalId, endsAt, chargeMinor, reason],
+    )
+    return session.sql(`select public.rental_extension_confirm($1)`, [preview!.preview.quote_id])
+  })
+}
+
 async function subscribe(orgId: string): Promise<void> {
   await db.sql(`select app.billing_report_platform_state(true, 'test', 'Stripe is configured.')`)
   await db.sql(`select app.billing_replace_catalogue($1::jsonb)`, [
@@ -239,12 +269,7 @@ describe('where a rental stands against its invoice', () => {
     )
     const later = new Date(new Date(rental!.ends_at).getTime() + 2 * DAY).toISOString()
 
-    await asOwner((session) =>
-      session.sql(`select public.rental_extend($1, $2::timestamptz, 10000, 'Two more days', 2)`, [
-        rentalId,
-        later,
-      ]),
-    )
+    await extendWithPreview(rentalId, later, 10000, 'Two more days')
 
     const now = await position(rentalId)
     expect(now?.state).toBe('understated')
@@ -304,13 +329,9 @@ describe('re-issuing', () => {
     await addCharge(rentalId, 15_000)
     await issue(rentalId)
 
-    await expect(
-      asOwner((session) =>
-        session.sql(`select id from public.rental_invoice_reissue($1, 'No reason to', null)`, [
-          rentalId,
-        ]),
-      ),
-    ).rejects.toThrow(/already states this rental/i)
+    await expect(reissueWithPreview(rentalId, 'No reason to')).rejects.toThrow(
+      /already states this rental/i,
+    )
   })
 
   it('refuses without a reason, because the credit note has to say why', async () => {
@@ -319,24 +340,14 @@ describe('re-issuing', () => {
     await issue(rentalId)
     await addCharge(rentalId, 2_000, 'damage')
 
-    await expect(
-      asOwner((session) =>
-        session.sql(`select id from public.rental_invoice_reissue($1, '   ', null)`, [rentalId]),
-      ),
-    ).rejects.toThrow(/requires a reason/i)
+    await expect(reissueWithPreview(rentalId, '   ')).rejects.toThrow(/requires a reason/i)
   })
 
   it('refuses when there is no live invoice to replace', async () => {
     const rentalId = await makeRental()
     await addCharge(rentalId, 15_000)
 
-    await expect(
-      asOwner((session) =>
-        session.sql(`select id from public.rental_invoice_reissue($1, 'Extended', null)`, [
-          rentalId,
-        ]),
-      ),
-    ).rejects.toThrow(/no live invoice/i)
+    await expect(reissueWithPreview(rentalId, 'Extended')).rejects.toThrow(/no issued invoice/i)
   })
 
   it('credits the old document in full and issues a new one, in one step', async () => {
@@ -345,14 +356,10 @@ describe('re-issuing', () => {
     const original = await issue(rentalId)
     await addCharge(rentalId, 4_000, 'damage')
 
-    const replacement = await asOwner(async (session) => {
-      const [row] = await session.sql<{ id: string; document_number: string; total_minor: number }>(
-        `select id, document_number, total_minor::int as total_minor
-           from public.rental_invoice_reissue($1, 'Damage charged after the invoice was sent', null)`,
-        [rentalId],
-      )
-      return row!
-    })
+    const replacement = await reissueWithPreview(
+      rentalId,
+      'Damage charged after the invoice was sent',
+    )
 
     // The new document states the rental as it now stands.
     expect(replacement.total_minor).toBe(19_000)
@@ -387,14 +394,7 @@ describe('re-issuing', () => {
     await addCharge(rentalId, 4_000, 'damage')
 
     const key = '11111111-2222-3333-4444-555555555555'
-    const call = () =>
-      asOwner(async (session) => {
-        const [row] = await session.sql<{ id: string }>(
-          `select id from public.rental_invoice_reissue($1, 'Damage', $2::uuid)`,
-          [rentalId, key],
-        )
-        return row!.id
-      })
+    const call = async () => (await reissueWithPreview(rentalId, 'Damage', key)).id
 
     const first = await call()
     const second = await call()
@@ -415,11 +415,7 @@ describe('re-issuing', () => {
     await issue(rentalId)
     await addCharge(rentalId, 1_000, 'damage')
 
-    await asOwner((session) =>
-      session.sql(`select id from public.rental_invoice_reissue($1, 'Extra charge', null)`, [
-        rentalId,
-      ]),
-    )
+    await reissueWithPreview(rentalId, 'Extra charge')
 
     const live = await db.sql<{ id: string }>(
       `select id from public.rental_invoices

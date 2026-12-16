@@ -18,7 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { billableDays } from '../../src/features/rentals/pricing'
 
-import { TestDatabase, addMember, signUp } from './support/harness'
+import { TestDatabase, addMember, checkOutAtAgreedStart, signUp } from './support/harness'
 
 let db: TestDatabase
 let organizationId: string
@@ -198,10 +198,7 @@ describe('the lifecycle', () => {
     await addPrimaryDriver(id)
 
     await db.sql(`select public.rental_confirm($1)`, [id])
-    await db.sql(`select public.rental_check_out($1, $2, 90::smallint, 'Clean, full tank')`, [
-      id,
-      nextOdometer(),
-    ])
+    await checkOutAtAgreedStart(db, id, nextOdometer(), 90, 'Clean, full tank')
     expect((await readRental(id)).status).toBe('active')
 
     await db.sql(
@@ -219,7 +216,7 @@ describe('the lifecycle', () => {
   it('will not check out a rental that was never confirmed', async () => {
     const id = await createRental()
     await db.expectRejection(
-      () => db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()]),
+      () => checkOutAtAgreedStart(db, id, nextOdometer()),
       /confirmed reservation/i,
     )
   })
@@ -228,7 +225,7 @@ describe('the lifecycle', () => {
     const id = await createRental()
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()])
+    await checkOutAtAgreedStart(db, id, nextOdometer())
 
     await db.expectRejection(
       () => db.sql(`select public.rental_complete($1)`, [id]),
@@ -240,7 +237,7 @@ describe('the lifecycle', () => {
     const id = await createRental()
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()])
+    await checkOutAtAgreedStart(db, id, nextOdometer())
 
     await db.expectRejection(
       () => db.sql(`select public.rental_cancel($1, 'changed their mind')`, [id]),
@@ -264,7 +261,7 @@ describe('the lifecycle', () => {
     const id = await createRental()
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()])
+    await checkOutAtAgreedStart(db, id, nextOdometer())
     await db.sql(`select public.rental_check_in($1, $2)`, [id, nextOdometer()])
     await db.sql(`select public.rental_complete($1)`, [id])
 
@@ -305,7 +302,7 @@ describe('the odometer', () => {
     await db.sql(`select public.rental_confirm($1)`, [id])
 
     await db.expectRejection(
-      () => db.sql(`select public.rental_check_out($1, 100)`, [id]),
+      () => checkOutAtAgreedStart(db, id, 100),
       /below the vehicle's recorded mileage/i,
     )
   })
@@ -315,7 +312,7 @@ describe('the odometer', () => {
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
     const out = nextOdometer()
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, out])
+    await checkOutAtAgreedStart(db, id, out)
 
     await db.expectRejection(
       () => db.sql(`select public.rental_check_in($1, $2)`, [id, out - 1000]),
@@ -329,7 +326,7 @@ describe('the odometer', () => {
     await db.sql(`select public.rental_confirm($1)`, [id])
 
     const out = nextOdometer()
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, out])
+    await checkOutAtAgreedStart(db, id, out)
 
     const [afterOut] = await db.sql<{ odometer: number }>(
       `select odometer from public.vehicles where id = $1`,
@@ -523,7 +520,7 @@ describe('vehicle substitution', () => {
     const id = await createRental()
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()])
+    await checkOutAtAgreedStart(db, id, nextOdometer())
 
     await db.expectRejection(
       () => db.sql(`select public.rental_substitute_vehicle($1, $2)`, [id, secondVehicleId]),
@@ -783,7 +780,7 @@ describe('deposits and revenue', () => {
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
     await db.sql(`select public.rental_record_payment($1, 20000, 'inbound', 'deposit')`, [id])
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()])
+    await checkOutAtAgreedStart(db, id, nextOdometer())
     await db.sql(`select public.rental_check_in($1, $2)`, [id, nextOdometer()])
 
     await db.expectRejection(() => db.sql(`select public.rental_complete($1)`, [id]), /still held/i)
@@ -803,7 +800,7 @@ describe('deposits and revenue', () => {
     await addPrimaryDriver(id)
     await db.sql(`select public.rental_confirm($1)`, [id])
     await db.sql(`select public.rental_record_payment($1, 20000, 'inbound', 'deposit')`, [id])
-    await db.sql(`select public.rental_check_out($1, $2)`, [id, nextOdometer()])
+    await checkOutAtAgreedStart(db, id, nextOdometer())
     await db.sql(`select public.rental_check_in($1, $2)`, [id, nextOdometer()])
 
     const message = await db.expectRejection(

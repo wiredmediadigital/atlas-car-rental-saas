@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, Dialog, DialogContent, Field, Textarea, useToast } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
-import { useInvoicePosition, useReissueInvoice } from '../queries'
+import { useInvoicePosition, useInvoiceReissuePreview, useReissueInvoice } from '../queries'
 
 /**
  * "This invoice no longer says what the rental says."
@@ -36,6 +36,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
 
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const replacementPreview = useInvoiceReissuePreview(rentalId, open)
 
   const position = positionQuery.data
 
@@ -58,7 +59,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
 
   const submit = async () => {
     const trimmed = reason.trim()
-    if (trimmed === '') return
+    if (trimmed === '' || !replacementPreview.data) return
     try {
       const invoice = await reissue.mutateAsync({
         rentalId,
@@ -67,10 +68,11 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
         // indistinguishable from a failure, and the obvious reaction to a
         // failure is to press the button again.
         idempotencyKey: crypto.randomUUID(),
+        quoteId: replacementPreview.data.quote_id,
       })
       toast.success(
         `Invoice ${invoice.document_number ?? ''} issued`,
-        'The previous document was credited in full and stays on the record.',
+        'The previous invoice and its credit history stay unchanged on the record.',
       )
       close()
     } catch (error) {
@@ -100,7 +102,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
         <p className="mt-2">
           {creditWithoutRentalChange
             ? 'The rental charge history has not changed since this invoice. Replacing it would remove the credit from the document and restore the full current rental amount.'
-            : 'The issued document is never rewritten. Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges.'}
+            : 'The issued document stays unchanged. The replacement carries forward existing customer credit without issuing it again.'}
         </p>
         {canCorrect && !creditWithoutRentalChange ? (
           <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>
@@ -112,7 +114,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <DialogContent
           title="Replace this invoice"
-          description="The remaining creditable amount of the current invoice is credited, and a new invoice is issued for the current rental charges."
+          description="Review the current financial position. The replacement preserves existing customer credit without issuing it again."
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={close}>
@@ -120,7 +122,9 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
               </Button>
               <Button
                 onClick={() => void submit()}
-                disabled={reason.trim() === ''}
+                disabled={
+                  reason.trim() === '' || !replacementPreview.data || replacementPreview.isPending
+                }
                 isLoading={reissue.isPending}
               >
                 Credit and re-issue
@@ -133,6 +137,98 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
               The credit note and the new invoice each take their own number, so the agency&rsquo;s
               sequences stay unbroken and the customer can see what changed.
             </Alert>
+
+            {replacementPreview.isPending ? (
+              <p role="status" className="text-sm text-ink-subtle">
+                Refreshing the current invoice position…
+              </p>
+            ) : replacementPreview.isError ? (
+              <Alert tone="critical" title="Could not load the replacement preview">
+                {toErrorMessage(replacementPreview.error)}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void replacementPreview.refetch()}
+                >
+                  Refresh preview
+                </Button>
+              </Alert>
+            ) : replacementPreview.data ? (
+              <dl className="space-y-1 rounded-md border border-line bg-surface-muted p-3 text-sm">
+                <FinancialRow
+                  label={`Current invoice ${replacementPreview.data.invoice_number}`}
+                  value={formatMoney(
+                    replacementPreview.data.invoice_total_minor,
+                    replacementPreview.data.currency,
+                  )}
+                />
+                {replacementPreview.data.existing_credits_minor > 0 ? (
+                  <FinancialRow
+                    label="Credits already recorded"
+                    value={formatMoney(
+                      -replacementPreview.data.existing_credits_minor,
+                      replacementPreview.data.currency,
+                    )}
+                  />
+                ) : null}
+                <FinancialRow
+                  label="Remaining amount credited in replacement"
+                  value={formatMoney(
+                    -replacementPreview.data.remaining_amount_credit_minor,
+                    replacementPreview.data.currency,
+                  )}
+                />
+                {replacementPreview.data.carried_customer_credit_minor > 0 ? (
+                  <FinancialRow
+                    label="Customer credit carried forward"
+                    value={formatMoney(
+                      -replacementPreview.data.carried_customer_credit_minor,
+                      replacementPreview.data.currency,
+                    )}
+                  />
+                ) : null}
+                <FinancialRow
+                  label="Replacement invoice total"
+                  value={formatMoney(
+                    replacementPreview.data.replacement_invoice_total_minor,
+                    replacementPreview.data.currency,
+                  )}
+                />
+                <FinancialRow
+                  label="Adjusted customer obligation"
+                  value={formatMoney(
+                    replacementPreview.data.revised_collectible_minor,
+                    replacementPreview.data.currency,
+                  )}
+                  strong
+                />
+                <FinancialRow
+                  label="Customer payments"
+                  value={formatMoney(
+                    replacementPreview.data.customer_payments_minor,
+                    replacementPreview.data.currency,
+                  )}
+                />
+                <FinancialRow
+                  label="Amount due"
+                  value={formatMoney(
+                    replacementPreview.data.outstanding_minor,
+                    replacementPreview.data.currency,
+                  )}
+                  strong
+                />
+                {replacementPreview.data.available_customer_credit_minor > 0 ? (
+                  <FinancialRow
+                    label="Available customer credit"
+                    value={formatMoney(
+                      replacementPreview.data.available_customer_credit_minor,
+                      replacementPreview.data.currency,
+                    )}
+                  />
+                ) : null}
+              </dl>
+            ) : null}
 
             <Field
               label="Why"
@@ -151,5 +247,26 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+function FinancialRow({
+  label,
+  value,
+  strong = false,
+}: {
+  label: string
+  value: string
+  strong?: boolean
+}) {
+  return (
+    <div
+      className={`flex justify-between gap-4 ${strong ? 'font-semibold text-ink' : 'text-ink-subtle'}`}
+    >
+      <dt>{label}</dt>
+      <dd className="shrink-0 tabular-nums" data-numeric>
+        {value}
+      </dd>
+    </div>
   )
 }

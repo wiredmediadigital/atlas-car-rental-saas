@@ -298,7 +298,7 @@ describe('a credited invoice', () => {
 })
 
 describe('attribution, which is where the records stop supporting a guess', () => {
-  it('fails closed if a new invoice would reinstate a standalone customer concession', async () => {
+  it('carries a newly recorded standalone credit into a replacement invoice once', async () => {
     const b = await booking(95_400)
     const first = await document(b.rentalId, {
       number: 'INV-REISSUE-1',
@@ -312,13 +312,17 @@ describe('attribution, which is where the records stop supporting a guess', () =
       totalMinor: 27_000,
       credits: first,
     })
-    await expect(
-      document(b.rentalId, {
-        number: 'INV-REISSUE-2',
-        version: 3,
-        totalMinor: 95_400,
-      }),
-    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession forward safely/i)
+    const replacement = await document(b.rentalId, {
+      number: 'INV-REISSUE-2',
+      version: 3,
+      totalMinor: 95_400,
+    })
+
+    const [stored] = await db.sql<{ customer_credit_applied_minor: number }>(
+      `select customer_credit_applied_minor from public.rental_invoices where id = $1`,
+      [replacement],
+    )
+    expect(Number(stored!.customer_credit_applied_minor)).toBe(27_000)
 
     const credited = await ledger(first)
     expect(credited.settlement).toBe('not_collectible')
@@ -328,7 +332,13 @@ describe('attribution, which is where the records stop supporting a guess', () =
         where rental_id = $1 and kind = 'invoice' and status = 'issued'`,
       [b.rentalId],
     )
-    expect(invoices[0]!.count).toBe(1)
+    expect(invoices[0]!.count).toBe(2)
+
+    const replacementLedger = await db.sql<{ outstanding_minor: number }>(
+      `select outstanding_minor from public.invoice_ledger where id = $1`,
+      [replacement],
+    )
+    expect(Number(replacementLedger[0]!.outstanding_minor)).toBe(68_400)
   }, 120_000)
 
   it('stops attributing once two documents are really being collected', async () => {

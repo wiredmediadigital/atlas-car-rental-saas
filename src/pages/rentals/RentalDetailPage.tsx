@@ -1090,6 +1090,8 @@ export function RentalDetailPage() {
           distanceUnit={distanceUnit}
           currentOdometer={handover === 'pickup' ? null : rental.pickup_odometer}
           locale={locale}
+          currency={rental.currency}
+          startsAt={rental.starts_at}
         />
       ) : null}
 

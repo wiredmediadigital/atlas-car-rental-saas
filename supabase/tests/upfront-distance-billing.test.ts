@@ -41,6 +41,7 @@ import type { RentalPricingModel } from '../../src/types/database'
 import {
   TestDatabase,
   addMember,
+  checkOutAtAgreedStart,
   isWithdrawnPricingModel,
   signUp,
   withHistoricalPricing,
@@ -260,7 +261,7 @@ function totalOf(m: Money): number {
 /** Hands the vehicle over and takes it back, through the lifecycle functions. */
 async function hire(rentalId: string, out: number, back: number): Promise<void> {
   await db.sql(`select public.rental_confirm($1)`, [rentalId])
-  await db.sql(`select public.rental_check_out($1, $2)`, [rentalId, out])
+  await checkOutAtAgreedStart(db, rentalId, out)
   await db.sql(`select public.rental_check_in($1, $2)`, [rentalId, back])
 }
 
@@ -832,7 +833,7 @@ describe('the preview the check-in screen shows', () => {
     const id = await modelCRental(40)
     await pay(id, 18_000)
     await db.sql(`select public.rental_confirm($1)`, [id])
-    await db.sql(`select public.rental_check_out($1, 54500)`, [id])
+    await checkOutAtAgreedStart(db, id, 54500)
 
     const [preview] = await db.asUser(ownerId, (session) =>
       session.sql<Record<string, string>>(
@@ -858,7 +859,7 @@ describe('the preview the check-in screen shows', () => {
     for (const distance of [0, 30, 40, 50, 70, 100]) {
       const id = await modelCRental(40)
       await db.sql(`select public.rental_confirm($1)`, [id])
-      await db.sql(`select public.rental_check_out($1, 54500)`, [id])
+      await checkOutAtAgreedStart(db, id, 54500)
 
       const [preview] = await db.sql<Record<string, string>>(
         `select * from public.rental_distance_reconciliation($1, $2)`,

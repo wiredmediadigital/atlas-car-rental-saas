@@ -2,7 +2,12 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import {
+  TestDatabase,
+  checkOutAtAgreedStart,
+  extendWithAuthoritativeQuote,
+  signUp,
+} from './support/harness'
 
 let db: TestDatabase
 let owner: { userId: string; organizationId: string }
@@ -116,12 +121,9 @@ describe('Slice 2 assignment-aware lifecycle integration', () => {
         `select public.rental_reschedule($1, '2034-01-02 10:00:00+00', '2034-01-05 10:00:00+00')`,
         [rentalId],
       )
-      await session.sql(`select public.rental_extend($1, '2034-01-06 10:00:00+00', 0)`, [rentalId])
+      await extendWithAuthoritativeQuote(session, rentalId, '2034-01-06 10:00:00+00', 0)
       await session.sql(`select public.rental_substitute_vehicle($1, $2)`, [rentalId, vehicleTwo])
-      await session.sql(
-        `select public.rental_check_out($1::uuid, 10, 80::smallint, 'pickup'::text, '2034-01-02 11:00:00+00'::timestamptz)`,
-        [rentalId],
-      )
+      await checkOutAtAgreedStart(session, rentalId, 10, 80, 'pickup')
       await session.sql(
         `select public.rental_check_in($1::uuid, 12, 70::smallint, 'return'::text, '2034-01-06 11:00:00+00'::timestamptz)`,
         [rentalId],

@@ -356,6 +356,34 @@ export interface ReissueInvoiceInput {
   /** Required: the credit note that precedes the new invoice has to say why. */
   reason: string
   idempotencyKey: string
+  quoteId: string
+}
+
+export interface InvoiceReissuePreview {
+  quote_id: string
+  invoice_id: string
+  invoice_number: string
+  invoice_total_minor: number
+  existing_credits_minor: number
+  remaining_amount_credit_minor: number
+  carried_customer_credit_minor: number
+  replacement_invoice_total_minor: number
+  replacement_subtotal_minor: number
+  replacement_tax_minor: number
+  current_rental_charges_minor: number
+  revised_collectible_minor: number
+  customer_payments_minor: number
+  outstanding_minor: number
+  available_customer_credit_minor: number
+  currency: string
+}
+
+export async function fetchInvoiceReissuePreview(rentalId: string): Promise<InvoiceReissuePreview> {
+  const { data, error } = await getSupabaseClient().rpc('rental_invoice_reissue_preview', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  return data as unknown as InvoiceReissuePreview
 }
 
 /**
@@ -369,10 +397,11 @@ export interface ReissueInvoiceInput {
  */
 export async function reissueInvoice(input: ReissueInvoiceInput): Promise<InvoiceRow> {
   const { data, error } = await getSupabaseClient()
-    .rpc('rental_invoice_reissue', {
+    .rpc('rental_invoice_reissue_confirm', {
       p_rental_id: input.rentalId,
       p_reason: input.reason,
       p_idempotency_key: input.idempotencyKey,
+      p_quote_id: input.quoteId,
     })
     .single()
 

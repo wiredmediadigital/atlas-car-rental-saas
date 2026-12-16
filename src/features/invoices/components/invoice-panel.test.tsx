@@ -24,6 +24,13 @@ vi.mock('../api', () => ({
 const issueMutate = vi.fn()
 const reissueMutate = vi.fn()
 const creditMutate = vi.fn()
+let replacementPreview: {
+  data?: Record<string, unknown>
+  isPending?: boolean
+  isError?: boolean
+  error?: Error
+  refetch?: () => Promise<unknown>
+} = {}
 
 vi.mock('../queries', () => ({
   useRentalInvoices: () => ({ data: invoices, isPending: false }),
@@ -31,6 +38,7 @@ vi.mock('../queries', () => ({
   useVoidInvoice: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreditInvoice: () => ({ mutateAsync: creditMutate, isPending: false }),
   useInvoicePosition: () => ({ data: position, isPending: false }),
+  useInvoiceReissuePreview: () => replacementPreview,
   useReissueInvoice: () => ({ mutateAsync: reissueMutate, isPending: false }),
 }))
 
@@ -334,7 +342,7 @@ describe('the drift between a rental and its invoice', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        /Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges\./i,
+        /The issued document stays unchanged. The replacement carries forward existing customer credit without issuing it again\./i,
       ),
     ).toBeInTheDocument()
   })
@@ -347,15 +355,13 @@ describe('the drift between a rental and its invoice', () => {
       credited_minor: 1_200,
       net_invoiced_minor: 64_800,
       rental_total_minor: 66_000,
-      difference_minor: 1_200,
-      state: 'understated',
+      difference_minor: 0,
+      state: 'current',
     })
+    replacementPreview = {}
     await renderPanel()
 
-    expect(screen.getByText(/A credit reduced the amount on this invoice/i)).toBeInTheDocument()
-    expect(
-      screen.getByText(/Replacing it would remove the credit from the document/i),
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/A credit reduced the amount on this invoice/i)).toBeNull()
     expect(screen.queryByRole('button', { name: /Replace this invoice/i })).not.toBeInTheDocument()
   })
 
@@ -375,13 +381,30 @@ describe('the drift between a rental and its invoice', () => {
     position = makePosition({ state: 'understated', difference_minor: 10000 })
     reissueMutate.mockReset()
     reissueMutate.mockResolvedValue(makeInvoice({ document_number: 'INV-00043' }))
+    replacementPreview = {
+      data: {
+        quote_id: 'quote-1',
+        invoice_number: 'INV-00042',
+        invoice_total_minor: 24000,
+        existing_credits_minor: 0,
+        carried_customer_credit_minor: 0,
+        revised_collectible_minor: 34000,
+        customer_payments_minor: 0,
+        outstanding_minor: 34000,
+        available_customer_credit_minor: 0,
+        currency: 'EUR',
+      },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    }
 
     await renderPanel()
     await user.click(screen.getByRole('button', { name: /Replace this invoice/i }))
 
     expect(
       screen.getByText(
-        /remaining creditable amount of the current invoice is credited, and a new invoice is issued for the current rental charges/i,
+        /Review the current financial position. The replacement preserves existing customer credit/i,
       ),
     ).toBeInTheDocument()
 
@@ -396,6 +419,7 @@ describe('the drift between a rental and its invoice', () => {
     const sent = reissueMutate.mock.calls[0]![0] as Record<string, unknown>
     expect(sent.rentalId).toBe('rental-1')
     expect(sent.reason).toBe('Extended by two days')
+    expect(sent.quoteId).toBe('quote-1')
     expect(typeof sent.idempotencyKey).toBe('string')
   })
 })

@@ -360,11 +360,17 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       [rentalId],
     )
 
+    const [quote] = await db.asUser(ownerId, (session) =>
+      session.sql<{ preview: { quote_id: string } }>(
+        `select public.rental_invoice_reissue_preview($1) preview`,
+        [rentalId],
+      ),
+    )
     await expect(
       db.asUser(ownerId, (session) =>
         session.sql(
-          `select id from public.rental_invoice_reissue($1, 'Unsupported historical replacement', gen_random_uuid())`,
-          [rentalId],
+          `select id from public.rental_invoice_reissue_confirm($1,'Unsupported historical replacement',gen_random_uuid(),$2)`,
+          [rentalId, quote!.preview.quote_id],
         ),
       ),
     ).rejects.toThrow(/original frozen tax components/i)
@@ -411,7 +417,7 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     })
   })
 
-  it('fails closed when invoice replacement would erase an earlier standalone concession', async () => {
+  it('carries an earlier standalone concession into a replacement collectible position exactly once', async () => {
     const rentalId = await createRental([vatId])
     const invoice = await issueInvoice(rentalId)
     const baseLine = await db.sql<{ id: string }>(
@@ -432,14 +438,19 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       ]),
     )
 
-    await expect(
-      db.asUser(ownerId, (session) =>
-        session.sql(
-          `select id from public.rental_invoice_reissue($1, 'Complete corrected invoice after partial credit', gen_random_uuid())`,
-          [rentalId],
-        ),
+    const [quote] = await db.asUser(ownerId, (session) =>
+      session.sql<{ preview: { quote_id: string; carried_customer_credit_minor: number } }>(
+        `select public.rental_invoice_reissue_preview($1) preview`,
+        [rentalId],
       ),
-    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession forward safely/i)
+    )
+    expect(quote!.preview.carried_customer_credit_minor).toBe(1000)
+    const [replacement] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string; total_minor: number; customer_credit_applied_minor: number }>(
+        `select id,total_minor,customer_credit_applied_minor from public.rental_invoice_reissue_confirm($1,'Changed charges after partial standalone credit',gen_random_uuid(),$2)`,
+        [rentalId, quote!.preview.quote_id],
+      ),
+    )
     const credits = await db.sql<{ total_minor: number; snapshot: CreditSnapshotRecord }>(
       `select total_minor::int as total_minor, snapshot
          from public.rental_invoices where credits_invoice_id = $1 and kind = 'credit_note'
@@ -453,15 +464,16 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     )
 
     expect(original).toEqual({ total_minor: invoice.total_minor, status: 'issued' })
-    expect(credits).toHaveLength(1)
-    expect(credits[0]!.total_minor).toBe(1000)
+    expect(replacement!.customer_credit_applied_minor).toBe(1000)
+    expect(credits).toHaveLength(2)
+    expect(credits.reduce((total, row) => total + row.total_minor, 0)).toBe(invoice.total_minor)
     expect(baseLine).toHaveLength(1)
     const replacementInvoices = await db.sql<{ count: number }>(
       `select count(*)::int as count from public.rental_invoices
         where rental_id = $1 and kind = 'invoice' and status = 'issued'`,
       [rentalId],
     )
-    expect(replacementInvoices[0]!.count).toBe(1)
+    expect(replacementInvoices[0]!.count).toBe(2)
   })
 
   it('fails closed for an unsupported partial multi-tax credit', async () => {

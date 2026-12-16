@@ -144,6 +144,8 @@ export interface InvoiceSnapshot {
   deposit?: InvoiceDeposit | null
   payments_at_issue?: InvoicePaymentsAtIssue | null
   tax_document?: TaxDocumentSnapshot | null
+  /** Settlement-only customer credit carried forward; it never changes frozen tax facts. */
+  customer_credit_applied_minor?: number | null
 }
 
 /** What a credit note freezes: the invoice it corrects, and why. */

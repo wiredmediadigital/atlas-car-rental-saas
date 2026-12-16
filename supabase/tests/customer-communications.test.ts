@@ -25,7 +25,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { TestDatabase, extendWithAuthoritativeQuote, signUp } from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -293,16 +293,10 @@ describe('the events that owe a customer a message', () => {
     const twice = new Date(new Date(rental!.ends_at).getTime() + 2 * DAY).toISOString()
 
     await asOwner((session) =>
-      session.sql(`select public.rental_extend($1, $2::timestamptz, 5000, 'A day more', 1)`, [
-        rentalId,
-        once,
-      ]),
+      extendWithAuthoritativeQuote(session, rentalId, once, 5000, 'A day more'),
     )
     await asOwner((session) =>
-      session.sql(`select public.rental_extend($1, $2::timestamptz, 5000, 'Another', 1)`, [
-        rentalId,
-        twice,
-      ]),
+      extendWithAuthoritativeQuote(session, rentalId, twice, 5000, 'Another'),
     )
 
     const extensions = (await messages(rentalId)).filter((row) => row.kind === 'rental_extended')

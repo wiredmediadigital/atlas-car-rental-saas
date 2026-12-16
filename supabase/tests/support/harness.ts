@@ -143,6 +143,62 @@ export class TestDatabase {
   }
 }
 
+/** Normal on-time handover for legacy lifecycle tests with fixed future fixtures. */
+type SqlSession = Pick<TestDatabase, 'sql'>
+
+export async function checkOutAtAgreedStart(
+  session: SqlSession,
+  rentalId: string,
+  odometer: number,
+  fuelPercent: number | null = null,
+  notes: string | null = null,
+) {
+  const [rental] = await session.sql<{ starts_at: string }>(
+    `select starts_at::text from public.rentals where id = $1`,
+    [rentalId],
+  )
+  if (!rental) throw new Error('Rental not found in the test fixture.')
+  return session.sql(`select public.rental_check_out($1, $2, $3, $4, $5::timestamptz)`, [
+    rentalId,
+    odometer,
+    fuelPercent,
+    notes,
+    rental.starts_at,
+  ])
+}
+
+/** Existing lifecycle tests must commit extensions through the new server quote. */
+export async function extendWithAuthoritativeQuote(
+  session: SqlSession,
+  rentalId: string,
+  newEndsAt: string,
+  chargeMinor = 0,
+  description = 'Extension',
+) {
+  const [row] = await session.sql<{ quote: { quote_id: string } }>(
+    `select public.rental_extension_preview($1, $2::timestamptz, $3, $4) as quote`,
+    [rentalId, newEndsAt, chargeMinor, description],
+  )
+  if (!row) throw new Error('Extension preview returned no quote.')
+  return session.sql(`select public.rental_extension_confirm($1)`, [row.quote.quote_id])
+}
+
+/** Early handover fixture that explicitly selects the keep-agreed-rate option. */
+export async function earlyHandoverWithAuthoritativeQuote(
+  session: SqlSession,
+  rentalId: string,
+  odometer: number,
+) {
+  const [quote] = await session.sql<{ preview: { quote_id: string } }>(
+    `select public.rental_early_handover_preview(
+       $1, clock_timestamp(), false, $2, null, 'Test early handover', false
+     ) as preview`,
+    [rentalId, odometer],
+  )
+  if (!quote) throw new Error('Early-handover preview returned no quote.')
+  return session.sql(`select public.rental_early_handover_confirm($1)`, [quote.preview.quote_id])
+}
+
 export interface SeededAgency {
   userId: string
   organizationId: string

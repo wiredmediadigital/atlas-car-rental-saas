@@ -594,6 +594,201 @@ describe('settlement', () => {
   })
 })
 
+describe('R4 server-bound lifecycle quotes', () => {
+  it('carries a standalone concession through replacement without changing obligation or surplus twice', async () => {
+    const rentalId = await makeRental()
+    await addCharge(rentalId, 'base_rental', 100_000)
+    const invoiceId = await issue(rentalId)
+    await pay(rentalId, 60_000)
+    await db.sql(`select public.rental_credit_note_issue($1, $2, 10_000, null)`, [
+      invoiceId,
+      'Standalone customer concession',
+    ])
+    await addCharge(rentalId, 'administrative_fee', 20_000)
+
+    const [quote] = await db.asUser(managerId, (session) =>
+      session.sql<{
+        preview: {
+          current_rental_charges_minor: number
+          carried_customer_credit_minor: number
+          revised_collectible_minor: number
+          customer_payments_minor: number
+          outstanding_minor: number
+          available_customer_credit_minor: number
+          quote_id: string
+        }
+      }>(`select public.rental_invoice_reissue_preview($1) preview`, [rentalId]),
+    )
+    expect(quote!.preview).toMatchObject({
+      current_rental_charges_minor: 120_000,
+      carried_customer_credit_minor: 10_000,
+      revised_collectible_minor: 110_000,
+      customer_payments_minor: 60_000,
+      outstanding_minor: 50_000,
+      available_customer_credit_minor: 0,
+    })
+
+    const [replacement] = await db.asUser(managerId, (session) =>
+      session.sql<{ id: string; total_minor: number; customer_credit_applied_minor: number }>(
+        `select id,total_minor,customer_credit_applied_minor
+           from public.rental_invoice_reissue_confirm($1,$2,gen_random_uuid(),$3)`,
+        [rentalId, 'Additional agreed rental charge', quote!.preview.quote_id],
+      ),
+    )
+    expect(Number(replacement!.total_minor)).toBe(120_000)
+    expect(Number(replacement!.customer_credit_applied_minor)).toBe(10_000)
+
+    const [position] = await db.sql<{
+      outstanding_minor: number
+      settled_minor: number
+    }>(
+      `select outstanding_minor,settled_minor
+          from public.invoice_ledger where id=$1`,
+      [replacement!.id],
+    )
+    expect(position).toMatchObject({
+      outstanding_minor: 50_000,
+      settled_minor: 60_000,
+    })
+  })
+
+  it('rejects an invoice replacement preview after payment facts change', async () => {
+    const rentalId = await makeRental()
+    await addCharge(rentalId, 'base_rental', 15_000)
+    await issue(rentalId)
+    await addCharge(rentalId, 'administrative_fee', 5_000)
+    const [quote] = await db.asUser(managerId, (session) =>
+      session.sql<{ preview: { quote_id: string } }>(
+        `select public.rental_invoice_reissue_preview($1) preview`,
+        [rentalId],
+      ),
+    )
+    await pay(rentalId, 1_000)
+    await expect(
+      db.asUser(managerId, (session) =>
+        session.sql(
+          `select public.rental_invoice_reissue_confirm($1,'Stale',gen_random_uuid(),$2)`,
+          [rentalId, quote!.preview.quote_id],
+        ),
+      ),
+    ).rejects.toThrow(/changed after preview/i)
+    const [live] = await db.sql<{ count: number }>(
+      `select count(*)::int count from public.rental_invoices
+        where rental_id=$1 and kind='invoice' and status='issued'`,
+      [rentalId],
+    )
+    expect(live!.count).toBe(1)
+  })
+
+  it('rolls an extension preview back, then commits the identical server quote once', async () => {
+    const rentalId = await makeRental({ days: 3 })
+    await addCharge(rentalId, 'base_rental', 15000)
+    const [before] = await db.sql<{ ends_at: string; total_minor: number }>(
+      `select ends_at,total_minor from public.rentals where id=$1`,
+      [rentalId],
+    )
+    const newEnd = new Date(Date.parse(before!.ends_at) + DAY).toISOString()
+    const [quoteRow] = await db.asUser(ownerId, (s) =>
+      s.sql<{ quote: Record<string, unknown> }>(
+        `select public.rental_extension_preview($1,$2::timestamptz,5000,'One added hire day') quote`,
+        [rentalId, newEnd],
+      ),
+    )
+    const quote = quoteRow!.quote
+    expect(quote.current_total_minor).toBe(15000)
+    expect(quote.revised_total_minor).toBe(20000)
+    expect(quote.additional_gross_minor).toBe(5000)
+    const [unchanged] = await db.sql<{ ends_at: string; total_minor: number }>(
+      `select ends_at,total_minor from public.rentals where id=$1`,
+      [rentalId],
+    )
+    expect(unchanged).toEqual(before)
+    const [committed] = await db.asUser(ownerId, (s) =>
+      s.sql<{ total_minor: number; ends_at: string }>(
+        `select (r).total_minor,(r).ends_at from (select public.rental_extension_confirm($1) r) x`,
+        [quote.quote_id],
+      ),
+    )
+    expect(Number(committed!.total_minor)).toBe(20000)
+    expect(new Date(committed!.ends_at).toISOString()).toBe(newEnd)
+    await expect(
+      db.asUser(ownerId, (s) =>
+        s.sql(`select public.rental_extension_confirm($1)`, [quote.quote_id]),
+      ),
+    ).rejects.toThrow(/expired|access denied/i)
+  })
+
+  it('requires an early-handover amendment and commits schedule plus checkout atomically', async () => {
+    const startsAt = new Date(Date.now() + 3 * DAY)
+    const endsAt = new Date(startsAt.getTime() + 3 * DAY)
+    const [rental] = await db.sql<{ id: string }>(
+      `insert into public.rentals(organization_id,vehicle_id,customer_id,starts_at,ends_at,currency,status,
+        daily_rate_minor,billable_days,tax_rate_bps,pricing_model)
+       values($1,$2,$3,$4,$5,'USD','reserved',5000,3,0,'daily') returning id`,
+      [organizationId, vehicleId, customerId, startsAt.toISOString(), endsAt.toISOString()],
+    )
+    const handoverAt = new Date(Date.now()).toISOString()
+    await expect(
+      db.asUser(ownerId, (s) =>
+        s.sql(`select public.rental_check_out($1,0,null,null,$2::timestamptz)`, [
+          rental!.id,
+          handoverAt,
+        ]),
+      ),
+    ).rejects.toThrow(/explicit schedule and pricing amendment/i)
+    const [previewRow] = await db.asUser(ownerId, (s) =>
+      s.sql<{ quote: Record<string, unknown> }>(
+        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false) quote`,
+        [rental!.id, handoverAt],
+      ),
+    )
+    expect(previewRow!.quote.revised_billable_days).toBeGreaterThan(0)
+    const [before] = await db.sql<{ status: string; starts_at: string }>(
+      `select status,starts_at from public.rentals where id=$1`,
+      [rental!.id],
+    )
+    expect(before!.status).toBe('reserved')
+    expect(new Date(before!.starts_at).toISOString()).toBe(startsAt.toISOString())
+    const [after] = await db.asUser(ownerId, (s) =>
+      s.sql<{ status: string; picked_up_at: string; starts_at: string }>(
+        `select (r).status,(r).picked_up_at,(r).starts_at from (select public.rental_early_handover_confirm($1) r) x`,
+        [previewRow!.quote.quote_id],
+      ),
+    )
+    expect(after!.status).toBe('active')
+    expect(new Date(after!.picked_up_at).toISOString()).toBe(handoverAt)
+    expect(new Date(after!.starts_at).toISOString()).toBe(handoverAt)
+  })
+
+  it('rejects an extension quote when financial facts changed after preview', async () => {
+    const rentalId = await makeRental({ days: 3 })
+    await addCharge(rentalId, 'base_rental', 15000)
+    const [before] = await db.sql<{ ends_at: string; total_minor: number }>(
+      `select ends_at,total_minor from public.rentals where id=$1`,
+      [rentalId],
+    )
+    const newEnd = new Date(Date.parse(before!.ends_at) + DAY).toISOString()
+    const [quoted] = await db.asUser(ownerId, (s) =>
+      s.sql<{ quote: { quote_id: string } }>(
+        `select public.rental_extension_preview($1,$2::timestamptz,5000,'Quote before charge') quote`,
+        [rentalId, newEnd],
+      ),
+    )
+    await addCharge(rentalId, 'other', 2500)
+    await expect(
+      db.asUser(ownerId, (s) =>
+        s.sql(`select public.rental_extension_confirm($1)`, [quoted!.quote.quote_id]),
+      ),
+    ).rejects.toThrow(/changed after preview/i)
+    const [after] = await db.sql<{ ends_at: string; extension_count: number }>(
+      `select ends_at,extension_count from public.rentals where id=$1`,
+      [rentalId],
+    )
+    expect(new Date(after!.ends_at).toISOString()).toBe(new Date(before!.ends_at).toISOString())
+    expect(after!.extension_count).toBe(0)
+  })
+})
+
 describe('credit notes', () => {
   it('does not let callers create or update settlement credits directly', async () => {
     const rentalId = await makeRental({ customerObligationCreditMinor: 1000 })
@@ -645,7 +840,7 @@ describe('credit notes', () => {
     },
   )
 
-  it('does not let invoice replacement erase a standalone customer concession', async () => {
+  it('carries an existing standalone concession into the replacement collectible amount once', async () => {
     const rentalId = await makeRental()
     await addCharge(rentalId, 'base_rental', 15000)
     const invoiceId = await issue(rentalId)
@@ -653,19 +848,44 @@ describe('credit notes', () => {
       invoiceId,
       'Standalone customer concession',
     ])
+    await addCharge(rentalId, 'administrative_fee', 5000)
 
-    await expect(
-      db.sql(`select public.rental_invoice_reissue($1, $2, null)`, [
-        rentalId,
-        'Attempted replacement after standalone concession',
-      ]),
-    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession/i)
+    const preview = await db.asUser(managerId, async (session) => {
+      const [row] = await session.sql<{ preview: { quote_id: string } }>(
+        `select public.rental_invoice_reissue_preview($1) as preview`,
+        [rentalId],
+      )
+      return row!.preview
+    })
+    const [replacement] = await db.asUser(managerId, (session) =>
+      session.sql<{
+        id: string
+        total_minor: number
+        customer_credit_applied_minor: number
+      }>(
+        `select id, total_minor, customer_credit_applied_minor
+           from public.rental_invoice_reissue_confirm($1, $2, gen_random_uuid(), $3)`,
+        [rentalId, 'Additional documented rental charge', preview.quote_id],
+      ),
+    )
+
+    expect(Number(replacement!.total_minor)).toBe(20000)
+    expect(Number(replacement!.customer_credit_applied_minor)).toBe(5000)
+
+    const [settlement] = await db.sql<{
+      outstanding_minor: number
+      credited_minor: number
+    }>(`select outstanding_minor, credited_minor from public.invoice_ledger where id = $1`, [
+      replacement!.id,
+    ])
+    expect(Number(settlement!.outstanding_minor)).toBe(15000)
+    expect(Number(settlement!.credited_minor)).toBe(0)
 
     const [documents] = await db.sql<{ count: number }>(
       `select count(*)::int as count from public.rental_invoices where rental_id = $1`,
       [rentalId],
     )
-    expect(Number(documents!.count)).toBe(2)
+    expect(Number(documents!.count)).toBe(4)
   })
 
   it('previews the revised obligation and available customer credit from server facts', async () => {

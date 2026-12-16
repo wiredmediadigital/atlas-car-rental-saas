@@ -13,7 +13,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { TestDatabase, extendWithAuthoritativeQuote, signUp } from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -364,9 +364,12 @@ describe('standard rental integrity', () => {
     )
     await db.sql(`select public.rental_confirm($1)`, [rental!.id])
 
-    await db.asUser(ownerId, (session) =>
-      session.sql(`select public.rental_extend($1, now() + interval '65 days')`, [rental!.id]),
-    )
+    await db.asUser(ownerId, async (session) => {
+      const [end] = await session.sql<{ ends_at: string }>(
+        `select (now() + interval '65 days')::text as ends_at`,
+      )
+      return extendWithAuthoritativeQuote(session, rental!.id, end!.ends_at)
+    })
 
     const [extended] = await db.sql<{ status: string; ends_at: string }>(
       `select status, ends_at from public.rentals where id = $1`,

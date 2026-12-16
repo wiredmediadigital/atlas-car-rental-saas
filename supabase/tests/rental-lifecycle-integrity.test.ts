@@ -15,7 +15,13 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, addMember, signUp } from './support/harness'
+import {
+  TestDatabase,
+  addMember,
+  checkOutAtAgreedStart,
+  extendWithAuthoritativeQuote,
+  signUp,
+} from './support/harness'
 
 let db: TestDatabase
 
@@ -315,9 +321,7 @@ describe('the authorized workflows still work', () => {
     await addPrimaryDriver(rental)
     await db.asUser(staffId, (s) => s.sql(`select public.rental_confirm($1)`, [rental]))
 
-    await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_check_out($1, $2, 100::smallint, null, now())`, [rental, out]),
-    )
+    await db.asUser(staffId, (s) => checkOutAtAgreedStart(s, rental, out, 100))
     expect(await statusOf(rental)).toBe('active')
 
     await db.asUser(staffId, (s) =>
@@ -358,12 +362,7 @@ describe('the authorized workflows still work', () => {
        values ($1, $2, 'base_rental', 'Hire', 3, 5000, 15000, 'EUR', true)`,
       [organizationId, rental],
     )
-    await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_check_out($1, $2, 100::smallint, null, now())`, [
-        rental,
-        nextOdometer(),
-      ]),
-    )
+    await db.asUser(staffId, (s) => checkOutAtAgreedStart(s, rental, nextOdometer(), 100))
 
     const [before] = await db.sql<{ ends_at: Date }>(
       `select ends_at from public.rentals where id = $1`,
@@ -372,10 +371,7 @@ describe('the authorized workflows still work', () => {
     const later = new Date(before!.ends_at.getTime() + 2 * DAY).toISOString()
 
     await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_extend($1, $2::timestamptz, 10000, 'Needed longer', 2)`, [
-        rental,
-        later,
-      ]),
+      extendWithAuthoritativeQuote(s, rental, later, 10000, 'Needed longer'),
     )
 
     const [amendment] = await db.sql<{
@@ -416,12 +412,7 @@ describe('the authorized workflows still work', () => {
     const rental = await makeRental({ status: 'draft' })
     await addPrimaryDriver(rental)
     await db.asUser(staffId, (s) => s.sql(`select public.rental_confirm($1)`, [rental]))
-    await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_check_out($1, $2, 100::smallint, null, now())`, [
-        rental,
-        nextOdometer(),
-      ]),
-    )
+    await db.asUser(staffId, (s) => checkOutAtAgreedStart(s, rental, nextOdometer(), 100))
 
     await db.expectRejection(
       () =>
@@ -578,9 +569,7 @@ describe('the lifecycle itself cannot be driven by hand', () => {
     await db.asUser(staffId, (s) => s.sql(`select public.rental_confirm($1)`, [rental]))
     const out = nextOdometer()
     const back = nextOdometer()
-    await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_check_out($1, $2, 100::smallint, null, now())`, [rental, out]),
-    )
+    await db.asUser(staffId, (s) => checkOutAtAgreedStart(s, rental, out, 100))
     await db.asUser(staffId, (s) =>
       s.sql(`select public.rental_check_in($1, $2, 60::smallint, null, now())`, [rental, back]),
     )
@@ -615,9 +604,7 @@ describe('a rental is returned once', () => {
     const rental = await makeRental({ status: 'draft' })
     await addPrimaryDriver(rental)
     await db.asUser(staffId, (s) => s.sql(`select public.rental_confirm($1)`, [rental]))
-    await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_check_out($1, $2, 100::smallint, null, now())`, [rental, out]),
-    )
+    await db.asUser(staffId, (s) => checkOutAtAgreedStart(s, rental, out, 100))
     await db.asUser(staffId, (s) =>
       s.sql(`select public.rental_check_in($1, $2, 80::smallint, 'Clean, no damage', now())`, [
         rental,

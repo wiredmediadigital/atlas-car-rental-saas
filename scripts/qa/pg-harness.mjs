@@ -8,9 +8,12 @@
  * "real PostgreSQL with independent sessions", and explicitly refuses PGlite,
  * mocks and source inspection as substitutes.
  *
- * So this starts a throwaway PostgreSQL in Docker, replays every migration into
- * it, and hands out as many independent connections as a test asks for. It is
- * destructive by design and `scripts/qa/pg-target.mjs` keeps it on this machine.
+ * By default this starts a throwaway PostgreSQL in Docker. If Docker Desktop is
+ * unavailable, a caller may supply a passwordless local test URL for a
+ * separately initialized throwaway cluster; the harness creates and drops a
+ * unique database for each test process. It replays every migration and hands
+ * out independent connections. It is destructive by design and
+ * `scripts/qa/pg-target.mjs` keeps it on this machine.
  *
  * Coordination is deterministic: `waitUntilBlocked` watches `pg_stat_activity`
  * for a backend that is genuinely waiting on a lock, rather than sleeping and
@@ -63,10 +66,45 @@ export function migrationFiles(directory = MIGRATIONS) {
 /**
  * Starts a disposable PostgreSQL and returns how to reach it and how to stop it.
  *
- * The container is named for this process so a leftover from a crashed run is
- * identifiable, and `--rm` means Docker removes it even if `stop()` never runs.
+ * Docker containers are named for the process and removed with `--rm`. In
+ * local URL mode, the caller owns the throwaway cluster while the harness owns
+ * and removes its unique database.
  */
 export async function startDisposablePostgres({ label = 'concurrency' } = {}) {
+  // A caller may provide a separately initialized, passwordless local cluster
+  // when Docker Desktop is unavailable. The harness creates a new database in
+  // that cluster. Never accept hosted URLs or embed a password in this path.
+  const localTestUrl = process.env.PEVVY_PG_TEST_URL
+  if (localTestUrl) {
+    const connectionString = assertLocalPostgres(localTestUrl)
+    const parsed = new URL(connectionString)
+    if (parsed.password) {
+      throw new Error('PEVVY_PG_TEST_URL must not contain a password.')
+    }
+    const port = Number(parsed.port || 5432)
+    const maintenanceDatabase = decodeURIComponent(parsed.pathname.slice(1))
+    const username = decodeURIComponent(parsed.username || 'postgres')
+    const databaseName = `pevvy_${String(label).replace(/[^a-z0-9_]/gi, '_')}_${process.pid}_${Date.now()}`
+    const adminArgs = ['-h', parsed.hostname, '-p', String(port), '-U', username]
+    await run('createdb', [...adminArgs, `--maintenance-db=${maintenanceDatabase}`, databaseName])
+    const isolatedUrl = new URL(connectionString)
+    isolatedUrl.pathname = `/${databaseName}`
+    await psql(isolatedUrl.toString(), 'select 1;')
+    return {
+      connectionString: isolatedUrl.toString(),
+      containerName: isolatedUrl.toString(),
+      port,
+      async stop() {
+        await run('dropdb', [
+          ...adminArgs,
+          `--maintenance-db=${maintenanceDatabase}`,
+          '--if-exists',
+          databaseName,
+        ])
+      },
+    }
+  }
+
   const port = await freePort()
   const name = `pevvy-${label}-${process.pid}-${port}`
   const password = 'harness-only-not-a-secret'
@@ -215,27 +253,45 @@ export async function replayMigrations(containerName, { files = migrationFiles()
 
 /** Runs SQL inside the container, with the statement text on stdin. */
 function psql(containerName, sql) {
+  let command = 'docker'
+  let args = [
+    'exec',
+    '--interactive',
+    containerName,
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    'pevvy',
+    '--quiet',
+    '--no-psqlrc',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-f',
+    '-',
+  ]
+  if (containerName.startsWith('postgres://') || containerName.startsWith('postgresql://')) {
+    const parsed = new URL(containerName)
+    command = 'psql'
+    args = [
+      '-h',
+      parsed.hostname,
+      '-p',
+      parsed.port || '5432',
+      '-U',
+      decodeURIComponent(parsed.username || 'postgres'),
+      '-d',
+      decodeURIComponent(parsed.pathname.slice(1)),
+      '--quiet',
+      '--no-psqlrc',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-f',
+      '-',
+    ]
+  }
   return new Promise((ok, fail) => {
-    const child = spawn(
-      'docker',
-      [
-        'exec',
-        '--interactive',
-        containerName,
-        'psql',
-        '-U',
-        'postgres',
-        '-d',
-        'pevvy',
-        '--quiet',
-        '--no-psqlrc',
-        '-v',
-        'ON_ERROR_STOP=1',
-        '-f',
-        '-',
-      ],
-      { stdio: ['pipe', 'pipe', 'pipe'] },
-    )
+    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'] })
     let stderr = ''
     let stdout = ''
     child.stdout.on('data', (d) => (stdout += d))

@@ -328,7 +328,8 @@ export function InvoiceDocument({
     formatMoney(typeof amountMinor === 'number' ? amountMinor : 0, currency)
 
   const total = totals.total_minor ?? 0
-  const outstanding = Math.max(total - creditedMinor - paidMinor, 0)
+  const customerCreditApplied = snapshot.customer_credit_applied_minor ?? 0
+  const outstanding = Math.max(total - customerCreditApplied - creditedMinor - paidMinor, 0)
   const subtotal = (totals.subtotal_minor ?? 0) + (totals.extras_minor ?? 0)
   const untaxedCharges = lines.reduce((sum, line) => {
     const hasRecordedTaxComponents = (line.tax_components?.length ?? 0) > 0
@@ -474,6 +475,13 @@ export function InvoiceDocument({
             <Text style={styles.grandLabel}>Total</Text>
             <Text style={styles.grandValue}>{money(total)}</Text>
           </View>
+
+          {customerCreditApplied > 0 ? (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>Customer credit applied</Text>
+              <Text style={styles.totalValue}>{money(-customerCreditApplied)}</Text>
+            </View>
+          ) : null}
 
           {creditedMinor > 0 ? (
             <View style={styles.totalRow}>

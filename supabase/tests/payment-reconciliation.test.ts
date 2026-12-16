@@ -361,20 +361,29 @@ describe('one live invoice per rental', () => {
     expect(row!.document_number).toMatch(/^INV-/)
   })
 
-  it('does not reissue a full standalone concession as new rental charges', async () => {
+  it('carries a full standalone concession into a newly issued invoice once', async () => {
     const { rentalId, invoiceId } = await invoicedRental(4000)
     await db.sql(`select public.rental_credit_note_issue($1, 'Repriced', null, null)`, [invoiceId])
     await addCharge(rentalId, 4000)
 
-    await expect(
-      db.sql(`select document_number from public.rental_invoice_issue($1, null)`, [rentalId]),
-    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession forward safely/i)
+    const [replacement] = await db.sql<{
+      document_number: string
+      total_minor: number
+      customer_credit_applied_minor: number
+    }>(
+      `select document_number,total_minor,customer_credit_applied_minor
+         from public.rental_invoice_issue($1, null)`,
+      [rentalId],
+    )
+    expect(replacement!.document_number).toMatch(/^INV-/)
+    expect(Number(replacement!.total_minor)).toBe(8000)
+    expect(Number(replacement!.customer_credit_applied_minor)).toBe(4000)
     const docs = await db.sql<{ kind: string; status: string }>(
       `select kind, status from public.rental_invoices where rental_id = $1 order by created_at`,
       [rentalId],
     )
-    expect(docs).toHaveLength(2)
-    expect(docs.filter((row) => row.kind === 'invoice' && row.status === 'issued')).toHaveLength(1)
+    expect(docs).toHaveLength(3)
+    expect(docs.filter((row) => row.kind === 'invoice' && row.status === 'issued')).toHaveLength(2)
   })
 
   it('still refuses when the first is only part credited', async () => {

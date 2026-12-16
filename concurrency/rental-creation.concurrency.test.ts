@@ -162,7 +162,11 @@ describe('two returns of one hire, at the same instant', () => {
     await session.asUser(fixture.ownerId)
     const [sql, params] = bookingCall(vehicleId, label, null)
     const [row] = await session.query<{ id: string }>(sql, params)
-    await session.query(`select public.rental_check_out($1, 54500)`, [row!.id])
+    await session.query(
+      `select public.rental_check_out($1, 54500, null, null,
+         (select starts_at from public.rentals where id = $1))`,
+      [row!.id],
+    )
     await session.end()
     return row!.id
   }

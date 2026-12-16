@@ -2,7 +2,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { TestDatabase, checkOutAtAgreedStart, signUp } from './support/harness'
 
 let db: TestDatabase
 let owner: { userId: string; organizationId: string }
@@ -88,13 +88,14 @@ describe('Slice 3–5 assignment-aware lifecycle operations', () => {
     const rentalId = await createRental()
     await enabled(async (session) => {
       await session.sql(`select public.rental_confirm($1)`, [rentalId])
-      await session.sql(
-        `select public.rental_check_out($1::uuid, 10, 80::smallint, 'pickup'::text, '2038-01-01 11:00:00+00'::timestamptz)`,
+      await checkOutAtAgreedStart(session, rentalId, 10, 80, 'pickup')
+      const [schedule] = await session.sql<{ ends_at: string }>(
+        `select ends_at from public.rentals where id = $1`,
         [rentalId],
       )
       await session.sql(
-        `select public.rental_check_in($1::uuid, 12, 70::smallint, 'return'::text, '2038-01-03 11:00:00+00'::timestamptz)`,
-        [rentalId],
+        `select public.rental_check_in($1::uuid, 12, 70::smallint, 'return'::text, $2::timestamptz)`,
+        [rentalId, new Date(Date.parse(schedule!.ends_at) + 60 * 60 * 1000).toISOString()],
       )
       await session.sql(`select public.rental_complete($1)`, [rentalId])
     })

@@ -22,6 +22,7 @@ import {
   type CreateRentalInput,
   type ExtendRentalInput,
   type HandoverInput,
+  type EarlyHandoverPreview,
   type RecordPaymentInput,
   type RentalQuery,
   type CancelRentalInput,
@@ -37,6 +38,8 @@ import {
   createRental,
   deleteRental,
   extendRental,
+  fetchRentalExtensionPreview,
+  fetchEarlyHandoverPreview,
   fetchAvailableVehicleIds,
   fetchConditionPhotos,
   applyDeposit,
@@ -569,6 +572,40 @@ export function useCheckOutRental(rentalId: string) {
   })
 }
 
+export function useEarlyHandoverPreview(input: {
+  rentalId: string
+  at: string | null
+  reprice: boolean
+  odometer: number | null
+  fuelPercent: number | null
+  notes: string | null
+  enabled: boolean
+}) {
+  return useQuery<EarlyHandoverPreview>({
+    queryKey: [
+      'early-handover-preview',
+      input.rentalId,
+      input.at,
+      input.reprice,
+      input.odometer,
+      input.fuelPercent,
+      input.notes,
+    ],
+    queryFn: () =>
+      fetchEarlyHandoverPreview({
+        rentalId: input.rentalId,
+        at: input.at!,
+        reprice: input.reprice,
+        odometer: input.odometer!,
+        fuelPercent: input.fuelPercent,
+        notes: input.notes,
+      }),
+    enabled: input.enabled && Boolean(input.at) && input.odometer !== null && input.odometer >= 0,
+    staleTime: 0,
+    retry: false,
+  })
+}
+
 export function useCheckInRental(rentalId: string) {
   const organization = useOrganization()
   const client = useQueryClient()
@@ -716,6 +753,38 @@ export function useExtendRental(rentalId: string) {
     mutationFn: (input: Omit<ExtendRentalInput, 'rentalId'>) =>
       extendRental({ ...input, rentalId }),
     onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useRentalExtensionPreview(input: {
+  rentalId: string
+  newEndsAt: string | null
+  chargeMinor: number | null
+  description: string
+  enabled: boolean
+}) {
+  return useQuery({
+    queryKey: [
+      'rental-extension-preview',
+      input.rentalId,
+      input.newEndsAt,
+      input.chargeMinor,
+      input.description,
+    ],
+    queryFn: () =>
+      fetchRentalExtensionPreview({
+        rentalId: input.rentalId,
+        newEndsAt: input.newEndsAt!,
+        chargeMinor: input.chargeMinor!,
+        description: input.description,
+      }),
+    enabled:
+      input.enabled &&
+      Boolean(input.newEndsAt) &&
+      input.chargeMinor !== null &&
+      input.chargeMinor >= 0,
+    staleTime: 0,
+    retry: false,
   })
 }
 

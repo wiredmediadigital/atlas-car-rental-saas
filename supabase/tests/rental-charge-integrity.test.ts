@@ -16,7 +16,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, addMember, signUp } from './support/harness'
+import { TestDatabase, addMember, extendWithAuthoritativeQuote, signUp } from './support/harness'
 
 let db: TestDatabase
 
@@ -863,7 +863,7 @@ describe('the authorized pricing paths still work', () => {
     const later = new Date(before!.ends_at.getTime() + 2 * DAY).toISOString()
 
     await db.asUser(staffId, (s) =>
-      s.sql(`select public.rental_extend($1, $2::timestamptz, 10000, null, 2)`, [rental, later]),
+      extendWithAuthoritativeQuote(s, rental, later, 10000, 'Hire extension'),
     )
 
     expect(Number((await totals(rental)).subtotal_minor)).toBe(25_000)
@@ -888,10 +888,7 @@ describe('the authorized pricing paths still work', () => {
     const later = new Date(row!.ends_at.getTime() + DAY).toISOString()
 
     await db.expectRejection(
-      () =>
-        db.asUser(staffId, (s) =>
-          s.sql(`select public.rental_extend($1, $2::timestamptz)`, [rental, later]),
-        ),
+      () => db.asUser(staffId, (s) => extendWithAuthoritativeQuote(s, rental, later)),
       /reservation or an active rental/i,
     )
   })
@@ -986,7 +983,7 @@ describe('the privileged pricing boundary', () => {
     await db.expectRejection(
       () =>
         db.asUser(staffId, (s) =>
-          s.sql(`select public.rental_extend($1, $2::timestamptz, 5000)`, [rental, earlier]),
+          extendWithAuthoritativeQuote(s, rental, earlier, 5000, 'Invalid earlier extension'),
         ),
       /must end after/i,
     )

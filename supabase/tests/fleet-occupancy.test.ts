@@ -13,7 +13,12 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import {
+  TestDatabase,
+  checkOutAtAgreedStart,
+  earlyHandoverWithAuthoritativeQuote,
+  signUp,
+} from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
@@ -60,7 +65,7 @@ function asOwner(query: string, params: unknown[] = []) {
 
 const checkOut = (rentalId: string) => {
   odometer += 100
-  return asOwner(`select public.rental_check_out($1, $2)`, [rentalId, odometer])
+  return db.asUser(ownerId, (session) => checkOutAtAgreedStart(session, rentalId, odometer))
 }
 const checkIn = (rentalId: string) => {
   odometer += 100
@@ -172,7 +177,10 @@ describe('fleet occupancy', () => {
     const s = await scenario(2 * HOUR, 2 * DAY)
     const before = await rentedCount()
 
-    await checkOut(s.rentalId)
+    odometer += 100
+    await db.asUser(ownerId, (session) =>
+      earlyHandoverWithAuthoritativeQuote(session, s.rentalId, odometer),
+    )
 
     const row = await fleet(s.vehicleId)
     expect(row.effective_status).toBe('rented')

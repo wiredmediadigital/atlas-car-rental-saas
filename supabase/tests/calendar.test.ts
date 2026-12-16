@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { isOverdue } from '../../src/features/calendar/schedule'
 
-import { TestDatabase, addMember, signUp } from './support/harness'
+import { TestDatabase, addMember, checkOutAtAgreedStart, signUp } from './support/harness'
 
 let db: TestDatabase
 let organizationId: string
@@ -620,7 +620,7 @@ describe('rescheduling', () => {
     const period = nextPeriod(2)
     const id = await createRental(period)
     await reserve(id)
-    await db.sql(`select public.rental_check_out($1, 20000)`, [id])
+    await checkOutAtAgreedStart(db, id, 20000)
 
     await db.expectRejection(
       () =>
@@ -640,7 +640,7 @@ describe('rescheduling', () => {
     const completed = nextPeriod(1)
     const completedId = await createRental(completed)
     await reserve(completedId)
-    await db.sql(`select public.rental_check_out($1, 21000)`, [completedId])
+    await checkOutAtAgreedStart(db, completedId, 21000)
     await db.sql(`select public.rental_check_in($1, 21100)`, [completedId])
     await db.sql(`select public.rental_complete($1)`, [completedId])
 

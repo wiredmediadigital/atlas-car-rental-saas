@@ -12,6 +12,7 @@ import {
   fetchInvoiceLedger,
   fetchInvoices,
   fetchInvoicePosition,
+  fetchInvoiceReissuePreview,
   fetchInvoiceSummary,
   fetchRentalInvoices,
   issueInvoice,
@@ -38,6 +39,8 @@ export const invoiceKeys = {
     ['organization', organizationId, 'invoices', 'detail', invoiceId] as const,
   position: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'invoices', 'position', rentalId] as const,
+  reissuePreview: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'invoices', 'reissue-preview', rentalId] as const,
   ledger: (organizationId: string, query: Omit<InvoiceLedgerQuery, 'organizationId'>) =>
     ['organization', organizationId, 'invoices', 'ledger', query] as const,
   summary: (organizationId: string) =>
@@ -203,13 +206,27 @@ export function useInvoicePosition(rentalId: string) {
   })
 }
 
+export function useInvoiceReissuePreview(rentalId: string, enabled: boolean) {
+  const organization = useOrganization()
+  return useQuery({
+    queryKey: invoiceKeys.reissuePreview(organization.id, rentalId),
+    queryFn: () => fetchInvoiceReissuePreview(rentalId),
+    enabled: enabled && Boolean(rentalId),
+    staleTime: 0,
+  })
+}
+
 export function useReissueInvoice() {
   const organization = useOrganization()
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { rentalId: string; reason: string; idempotencyKey: string }) =>
-      reissueInvoice(input),
+    mutationFn: (input: {
+      rentalId: string
+      reason: string
+      idempotencyKey: string
+      quoteId: string
+    }) => reissueInvoice(input),
     onSuccess: () => invalidateInvoices(client, organization.id),
   })
 }

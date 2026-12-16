@@ -42,6 +42,20 @@ async function versionsFor(taxIds: string[]): Promise<string[]> {
   return rows.map((row) => row.id)
 }
 
+async function extendWithQuote(
+  session: TestDatabase,
+  rentalId: string,
+  endAt: string,
+  charge: number,
+  description = 'Extension',
+) {
+  const [row] = await session.sql<{ quote: { quote_id: string } }>(
+    `select public.rental_extension_preview($1,$2::timestamptz,$3,$4) quote`,
+    [rentalId, endAt, charge, description],
+  )
+  return session.sql(`select public.rental_extension_confirm($1)`, [row!.quote.quote_id])
+}
+
 async function createProduct(options: {
   name: string
   chargeKind?: string
@@ -513,16 +527,23 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
   }, 120_000)
 
   it('extends accepted protection at its frozen unit price and tax version after catalogue changes', async () => {
+    const [extensionTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1, 'extension_vat', 'VAT', 200000, 'EXT-VAT') as id`,
+        [organizationId],
+      ),
+    )
+    const extensionTaxIds = [extensionTax!.id]
     const [product] = await db.asUser(ownerId, (session) =>
       session.sql<{ id: string }>(
         `select public.optional_product_create(
            $1, 'Vehicle Protection Extension', null, 'insurance', 2500, 'USD',
            'per_day', 'full_duration_protection', $2::uuid[]
          ) as id`,
-        [organizationId, [vatId]],
+        [organizationId, extensionTaxIds],
       ),
     )
-    const originalVersions = await taxVersionIds()
+    const originalVersions = await versionsFor(extensionTaxIds)
     const [created] = await db.asUser(ownerId, (session) =>
       session.sql<{ id: string }>(
         `select (public.rental_create_taxed_with_optional_products($1::jsonb, $2::jsonb)).id`,
@@ -562,7 +583,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     await db.asUser(ownerId, (session) =>
       session.sql(
         `select public.organization_tax_update($1, 'VAT revised', 250000, 'VAT-OPT-NEW')`,
-        [vatId],
+        [extensionTax!.id],
       ),
     )
     await db.asUser(ownerId, (session) =>
@@ -571,19 +592,15 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
            $1, 'Vehicle Protection Extension', null, 'insurance', 3500,
            'USD', 'per_day', 'full_duration_protection', $2::uuid[]
          )`,
-        [product!.id, [vatId]],
+        [product!.id, extensionTaxIds],
       ),
     )
 
     await db.asUser(ownerId, async (session) => {
-      await session.sql(`select public.rental_extend($1, '2039-02-06 09:00+00', 20000, null, 2)`, [
-        created!.id,
-      ])
+      await extendWithQuote(session, created!.id, '2039-02-06 09:00+00', 20000)
     })
     await db.asUser(ownerId, (session) =>
-      session.sql(`select public.rental_extend($1, '2039-02-07 09:00+00', 10000, null, 1)`, [
-        created!.id,
-      ]),
+      extendWithQuote(session, created!.id, '2039-02-07 09:00+00', 10000),
     )
 
     const lines = await db.sql<{
@@ -895,9 +912,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
 
     await db.asUser(ownerId, async (session) => {
       await session.sql(`select public.rental_confirm($1)`, [rentalId])
-      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
-        rentalId,
-      ])
+      await extendWithQuote(session, rentalId, '2040-01-06T09:00:00Z', 20000)
     })
     const rows = await db.sql<{
       product_name: string
@@ -940,12 +955,8 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     })
     await db.asUser(ownerId, async (session) => {
       await session.sql(`select public.rental_confirm($1)`, [rentalId])
-      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
-        rentalId,
-      ])
-      await session.sql(`select public.rental_extend($1, '2040-01-07T09:00:00Z', 10000, null, 1)`, [
-        rentalId,
-      ])
+      await extendWithQuote(session, rentalId, '2040-01-06T09:00:00Z', 20000)
+      await extendWithQuote(session, rentalId, '2040-01-07T09:00:00Z', 10000)
     })
     const lines = await db.sql<{ amount_minor: number; tax_minor: number; version_id: string }>(
       `select l.amount_minor, sum(s.tax_minor)::int as tax_minor,
@@ -1018,9 +1029,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
       await session.sql(`select public.rental_confirm($1)`, [protectedRental])
       await session.sql(`select public.optional_product_archive($1)`, [protection])
       await session.sql(`select public.organization_tax_archive($1)`, [retainedTax!.id])
-      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
-        protectedRental,
-      ])
+      await extendWithQuote(session, protectedRental, '2040-01-06T09:00:00Z', 20000)
     })
     const [extension] = await db.sql<{
       amount_minor: number
@@ -1131,9 +1140,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     const declinedRental = await createRental()
     await db.asUser(ownerId, async (session) => {
       await session.sql(`select public.rental_confirm($1)`, [declinedRental])
-      await session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
-        declinedRental,
-      ])
+      await extendWithQuote(session, declinedRental, '2040-01-06T09:00:00Z', 20000)
     })
     const [insuranceCount] = await db.sql<{ count: number }>(
       `select count(*)::int as count from public.rental_line_items where rental_id = $1 and kind = 'insurance'`,
@@ -1251,11 +1258,13 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     )
     await db.expectRejection(
       () =>
-        db.asUser(ownerId, (session) =>
-          session.sql(`select public.rental_extend($1, '2040-01-06T09:00:00Z', 20000, null, 2)`, [
-            legacyInsuranceRental,
-          ]),
-        ),
+        db.asUser(ownerId, async (session) => {
+          const [quote] = await session.sql<{ result: { quote_id: string } }>(
+            `select public.rental_extension_preview($1,'2040-01-06T09:00:00Z',20000,'Extension') result`,
+            [legacyInsuranceRental],
+          )
+          return session.sql(`select public.rental_extension_confirm($1)`, [quote!.result.quote_id])
+        }),
       /no frozen duration and tax attribution/i,
     )
     const [legacyAfter] = await db.sql<{ ends_at: string; extension_count: number }>(
@@ -1314,6 +1323,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
       basis: 'per_day',
       taxes: [vatId],
     })
+
     const rentalId = await createRental({
       startsAt: '2040-01-01T09:00:00Z',
       endsAt: '2040-01-06T09:00:00Z',
@@ -1377,6 +1387,77 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
       [rentalId, protection],
     )
     expect(protectionCharge).toEqual([{ amount_minor: 12500, reversals: 0 }])
+  }, 120_000)
+
+  it('recalculates frozen per-day products during an explicitly quoted early handover', async () => {
+    const [earlyTax] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.organization_tax_create($1,'early_vat','VAT',200000,null) id`,
+        [organizationId],
+      ),
+    )
+    const product = await createProduct({
+      name: 'Early GPS',
+      price: 1000,
+      basis: 'per_day',
+      taxes: [earlyTax!.id],
+    })
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const endsAt = new Date(startsAt.getTime() + 3 * 24 * 60 * 60 * 1000)
+    const rentalId = await createRental({
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      billableDays: 3,
+      products: [{ productId: product, price: 1000, taxes: [earlyTax!.id] }],
+    })
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [rentalId]),
+    )
+    const handoverAt = new Date(Date.now() - 60_000).toISOString()
+    const [quote] = await db.asUser(ownerId, (session) =>
+      session.sql<{
+        preview: {
+          quote_id: string
+          original_billable_days: number
+          revised_billable_days: number
+          protection_accepted: boolean
+        }
+      }>(
+        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false) preview`,
+        [rentalId, handoverAt],
+      ),
+    )
+    expect(quote!.preview.original_billable_days).toBe(3)
+    expect(quote!.preview.revised_billable_days).toBeGreaterThanOrEqual(3)
+    const [unchanged] = await db.sql<{ status: string; starts_at: string }>(
+      `select status,starts_at from public.rentals where id=$1`,
+      [rentalId],
+    )
+    expect(unchanged!.status).toBe('reserved')
+    expect(new Date(unchanged!.starts_at).toISOString()).toBe(startsAt.toISOString())
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_early_handover_confirm($1)`, [quote!.preview.quote_id]),
+    )
+    const [activeLine] = await db.sql<{
+      amount_minor: number
+      tax_minor: number
+      reversals: number
+    }>(
+      `select l.amount_minor,(select sum(t.tax_minor)::int from public.rental_line_item_tax_snapshots t where t.rental_line_item_id=l.id) tax_minor,
+        (select count(*)::int from public.rental_line_items rev where rev.reverses_line_item_id=l.id) reversals
+       from public.rental_line_items l join public.rental_line_item_optional_products f on f.line_item_id=l.id
+       where f.rental_id=$1 and not f.is_extension and not exists(select 1 from public.rental_line_items rev where rev.reverses_line_item_id=l.id)
+       order by f.created_at desc limit 1`,
+      [rentalId],
+    )
+    const [final] = await db.sql<{ status: string; starts_at: string; billable_days: number }>(
+      `select status,starts_at,billable_days from public.rentals where id=$1`,
+      [rentalId],
+    )
+    expect(final!.status).toBe('active')
+    expect(new Date(final!.starts_at).toISOString()).toBe(handoverAt)
+    expect(activeLine!.amount_minor).toBe(final!.billable_days * 1000)
+    expect(activeLine!.tax_minor).toBe(final!.billable_days * 200)
   }, 120_000)
 
   it('reprices pre-service per-day products through exact reversals and frozen facts after rescheduling', async () => {
@@ -1611,11 +1692,22 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
       tax_minor: -600,
     })
     expect(audit!.reason).toContain('wrong_quantity')
+    const replacementPreview = await db.asUser(managerId, async (session) => {
+      const [row] = await session.sql<{ preview: { quote_id: string } }>(
+        `select public.rental_invoice_reissue_preview($1) as preview`,
+        [rentalId],
+      )
+      return row!.preview
+    })
     const [replacement] = await db.asUser(managerId, (session) =>
       session.sql<{ id: string; total_minor: number }>(
         `select id, total_minor::int as total_minor
-           from public.rental_invoice_reissue($1, 'Replace after approved Optional Product billing correction', gen_random_uuid())`,
-        [rentalId],
+           from public.rental_invoice_reissue_confirm($1, $2, gen_random_uuid(), $3)`,
+        [
+          rentalId,
+          'Replace after approved Optional Product billing correction',
+          replacementPreview.quote_id,
+        ],
       ),
     )
     const [originalInvoice] = await db.sql<{ status: string; total_minor: number }>(

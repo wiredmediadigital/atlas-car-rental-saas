@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-16 MP026-DR-D R3 targeted settlement intent, adjusted customer obligation, explicit replacement safety, product lifecycle labels and fail-safe reversal controls.",
+  "_recordedFor": "integration/master-roadmap, 2026-12-16 MP026-DR-D R4 concession-preserving invoice replacement, server-bound early-handover and extension quotes, and focused financial/lifecycle regression coverage.",
   "files": 274,
-  "tests": 5596,
+  "tests": 5603,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

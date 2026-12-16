@@ -7,13 +7,20 @@ import {
   DialogContent,
   Field,
   Input,
+  Select,
   Textarea,
   useToast,
 } from '@/components/ui'
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/datetime/timezone'
+import { formatMoney } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
-import { useCheckInRental, useCheckOutRental, useDistanceReconciliation } from '../queries'
+import {
+  useCheckInRental,
+  useCheckOutRental,
+  useDistanceReconciliation,
+  useEarlyHandoverPreview,
+} from '../queries'
 import { handoverSchema } from '../schemas'
 
 import { ReturnReconciliation } from './ReturnReconciliation'
@@ -29,6 +36,8 @@ export interface HandoverDialogProps {
   currentOdometer: number | null
   /** For the money the return settles. The agency's, not the browser's. */
   locale: string
+  currency: string
+  startsAt: string
 }
 
 /**
@@ -50,6 +59,8 @@ export function HandoverDialog({
   distanceUnit,
   currentOdometer,
   locale,
+  currency,
+  startsAt,
 }: HandoverDialogProps) {
   const toast = useToast()
   const checkOut = useCheckOutRental(rentalId)
@@ -61,6 +72,12 @@ export function HandoverDialog({
   const [notes, setNotes] = useState('')
   const [at, setAt] = useState(() => toDateTimeLocalValue(new Date(), timeZone))
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [repriceEarlyHandover, setRepriceEarlyHandover] = useState<boolean | null>(null)
+
+  const changeOpen = (nextOpen: boolean) => {
+    if (!nextOpen) setRepriceEarlyHandover(null)
+    onOpenChange(nextOpen)
+  }
 
   /*
    * The financial consequence of the reading as it is typed.
@@ -76,6 +93,21 @@ export function HandoverDialog({
     phase === 'return' ? rentalId : undefined,
     proposedOdometer,
   )
+  const handoverInstant = phase === 'pickup' ? fromDateTimeLocalValue(at, timeZone) : null
+  const isEarlyHandover = Boolean(
+    handoverInstant && handoverInstant.getTime() < Date.parse(startsAt),
+  )
+  const odometerNumber = /^\d+$/.test(odometer.trim()) ? Number(odometer.trim()) : null
+  const fuelNumber = /^\d+$/.test(fuelPercent.trim()) ? Number(fuelPercent.trim()) : null
+  const earlyPreview = useEarlyHandoverPreview({
+    rentalId,
+    at: isEarlyHandover && handoverInstant ? handoverInstant.toISOString() : null,
+    reprice: repriceEarlyHandover ?? false,
+    odometer: odometerNumber,
+    fuelPercent: fuelNumber,
+    notes: notes || null,
+    enabled: open && isEarlyHandover && repriceEarlyHandover !== null,
+  })
 
   const submit = async () => {
     const parsed = handoverSchema.safeParse({ odometer, fuelPercent, notes, at })
@@ -97,11 +129,23 @@ export function HandoverDialog({
     }
 
     try {
+      let quoteId: string | undefined
+      if (phase === 'pickup' && instant.getTime() < Date.parse(startsAt)) {
+        const preview = earlyPreview.data ?? (await earlyPreview.refetch()).data
+        if (!preview?.quote_id) {
+          setErrors({
+            at: 'The early-handover amendment could not be confirmed. Review the schedule and pricing preview.',
+          })
+          return
+        }
+        quoteId = preview.quote_id
+      }
       await mutation.mutateAsync({
         odometer: parsed.data.odometer,
         fuelPercent: parsed.data.fuelPercent,
         notes: parsed.data.notes,
         at: instant.toISOString(),
+        ...(quoteId ? { quoteId } : {}),
       })
       toast.success(
         phase === 'pickup' ? 'Vehicle handed over' : 'Return recorded',
@@ -109,14 +153,14 @@ export function HandoverDialog({
           ? 'The contract is now out with the customer.'
           : 'Add any final charges, then complete the rental.',
       )
-      onOpenChange(false)
+      changeOpen(false)
     } catch (error) {
       toast.error('Could not save this', toErrorMessage(error))
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         title={phase === 'pickup' ? 'Check the vehicle out' : 'Record the return'}
         description={
@@ -127,14 +171,19 @@ export function HandoverDialog({
         size="md"
         footer={
           <>
-            <Button
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-              disabled={mutation.isPending}
-            >
+            <Button variant="ghost" onClick={() => changeOpen(false)} disabled={mutation.isPending}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={() => void submit()} isLoading={mutation.isPending}>
+            <Button
+              variant="primary"
+              onClick={() => void submit()}
+              isLoading={mutation.isPending}
+              disabled={
+                phase === 'pickup' &&
+                isEarlyHandover &&
+                (repriceEarlyHandover === null || !earlyPreview.data?.quote_id)
+              }
+            >
               {phase === 'pickup' ? 'Hand over' : 'Record return'}
             </Button>
           </>
@@ -204,6 +253,89 @@ export function HandoverDialog({
               Saving updates the vehicle's own odometer, so the fleet stays accurate without a
               second step.
             </Alert>
+          ) : null}
+          {phase === 'pickup' && isEarlyHandover ? (
+            <>
+              <Alert tone="caution" title="This changes the agreed rental schedule">
+                Scheduled collection: {new Date(startsAt).toLocaleString(locale, { timeZone })}. The
+                earlier handover will become the rental start and recalculate applicable per-day
+                products.
+              </Alert>
+              <Field label="Agreed hire price" required>
+                <Select
+                  value={
+                    repriceEarlyHandover === null ? '' : repriceEarlyHandover ? 'reprice' : 'keep'
+                  }
+                  onChange={(event) => setRepriceEarlyHandover(event.target.value === 'reprice')}
+                  placeholder="Choose how to price the changed schedule"
+                  options={[
+                    { value: 'keep', label: 'Keep the agreed hire price' },
+                    { value: 'reprice', label: 'Reprice the base hire' },
+                  ]}
+                />
+              </Field>
+              {earlyPreview.isError ? (
+                <Alert tone="critical" title="Amendment preview unavailable">
+                  {toErrorMessage(earlyPreview.error)}
+                </Alert>
+              ) : null}
+              {earlyPreview.data ? (
+                <section
+                  className="rounded-md border border-border p-3"
+                  aria-label="Early handover financial preview"
+                >
+                  <h3 className="text-sm font-semibold">Revised schedule and total</h3>
+                  <p className="mt-1 text-sm">
+                    {earlyPreview.data.original_billable_days} to{' '}
+                    {earlyPreview.data.revised_billable_days} billable days
+                  </p>
+                  <p className="mt-1 text-sm">
+                    Protection:{' '}
+                    {earlyPreview.data.protection_accepted
+                      ? 'accepted for the full revised rental duration'
+                      : 'declined'}
+                  </p>
+                  {(earlyPreview.data.optional_products ?? []).map((product) => (
+                    <div className="mt-2 space-y-1 text-sm" key={product.line_id}>
+                      <div className="flex justify-between gap-3">
+                        <span>
+                          {product.description} ({product.pricing_basis.replace('_', ' ')})
+                        </span>
+                        <span>{formatMoney(product.amount_minor, currency, { locale })}</span>
+                      </div>
+                      <p className="text-ink-subtle">
+                        {product.pricing_basis === 'per_day'
+                          ? `${product.billable_days} days × ${formatMoney(product.unit_price_minor, currency, { locale })}`
+                          : product.pricing_basis === 'per_unit'
+                            ? `${product.quantity} units × ${formatMoney(product.unit_price_minor, currency, { locale })}`
+                            : `Once per rental at ${formatMoney(product.unit_price_minor, currency, { locale })}`}
+                      </p>
+                      {product.taxes.map((tax) => (
+                        <p
+                          className="flex justify-between gap-3 text-ink-subtle"
+                          key={`${product.line_id}-${tax.display_name}`}
+                        >
+                          <span>{tax.display_name}</span>
+                          <span>{formatMoney(tax.tax_minor, currency, { locale })}</span>
+                        </p>
+                      ))}
+                    </div>
+                  ))}
+                  <div className="mt-2 flex justify-between gap-3 text-sm">
+                    <span>Previous rental total</span>
+                    <span>
+                      {formatMoney(earlyPreview.data.original_total_minor, currency, { locale })}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3 text-sm font-semibold">
+                    <span>Revised rental total</span>
+                    <span>
+                      {formatMoney(earlyPreview.data.revised_total_minor, currency, { locale })}
+                    </span>
+                  </div>
+                </section>
+              ) : null}
+            </>
           ) : null}
         </div>
       </DialogContent>

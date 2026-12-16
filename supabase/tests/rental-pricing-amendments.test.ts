@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, addMember, signUp } from './support/harness'
+import { TestDatabase, addMember, extendWithAuthoritativeQuote, signUp } from './support/harness'
 
 let db: TestDatabase
 
@@ -145,13 +145,7 @@ const repriceAs = (userId: string, rentalId: string) =>
 
 const extendAs = (userId: string, rentalId: string, endsAt: string, charge = 0, reason?: string) =>
   db.asUser(userId, (session) =>
-    session.sql(`select public.rental_extend($1, $2::timestamptz, $3, $4, $5)`, [
-      rentalId,
-      endsAt,
-      charge,
-      reason ?? null,
-      2,
-    ]),
+    extendWithAuthoritativeQuote(session, rentalId, endsAt, charge, reason ?? 'Extension'),
   )
 
 async function endsAtOf(rentalId: string): Promise<string> {

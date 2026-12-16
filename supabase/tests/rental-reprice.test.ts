@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { TestDatabase, extendWithAuthoritativeQuote, signUp } from './support/harness'
 
 let db: TestDatabase
 let organizationId: string
@@ -314,13 +314,13 @@ describe('extending a hire', () => {
     )
     const newEnd = new Date(new Date(row!.ends_at).getTime() + days * 86_400_000).toISOString()
     await db.asUser(ownerId, (session) =>
-      session.sql(`select public.rental_extend($1, $2, $3, $4, $5)`, [
+      extendWithAuthoritativeQuote(
+        session,
         rentalId,
         newEnd,
         chargeMinor,
         `Extension — ${days} day`,
-        days,
-      ]),
+      ),
     )
   }
 
@@ -392,9 +392,7 @@ describe('extending a hire', () => {
       [rentalId],
     )
     const newEnd = new Date(new Date(row!.ends_at).getTime() + 2 * 86_400_000).toISOString()
-    await db.asUser(ownerId, (session) =>
-      session.sql(`select public.rental_extend($1, $2, 0)`, [rentalId, newEnd]),
-    )
+    await db.asUser(ownerId, (session) => extendWithAuthoritativeQuote(session, rentalId, newEnd))
     expect((await rental()).billable_days).toBe(5)
   })
 })

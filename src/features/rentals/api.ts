@@ -872,18 +872,67 @@ export interface HandoverInput {
   readonly fuelPercent: number | null
   readonly notes: string | null
   readonly at: string
+  readonly quoteId?: string
 }
 
 export async function checkOutRental(input: HandoverInput): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_check_out', {
+  const request = input.quoteId
+    ? getSupabaseClient().rpc('rental_early_handover_confirm', { p_quote_id: input.quoteId })
+    : getSupabaseClient().rpc('rental_check_out', {
+        p_rental_id: input.rentalId,
+        p_odometer: input.odometer,
+        p_fuel_percent: input.fuelPercent,
+        p_notes: input.notes,
+        p_picked_up_at: input.at,
+      })
+  const { data, error } = await request
+  if (error) throw toAppError(error)
+  return firstRow(data)
+}
+
+export interface EarlyHandoverPreview {
+  readonly quote_id: string
+  readonly scheduled_start: string
+  readonly scheduled_end: string
+  readonly actual_handover_at: string
+  readonly original_billable_days: number
+  readonly revised_billable_days: number
+  readonly original_total_minor: number
+  readonly revised_total_minor: number
+  readonly financial_change_minor: number
+  readonly currency: string
+  readonly protection_accepted: boolean
+  readonly optional_products: readonly {
+    line_id: string
+    description: string
+    amount_minor: number
+    pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
+    unit_price_minor: number
+    quantity: number
+    billable_days: number
+    taxes: readonly { display_name: string; taxable_base_minor: number; tax_minor: number }[]
+  }[]
+}
+
+export async function fetchEarlyHandoverPreview(input: {
+  rentalId: string
+  at: string
+  reprice: boolean
+  odometer: number
+  fuelPercent: number | null
+  notes: string | null
+}): Promise<EarlyHandoverPreview> {
+  const { data, error } = await getSupabaseClient().rpc('rental_early_handover_preview', {
     p_rental_id: input.rentalId,
+    p_handover_at: input.at,
+    p_reprice: input.reprice,
     p_odometer: input.odometer,
     p_fuel_percent: input.fuelPercent,
     p_notes: input.notes,
-    p_picked_up_at: input.at,
+    p_issue_agreement: false,
   })
   if (error) throw toAppError(error)
-  return firstRow(data)
+  return data as unknown as EarlyHandoverPreview
 }
 
 export async function checkInRental(input: HandoverInput): Promise<Rental> {
@@ -971,18 +1020,63 @@ export interface ExtendRentalInput {
   readonly chargeMinor: number
   readonly description: string | null
   readonly additionalDays: number
+  readonly quoteId: string
 }
 
 export async function extendRental(input: ExtendRentalInput): Promise<Rental> {
-  const { data, error } = await getSupabaseClient().rpc('rental_extend', {
-    p_rental_id: input.rentalId,
-    p_new_ends_at: input.newEndsAt,
-    p_charge_minor: input.chargeMinor,
-    p_charge_description: input.description,
-    p_additional_days: input.additionalDays,
+  const { data, error } = await getSupabaseClient().rpc('rental_extension_confirm', {
+    p_quote_id: input.quoteId,
   })
   if (error) throw toAppError(error)
   return firstRow(data)
+}
+
+export interface RentalExtensionPreview {
+  readonly quote_id: string
+  readonly current_starts_at: string
+  readonly current_ends_at: string
+  readonly proposed_ends_at: string
+  readonly additional_billable_days: number
+  readonly current_total_minor: number
+  readonly revised_total_minor: number
+  readonly additional_hire_minor: number
+  readonly additional_gross_minor: number
+  readonly additional_products: readonly {
+    readonly line_id: string
+    readonly description: string
+    readonly amount_minor: number
+    readonly pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
+    readonly unit_price_minor: number
+    readonly quantity: number
+    readonly billable_days: number
+    readonly taxes: readonly {
+      readonly display_name: string
+      readonly taxable_base_minor: number
+      readonly tax_minor: number
+    }[]
+  }[]
+  readonly currency: string
+  readonly additional_tax_facts: {
+    readonly total_tax_minor?: number
+    readonly components?: readonly {
+      readonly display_name: string
+      readonly tax_minor: number
+      readonly rate_ppm: number
+    }[]
+  }
+}
+
+export async function fetchRentalExtensionPreview(
+  input: Omit<ExtendRentalInput, 'rentalId' | 'quoteId' | 'additionalDays'> & { rentalId: string },
+): Promise<RentalExtensionPreview> {
+  const { data, error } = await getSupabaseClient().rpc('rental_extension_preview', {
+    p_rental_id: input.rentalId,
+    p_new_ends_at: input.newEndsAt,
+    p_charge_minor: input.chargeMinor,
+    p_description: input.description ?? 'Extension',
+  })
+  if (error) throw toAppError(error)
+  return data as unknown as RentalExtensionPreview
 }
 
 export async function substituteVehicle(rentalId: string, vehicleId: string): Promise<Rental> {

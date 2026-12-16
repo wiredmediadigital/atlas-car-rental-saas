@@ -102,10 +102,14 @@ describe('MP-026 credit and Void concurrency', () => {
         [historical!.id],
       ),
     ).rejects.toThrow(/original frozen tax components/i)
+    const [replacementPreview] = await owner.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
     await expect(
       owner.query(
-        `select id from public.rental_invoice_reissue($1::uuid, 'Unsupported historical replacement', gen_random_uuid())`,
-        [rentalId],
+        `select id from public.rental_invoice_reissue_confirm($1::uuid,'Unsupported historical replacement',gen_random_uuid(),$2::uuid)`,
+        [rentalId, replacementPreview!.preview.quote_id],
       ),
     ).rejects.toThrow(/original frozen tax components/i)
     await owner.end()
@@ -233,5 +237,94 @@ describe('MP-026 credit and Void concurrency', () => {
     await a.end()
     await b.end()
     await watcher.end()
+  })
+
+  it('consumes one invoice replacement preview once across concurrent sessions', async () => {
+    const { rentalId, invoiceId } = await invoicedRental('25', 10_000)
+    await addCharge(setup, fixture.organizationId, rentalId, 2_000)
+    const previewSession = await world.open()
+    await previewSession.asUser(fixture.ownerId)
+    const [preview] = await previewSession.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
+    await previewSession.end()
+    const a = await world.open()
+    const b = await world.open()
+    await a.asUser(fixture.ownerId)
+    await b.asUser(fixture.ownerId)
+    const results = await Promise.allSettled([
+      a.query(
+        `select id from public.rental_invoice_reissue_confirm($1::uuid,'R4 amendment',gen_random_uuid(),$2::uuid)`,
+        [rentalId, preview!.preview.quote_id],
+      ),
+      b.query(
+        `select id from public.rental_invoice_reissue_confirm($1::uuid,'R4 amendment',gen_random_uuid(),$2::uuid)`,
+        [rentalId, preview!.preview.quote_id],
+      ),
+    ])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    const [docs] = await setup.query<{ invoices: number; credits: number; live: number }>(
+      `select count(*) filter(where kind='invoice')::int invoices,
+              count(*) filter(where kind='credit_note')::int credits,
+              count(*) filter(where kind='invoice' and status='issued' and not exists(select 1 from public.rental_invoices c where c.credits_invoice_id=rental_invoices.id and c.status='issued'))::int live
+         from public.rental_invoices where rental_id=$1`,
+      [rentalId],
+    )
+    expect(docs).toEqual({ invoices: 2, credits: 1, live: 1 })
+    const [old] = await setup.query<{ id: string; status: string }>(
+      `select id,status from public.rental_invoices where id=$1`,
+      [invoiceId],
+    )
+    expect(old).toEqual({ id: invoiceId, status: 'issued' })
+    await a.end()
+    await b.end()
+  })
+
+  it('commits one frozen extension quote across concurrent submissions', async () => {
+    const rentalId = await addRental(setup, fixture, '26')
+    await addCharge(setup, fixture.organizationId, rentalId, 15_000)
+    const [period] = await setup.query<{ ends_at: string }>(
+      `select ends_at::text from public.rentals where id=$1`,
+      [rentalId],
+    )
+    const proposedEnd = new Date(Date.parse(period!.ends_at) + 24 * 60 * 60 * 1000).toISOString()
+    const quoteSession = await world.open()
+    await quoteSession.asUser(fixture.ownerId)
+    const [quote] = await quoteSession.query<{
+      preview: { quote_id: string; revised_total_minor: number }
+    }>(`select public.rental_extension_preview($1::uuid,$2::timestamptz,5000,'R4 quote') preview`, [
+      rentalId,
+      proposedEnd,
+    ])
+    expect(quote!.preview.revised_total_minor).toBe(20_000)
+    await quoteSession.end()
+    const a = await world.open()
+    const b = await world.open()
+    await a.asUser(fixture.ownerId)
+    await b.asUser(fixture.ownerId)
+    const results = await Promise.allSettled([
+      a.query(`select (r).id from (select public.rental_extension_confirm($1::uuid) r) x`, [
+        quote!.preview.quote_id,
+      ]),
+      b.query(`select (r).id from (select public.rental_extension_confirm($1::uuid) r) x`, [
+        quote!.preview.quote_id,
+      ]),
+    ])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    const [after] = await setup.query<{
+      extension_count: number
+      total_minor: number
+      ends_at: string
+    }>(`select extension_count,total_minor::int,ends_at::text from public.rentals where id=$1`, [
+      rentalId,
+    ])
+    expect(after!.extension_count).toBe(1)
+    expect(after!.total_minor).toBe(20_000)
+    expect(new Date(after!.ends_at).toISOString()).toBe(proposedEnd)
+    await a.end()
+    await b.end()
   })
 })

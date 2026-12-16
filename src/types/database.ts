@@ -3835,6 +3835,48 @@ export interface Database {
         Args: { p_rental_id: string; p_reason: string; p_idempotency_key: string | null }
         Returns: RentalInvoiceRow
       }
+      rental_invoice_reissue_preview: {
+        Args: { p_rental_id: string }
+        Returns: Json
+      }
+      rental_invoice_reissue_confirm: {
+        Args: {
+          p_rental_id: string
+          p_reason: string
+          p_idempotency_key: string | null
+          p_quote_id: string
+        }
+        Returns: RentalInvoiceRow
+      }
+      rental_extension_preview: {
+        Args: {
+          p_rental_id: string
+          p_new_ends_at: string
+          p_charge_minor: number
+          p_description: string
+        }
+        Returns: Json
+      }
+      rental_extension_confirm: {
+        Args: { p_quote_id: string }
+        Returns: RentalRow
+      }
+      rental_early_handover_preview: {
+        Args: {
+          p_rental_id: string
+          p_handover_at: string
+          p_reprice: boolean
+          p_odometer: number
+          p_fuel_percent?: number | null
+          p_notes?: string | null
+          p_issue_agreement?: boolean
+        }
+        Returns: Json
+      }
+      rental_early_handover_confirm: {
+        Args: { p_quote_id: string }
+        Returns: RentalRow
+      }
       assignment_feature_eligibility: {
         Args: { p_organization_id: string }
         Returns: AssignmentFeatureEligibilityRow[]

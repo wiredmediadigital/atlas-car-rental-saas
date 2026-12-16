@@ -140,6 +140,23 @@ describe('an issued invoice renders', () => {
 })
 
 describe('what the document must not get wrong', () => {
+  it('shows a carried customer concession separately from gross tax and payments', async () => {
+    const pdf = await renderToBuffer(
+      await invoiceElement({
+        snapshot: snapshot({ customer_credit_applied_minor: 1200 }),
+        documentNumber: 'INV-R4-00001',
+        issuedAt: '2041-02-02T10:00:00.000Z',
+        paidMinor: 34200,
+      }),
+    )
+    const text = compact(extractText(pdf))
+    expect(text).toContain('Customercreditapplied')
+    expect(text).toContain('12.00')
+    expect(text).toContain('Amountdue')
+    expect(text).toContain('0.00')
+    expect(text).toContain('342.00')
+  }, 60_000)
+
   it('says a deposit is held separately rather than counting it as paid', async () => {
     const pdf = await renderToBuffer(
       await invoiceElement({
