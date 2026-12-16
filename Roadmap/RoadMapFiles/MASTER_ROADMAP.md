@@ -1,5 +1,7 @@
 # Master roadmap
 
+**Current release status (2026-12-15):** MP-026 International Taxation remains COMPLETE / STAGING DEPLOYED / OWNER UAT ACCEPTED. MP026-DR-D Phase 1 R1 is **DEPLOYED TO STAGING — OWNER UAT PENDING** on source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; both authorized migrations are applied with 200/200 parity. Data API is restored ON; signup and anonymous sign-ins remain OFF. Prior DR-D pre-release blocked statements below are historical and superseded by the final verification entry. Production NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
 ## 2026-12-06 — MP-026 invoice lifecycle remediation
 
 MP-026 is implemented on the integration branch and migration
@@ -636,3 +638,11 @@ Owner confirmation clears recovery-operator, Hostinger-control and competing-rel
 The owner’s final isolation clearance supersedes the preceding blocked preflight. Exactly the two approved migrations (`20261214100000_mp026_dr_d_optional_products.sql`, then `20261215100000_mp026_dr_d_phase1_certification_fixes.sql`) are applied; migration history reconciles at 200 through `20261215100000`, with zero pending/divergent versions. Certified source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` is the non-force-pushed `origin/staging` SHA. Hosted checks observed fresh HTTP 200 entry and feature/document assets, approved staging project reference, and noindex/nofollow/noarchive protection. See the DR-D implementation report for asset comparison qualifications, recovery evidence and isolation details.
 
 The approved temporary Storage policies were removed and verified absent, with unrelated policies unchanged. Data API remains OFF pending owner restoration to ON; signup and anonymous sign-ins remain OFF. The 400-second-plus request drain observed no active database transactions or queries; invocation logs were unavailable, and the documented owner/source safeguards define the observation boundary. **MP026-DR-D Phase 1 R1 — STAGING DEPLOYED — DATA API RESTORATION PENDING; OWNER UAT PENDING.** Formal closure requires restored API verification and authenticated owner acceptance, including actual product-specific invoice and agreement PDFs. Production remains NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A and other packages remain unauthorized.
+
+## 2026-12-15 — DR-D R1 final operational verification
+
+The owner restored Enable Data API to ON. A valid-key read-only REST request reaches PostgreSQL and returns the expected anonymous `42501` privilege denial, confirming API availability while anonymous table access remains restricted. Signup is independently reflected as disabled by the Auth settings endpoint; anonymous sign-ins remain OFF by owner confirmation. Authenticated application access could not be verified because no authorized browser session or user credential is available.
+
+Read-only Storage version and bucket-list requests return HTTP 200; all three temporary release policies are absent, Storage RLS remains enabled, and original policy counts are unchanged. No object was created. The staging webhook ledger has zero unprocessed and zero failed rows (8 records total; last recorded December 8). External Stripe delivery queues and function invocation logs are not available; no payment or webhook test was run. Migration parity remains 200/200, zero pending/divergent, latest `20261215100000`; `origin/staging` remains the exact certified source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`.
+
+**MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** This supersedes the preceding Data API restoration-pending entry. Product-specific authenticated application and PDF acceptance remain. See the DR-D report for the concise owner checklist and $485.00 / $642.73 fixture. MP-026 taxation remains accepted; production NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A deferred.

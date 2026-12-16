@@ -1,5 +1,7 @@
 # Feature tracker
 
+**Current MP026-DR-D status (2026-12-15): DEPLOYED TO STAGING — OWNER UAT PENDING.** Certified source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; 200 applied migrations, zero pending/divergent; Data API restored ON. Signup and anonymous sign-ins remain OFF. Earlier blocked/pending rows are historical and superseded by the final post-restoration verification below. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
 | Feature | Status | Evidence |
 |---|---|---|
 | Maintenance Management | Corrective integration implemented; migrations applied; live entrypoint published and authenticated acceptance pending | `977e32e`, `20261125120000_maintenance_fleet_status_integration.sql` |
@@ -423,3 +425,9 @@ Owner recovery, Hostinger and no-competing-release confirmations accepted. Live 
 ## 2026-12-15 — DR-D Phase 1 R1 staging execution
 
 This record supersedes the preceding blocked status. Migrations `20261214100000_mp026_dr_d_optional_products.sql` and `20261215100000_mp026_dr_d_phase1_certification_fixes.sql` applied in order; 200 versions reconcile through `20261215100000`, zero pending/divergent. Exact certified source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` is current on `origin/staging`. Hostinger served fresh entry and DR-D feature/document chunks with HTTP 200 and the approved staging project reference; see the implementation report for exact asset checks and non-equivalence qualifications. Temporary Storage policies were removed after verification; RLS and unrelated policies remain intact. **Status: STAGING DEPLOYED — DATA API RESTORATION PENDING — OWNER UAT PENDING.** Owner action: restore Enable Data API to ON for staging; leave signup and anonymous sign-in OFF. Product-specific invoice/agreement PDF and authenticated owner UAT remain required before DR-D closure. Production unauthorized; Marketing ON HOLD; WP8 GATED.
+
+## 2026-12-15 — DR-D R1 final post-restoration verification
+
+Owner restored Enable Data API to ON. A valid-key read-only REST request reaches PostgreSQL with the expected anonymous `42501` table-privilege denial. Auth settings report signup disabled; anonymous sign-in remains OFF by owner confirmation. No authorized authenticated browser session was available. Storage read-only version and bucket-list endpoints return HTTP 200; the three temporary restrictions are absent and unrelated policy counts remain intact. No object was created. The webhook ledger shows 8 rows, zero failed/unprocessed; external Stripe queue and invocation logs are unavailable and no test events were sent.
+
+Migration parity is 200 applied, zero pending/divergent through `20261215100000`. `origin/staging` remains `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. **Current: MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** This supersedes all earlier pre-release and Data API-pending statuses. Authenticated application and product-specific invoice/agreement PDF acceptance remain open. See the implementation report for the owner checklist. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.

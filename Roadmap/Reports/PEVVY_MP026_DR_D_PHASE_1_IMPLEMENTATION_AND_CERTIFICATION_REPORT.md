@@ -1,15 +1,19 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
-- Report date: 2026-12-15
+- Report date: 2026-12-15 (final post-restoration verification)
 - Worktree: `E:\pevvy-master-integration`
 - Branch: `integration/master-roadmap`
-- Accepted staging application: `ee6653a8175f295a4c236824215049b96eb83`
+- Previous accepted staging application: `ee6653a8175f295a4c236824215049b04b96eb83`
+- Current certified staging source: `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
 - Staging project: `yeklucfthspvejlkffln`
-- Release boundary: local candidate only; no shared staging or production change.
+- Current disposition: **MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING**
+- Production: NOT AUTHORIZED
 
 ## Current disposition
 
-**LOCALLY IMPLEMENTED AND TECHNICALLY CERTIFIED — STAGING PROMOTION NOT AUTHORIZED; OWNER UAT PENDING.** R1 closes the previously outstanding focused database, lifecycle, manager-correction and test-inventory gaps. Authenticated browser visual validation remains unavailable, and DR-D has not received owner UAT or formal acceptance. The additive migrations have not been applied to staging. MP-026 International Taxation remains complete and owner accepted. Marketing worktrees, WP8, DR-A, production and shared staging were not modified.
+**MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** Both authorized migrations are applied and reconciled (200 applied, zero pending/divergent); `origin/staging` is the certified source. The owner restored Data API to ON. A read-only Data API probe reached PostgreSQL and received the expected anonymous `42501` privilege denial; authenticated browser/application access is unavailable in this session. Storage service read endpoints return HTTP 200 and temporary policies are absent. The webhook ledger has zero failed or unprocessed events; Stripe dashboard delivery state is not directly accessible. Product-specific owner browser and PDF acceptance remain open. MP-026 International Taxation remains complete and owner accepted. Marketing remains ON HOLD; WP8 remains GATED; DR-A remains deferred; production is unauthorized.
+
+The certification and dry-run paragraphs below describe the pre-release baseline and are retained as historical evidence. They are superseded by the dated release execution and post-restoration verification records at the end of this report.
 
 The accepted initial Core Product commit was `885b6241a2d1459db06838a5e1226c56ad19f763`; the accepted staging source is its ancestor. `origin/staging` was read-only verified at `ee6653a8175f295a4c236824215049b04b96eb83`. The linked project is `yeklucfthspvejlkffln`; migration parity was verified through `20261213110000`. Two local migrations are pending, in order: `20261214100000_mp026_dr_d_optional_products.sql`, then `20261215100000_mp026_dr_d_phase1_certification_fixes.sql`. No migration was applied remotely.
 
@@ -153,3 +157,27 @@ This execution supersedes the preceding preflight-only blocked disposition. Owne
 **Current state:** migrations and certified frontend are deployed; temporary Storage policies are removed; Data API remains OFF by owner setting. Signup and anonymous sign-in remain OFF. The single remaining owner operation is to restore **Enable Data API = ON** for `yeklucfthspvejlkffln`; after confirmation, normal staging API access and unexpected webhook retry state must be checked. No production access occurred. Product-specific authenticated browser and generated invoice/agreement PDF acceptance remain pending.
 
 **Disposition: MP026-DR-D PHASE 1 R1 — STAGING DEPLOYED — DATA API RESTORATION PENDING.** Formal DR-D closure awaits restored API verification and five-group owner UAT, including the approved $485.00 subtotal / $642.73 gross fixture and actual product-specific invoice and rental agreement PDFs. Marketing remains ON HOLD; WP8 remains GATED; production remains unauthorized.
+
+## 2026-12-15 — Final post-restoration operational verification
+
+The owner confirmed Enable Data API ON for staging. Using the approved staging publishable key, a read-only request to `GET /rest/v1/optional_products?select=id&limit=1` reached PostgreSQL and returned HTTP 401 / `42501` because the anonymous role intentionally has no table privilege. The former disabled-Data-API `PGRST002` response is gone. This verifies API availability and anonymous denial; it is not authenticated application verification. The Auth settings endpoint reports `disable_signup=true`; the anonymous-sign-in flag is not exposed in that response, and the owner-confirmed setting remains OFF.
+
+Authenticated application access was not verified: the browser session inventory is empty, and the available local Supabase values are only the public URL/publishable key, with no authorized user session credential. No login was attempted and no credentials were searched or exposed.
+
+Storage checks: `/storage/v1/version` and read-only `/storage/v1/bucket` requests both returned HTTP 200. The three temporary freeze policies remain absent; `storage.objects` RLS remains enabled and policy counts remain DELETE 8 / INSERT 8 / SELECT 8 / UPDATE 6. No object or bucket was created or modified. Object-level authenticated access was not tested without an authorized user session.
+
+Webhook evidence: a privacy-safe read-only aggregate of `public.billing_webhook_events` found 8 ledger rows, 0 unprocessed, 0 failed, and 0 failed/unprocessed in the last hour; latest recorded event is 2026-12-08. This staging ledger does not show Stripe deliveries that failed before reaching the database. Stripe dashboard delivery queues and Supabase function invocation logs are not available in this session; the owner previously confirmed no pending/retrying deliveries before restoration. No event was sent or replayed.
+
+Live `supabase migration list --linked` reconciles 200 local/remote versions, 200 applied, zero pending and zero divergent; latest is `20261215100000`. Authenticated `git ls-remote` confirms `origin/staging` remains exactly `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. Linked project reference remains `yeklucfthspvejlkffln`. No migration, build, deployment or financial mutation was repeated.
+
+**Final disposition: MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** The previous “Data API restoration pending” status is superseded. Formal DR-D closure still requires authenticated owner UAT and product-specific generated invoice/agreement PDF acceptance. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+### Owner UAT handoff
+
+1. **Catalogue/design:** verify empty state; create/edit/archive/restore; product category icons; taxes and pricing basis; responsive and keyboard-accessible controls.
+2. **Rental pricing:** verify unselected defaults, per-day/per-rental/per-unit pricing, valid positive whole quantities, tax selection and custom-charge fallback. Combined fixture: base `$300.00` (GST/GST1/VAT); Vehicle Protection `$75.00` (VAT); Additional Driver `$30.00` (GST/VAT); Child Seat `$30.00` (GST); Airport service `$50.00` (untaxed). Expected subtotal `$485.00`; GST `$46.80`; GST1 `$29.93`; VAT `$81.00`; total tax `$157.73`; gross `$642.73`.
+3. **Lifecycle:** verify protection accept/decline and active lock; eligible pre-service removal/repricing; prospective standard selection; frozen-price extensions; committed-charge and early-return rules; cancellation/no-show settlement; contextual timelines.
+4. **Documents:** generate actual rental agreement and invoice PDFs for the fixture; verify product descriptions/quantities, tax rows, subtotal/total and frozen tax facts. Verify supported original-line credit and replacement behavior in disposable or newly authorized synthetic cases.
+5. **Safeguards:** verify catalogue administrator/staff boundaries, manager correction restrictions, archived product/tax handling, accessible locked states and final owner visual acceptance.
+
+Do not repeat previously accepted MP-026 scenarios unless DR-D exposes a regression. Do not formally close DR-D until owner UAT is recorded.

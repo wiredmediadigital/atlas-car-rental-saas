@@ -1,11 +1,16 @@
 # Core Product Execution Checkpoint — MP-026
 
-**Checkpoint date:** 2026-12-11
+**Checkpoint date:** 2026-12-15 (final DR-D post-restoration verification)
 **Worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
-**Application candidate:** `22bffd9f0442e710d432e3f114d71da941415266`
-**Current HEAD:** one or more documentation-only commits beyond the application candidate; see the live Git checkpoint for the exact documentation commit.
-**Staging baseline:** `6c38af14e5789bb57b8fcbe0c4dae0950397048b`
+**Application candidate:** `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
+**Current HEAD:** final documentation-only verification commit; see live Git history.
+**Current staging SHA:** `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
+**Supabase project:** `yeklucfthspvejlkffln`
+**Current migrations:** 200 applied through `20261215100000`; zero pending/divergent.
+**Current DR-D status:** **DEPLOYED TO STAGING — OWNER UAT PENDING.** Data API ON; signup and anonymous sign-ins OFF.
+
+The dated entries below preserve the historical release record. The latest DR-D entry supersedes prior pre-release blocker and Data API restoration-pending dispositions.
 
 ## Completed
 
@@ -411,3 +416,11 @@ The owner’s final isolation clearance supersedes the preceding blocked state. 
 Certified source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` was non-force promoted and is the current `origin/staging` SHA. Hostinger subsequently served fresh HTTP 200 HTML and valid JavaScript/CSS assets with Optional Products and lifecycle markers. The approved staging project reference and noindex/nofollow/noarchive protections were observed. Selected Optional Products and document adapter assets match local files exactly; other assets differ, so whole-artifact equivalence is not claimed. The initial stale asset response resolved after deployment propagation. The latest completed physical backup remains `2026-12-15T07:29:24.300Z`; PITR remains off.
 
 Data API remains OFF pending owner restoration to ON. Signup and anonymous sign-in remain OFF. The three temporary restrictive Storage policies have been removed and verified absent; original unrelated policy counts and RLS were preserved. A 400-second-plus drain observed zero active database transactions/queries; Edge invocation logs were unavailable, with safety established by Data API denial, inspected database-first function source and owner confirmation that no retrying Stripe deliveries or staging schedules were active. Authenticated browser and product-specific PDF owner UAT remain outstanding. **Current: MP026-DR-D PHASE 1 R1 — STAGING DEPLOYED — DATA API RESTORATION PENDING.** Production unauthorized; Marketing ON HOLD; WP8 GATED.
+
+## 2026-12-15 — Final DR-D post-restoration verification
+
+Owner restoration of the staging Data API is confirmed. A valid-key read-only REST query now reaches PostgreSQL and returns the expected anonymous `42501` privilege denial rather than disabled-API `PGRST002`. Auth settings return `disable_signup=true`; anonymous sign-ins remain OFF by owner confirmation (the public settings response does not expose that flag). No authorized authenticated browser session is available, so authenticated application access remains unverified.
+
+Storage `/version` and read-only bucket-list endpoints return HTTP 200. The three temporary release policies remain absent, Storage RLS remains enabled, and unrelated policy counts remain DELETE 8 / INSERT 8 / SELECT 8 / UPDATE 6. No Storage objects were created or modified. The webhook ledger aggregate shows 8 rows, zero failed and zero unprocessed; latest event is December 8. Stripe’s external delivery queue and Supabase function logs are unavailable; owner previously confirmed no pending retries, and no event was sent or replayed.
+
+Migration parity remains 200 applied / zero pending / zero divergent through `20261215100000`. `origin/staging` remains `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. **Current disposition: MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** Prior Data API restoration-pending language is superseded. Product-specific authenticated browser and generated PDF acceptance remain outstanding. See the DR-D implementation report for the owner UAT checklist and fixture. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
