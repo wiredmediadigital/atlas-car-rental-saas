@@ -324,6 +324,187 @@ describe('MP-026 credit and Void concurrency', () => {
     expect(payments).toEqual({ inbound_minor: '12000', outbound_minor: '3000' })
   })
 
+  it('preserves a reversed account-payment allocation through concession replacement on PostgreSQL', async () => {
+    const { rentalId, invoiceId } = await invoicedRental('02', 10_000)
+    const [payment] = await setup.query<{ id: string }>(
+      `insert into public.payments
+         (organization_id,rental_id,customer_id,direction,method,amount_minor,currency,purpose,paid_at)
+       values ($1,null,$2,'inbound','bank_transfer',5000,'USD','rental_charge',now()) returning id`,
+      [fixture.organizationId, fixture.customerId],
+    )
+    await setup.asUser(fixture.ownerId)
+    const [allocation] = await setup.query<{ id: string }>(
+      `select id from public.payment_allocate($1::uuid,$2::uuid,5000,gen_random_uuid())`,
+      [payment!.id, invoiceId],
+    )
+    await setup.query(
+      `select public.payment_allocation_reverse($1::uuid,'Return account payment to customer account')`,
+      [allocation!.id],
+    )
+    await setup.query(
+      `select id from public.rental_credit_note_issue(
+         $1::uuid,'Standalone customer concession',1000,gen_random_uuid()
+       )`,
+      [invoiceId],
+    )
+    await setup.reset()
+    await addCharge(setup, fixture.organizationId, rentalId, 2_000)
+    await setup.asUser(fixture.ownerId)
+    const [preview] = await setup.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
+    const [replacement] = await setup.query<{ id: string }>(
+      `select id from public.rental_invoice_reissue_confirm(
+         $1::uuid,'Additional charge after allocation reversal',gen_random_uuid(),$2::uuid
+       )`,
+      [rentalId, preview!.preview.quote_id],
+    )
+    await setup.reset()
+    const [allocationFacts] = await setup.query<{ rows: number; net_minor: string }>(
+      `select count(*)::int rows,app.payment_allocated_minor($1::uuid)::text net_minor
+         from public.payment_allocations where payment_id=$1::uuid`,
+      [payment!.id],
+    )
+    const [invoice] = await setup.query<{
+      total_minor: string
+      customer_credit_applied_minor: string
+      outstanding_minor: string
+    }>(
+      `select i.total_minor::text,i.customer_credit_applied_minor::text,l.outstanding_minor::text
+         from public.rental_invoices i join public.invoice_ledger l on l.id=i.id where i.id=$1::uuid`,
+      [replacement!.id],
+    )
+    expect(allocationFacts).toEqual({ rows: 2, net_minor: '0' })
+    expect(invoice).toEqual({
+      total_minor: '12000',
+      customer_credit_applied_minor: '1000',
+      outstanding_minor: '11000',
+    })
+  })
+
+  it('does not recreate refunded surplus when a credited invoice is replaced on PostgreSQL', async () => {
+    const { rentalId, invoiceId } = await invoicedRental('03', 10_000)
+    await setup.asUser(fixture.ownerId)
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,10000,'inbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'R4 partial refund replacement',$2::uuid
+       )`,
+      [rentalId, '02645000-0000-4000-8000-000000000001'],
+    )
+    await setup.query(
+      `select id from public.rental_credit_note_issue(
+         $1::uuid,'Standalone customer concession',1000,$2::uuid
+       )`,
+      [invoiceId, '02645000-0000-4000-8000-000000000002'],
+    )
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,500,'outbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'Partial refund after standalone credit',null
+       )`,
+      [rentalId],
+    )
+    await setup.reset()
+    await addCharge(setup, fixture.organizationId, rentalId, 2_000)
+    await setup.asUser(fixture.ownerId)
+    const [preview] = await setup.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
+    const [replacement] = await setup.query<{ id: string }>(
+      `select id from public.rental_invoice_reissue_confirm(
+         $1::uuid,'New charge after partial refund',gen_random_uuid(),$2::uuid
+       )`,
+      [rentalId, preview!.preview.quote_id],
+    )
+    await setup.reset()
+    const [rental] = await setup.query<{
+      total_minor: string
+      customer_obligation_credit_minor: string
+      amount_paid_minor: string
+      balance_due_minor: string
+      deposit_held_minor: string
+    }>(
+      `select total_minor::text,customer_obligation_credit_minor::text,amount_paid_minor::text,
+              balance_due_minor::text,deposit_held_minor::text from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    const [invoice] = await setup.query<{
+      total_minor: string
+      customer_credit_applied_minor: string
+      outstanding_minor: string
+      settled_minor: string
+    }>(
+      `select i.total_minor::text,i.customer_credit_applied_minor::text,l.outstanding_minor::text,
+              l.settled_minor::text from public.rental_invoices i
+         join public.invoice_ledger l on l.id=i.id where i.id=$1::uuid`,
+      [replacement!.id],
+    )
+    expect(rental).toEqual({
+      total_minor: '12000',
+      customer_obligation_credit_minor: '1000',
+      amount_paid_minor: '9500',
+      balance_due_minor: '1500',
+      deposit_held_minor: '0',
+    })
+    expect(invoice).toEqual({
+      total_minor: '12000',
+      customer_credit_applied_minor: '1000',
+      outstanding_minor: '1500',
+      settled_minor: '9500',
+    })
+  })
+
+  it('keeps a historical-unknown credit from creating retroactive customer entitlement on PostgreSQL', async () => {
+    const { rentalId } = await invoicedRental('06', 10_000)
+    await addCharge(setup, fixture.organizationId, rentalId, 2_000)
+    await setup.asUser(fixture.ownerId)
+    const [preview] = await setup.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
+    await setup.query(
+      `select id from public.rental_invoice_reissue_confirm(
+         $1::uuid,'Synthetic historical credit classification fixture',gen_random_uuid(),$2::uuid
+       )`,
+      [rentalId, preview!.preview.quote_id],
+    )
+    await setup.reset()
+    await setup.query(
+      `update app.rental_credit_provenance
+          set intent='historical_unknown',obligation_reduction_minor=0
+        where rental_id=$1::uuid and intent='invoice_replacement'`,
+      [rentalId],
+    )
+    const [rental] = await setup.query<{
+      total_minor: string
+      customer_obligation_credit_minor: string
+      balance_due_minor: string
+    }>(
+      `select total_minor::text,customer_obligation_credit_minor::text,balance_due_minor::text
+         from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    const [provenance] = await setup.query<{
+      intent: string
+      obligation_reduction_minor: string
+    }>(
+      `select intent,obligation_reduction_minor::text from app.rental_credit_provenance
+        where rental_id=$1::uuid`,
+      [rentalId],
+    )
+    expect(rental).toEqual({
+      total_minor: '12000',
+      customer_obligation_credit_minor: '0',
+      balance_due_minor: '12000',
+    })
+    expect(provenance).toEqual({ intent: 'historical_unknown', obligation_reduction_minor: '0' })
+  })
+
   it('rejects an invoice replacement preview after rental payment changes on PostgreSQL', async () => {
     const { rentalId, invoiceId } = await invoicedRental('23', 10_000)
     await addCharge(setup, fixture.organizationId, rentalId, 2_000)
@@ -1026,6 +1207,54 @@ describe('MP-026 credit and Void concurrency', () => {
     expect(rental!.status).toBe('reserved')
     expect(new Date(rental!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
     expect(rental!.picked_up_at).toBeNull()
+  })
+
+  it('issues an early-handover agreement only when the accepted quote explicitly requests it', async () => {
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+
+    for (const [label, issueAgreement] of [
+      ['30', false],
+      ['31', true],
+    ] as const) {
+      const { rentalId } = await earlyHandoverRental(label, scheduledStart, scheduledEnd)
+      await setup.asUser(fixture.ownerId)
+      await addCharge(setup, fixture.organizationId, rentalId, 5_000)
+      await setup.asUser(fixture.ownerId)
+      const [before] = await setup.query<{ count: number }>(
+        `select count(*)::int as count from public.rental_contracts where rental_id=$1::uuid`,
+        [rentalId],
+      )
+      const [quote] = await setup.query<{ preview: { quote_id: string } }>(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,false,5000,null,'Agreement sequencing', $3
+         ) preview`,
+        [rentalId, handoverAt.toISOString(), issueAgreement],
+      )
+      const [duringPreview] = await setup.query<{ count: number }>(
+        `select count(*)::int as count from public.rental_contracts where rental_id=$1::uuid`,
+        [rentalId],
+      )
+      expect(duringPreview!.count).toBe(before!.count)
+
+      await setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+        quote!.preview.quote_id,
+      ])
+      await setup.reset()
+      const contracts = await setup.query<{
+        version: number
+        snapshot: { pricing?: { total_minor?: number }; rental?: { starts_at?: string } }
+      }>(
+        `select version,snapshot from public.rental_contracts where rental_id=$1::uuid order by version`,
+        [rentalId],
+      )
+      expect(contracts).toHaveLength(issueAgreement ? 1 : 0)
+      if (issueAgreement) {
+        expect(contracts[0]!.version).toBe(1)
+        expect(contracts[0]!.snapshot.pricing?.total_minor).toBe(5_000)
+      }
+    }
   })
 
   it('commits a concurrent early-handover quote once and keeps the schedule atomic', async () => {
