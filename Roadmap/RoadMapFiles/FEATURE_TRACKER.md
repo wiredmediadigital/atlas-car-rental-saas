@@ -460,9 +460,9 @@ Migration parity is 200 applied, zero pending/divergent through `20261215100000`
 
 | Requirement | Status | Evidence / boundary |
 |---|---|---|
-| DR-D R4 local remediation | **IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Source `e9e4a3f04627da3912594a094c98162400cdee97`; immutable concession carry through replacement invoices, authoritative quote/confirm, and atomic early handover. |
+| DR-D R4 local remediation | **IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Candidate `99bf2bac34c1e3777f2fdf503a7cf659edef5eeb`; immutable concession carry through replacement invoices, authoritative quote/confirm, atomic early handover, and focused bypass/concurrency checks. |
 | Canonical / inventory | **PASS** | 274 files / 5,603 tests; all files ran; baseline updated for 7 added tests. |
-| Real PostgreSQL | **PASS** | Full migration replay 203/203; concurrency 7 files / 33 tests on local PostgreSQL 17.12. |
+| Real PostgreSQL | **PASS** | Full migration replay 203/203; full concurrency 7 files / 33 tests plus updated invoice-lifecycle suite 8/8 on local PostgreSQL 17.12 (35 distinct assertions). |
 | Build | **PASS** | Guarded staging artifact 216 files; SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
 | Authenticated browser / PDF visual review | **OPEN** | Local Supabase Auth/API unavailable because Docker Desktop did not start; Edge headless PDF rendering blocked by system policy. Six synthetic PDFs exist and extracted text was checked, but screenshot-based visual acceptance is not claimed. |
 | Promotion / formal closeout | **NOT AUTHORIZED / OPEN** | No R4 staging mutation or promotion. Owner UAT and formal DR-D closure are separate future gates. |

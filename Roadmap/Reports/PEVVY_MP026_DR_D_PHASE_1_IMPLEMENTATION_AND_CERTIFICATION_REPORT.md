@@ -20,7 +20,7 @@ The R4 migration adds only the immutable invoice collectible carry field, privat
 |---|---|
 | Canonical suite | PASS — 274/274 files, 5,603/5,603 tests |
 | Test inventory guard | PASS — every canonical file ran; baseline accounts for the 7-test increase |
-| Real PostgreSQL concurrency | PASS — 7 files, 33 tests on PostgreSQL 17.12, independent local sessions |
+| Real PostgreSQL concurrency | PASS — full 7-file suite 33/33, plus updated invoice-lifecycle suite 8/8 on PostgreSQL 17.12; 35 distinct tests, independent local sessions |
 | Full migration replay | PASS — 203/203 migrations replayed on an isolated local PostgreSQL 17.12 cluster |
 | TypeScript | PASS |
 | ESLint | PASS — 0 errors, 14 existing warnings |
@@ -28,9 +28,9 @@ The R4 migration adds only the immutable invoice collectible carry field, privat
 | Git whitespace | PASS — `git diff --check` |
 | Guarded staging artifact | PASS — 216 files; project ref `yeklucfthspvejlkffln`; content SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2` |
 
-The real PostgreSQL suite initially could not use Docker because Docker Desktop reported “unable to start.” To complete the required database checks, the existing harness gained an opt-in, local-only, passwordless PostgreSQL URL mode. It validates localhost-only targets, creates a unique database per concurrency test process, replays the same chain, and drops only those databases. A separate disposable cluster was stopped and removed after the 203-migration replay and 7/33 concurrency pass. No hosted database was used.
+The real PostgreSQL suite initially could not use Docker because Docker Desktop reported “unable to start.” To complete the required database checks, the existing harness gained an opt-in, local-only, passwordless PostgreSQL URL mode. It validates localhost-only targets, creates a unique database per concurrency test process, replays the same chain, and drops only those databases. A separate disposable cluster was stopped and removed after the 203-migration replay and concurrency checks. The full 7-file baseline run passed 33/33; after adding a direct early-check-out refusal/atomicity test and a concurrent early-handover quote test, the updated invoice-lifecycle suite passed 8/8 (35 distinct concurrency assertions across these runs). No hosted database was used.
 
-Focused R4 coverage includes standalone concession plus added-charge replacement (`$1,000 - $100 + $200 = $1,100` collectible; `$600` paid; `$500` outstanding), stale replacement-preview refusal after payment changes, replacement carry appearing once in the invoice ledger, extension quote rollback/commit consistency and concurrent one-use confirmation, early-handover preview/confirmation and schedule/product repricing, frozen optional-product extension behavior, concurrent product selection, lifecycle restrictions, and tax/document regressions. Canonical `rental-invoicing` passed 62 tests, `invoice-ledger` 15, Optional Products 18, B3 tax/document 19, invoice panel 20, and the existing PDF adapters passed 33 invoice / 10 agreement tests. This is not evidence that every requested A–S financial combination or every early-handover concurrency permutation was executed.
+Focused R4 coverage includes standalone concession plus added-charge replacement (`$1,000 - $100 + $200 = $1,100` collectible; `$600` paid; `$500` outstanding), stale replacement-preview refusal after payment changes, replacement carry appearing once in the invoice ledger, extension quote rollback/commit consistency and concurrent one-use confirmation, early-handover preview/confirmation and schedule/product repricing, direct early-check-out refusal with unchanged reservation state, concurrent early-handover quote consumption, frozen optional-product extension behavior, concurrent product selection, lifecycle restrictions, and tax/document regressions. Canonical `rental-invoicing` passed 62 tests, `invoice-ledger` 15, Optional Products 18, B3 tax/document 19, invoice panel 20, and the existing PDF adapters passed 33 invoice / 10 agreement tests. This is not evidence that every requested A–S financial combination or every early-handover availability/timezone permutation was executed.
 
 ### PDF and browser qualifications
 
@@ -47,7 +47,7 @@ The generation and text assertions passed 1/1. These fixtures were not loaded fr
 
 ### Release package and current restrictions
 
-Source candidate: `e9e4a3f04627da3912594a094c98162400cdee97`, branch `integration/master-roadmap`, based on accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. The candidate is local only. Documentation is committed separately. The three local-only migrations, in exact order after the accepted R1 staging baseline, are:
+Source candidate: `99bf2bac34c1e3777f2fdf503a7cf659edef5eeb`, branch `integration/master-roadmap`, based on accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. Implementation commit: `e9e4a3f04627da3912594a094c98162400cdee97`; the candidate adds the final real-PostgreSQL early-handover concurrency checks. The candidate is local only. Documentation is committed separately. The three local-only migrations, in exact order after the accepted R1 staging baseline, are:
 
 | Order | Migration | SHA-256 |
 |---:|---|---|

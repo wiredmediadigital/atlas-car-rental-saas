@@ -664,8 +664,8 @@ Read-only Storage version and bucket-list requests return HTTP 200; all three te
 | Requirement | Current state | Evidence / next boundary |
 |---|---|---|
 | MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved and unchanged. |
-| MP026-DR-D R4 | **LOCAL REMEDIATION IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Source `e9e4a3f04627da3912594a094c98162400cdee97`; standalone-credit carry through replacement, authoritative replacement/extension quotes, atomic early handover. See the R4 section in the DR-D implementation report. |
-| Local technical checks | **PASS** | Canonical 274/5,603; inventory guard; PostgreSQL 17 migration replay 203/203; concurrency 7/33; typecheck, lint, changed-file formatting, Git whitespace, and guarded build. |
+| MP026-DR-D R4 | **LOCAL REMEDIATION IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Candidate `99bf2bac34c1e3777f2fdf503a7cf659edef5eeb`; standalone-credit carry through replacement, authoritative replacement/extension quotes, atomic early handover, and focused bypass/concurrency checks. See the R4 section in the DR-D implementation report. |
+| Local technical checks | **PASS** | Canonical 274/5,603; inventory guard; PostgreSQL 17 migration replay 203/203; concurrency baseline 7/33 plus updated invoice-lifecycle 8/8 (35 distinct assertions); typecheck, lint, changed-file formatting, Git whitespace, and guarded build. |
 | PDF visual and authenticated browser acceptance | **OUTSTANDING** | Synthetic PDFs generated and text-checked; raster visual evidence and authenticated browser screenshots unavailable in this environment. |
 | Staging promotion | **NOT AUTHORIZED** | No staging migration, push, deployment, or financial mutation in R4. Three local migrations remain pending against the accepted 200-migration staging baseline. |
 | MP026-DR-A | **DEFERRED** | No implementation. |
