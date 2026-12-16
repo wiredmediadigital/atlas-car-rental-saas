@@ -106,9 +106,12 @@ export function OptionalProductTimeline({ rentalId }: { rentalId: string }) {
                       : period.is_extension
                         ? 'Additional extension period'
                         : 'Agreed service period'}
-                    <span className="text-ink-subtle">
-                      · {period.billable_days} billable day{period.billable_days === 1 ? '' : 's'}
-                    </span>
+                    {period.pricing_basis === 'per_day' ? (
+                      <span className="text-ink-subtle">
+                        · {period.billable_days} billable day
+                        {period.billable_days === 1 ? '' : 's'}
+                      </span>
+                    ) : null}
                   </p>
                   <p className="text-ink-subtle">
                     {date(period.service_starts_at)} – {date(period.service_ends_at)}

@@ -68,6 +68,24 @@ describe('FinancialOverview', () => {
     expect(credit?.textContent).toMatch(/overpaid/i)
   })
 
+  it('distinguishes original charges from a standalone obligation-reducing customer credit', () => {
+    renderOverview({
+      totalMinor: 118_491,
+      customerObligationCreditMinor: 1_200,
+      amountPaidMinor: 118_491,
+      balanceDueMinor: -1_200,
+    })
+
+    expect(screen.getByText('Rental charges').parentElement?.textContent).toContain('€1,184.91')
+    expect(screen.getByText('Customer credits applied').parentElement?.textContent).toContain(
+      '−€12.00',
+    )
+    expect(screen.getByText('Adjusted rental total').parentElement?.textContent).toContain(
+      '€1,172.91',
+    )
+    expect(screen.getByText('Customer credit').parentElement?.textContent).toContain('€12.00')
+  })
+
   it('keeps the deposit out of the total', () => {
     renderOverview({ depositHeldMinor: 30_000 })
 

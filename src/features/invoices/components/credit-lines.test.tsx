@@ -32,6 +32,16 @@ const plan: CreditPlan = {
   net_minor: 12_000,
   tax_minor: 0,
   gross_minor: 12_000,
+  settlement_preview: {
+    original_charges_minor: 12_000,
+    existing_customer_credits_minor: 0,
+    current_obligation_minor: 12_000,
+    credit_minor: 12_000,
+    revised_obligation_minor: 0,
+    payments_minor: 12_000,
+    outstanding_minor: 0,
+    customer_credit_minor: 12_000,
+  },
 }
 
 describe('credit scope selection', () => {
@@ -43,6 +53,12 @@ describe('credit scope selection', () => {
     expect(await screen.findByRole('radio', { name: 'Entire remaining invoice' })).toBeChecked()
     await user.type(screen.getByLabelText('Reason'), 'Customer concession')
     expect(screen.getByRole('button', { name: 'Credit entire remaining invoice' })).toBeEnabled()
+    expect(screen.getByText(/revised customer obligation/i).parentElement?.textContent).toContain(
+      '$0.00',
+    )
+    expect(screen.getByText(/available customer credit/i).parentElement?.textContent).toContain(
+      '$120.00',
+    )
 
     await user.click(screen.getByRole('radio', { name: 'Selected charges' }))
 

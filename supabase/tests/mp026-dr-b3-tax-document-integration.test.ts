@@ -411,7 +411,7 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     })
   })
 
-  it('replaces a versioned invoice after earlier partial credits without rewriting its source document', async () => {
+  it('fails closed when invoice replacement would erase an earlier standalone concession', async () => {
     const rentalId = await createRental([vatId])
     const invoice = await issueInvoice(rentalId)
     const baseLine = await db.sql<{ id: string }>(
@@ -432,13 +432,14 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       ]),
     )
 
-    const [replacement] = await db.asUser(ownerId, (session) =>
-      session.sql<{ id: string; total_minor: number }>(
-        `select id, total_minor::int as total_minor
-           from public.rental_invoice_reissue($1, 'Complete corrected invoice after partial credit', gen_random_uuid())`,
-        [rentalId],
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(
+          `select id from public.rental_invoice_reissue($1, 'Complete corrected invoice after partial credit', gen_random_uuid())`,
+          [rentalId],
+        ),
       ),
-    )
+    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession forward safely/i)
     const credits = await db.sql<{ total_minor: number; snapshot: CreditSnapshotRecord }>(
       `select total_minor::int as total_minor, snapshot
          from public.rental_invoices where credits_invoice_id = $1 and kind = 'credit_note'
@@ -451,21 +452,16 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       [invoice.id],
     )
 
-    expect(replacement!.total_minor).toBeGreaterThan(invoice.total_minor)
     expect(original).toEqual({ total_minor: invoice.total_minor, status: 'issued' })
-    expect(credits).toHaveLength(2)
-    expect(credits.reduce((sum, credit) => sum + credit.total_minor, 0)).toBe(invoice.total_minor)
-    const orderedCreditTotals = credits.map((credit) => credit.total_minor).sort((a, b) => a - b)
-    expect(orderedCreditTotals[0]).toBe(1000)
-    expect(orderedCreditTotals[1]).toBe(invoice.total_minor - orderedCreditTotals[0]!)
-    expect(
-      credits.find((credit) => credit.total_minor === orderedCreditTotals[1])!.snapshot
-        .credit_tax_document,
-    ).toMatchObject({
-      scope: 'partial',
-      tax_attribution: 'line_allocated',
-    })
+    expect(credits).toHaveLength(1)
+    expect(credits[0]!.total_minor).toBe(1000)
     expect(baseLine).toHaveLength(1)
+    const replacementInvoices = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.rental_invoices
+        where rental_id = $1 and kind = 'invoice' and status = 'issued'`,
+      [rentalId],
+    )
+    expect(replacementInvoices[0]!.count).toBe(1)
   })
 
   it('fails closed for an unsupported partial multi-tax credit', async () => {

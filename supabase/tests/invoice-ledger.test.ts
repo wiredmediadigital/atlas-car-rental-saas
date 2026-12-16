@@ -298,10 +298,7 @@ describe('a credited invoice', () => {
 })
 
 describe('attribution, which is where the records stop supporting a guess', () => {
-  it('still reads the booking after a reissue, because only one is collectible', async () => {
-    // The owner's RNT-2026-00011: INV-00001 credited in full, INV-00002 raised
-    // for the new figure, the booking paid. Counting the predecessor as a rival
-    // would report a fully paid booking as owing the whole second invoice.
+  it('fails closed if a new invoice would reinstate a standalone customer concession', async () => {
     const b = await booking(95_400)
     const first = await document(b.rentalId, {
       number: 'INV-REISSUE-1',
@@ -315,21 +312,23 @@ describe('attribution, which is where the records stop supporting a guess', () =
       totalMinor: 27_000,
       credits: first,
     })
-    const second = await document(b.rentalId, {
-      number: 'INV-REISSUE-2',
-      version: 3,
-      totalMinor: 95_400,
-    })
-    await receive(b, 95_400)
-
-    const row = await ledger(second)
-    expect(row.settlement_basis).toBe('rental_payments')
-    expect(row.settlement).toBe('paid')
-    expect(Number(row.outstanding_minor)).toBe(0)
+    await expect(
+      document(b.rentalId, {
+        number: 'INV-REISSUE-2',
+        version: 3,
+        totalMinor: 95_400,
+      }),
+    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession forward safely/i)
 
     const credited = await ledger(first)
     expect(credited.settlement).toBe('not_collectible')
     expect(Number(credited.outstanding_minor)).toBe(0)
+    const invoices = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.rental_invoices
+        where rental_id = $1 and kind = 'invoice' and status = 'issued'`,
+      [b.rentalId],
+    )
+    expect(invoices[0]!.count).toBe(1)
   }, 120_000)
 
   it('stops attributing once two documents are really being collected', async () => {

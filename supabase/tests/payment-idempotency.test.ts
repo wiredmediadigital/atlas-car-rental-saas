@@ -187,7 +187,16 @@ describe('a retry of something that already worked', () => {
      * money that is on the record.
      */
     const id = await bookingOf(30_000)
+    const [invoice] = await db.sql<{ id: string }>(
+      `select id from public.rental_invoice_issue($1, null)`,
+      [id],
+    )
     await pay(id, 30_000, nextKey())
+    // The customer concession makes this payment a real settlement surplus.
+    // The retry must still return the recorded refund after that surplus falls.
+    await db.sql(`select public.rental_credit_note_issue($1, 'Customer concession', null, null)`, [
+      invoice!.id,
+    ])
 
     const key = nextKey()
     const [refund] = await pay(id, 30_000, key, 'outbound')

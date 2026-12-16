@@ -589,6 +589,7 @@ export function RentalDetailPage() {
         currency={currency}
         locale={locale}
         totalMinor={rental.total_minor}
+        customerObligationCreditMinor={rental.customer_obligation_credit_minor}
         amountPaidMinor={rental.amount_paid_minor}
         balanceDueMinor={rental.balance_due_minor}
         depositHeldMinor={rental.deposit_held_minor}
@@ -789,6 +790,13 @@ export function RentalDetailPage() {
                 isRemoving={removeCharge.isPending}
                 isReversing={reverseCharge.isPending}
                 optionalProductFacts={optionalProductTimelineQuery.data ?? []}
+                optionalProductFactsState={
+                  optionalProductTimelineQuery.isPending
+                    ? 'loading'
+                    : optionalProductTimelineQuery.isError
+                      ? 'error'
+                      : 'ready'
+                }
                 rentalCommenced={rentalCommenced}
                 onRemove={(lineItemId) => void removeCharge.mutateAsync(lineItemId)}
                 onReverse={(lineItemId, reason) =>

@@ -771,6 +771,8 @@ type RentalRow = {
   tax_minor: number
   total_minor: number
   deposit_minor: number
+  /** Standalone, explicitly classified credits that reduce customer obligation. */
+  customer_obligation_credit_minor: number
   /** Rental charges settled. Deposits are excluded — see deposit_held_minor. */
   amount_paid_minor: number
   /** Refundable deposit actually held. Derived from payments; never revenue. */
@@ -3136,7 +3138,8 @@ type ClosureColumns =
   | 'purge_started_at'
   | 'closed_at'
 
-type GeneratedRentalColumns = 'balance_due_minor' | 'payment_status' | 'amount_paid_minor'
+type GeneratedRentalColumns =
+  'balance_due_minor' | 'payment_status' | 'amount_paid_minor' | 'customer_obligation_credit_minor'
 
 export interface Database {
   public: {

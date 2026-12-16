@@ -30,6 +30,7 @@ export interface ChargesPanelProps {
   onReverse: (lineItemId: string, reason: string) => Promise<unknown>
   error?: string | null
   optionalProductFacts?: readonly OptionalProductLifecycleFact[]
+  optionalProductFactsState?: 'ready' | 'loading' | 'error'
   rentalCommenced?: boolean
 }
 
@@ -84,6 +85,7 @@ export function ChargesPanel({
   onReverse,
   error,
   optionalProductFacts = [],
+  optionalProductFactsState = 'ready',
   rentalCommenced = false,
 }: ChargesPanelProps) {
   const [reversing, setReversing] = useState<RentalLineItemWithDeposit | null>(null)
@@ -139,18 +141,23 @@ export function ChargesPanel({
       <ul className="divide-line divide-y">
         {rows.map(({ line, reversal }) => {
           const productFact = optionalProductFacts.find((fact) => fact.line_item_id === line.id)
+          const commenced = productFact?.rental_is_commenced === true || rentalCommenced
           const protectionLocked =
             (productFact?.lifecycle_class === 'full_duration_protection' ||
               line.kind === 'insurance') &&
-            (productFact?.rental_is_commenced ?? rentalCommenced)
-          const standardCommitted =
-            productFact?.lifecycle_class === 'standard' &&
-            (productFact.rental_is_commenced ?? rentalCommenced)
+            commenced
+          const standardCommitted = productFact?.lifecycle_class === 'standard' && commenced
+          const eligibilityUnknown =
+            !isHire(line) && optionalProductFactsState !== 'ready' && !protectionLocked
           const blockedReason = protectionLocked
             ? 'Vehicle protection cannot be added or removed after the rental has commenced.'
             : standardCommitted
               ? 'This product is committed and cannot be removed after service has started.'
-              : null
+              : eligibilityUnknown
+                ? optionalProductFactsState === 'loading'
+                  ? 'Checking product lifecycle eligibility. Wait for this check before reversing the charge.'
+                  : 'Product lifecycle eligibility could not be checked. Refresh before reversing the charge.'
+                : null
           return (
             <li key={line.id} className="py-2.5">
               <div className="flex items-start gap-3">

@@ -240,6 +240,21 @@ export function CreditLines({
             )}
             <p>Total tax {cash(plan.tax_minor)}</p>
             <strong>Gross credit {cash(plan.gross_minor)}</strong>
+            {plan.settlement_preview ? (
+              <div className="border-line mt-2 space-y-1 border-t pt-2" aria-live="polite">
+                <p>
+                  Revised customer obligation{' '}
+                  {cash(plan.settlement_preview.revised_obligation_minor)}
+                </p>
+                <p>Outstanding after credit {cash(plan.settlement_preview.outstanding_minor)}</p>
+                {plan.settlement_preview.customer_credit_minor > 0 ? (
+                  <p>
+                    Available customer credit {cash(plan.settlement_preview.customer_credit_minor)}.
+                    Refund or keep on account separately.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         )
       )}

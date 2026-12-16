@@ -150,6 +150,20 @@ describe('ChargesPanel', () => {
     expect(screen.getByText(/vehicle protection cannot be added or removed/i)).toBeInTheDocument()
   })
 
+  it('fails closed while lifecycle facts for a non-hire charge are loading', () => {
+    renderPanel({ optionalProductFactsState: 'loading' })
+
+    expect(screen.queryByRole('button', { name: /reverse valet/i })).toBeNull()
+    expect(screen.getByText(/checking product lifecycle eligibility/i)).toBeInTheDocument()
+  })
+
+  it('fails closed when lifecycle facts for a non-hire charge cannot be loaded', () => {
+    renderPanel({ optionalProductFactsState: 'error' })
+
+    expect(screen.queryByRole('button', { name: /reverse valet/i })).toBeNull()
+    expect(screen.getByText(/eligibility could not be checked/i)).toBeInTheDocument()
+  })
+
   it('keeps the original charge on the contract after it is reversed', () => {
     const original = charge()
     const reversal = charge({

@@ -10,6 +10,8 @@ export interface FinancialOverviewProps {
   locale: string
   /** Everything below is read straight from the rental row. */
   totalMinor: number
+  /** Independent customer concessions applied to the obligation, from the ledger. */
+  customerObligationCreditMinor?: number
   amountPaidMinor: number
   balanceDueMinor: number
   depositHeldMinor: number
@@ -55,6 +57,7 @@ export function FinancialOverview({
   currency,
   locale,
   totalMinor,
+  customerObligationCreditMinor = 0,
   amountPaidMinor,
   balanceDueMinor,
   depositHeldMinor,
@@ -89,7 +92,25 @@ export function FinancialOverview({
   const paidByCustomerMinor = Math.max(amountPaidMinor - applied, 0)
 
   const figures: Figure[] = [
-    { label: 'Rental total', value: cash(totalMinor), hint: 'Charges, less discounts, plus tax' },
+    {
+      label: 'Rental charges',
+      value: cash(totalMinor),
+      hint: 'Original charges, less discounts, plus tax',
+    },
+    ...(customerObligationCreditMinor > 0
+      ? [
+          {
+            label: 'Customer credits applied',
+            value: `−${cash(customerObligationCreditMinor)}`,
+            hint: 'Standalone customer credits that reduce the amount payable',
+          },
+          {
+            label: 'Adjusted rental total',
+            value: cash(totalMinor - customerObligationCreditMinor),
+            hint: 'Current customer obligation',
+          },
+        ]
+      : []),
     /*
      * The split appears only when there is one. With no deposit applied,
      * "paid by customer" and "total settled" are the same number, and showing
@@ -118,7 +139,10 @@ export function FinancialOverview({
           {
             label: 'Paid by customer',
             value: cash(amountPaidMinor),
-            hint: 'Against the rental total',
+            hint:
+              customerObligationCreditMinor > 0
+                ? 'Applied against the adjusted rental total'
+                : 'Against the rental total',
           },
         ]),
     {

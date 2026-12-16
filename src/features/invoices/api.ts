@@ -266,6 +266,16 @@ export interface CreditPlan {
   net_minor: number
   tax_minor: number
   gross_minor: number
+  settlement_preview?: {
+    original_charges_minor: number
+    existing_customer_credits_minor: number
+    current_obligation_minor: number
+    credit_minor: number
+    revised_obligation_minor: number
+    payments_minor: number
+    outstanding_minor: number
+    customer_credit_minor: number
+  }
 }
 export async function previewCredit(
   invoiceId: string,

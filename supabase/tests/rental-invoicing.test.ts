@@ -92,6 +92,7 @@ async function makeRental(
     dailyRateMinor?: number
     taxRateBps?: number
     depositMinor?: number
+    customerObligationCreditMinor?: number
   } = {},
 ): Promise<string> {
   const {
@@ -102,14 +103,16 @@ async function makeRental(
     dailyRateMinor = 5000,
     taxRateBps = 0,
     depositMinor = 0,
+    customerObligationCreditMinor = 0,
   } = options
   const period = nextPeriod(days)
   const [row] = await db.sql<{ id: string }>(
     `insert into public.rentals
        (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
-        daily_rate_minor, billable_days, tax_rate_bps, deposit_minor, pricing_model)
+        daily_rate_minor, billable_days, tax_rate_bps, deposit_minor, pricing_model,
+        customer_obligation_credit_minor)
      values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','reserved',
-             $6,$7,$8,$9,'daily'::public.rental_pricing_model)
+             $6,$7,$8,$9,'daily'::public.rental_pricing_model,$10)
      returning id`,
     [
       orgId,
@@ -121,6 +124,7 @@ async function makeRental(
       days,
       taxRateBps,
       depositMinor,
+      customerObligationCreditMinor,
     ],
   )
   return row!.id
@@ -591,6 +595,169 @@ describe('settlement', () => {
 })
 
 describe('credit notes', () => {
+  it('does not let callers create or update settlement credits directly', async () => {
+    const rentalId = await makeRental({ customerObligationCreditMinor: 1000 })
+    await db.sql(
+      `update public.rentals set customer_obligation_credit_minor = 1000 where id = $1`,
+      [rentalId],
+    )
+
+    const [row] = await db.sql<{ customer_obligation_credit_minor: number }>(
+      `select customer_obligation_credit_minor from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(Number(row!.customer_obligation_credit_minor)).toBe(0)
+  })
+
+  it.each([
+    { paid: 0, outstanding: 10000, credit: 0 },
+    { paid: 5000, outstanding: 5000, credit: 0 },
+    { paid: 10000, outstanding: 0, credit: 0 },
+    { paid: 15000, outstanding: 0, credit: 5000 },
+    { paid: 20000, outstanding: 0, credit: 10000 },
+  ])(
+    'settles a standalone credit using the adjusted rental obligation',
+    async ({ paid, outstanding, credit }) => {
+      const rentalId = await makeRental()
+      await addCharge(rentalId, 'base_rental', 15000)
+      const invoiceId = await issue(rentalId)
+      if (paid > 0) await pay(rentalId, paid)
+
+      await db.sql(`select public.rental_credit_note_issue($1, $2, 5000, null)`, [
+        invoiceId,
+        'Standalone customer concession',
+      ])
+
+      const [row] = await db.sql<{
+        total_minor: number
+        customer_obligation_credit_minor: number
+        balance_due_minor: number
+      }>(
+        `select total_minor, customer_obligation_credit_minor, balance_due_minor
+           from public.rentals where id = $1`,
+        [rentalId],
+      )
+      expect(Number(row!.total_minor)).toBe(15000)
+      expect(Number(row!.customer_obligation_credit_minor)).toBe(5000)
+      expect(Number(row!.balance_due_minor)).toBe(
+        outstanding > 0 ? outstanding : credit === 0 ? 0 : -credit,
+      )
+    },
+  )
+
+  it('does not let invoice replacement erase a standalone customer concession', async () => {
+    const rentalId = await makeRental()
+    await addCharge(rentalId, 'base_rental', 15000)
+    const invoiceId = await issue(rentalId)
+    await db.sql(`select public.rental_credit_note_issue($1, $2, 5000, null)`, [
+      invoiceId,
+      'Standalone customer concession',
+    ])
+
+    await expect(
+      db.sql(`select public.rental_invoice_reissue($1, $2, null)`, [
+        rentalId,
+        'Attempted replacement after standalone concession',
+      ]),
+    ).rejects.toThrow(/standalone customer credit.*cannot carry that concession/i)
+
+    const [documents] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.rental_invoices where rental_id = $1`,
+      [rentalId],
+    )
+    expect(Number(documents!.count)).toBe(2)
+  })
+
+  it('previews the revised obligation and available customer credit from server facts', async () => {
+    const rentalId = await makeRental()
+    await addCharge(rentalId, 'base_rental', 15000)
+    const invoiceId = await issue(rentalId)
+    await pay(rentalId, 15000)
+
+    const [preview] = await db.sql<{ plan: { settlement_preview: Record<string, number> } }>(
+      `select public.rental_credit_allocate($1, null, null, null, null) as plan`,
+      [invoiceId],
+    )
+
+    expect(preview!.plan.settlement_preview).toMatchObject({
+      original_charges_minor: 15000,
+      existing_customer_credits_minor: 0,
+      current_obligation_minor: 15000,
+      credit_minor: 15000,
+      revised_obligation_minor: 0,
+      payments_minor: 15000,
+      outstanding_minor: 0,
+      customer_credit_minor: 15000,
+    })
+  })
+
+  it('turns an obligation-reducing credit on a paid invoice into available customer credit', async () => {
+    const [beforeSummary] = await db.asUser(ownerId, (session) =>
+      session.sql<{ to_refund_minor: number }>(
+        `select to_refund_minor from public.customer_financial_summary($1) where currency = 'USD'`,
+        [customerId],
+      ),
+    )
+    const rentalId = await makeRental()
+    await addCharge(rentalId, 'base_rental', 15000)
+    const invoiceId = await issue(rentalId)
+    await pay(rentalId, 15000)
+
+    await db.sql(`select public.rental_credit_note_issue($1, $2, 5000, null)`, [
+      invoiceId,
+      'Standalone goodwill credit',
+    ])
+
+    const [position] = await db.sql<{
+      balance_due_minor: number
+      customer_obligation_credit_minor: number
+    }>(
+      `select balance_due_minor, customer_obligation_credit_minor
+         from public.rentals where id = $1`,
+      [rentalId],
+    )
+    const [summary] = await db.asUser(ownerId, (session) =>
+      session.sql<{ to_refund_minor: number }>(
+        `select to_refund_minor from public.customer_financial_summary($1) where currency = 'USD'`,
+        [customerId],
+      ),
+    )
+
+    expect(Number(position!.balance_due_minor)).toBe(-5000)
+    expect(Number(position!.customer_obligation_credit_minor)).toBe(5000)
+    expect(Number(summary!.to_refund_minor) - Number(beforeSummary?.to_refund_minor ?? 0)).toBe(
+      5000,
+    )
+  })
+
+  it('caps rental refunds at the remaining customer credit after a concession', async () => {
+    const rentalId = await makeRental()
+    await addCharge(rentalId, 'base_rental', 15000)
+    const invoiceId = await issue(rentalId)
+    await pay(rentalId, 15000)
+    await db.sql(`select public.rental_credit_note_issue($1, $2, 5000, null)`, [
+      invoiceId,
+      'Standalone customer concession',
+    ])
+
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(
+          `select public.rental_record_payment(
+          $1, 5001, 'outbound', 'rental_charge', 'cash', now(), null, 'Refund', null
+        )`,
+          [rentalId],
+        ),
+      ),
+    ).rejects.toThrow(/only 5000 is available as customer credit/i)
+
+    const [row] = await db.sql<{ balance_due_minor: number }>(
+      `select balance_due_minor from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(Number(row!.balance_due_minor)).toBe(-5000)
+  })
+
   it('has its own number series, so the invoice sequence keeps no gap', async () => {
     const rentalId = await makeRental()
     await addCharge(rentalId, 'base_rental', 15000)
