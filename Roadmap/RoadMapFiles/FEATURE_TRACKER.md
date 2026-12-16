@@ -455,3 +455,16 @@ This record supersedes the preceding blocked status. Migrations `20261214100000_
 Owner restored Enable Data API to ON. A valid-key read-only REST request reaches PostgreSQL with the expected anonymous `42501` table-privilege denial. Auth settings report signup disabled; anonymous sign-in remains OFF by owner confirmation. No authorized authenticated browser session was available. Storage read-only version and bucket-list endpoints return HTTP 200; the three temporary restrictions are absent and unrelated policy counts remain intact. No object was created. The webhook ledger shows 8 rows, zero failed/unprocessed; external Stripe queue and invocation logs are unavailable and no test events were sent.
 
 Migration parity is 200 applied, zero pending/divergent through `20261215100000`. `origin/staging` remains `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. **Current: MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** This supersedes all earlier pre-release and Data API-pending statuses. Authenticated application and product-specific invoice/agreement PDF acceptance remain open. See the implementation report for the owner checklist. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+## 2026-12-16 — MP026-DR-D R4 current status
+
+| Requirement | Status | Evidence / boundary |
+|---|---|---|
+| DR-D R4 local remediation | **IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Source `e9e4a3f04627da3912594a094c98162400cdee97`; immutable concession carry through replacement invoices, authoritative quote/confirm, and atomic early handover. |
+| Canonical / inventory | **PASS** | 274 files / 5,603 tests; all files ran; baseline updated for 7 added tests. |
+| Real PostgreSQL | **PASS** | Full migration replay 203/203; concurrency 7 files / 33 tests on local PostgreSQL 17.12. |
+| Build | **PASS** | Guarded staging artifact 216 files; SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
+| Authenticated browser / PDF visual review | **OPEN** | Local Supabase Auth/API unavailable because Docker Desktop did not start; Edge headless PDF rendering blocked by system policy. Six synthetic PDFs exist and extracted text was checked, but screenshot-based visual acceptance is not claimed. |
+| Promotion / formal closeout | **NOT AUTHORIZED / OPEN** | No R4 staging mutation or promotion. Owner UAT and formal DR-D closure are separate future gates. |
+
+See the current R4 section in `Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md` for migration checksums, migration-first compatibility sequencing, synthetic PDF paths, remaining coverage qualifications, and the focused owner re-UAT checklist. MP-026 taxation remains closed; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.

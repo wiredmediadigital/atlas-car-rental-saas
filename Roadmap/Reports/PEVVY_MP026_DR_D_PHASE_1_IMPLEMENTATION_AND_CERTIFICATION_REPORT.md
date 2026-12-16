@@ -1,5 +1,74 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## R4 — 2026-12-16 final local remediation and certification status
+
+**Current disposition: DR-D R4 — BLOCKED — authenticated browser and rendered-PDF visual certification remain unavailable.** R3's partial disposition is superseded for the local implementation state. Commercial policies remain settled; no owner policy decision is outstanding. No staging migration, shared financial mutation, push, hosted deployment, or production access occurred.
+
+### Implemented
+
+- **Concession-preserving replacement invoices:** additive invoice snapshot field `customer_credit_applied_minor` carries an already recorded standalone obligation reduction into a replacement invoice's collectible position. Original gross charge, tax, invoice, credit-note, and payment facts remain intact. The invoice ledger, detail/position RPCs, and payment allocation cap consume the carried amount once. Replacement credits retain their R3 `invoice_replacement` or `charge_correction` intent; standalone credit intent remains separately sourced by R3 provenance. Historical `historical_unknown` credits are not reclassified.
+- **Authoritative replacement preview/confirmation:** manager-only preview binds current rental charges, invoice/snapshot, credit provenance and allocations, payments, and line/tax facts to an expiring actor-bound quote. Confirmation revalidates the fingerprint, consumes the quote once, and commits the existing replacement operation atomically. The preview reports existing concession, revised collectible, payments, outstanding and surplus. It does not turn a credit document into a refund instruction.
+- **Atomic early handover:** preview simulates schedule amendment, existing repricing when explicitly chosen, product repricing through existing frozen facts, and existing check-out in a rollback-only block. The accepted quote is revalidated for current rental facts, vehicle state, availability, maintenance, role, and billing, then schedule, pricing, optional-product facts, and handover commit together. Direct early check-out is refused without the quote. On-time handover remains on the existing path. Agreement issuance occurs only if explicitly requested in the quote.
+- **Server-bound extension preview:** preview simulates the existing extension operation and tax triggers, returning additional hire, product lines and pricing bases, incremental tax components, gross increase, revised obligation, and availability. A one-use actor-bound quote is fingerprinted against rental, assignment, line, product, document, payment and allocation facts. Confirmation rechecks availability and fingerprint and posts through the existing extension operation. Per-rental and per-unit lines remain duration-independent; product facts remain frozen.
+- **Focused UI:** replacement, early-handover and extension dialogues now show authoritative review values and require explicit confirmation. Existing compact payment, refund, return, agreement, and rental lifecycle workflows were retained. No readiness gate, parallel ledger, pricing engine, tax engine, or new navigation area was added.
+
+The R4 migration adds only the immutable invoice collectible carry field, private quote records, and functions/triggers that bind the existing operations to preview and confirmation. It does not backfill or rewrite historical financial rows. The quoted paths retain tenant membership, manager/staff role boundaries, billing gates, RLS, restricted grants, one-live-invoice behavior, whole-line reversal constraints, tax snapshots, and deposit separation.
+
+### Local verification
+
+| Check | Result |
+|---|---|
+| Canonical suite | PASS — 274/274 files, 5,603/5,603 tests |
+| Test inventory guard | PASS — every canonical file ran; baseline accounts for the 7-test increase |
+| Real PostgreSQL concurrency | PASS — 7 files, 33 tests on PostgreSQL 17.12, independent local sessions |
+| Full migration replay | PASS — 203/203 migrations replayed on an isolated local PostgreSQL 17.12 cluster |
+| TypeScript | PASS |
+| ESLint | PASS — 0 errors, 14 existing warnings |
+| Changed-file Prettier | PASS — TypeScript/JavaScript/JSON/Markdown/CSS files; SQL has no configured Prettier parser |
+| Git whitespace | PASS — `git diff --check` |
+| Guarded staging artifact | PASS — 216 files; project ref `yeklucfthspvejlkffln`; content SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2` |
+
+The real PostgreSQL suite initially could not use Docker because Docker Desktop reported “unable to start.” To complete the required database checks, the existing harness gained an opt-in, local-only, passwordless PostgreSQL URL mode. It validates localhost-only targets, creates a unique database per concurrency test process, replays the same chain, and drops only those databases. A separate disposable cluster was stopped and removed after the 203-migration replay and 7/33 concurrency pass. No hosted database was used.
+
+Focused R4 coverage includes standalone concession plus added-charge replacement (`$1,000 - $100 + $200 = $1,100` collectible; `$600` paid; `$500` outstanding), stale replacement-preview refusal after payment changes, replacement carry appearing once in the invoice ledger, extension quote rollback/commit consistency and concurrent one-use confirmation, early-handover preview/confirmation and schedule/product repricing, frozen optional-product extension behavior, concurrent product selection, lifecycle restrictions, and tax/document regressions. Canonical `rental-invoicing` passed 62 tests, `invoice-ledger` 15, Optional Products 18, B3 tax/document 19, invoice panel 20, and the existing PDF adapters passed 33 invoice / 10 agreement tests. This is not evidence that every requested A–S financial combination or every early-handover concurrency permutation was executed.
+
+### PDF and browser qualifications
+
+Six fresh synthetic PDFs were generated through the existing invoice, credit-note, and agreement document components from synthetic frozen snapshots and text-checked:
+
+- `E:\pevvy-master-integration\e2e-artifacts\r4-documents\01-original-invoice.pdf`
+- `E:\pevvy-master-integration\e2e-artifacts\r4-documents\02-standalone-credit.pdf`
+- `E:\pevvy-master-integration\e2e-artifacts\r4-documents\03-replacement-with-credit.pdf`
+- `E:\pevvy-master-integration\e2e-artifacts\r4-documents\04-replacement-after-added-charge.pdf`
+- `E:\pevvy-master-integration\e2e-artifacts\r4-documents\05-early-handover-agreement.pdf`
+- `E:\pevvy-master-integration\e2e-artifacts\r4-documents\06-extension-agreement.pdf`
+
+The generation and text assertions passed 1/1. These fixtures were not loaded from the disposable PostgreSQL snapshots, and rendered-page visual inspection is **not certified**. No local PDF rasterizer is installed; Edge headless rendering was attempted and blocked by the system policy (“Headless mode is disallowed by the system admin”). No authenticated browser test or screenshots were produced: Docker Desktop could not start the local Supabase Auth/API stack, and no local authenticated session was available. These checks remain required before final DR-D acceptance; adapter tests and extracted PDF text are not visual acceptance.
+
+### Release package and current restrictions
+
+Source candidate: `e9e4a3f04627da3912594a094c98162400cdee97`, branch `integration/master-roadmap`, based on accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. The candidate is local only. Documentation is committed separately. The three local-only migrations, in exact order after the accepted R1 staging baseline, are:
+
+| Order | Migration | SHA-256 |
+|---:|---|---|
+| 1 | `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` | `E8ECBA76C539F1570E0F762C758AB34B40DEFBD2742843CCD57835678E2A28E5` |
+| 2 | `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` | `F7FA5E4858660778E87FA9BC666D943BB69D85E6DB63F6375FFABFAF8450ACBE` |
+| 3 | `20261218100000_mp026_dr_d_r4_invoice_concession_carry.sql` | `7EAB395D377762E33D26B3AC7A2901F061E5CC75FEDCC4B7346363E3BB7400AE` |
+
+The chain contains 203 migrations locally; relative to the accepted staging history of 200, the expected promotion inventory is these three migrations only. This run did not query or mutate staging, so live migration parity and remote Git SHA are not newly asserted. Migration-first application creates a short incompatible window for the accepted R1 frontend: its direct extension and invoice-reissue calls do not supply R4 quote identities. Any separately authorized promotion must keep effective write isolation in place, apply and verify exactly these migrations, promote the exact source and confirm served assets before restoring normal staging access. Frontend rollback is not database rollback; recovery must be forward-compatible or restore to a separately named staging project, never by rewriting historical financial rows.
+
+No staging migration, push, deployment, owner UAT, production access, Marketing change, WP8 activation, or DR-A implementation is authorized by R4. Final status remains **DR-D R4 — BLOCKED — EXACT REMAINING TECHNICAL REQUIREMENTS IDENTIFIED**. Remaining requirements are authenticated integrated browser evidence, rendered visual review of the fresh invoice/credit/agreement PDFs (preferably database-backed fixtures), and additional targeted early-handover/financial combinations not covered by the recorded local tests. These are certification gaps, not owner-policy blockers.
+
+### Focused owner UAT after separate staging authorization
+
+1. Verify standalone credit and replacement with existing payments; confirm the adjusted obligation, outstanding and any eligible surplus appear once. Verify that replacement does not create a second refund entitlement and deposits remain separate.
+2. Verify manager-only replacement preview and confirmation, meaningful reason, stale-preview refresh, and preservation of the original invoice and credit note.
+3. Verify early handover requires schedule/pricing confirmation, preserves negotiated hire when selected, updates eligible daily products/protection with frozen facts, rejects vehicle/maintenance conflicts, and does not create a partial handover on failure.
+4. Verify extension preview matches committed hire, eligible daily products, individual taxes, gross increase and revised total; verify per-rental/per-unit independence and frozen tax facts.
+5. Inspect actual replacement invoice, credit note and authorized agreement PDFs for immutable history, customer-credit presentation, line/tax reconciliation and settlement; capture desktop/mobile browser screenshots and permission refusals.
+
+R1/R2/R3 evidence below is retained as historical evidence; this R4 section is the current local disposition. No formal DR-D closure is claimed.
+
 ## R3 — 2026-12-16 local remediation status
 
 **Current disposition: DR-D R3 — BLOCKED — EXACT TECHNICAL REQUIREMENTS REMAIN.** This section supersedes the R2 blocker classification for current status. R2 local code and its staging baseline remain historical and unchanged. R3 was local-only: no hosted migration, staging data mutation, push, deployment or production access occurred.

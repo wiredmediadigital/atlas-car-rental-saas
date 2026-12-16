@@ -658,3 +658,19 @@ The owner restored Enable Data API to ON. A valid-key read-only REST request rea
 Read-only Storage version and bucket-list requests return HTTP 200; all three temporary release policies are absent, Storage RLS remains enabled, and original policy counts are unchanged. No object was created. The staging webhook ledger has zero unprocessed and zero failed rows (8 records total; last recorded December 8). External Stripe delivery queues and function invocation logs are not available; no payment or webhook test was run. Migration parity remains 200/200, zero pending/divergent, latest `20261215100000`; `origin/staging` remains the exact certified source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`.
 
 **MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** This supersedes the preceding Data API restoration-pending entry. Product-specific authenticated application and PDF acceptance remain. See the DR-D report for the concise owner checklist and $485.00 / $642.73 fixture. MP-026 taxation remains accepted; production NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+## 2026-12-16 — DR-D R4 current local status
+
+| Requirement | Current state | Evidence / next boundary |
+|---|---|---|
+| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved and unchanged. |
+| MP026-DR-D R4 | **LOCAL REMEDIATION IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Source `e9e4a3f04627da3912594a094c98162400cdee97`; standalone-credit carry through replacement, authoritative replacement/extension quotes, atomic early handover. See the R4 section in the DR-D implementation report. |
+| Local technical checks | **PASS** | Canonical 274/5,603; inventory guard; PostgreSQL 17 migration replay 203/203; concurrency 7/33; typecheck, lint, changed-file formatting, Git whitespace, and guarded build. |
+| PDF visual and authenticated browser acceptance | **OUTSTANDING** | Synthetic PDFs generated and text-checked; raster visual evidence and authenticated browser screenshots unavailable in this environment. |
+| Staging promotion | **NOT AUTHORIZED** | No staging migration, push, deployment, or financial mutation in R4. Three local migrations remain pending against the accepted 200-migration staging baseline. |
+| MP026-DR-A | **DEFERRED** | No implementation. |
+| WP8 | **GATED** | No activation. |
+| Terminal 2 Marketing | **ON HOLD** | Isolated Marketing worktrees remain untouched. |
+| Production | **NOT AUTHORIZED** | No production access. |
+
+This R4 status supersedes the preceding R3 local blocker summary without changing accepted R1 staging or granting deployment authority. The local staging build has 216 files and content SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. A separately authorized promotion must maintain effective write isolation across the migration-first compatibility window, apply exactly the three migrations in the implementation report, promote the certified source, verify served assets, then restore access. Frontend rollback is not database rollback; use forward recovery or a separate staging restore and never rewrite historical financial rows.
