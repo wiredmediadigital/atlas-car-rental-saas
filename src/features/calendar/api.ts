@@ -119,6 +119,8 @@ export interface RescheduleInput {
   readonly vehicleId?: string | null
   /** Consent to issuing a new contract version. Refused without it. */
   readonly amendContract?: boolean
+  /** Explicitly adopts the current vehicle rate after the schedule is updated. */
+  readonly reprice?: boolean | null
 }
 
 /**
@@ -136,6 +138,7 @@ export async function rescheduleRental(input: RescheduleInput): Promise<Rental> 
     p_ends_at: input.endsAt,
     p_vehicle_id: input.vehicleId ?? null,
     p_amend_contract: input.amendContract ?? false,
+    p_reprice: input.reprice ?? null,
   })
 
   if (error) throw toAppError(error)

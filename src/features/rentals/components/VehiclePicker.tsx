@@ -74,7 +74,7 @@ export function VehiclePicker({
   }
 
   return (
-    <ul className="grid gap-2 sm:grid-cols-2">
+    <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 sm:grid sm:grid-cols-2 sm:space-y-0 sm:gap-2">
       {vehicles.map((vehicle) => {
         const isSelected = vehicle.vehicle_id === selectedId
 

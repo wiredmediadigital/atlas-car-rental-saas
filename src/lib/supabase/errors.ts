@@ -95,6 +95,21 @@ function isPostgresLikeError(error: unknown): error is PostgresLikeError {
 const CONSTRAINT_MESSAGES: ReadonlyArray<
   readonly [RegExp, string, AppErrorKind] | readonly [RegExp, string, AppErrorKind, string]
 > = [
+  [
+    /full-duration protection is locked after rental commencement|protection can only be selected before rental commencement|insurance charges must be agreed before rental commencement/i,
+    'Vehicle protection must be agreed before the rental commences and cannot be added or removed after it starts.',
+    'conflict',
+  ],
+  [
+    /optional product is committed because its service has begun/i,
+    'This product is committed and cannot be removed after service has started.',
+    'conflict',
+  ],
+  [
+    /only a manager may correct a charge/i,
+    'Only a manager with charge-correction access can reverse this charge.',
+    'permission',
+  ],
   /* MP-026 invoice lifecycle conflicts. */
   [
     /historical tax attribution unavailable/i,

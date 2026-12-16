@@ -98,6 +98,58 @@ describe('ChargesPanel', () => {
     expect(screen.getByText(/corrected by posting a reversal, which a manager does/i)).toBeTruthy()
   })
 
+  it('hides ordinary reversal for commenced protection and explains the lock', () => {
+    const line = charge({ kind: 'insurance', description: 'Vehicle Protection' })
+    renderPanel({
+      lines: [line],
+      optionalProductFacts: [
+        {
+          line_item_id: line.id,
+          lifecycle_class: 'full_duration_protection',
+          rental_is_commenced: true,
+          is_reversed: false,
+        },
+      ],
+    })
+
+    expect(screen.queryByRole('button', { name: /reverse vehicle protection/i })).toBeNull()
+    expect(
+      screen.getByText(
+        /vehicle protection cannot be added or removed after the rental has commenced/i,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('hides ordinary reversal for a committed standard product', () => {
+    const line = charge({ description: 'GPS Navigation' })
+    renderPanel({
+      lines: [line],
+      optionalProductFacts: [
+        {
+          line_item_id: line.id,
+          lifecycle_class: 'standard',
+          rental_is_commenced: true,
+          is_reversed: false,
+        },
+      ],
+    })
+
+    expect(screen.queryByRole('button', { name: /reverse gps navigation/i })).toBeNull()
+    expect(
+      screen.getByText(
+        /this product is committed and cannot be removed after service has started/i,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('hides ordinary insurance reversal after commencement even without a catalogue fact', () => {
+    const line = charge({ kind: 'insurance', description: 'Protection' })
+    renderPanel({ lines: [line], rentalCommenced: true })
+
+    expect(screen.queryByRole('button', { name: /reverse protection/i })).toBeNull()
+    expect(screen.getByText(/vehicle protection cannot be added or removed/i)).toBeInTheDocument()
+  })
+
   it('keeps the original charge on the contract after it is reversed', () => {
     const original = charge()
     const reversal = charge({
@@ -173,7 +225,11 @@ describe('ChargesPanel', () => {
     await user.type(screen.getByRole('textbox'), 'Charged in error.')
     await user.click(screen.getByRole('button', { name: /post the reversal/i }))
 
-    expect(await screen.findByText(/only a manager may correct a charge/i)).toBeTruthy()
+    expect(
+      await screen.findByText(
+        /only a manager with charge-correction access can reverse this charge/i,
+      ),
+    ).toBeTruthy()
   })
 
   it('reports a refused delete rather than appearing to have worked', () => {

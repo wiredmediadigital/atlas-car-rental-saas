@@ -730,11 +730,33 @@ describe('contracts survive a reschedule', () => {
     expect(new Date(String(unchanged?.starts_at)).toISOString()).toBe(period.startsAt)
   })
 
+  it('refuses a contract amendment until staff chooses keep or reprice', async () => {
+    const { id, period } = await reservationWithContract()
+    const startsAt = new Date(Date.parse(period.startsAt) + DAY).toISOString()
+    const endsAt = new Date(Date.parse(period.endsAt) + DAY).toISOString()
+
+    const message = await db.expectRejection(
+      () =>
+        db.sql(
+          `select public.rental_reschedule($1, $2::timestamptz, $3::timestamptz, null, true)`,
+          [id, startsAt, endsAt],
+        ),
+      /choose whether to keep.*or reprice/i,
+    )
+    expect(message).toMatch(/keep the agreed hire price or reprice/i)
+
+    const [unchanged] = await db.sql<{ starts_at: string }>(
+      `select starts_at from public.rentals where id = $1`,
+      [id],
+    )
+    expect(new Date(unchanged!.starts_at).toISOString()).toBe(period.startsAt)
+  })
+
   it('issues a new version and supersedes the old one when amendment is consented to', async () => {
     const { id, period } = await reservationWithContract()
 
     await db.sql(
-      `select public.rental_reschedule($1, $2::timestamptz, $3::timestamptz, null, true)`,
+      `select public.rental_reschedule($1, $2::timestamptz, $3::timestamptz, null, true, false)`,
       [
         id,
         new Date(Date.parse(period.startsAt) + DAY).toISOString(),

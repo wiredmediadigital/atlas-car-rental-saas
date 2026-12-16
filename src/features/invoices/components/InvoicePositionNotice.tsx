@@ -45,6 +45,12 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
   if (position.state === 'current' || position.state === 'not_invoiced') return null
 
   const understated = position.state === 'understated'
+  const creditWithoutRentalChange =
+    position.credited_minor > 0 &&
+    position.amendments_since === 0 &&
+    position.extensions_since === 0 &&
+    position.charges_added_minor === 0 &&
+    !position.distance_reconciled
   const close = () => {
     setOpen(false)
     setReason('')
@@ -72,8 +78,9 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
     }
   }
 
-  const title =
-    position.state === 'fully_credited'
+  const title = creditWithoutRentalChange
+    ? 'A credit reduced the amount on this invoice'
+    : position.state === 'fully_credited'
       ? 'No invoice stands for this rental'
       : understated
         ? 'This rental now charges more than its invoice says'
@@ -81,7 +88,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
 
   return (
     <>
-      <Alert tone="caution" title={title}>
+      <Alert tone={creditWithoutRentalChange ? 'info' : 'caution'} title={title}>
         <p>
           {position.live_invoice_number ?? 'The invoice'} has a{' '}
           {position.credited_minor > 0 ? 'net invoiced amount of' : 'stated amount of'}{' '}
@@ -91,10 +98,11 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
           {formatMoney(Math.abs(position.difference_minor), position.currency)}.
         </p>
         <p className="mt-2">
-          The issued document is never rewritten. Replacing it credits the remaining creditable
-          amount and issues a new invoice for the current rental charges.
+          {creditWithoutRentalChange
+            ? 'The rental charge history has not changed since this invoice. Replacing it would remove the credit from the document and restore the full current rental amount.'
+            : 'The issued document is never rewritten. Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges.'}
         </p>
-        {canCorrect ? (
+        {canCorrect && !creditWithoutRentalChange ? (
           <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>
             Replace this invoice
           </Button>

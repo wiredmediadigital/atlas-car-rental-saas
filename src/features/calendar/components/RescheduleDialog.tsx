@@ -55,6 +55,7 @@ export function RescheduleDialog({
     toDateTimeLocalValue(proposedEndsAt, timeZone),
   )
   const [amendContract, setAmendContract] = useState(false)
+  const [pricingDecision, setPricingDecision] = useState<'keep' | 'reprice' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const startsAt = useMemo(
@@ -72,6 +73,7 @@ export function RescheduleDialog({
   const previousDays = billableDays(new Date(rental.starts_at), new Date(rental.ends_at))
   const nextDays = isValid && startsAt && endsAt ? billableDays(startsAt, endsAt) : previousDays
   const daysChanged = nextDays !== previousDays
+  const pricingChanged = daysChanged || vehicleChanged
 
   const when = (instant: Date) => formatDateTime(instant, { locale, timeZone })
 
@@ -84,6 +86,10 @@ export function RescheduleDialog({
       setError('Confirm that a new contract version may be issued.')
       return
     }
+    if (pricingChanged && pricingDecision === null) {
+      setError('Choose whether to keep the agreed hire price or reprice it for the new period.')
+      return
+    }
 
     setError(null)
 
@@ -94,6 +100,7 @@ export function RescheduleDialog({
         endsAt: endsAt.toISOString(),
         vehicleId: vehicleChanged ? targetVehicle.vehicle_id : null,
         amendContract,
+        reprice: pricingChanged ? pricingDecision === 'reprice' : null,
       })
 
       toast.success(
@@ -198,14 +205,45 @@ export function RescheduleDialog({
             </Alert>
           ) : null}
 
+          {pricingChanged ? (
+            <fieldset className="border-line space-y-2 rounded-md border p-3">
+              <legend className="text-ink px-1 text-[0.8125rem] font-medium">
+                Base hire pricing
+              </legend>
+              <label className="text-ink flex items-start gap-2 text-[0.75rem]">
+                <input
+                  type="radio"
+                  name={`reschedule-pricing-${rental.id}`}
+                  checked={pricingDecision === 'keep'}
+                  onChange={() => setPricingDecision('keep')}
+                  className="accent-brand-600 mt-0.5 size-4 shrink-0"
+                />
+                <span>Keep the agreed hire price</span>
+              </label>
+              <label className="text-ink flex items-start gap-2 text-[0.75rem]">
+                <input
+                  type="radio"
+                  name={`reschedule-pricing-${rental.id}`}
+                  checked={pricingDecision === 'reprice'}
+                  onChange={() => setPricingDecision('reprice')}
+                  className="accent-brand-600 mt-0.5 size-4 shrink-0"
+                />
+                <span>
+                  Reprice the base hire at the current vehicle rate. Selected per-day products and
+                  their frozen taxes follow the revised rental period separately.
+                </span>
+              </label>
+            </fieldset>
+          ) : null}
+
           {rental.has_live_contract ? (
             <div className="border-caution-200 bg-caution-50 space-y-2 rounded-md border p-3">
               <p className="text-caution-700 text-[0.8125rem] font-medium">
                 A contract has already been issued for this booking
               </p>
               <p className="text-caution-700 text-[0.75rem]">
-                Moving it makes the issued document wrong. A new version will be issued and the
-                current one marked superseded — the original is kept exactly as it was.
+                The original is kept exactly as issued. When you choose a pricing decision above,
+                the new version is created only after the booking and any repricing have succeeded.
               </p>
               <label className="text-caution-700 flex items-center gap-2 text-[0.8125rem]">
                 <input
@@ -214,7 +252,7 @@ export function RescheduleDialog({
                   onChange={(event) => setAmendContract(event.target.checked)}
                   className="accent-caution-600 size-4 rounded"
                 />
-                Issue a new contract version
+                Issue an updated contract after the change
               </label>
             </div>
           ) : null}

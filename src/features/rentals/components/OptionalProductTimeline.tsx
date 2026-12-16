@@ -6,6 +6,7 @@ import { formatDateTime } from '@/lib/datetime/format'
 import { useOrganization } from '@/features/workspace/workspace-context'
 
 import { fetchOptionalProductTimeline } from '../api'
+import { describeOptionalProductPricing } from '../optional-product-period'
 
 interface TimelineTax {
   display_name: string
@@ -71,13 +72,13 @@ export function OptionalProductTimeline({ rentalId }: { rentalId: string }) {
               {protection ? (
                 <span className="text-ink-subtle text-xs">Full-duration protection</span>
               ) : null}
-              {locked ? (
+              {locked && !first.is_reversed ? (
                 <span className="text-ink-subtle inline-flex items-center gap-1 text-xs">
                   <LockKeyhole aria-hidden="true" className="size-3.5" />
                   Locked after commencement
                 </span>
               ) : null}
-              {committed ? (
+              {committed && !first.is_reversed ? (
                 <span className="text-ink-subtle inline-flex items-center gap-1 text-xs">
                   <LockKeyhole aria-hidden="true" className="size-3.5" />
                   Service committed
@@ -85,48 +86,57 @@ export function OptionalProductTimeline({ rentalId }: { rentalId: string }) {
               ) : null}
             </div>
             <ol className="border-line mt-3 ml-2 space-y-2 border-l pl-4">
-              {periods
-                .filter((period) => !period.is_reversed)
-                .map((period) => (
-                  <li key={period.line_item_id} className="relative text-xs">
-                    <span
-                      className="bg-brand-600 absolute -left-[1.32rem] top-1 size-2 rounded-full"
-                      aria-hidden="true"
-                    />
-                    <p className="text-ink inline-flex items-center gap-1.5 font-medium">
-                      {period.is_extension ? (
-                        <CalendarPlus2 aria-hidden="true" className="size-3.5" />
-                      ) : (
-                        <CalendarDays aria-hidden="true" className="size-3.5" />
-                      )}
-                      {period.is_extension
+              {periods.map((period) => (
+                <li
+                  key={period.line_item_id}
+                  className={`relative text-xs${period.is_reversed ? ' text-ink-subtle' : ''}`}
+                >
+                  <span
+                    className="bg-brand-600 absolute -left-[1.32rem] top-1 size-2 rounded-full"
+                    aria-hidden="true"
+                  />
+                  <p className="text-ink inline-flex items-center gap-1.5 font-medium">
+                    {period.is_extension ? (
+                      <CalendarPlus2 aria-hidden="true" className="size-3.5" />
+                    ) : (
+                      <CalendarDays aria-hidden="true" className="size-3.5" />
+                    )}
+                    {period.is_reversed
+                      ? 'Reversed charge'
+                      : period.is_extension
                         ? 'Additional extension period'
                         : 'Agreed service period'}
-                      <span className="text-ink-subtle">
-                        · {period.billable_days} billable day{period.billable_days === 1 ? '' : 's'}
-                      </span>
+                    <span className="text-ink-subtle">
+                      · {period.billable_days} billable day{period.billable_days === 1 ? '' : 's'}
+                    </span>
+                  </p>
+                  <p className="text-ink-subtle">
+                    {date(period.service_starts_at)} – {date(period.service_ends_at)}
+                  </p>
+                  <p className="text-ink-subtle">
+                    {describeOptionalProductPricing({
+                      pricingBasis: period.pricing_basis,
+                      unitPrice: money(period.unit_price_minor, period.currency),
+                      quantity: period.quantity,
+                      billableDays: period.billable_days,
+                    })}
+                    {' · Net '}
+                    {money(period.amount_minor, period.currency)}
+                  </p>
+                  {period.tax_components.map((tax) => (
+                    <p
+                      key={`${period.line_item_id}-${tax.display_name}`}
+                      className="text-ink-subtle"
+                    >
+                      {tax.display_name} (
+                      {(tax.rate_ppm / 10_000).toLocaleString(organization.locale, {
+                        maximumFractionDigits: 4,
+                      })}
+                      %): {money(tax.tax_minor, period.currency)}
                     </p>
-                    <p className="text-ink-subtle">
-                      {date(period.service_starts_at)} – {date(period.service_ends_at)}
-                    </p>
-                    <p className="text-ink-subtle">
-                      {money(period.unit_price_minor, period.currency)} per day · Net{' '}
-                      {money(period.amount_minor, period.currency)}
-                    </p>
-                    {period.tax_components.map((tax) => (
-                      <p
-                        key={`${period.line_item_id}-${tax.display_name}`}
-                        className="text-ink-subtle"
-                      >
-                        {tax.display_name} (
-                        {(tax.rate_ppm / 10_000).toLocaleString(organization.locale, {
-                          maximumFractionDigits: 4,
-                        })}
-                        %): {money(tax.tax_minor, period.currency)}
-                      </p>
-                    ))}
-                  </li>
-                ))}
+                  ))}
+                </li>
+              ))}
             </ol>
           </div>
         )

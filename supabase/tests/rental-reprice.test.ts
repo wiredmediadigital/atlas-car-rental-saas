@@ -135,6 +135,20 @@ describe('what still does not reprice on its own', () => {
     expect(Number((await lines())[0]!.amount_minor)).toBe(PREMIUM_RATE * 3)
   })
 
+  it('reprices a date change only when staff explicitly chooses it', async () => {
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_reschedule($1, $2, $3, null, false, true)`, [
+        rentalId,
+        FROM,
+        TWO_DAYS,
+      ]),
+    )
+    const after = await rental()
+    expect(after.billable_days).toBe(2)
+    expect(Number(after.daily_rate_minor)).toBe(PREMIUM_RATE)
+    expect(Number((await lines())[0]!.amount_minor)).toBe(PREMIUM_RATE * 2)
+  })
+
   it('leaves the charge alone when the car changes', async () => {
     const small = await createVehicle(`SML-${seq}`, SMALL_RATE)
     await substitute(small)
@@ -143,14 +157,23 @@ describe('what still does not reprice on its own', () => {
 })
 
 describe('substituting a vehicle', () => {
-  it('carries the new car day rate onto the booking', async () => {
-    // The column was simply wrong before: it held a rate belonging to a car
-    // the booking no longer involved.
+  it('preserves the agreed rate when the vehicle changes', async () => {
+    // A vehicle swap must not silently replace a negotiated rental price.
     const small = await createVehicle(`SML-${seq}`, SMALL_RATE)
     await substitute(small)
     const after = await rental()
     expect(after.vehicle_id).toBe(small)
+    expect(Number(after.daily_rate_minor)).toBe(PREMIUM_RATE)
+    expect(Number((await lines())[0]!.amount_minor)).toBe(PREMIUM_RATE * 3)
+  })
+
+  it('uses the replacement vehicle rate only after an explicit reprice', async () => {
+    const small = await createVehicle(`SML-${seq}`, SMALL_RATE)
+    await substitute(small)
+    await reprice()
+    const after = await rental()
     expect(Number(after.daily_rate_minor)).toBe(SMALL_RATE)
+    expect(Number((await lines())[0]!.amount_minor)).toBe(SMALL_RATE * 3)
   })
 
   it('refuses a car priced in another currency', async () => {

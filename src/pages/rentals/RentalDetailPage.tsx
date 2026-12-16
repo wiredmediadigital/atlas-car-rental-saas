@@ -8,7 +8,8 @@ import {
   UserRound,
   XCircle,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { customerDetailPath, paths, vehicleDetailPath } from '@/app/routes/paths'
@@ -34,6 +35,8 @@ import { RentalCostPanel } from '@/features/expenses/components/RentalCostPanel'
 import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
 import { OptionalProductPicker } from '@/features/rentals/components/OptionalProductPicker'
 import { OptionalProductTimeline } from '@/features/rentals/components/OptionalProductTimeline'
+import { fetchOptionalProductTimeline } from '@/features/rentals/api'
+import type { OptionalProductLifecycleFact } from '@/features/rentals/optional-product-period'
 import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory'
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
 import { ConditionPhotos } from '@/features/rentals/components/ConditionPhotos'
@@ -96,6 +99,7 @@ import {
   useRentalDrivers,
   useRentalLineItems,
   useRentalUsage,
+  useRentalContracts,
   useSetCancellationFee,
   useOptionalProducts,
 } from '@/features/rentals/queries'
@@ -107,6 +111,23 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 import { EMPTY_DEPOSIT_POSITION, refundRoute } from '@/features/rentals/deposits'
 import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { useRentalTaxDocumentFacts } from '@/features/taxes/queries'
+
+function useRentalCommencement(status: string | undefined, startsAt: string | undefined) {
+  const [timeReachedStart, setTimeReachedStart] = useState(false)
+
+  useEffect(() => {
+    if (!startsAt) return
+    let timeout: ReturnType<typeof setTimeout>
+    const refresh = () => {
+      setTimeReachedStart(Date.parse(startsAt) <= Date.now())
+      timeout = setTimeout(refresh, 30_000)
+    }
+    timeout = setTimeout(refresh, 0)
+    return () => clearTimeout(timeout)
+  }, [startsAt])
+
+  return status === 'active' || timeReachedStart
+}
 
 /**
  * One rental contract, and everything the desk does to it.
@@ -191,7 +212,14 @@ export function RentalDetailPage() {
   const [isSettlingRelease, setIsSettlingRelease] = useState(false)
   const cancelDepositRelease = useCancelDepositRelease()
   const boardQuery = useRentalBoardEntry(rentalId)
+  const contractsQuery = useRentalContracts(rentalId)
   const linesQuery = useRentalLineItems(rentalId)
+  const optionalProductTimelineQuery = useQuery({
+    queryKey: ['organization', organization.id, 'rentals', rentalId, 'optional-product-timeline'],
+    queryFn: async () =>
+      (await fetchOptionalProductTimeline(rentalId!)) as unknown as OptionalProductLifecycleFact[],
+    enabled: Boolean(rentalId),
+  })
   const reprice = useRepriceRental(rentalId)
   const driversQuery = useRentalDrivers(rentalId)
   const usageQuery = useRentalUsage(rentalId)
@@ -233,7 +261,11 @@ export function RentalDetailPage() {
   const [keepDraft, setKeepDraft] = useState('')
 
   const rental = rentalQuery.data
+  const rentalCommenced = useRentalCommencement(rental?.status, rental?.starts_at)
   const board = boardQuery.data
+  const hasLiveContract = (contractsQuery.data ?? []).some(
+    (contract) => contract.status === 'issued' || contract.status === 'signed',
+  )
   const lines = useMemo(() => linesQuery.data ?? [], [linesQuery.data])
 
   /*
@@ -756,6 +788,8 @@ export function RentalDetailPage() {
                 canReverse={canReverseCharge}
                 isRemoving={removeCharge.isPending}
                 isReversing={reverseCharge.isPending}
+                optionalProductFacts={optionalProductTimelineQuery.data ?? []}
+                rentalCommenced={rentalCommenced}
                 onRemove={(lineItemId) => void removeCharge.mutateAsync(lineItemId)}
                 onReverse={(lineItemId, reason) =>
                   reverseCharge.mutateAsync({ lineItemId, reason })
@@ -816,8 +850,9 @@ export function RentalDetailPage() {
                       <AddChargeForm
                         currency={rental.currency}
                         isPending={addCharge.isPending}
+                        rentalCommenced={rentalCommenced}
                         onAdd={(line) =>
-                          void addCharge.mutateAsync({
+                          addCharge.mutateAsync({
                             kind: line.kind,
                             description: line.description,
                             quantity: line.quantity,
@@ -835,8 +870,9 @@ export function RentalDetailPage() {
                   <AddChargeForm
                     currency={rental.currency}
                     isPending={addCharge.isPending}
+                    rentalCommenced={rentalCommenced}
                     onAdd={(line) =>
-                      void addCharge.mutateAsync({
+                      addCharge.mutateAsync({
                         kind: line.kind,
                         description: line.description,
                         quantity: line.quantity,
@@ -1114,6 +1150,9 @@ export function RentalDetailPage() {
           startsAt={rental.starts_at}
           endsAt={rental.ends_at}
           locale={locale}
+          currency={rental.currency}
+          currentDailyRateMinor={rental.daily_rate_minor}
+          hasLiveContract={hasLiveContract}
         />
       ) : null}
 

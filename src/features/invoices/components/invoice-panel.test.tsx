@@ -225,7 +225,7 @@ describe('what a role is not offered', () => {
     await renderPanel()
     await user.click(screen.getByRole('button', { name: /^Credit$/i }))
     expect(screen.queryByLabelText('Amount')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Issue credit note/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Credit entire remaining invoice/i })).toBeDisabled()
     expect(await screen.findByText(/Historical tax attribution unavailable/i)).toBeInTheDocument()
   })
   it('hides void and credit from somebody who cannot correct', async () => {
@@ -323,6 +323,7 @@ describe('the drift between a rental and its invoice', () => {
       rental_total_minor: 66_000,
       difference_minor: 6_000,
       state: 'understated',
+      amendments_since: 1,
     })
     await renderPanel()
 
@@ -336,6 +337,26 @@ describe('the drift between a rental and its invoice', () => {
         /Replacing it credits the remaining creditable amount and issues a new invoice for the current rental charges\./i,
       ),
     ).toBeInTheDocument()
+  })
+
+  it('does not present replacement as the fix for a standalone invoice credit', async () => {
+    invoices = [makeInvoice({ document_number: 'INV-00024' })]
+    position = makePosition({
+      live_invoice_number: 'INV-00024',
+      invoiced_total_minor: 66_000,
+      credited_minor: 1_200,
+      net_invoiced_minor: 64_800,
+      rental_total_minor: 66_000,
+      difference_minor: 1_200,
+      state: 'understated',
+    })
+    await renderPanel()
+
+    expect(screen.getByText(/A credit reduced the amount on this invoice/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Replacing it would remove the credit from the document/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Replace this invoice/i })).not.toBeInTheDocument()
   })
 
   it('offers the replacement only to somebody who may credit', async () => {

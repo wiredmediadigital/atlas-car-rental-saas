@@ -4452,6 +4452,7 @@ export interface Database {
           p_ends_at: string
           p_vehicle_id?: string | null
           p_amend_contract?: boolean
+          p_reprice?: boolean | null
         }
         Returns: RentalRow
       }

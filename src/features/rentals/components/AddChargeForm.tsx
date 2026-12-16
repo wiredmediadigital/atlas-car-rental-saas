@@ -1,9 +1,10 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
-import { Button, Field, Input, Select } from '@/components/ui'
+import { Alert, Button, Field, Input, Select } from '@/components/ui'
 import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { parseMoneyToMinor } from '@/lib/money/money'
+import { toErrorMessage } from '@/lib/supabase/errors'
 import type { RentalChargeKind } from '@/types/database'
 
 import {
@@ -15,8 +16,9 @@ import {
 
 export interface AddChargeFormProps {
   currency: string
-  onAdd: (line: QuoteLine) => void
+  onAdd: (line: QuoteLine) => void | Promise<unknown>
   isPending?: boolean
+  rentalCommenced?: boolean
 }
 
 /**
@@ -27,7 +29,12 @@ export interface AddChargeFormProps {
  * rather than assumed: what is taxable differs by country, and a fixed rule
  * would be wrong somewhere.
  */
-export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeFormProps) {
+export function AddChargeForm({
+  currency,
+  onAdd,
+  isPending = false,
+  rentalCommenced = false,
+}: AddChargeFormProps) {
   const [kind, setKind] = useState<RentalChargeKind | 'discount'>('other')
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
@@ -35,7 +42,7 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
   const [taxResetKey, setTaxResetKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
-  const submit = () => {
+  const submit = async () => {
     if (taxIds === null) return
     const trimmed = description.trim()
     if (trimmed === '') {
@@ -50,15 +57,20 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
     }
 
     setError(null)
-    onAdd({
-      kind,
-      description: trimmed,
-      quantity: 1,
-      unitAmountMinor: minor,
-      amountMinor: kind === 'discount' ? -minor : minor,
-      isTaxable: (taxIds ?? []).length > 0,
-      taxIds: taxIds ?? [],
-    })
+    try {
+      await onAdd({
+        kind,
+        description: trimmed,
+        quantity: 1,
+        unitAmountMinor: minor,
+        amountMinor: kind === 'discount' ? -minor : minor,
+        isTaxable: (taxIds ?? []).length > 0,
+        taxIds: taxIds ?? [],
+      })
+    } catch (cause) {
+      setError(toErrorMessage(cause))
+      return
+    }
 
     setDescription('')
     setAmount('')
@@ -104,6 +116,13 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
         </Field>
       </div>
 
+      {kind === 'insurance' && rentalCommenced ? (
+        <Alert tone="caution" title="Protection cannot be added now">
+          Vehicle protection must be agreed before the rental commences. Choose another charge type
+          for a separate service.
+        </Alert>
+      ) : null}
+
       <TaxSelectionControl
         key={taxResetKey}
         selectedTaxIds={taxIds}
@@ -117,15 +136,19 @@ export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeF
           variant="secondary"
           size="sm"
           leadingIcon={<Plus />}
-          onClick={submit}
-          disabled={taxIds === null}
+          onClick={() => void submit()}
+          disabled={taxIds === null || (kind === 'insurance' && rentalCommenced)}
           isLoading={isPending}
         >
           Add charge
         </Button>
       </div>
 
-      {error ? <p className="text-critical-600 text-[0.75rem]">{error}</p> : null}
+      {error ? (
+        <Alert tone="critical" title="The charge was not added">
+          {error}
+        </Alert>
+      ) : null}
     </div>
   )
 }

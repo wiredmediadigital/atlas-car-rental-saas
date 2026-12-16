@@ -79,6 +79,36 @@ describe('adding a charge to a contract', () => {
     })
   })
 
+  it('prevents an insurance custom charge after rental commencement with an explanation', async () => {
+    const user = userEvent.setup()
+    render(<AddChargeForm currency="USD" onAdd={vi.fn()} rentalCommenced />)
+
+    await user.selectOptions(screen.getByLabelText('Type'), 'insurance')
+
+    expect(
+      screen.getByText(/vehicle protection must be agreed before the rental commences/i),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Add charge/ })).toBeDisabled()
+  })
+
+  it('shows a useful domain error when posting a charge is refused', async () => {
+    const user = userEvent.setup()
+    const onAdd = vi.fn().mockRejectedValue({
+      message: 'Insurance charges must be agreed before rental commencement.',
+      code: '23514',
+    })
+    render(<AddChargeForm currency="USD" onAdd={onAdd} />)
+
+    await user.selectOptions(screen.getByLabelText('Type'), 'insurance')
+    await user.type(screen.getByLabelText('Description'), 'Protection')
+    await user.type(screen.getByLabelText('Amount'), '25.00')
+    await user.click(screen.getByRole('button', { name: /Add charge/ }))
+
+    expect(
+      await screen.findByText(/vehicle protection must be agreed before the rental commences/i),
+    ).toBeInTheDocument()
+  })
+
   it('labels the additional charge selector clearly', () => {
     taxRows.data = [{ tax_id: 'gst', display_name: 'GST', rate_ppm: 130_000, archived_at: null }]
     render(<AddChargeForm currency="USD" onAdd={vi.fn()} />)

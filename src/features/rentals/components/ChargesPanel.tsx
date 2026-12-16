@@ -1,11 +1,13 @@
-import { RotateCcw, Trash2 } from 'lucide-react'
+import { LockKeyhole, RotateCcw, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { Alert, Button, Dialog, DialogContent, Field, Textarea } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
+import { toErrorMessage } from '@/lib/supabase/errors'
 import type { RentalLineItem, RentalLineItemWithDeposit } from '@/types/database'
 import { cn } from '@/lib/utils/cn'
+import type { OptionalProductLifecycleFact } from '../optional-product-period'
 
 import { describeChargeLine } from '../charge-description'
 import { CHARGE_KIND_LABELS } from '../pricing'
@@ -27,6 +29,8 @@ export interface ChargesPanelProps {
   onRemove: (lineItemId: string) => void
   onReverse: (lineItemId: string, reason: string) => Promise<unknown>
   error?: string | null
+  optionalProductFacts?: readonly OptionalProductLifecycleFact[]
+  rentalCommenced?: boolean
 }
 
 interface ChargeRow {
@@ -79,6 +83,8 @@ export function ChargesPanel({
   onRemove,
   onReverse,
   error,
+  optionalProductFacts = [],
+  rentalCommenced = false,
 }: ChargesPanelProps) {
   const [reversing, setReversing] = useState<RentalLineItemWithDeposit | null>(null)
   const [reason, setReason] = useState('')
@@ -118,7 +124,7 @@ export function ChargesPanel({
       setReversing(null)
       setReason('')
     } catch (cause) {
-      setSubmitError(cause instanceof Error ? cause.message : 'The reversal could not be posted.')
+      setSubmitError(toErrorMessage(cause))
     }
   }
 
@@ -131,84 +137,106 @@ export function ChargesPanel({
       ) : null}
 
       <ul className="divide-line divide-y">
-        {rows.map(({ line, reversal }) => (
-          <li key={line.id} className="py-2.5">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p
+        {rows.map(({ line, reversal }) => {
+          const productFact = optionalProductFacts.find((fact) => fact.line_item_id === line.id)
+          const protectionLocked =
+            (productFact?.lifecycle_class === 'full_duration_protection' ||
+              line.kind === 'insurance') &&
+            (productFact?.rental_is_commenced ?? rentalCommenced)
+          const standardCommitted =
+            productFact?.lifecycle_class === 'standard' &&
+            (productFact.rental_is_commenced ?? rentalCommenced)
+          const blockedReason = protectionLocked
+            ? 'Vehicle protection cannot be added or removed after the rental has commenced.'
+            : standardCommitted
+              ? 'This product is committed and cannot be removed after service has started.'
+              : null
+          return (
+            <li key={line.id} className="py-2.5">
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={cn(
+                      'truncate text-[0.8125rem]',
+                      reversal ? 'text-ink-subtle line-through' : 'text-ink',
+                    )}
+                  >
+                    {describeChargeLine(line, currency)}
+                  </p>
+                  <p className="text-ink-subtle text-[0.6875rem]">
+                    {CHARGE_KIND_LABELS[line.kind]}
+                    {Number(line.quantity) !== 1
+                      ? ` · ${line.quantity} × ${cash(line.unit_amount_minor)}`
+                      : ''}
+                    {line.is_taxable ? '' : ' · not taxed'}
+                  </p>
+                </div>
+
+                <span
+                  data-numeric=""
                   className={cn(
-                    'truncate text-[0.8125rem]',
+                    'shrink-0 text-[0.8125rem]',
                     reversal ? 'text-ink-subtle line-through' : 'text-ink',
                   )}
                 >
-                  {describeChargeLine(line, currency)}
-                </p>
-                <p className="text-ink-subtle text-[0.6875rem]">
-                  {CHARGE_KIND_LABELS[line.kind]}
-                  {Number(line.quantity) !== 1
-                    ? ` · ${line.quantity} × ${cash(line.unit_amount_minor)}`
-                    : ''}
-                  {line.is_taxable ? '' : ' · not taxed'}
-                </p>
+                  {cash(line.amount_minor)}
+                </span>
+
+                {!reversal && !isHire(line) && !blockedReason && canReverse && isFinalized ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => startReversal(line)}
+                    aria-label={`Reverse ${describeChargeLine(line, currency)}`}
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+
+                {!isFinalized && canRemove && !isHire(line) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    isLoading={isRemoving}
+                    onClick={() => onRemove(line.id)}
+                    aria-label={`Remove ${describeChargeLine(line, currency)}`}
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
               </div>
 
-              <span
-                data-numeric=""
-                className={cn(
-                  'shrink-0 text-[0.8125rem]',
-                  reversal ? 'text-ink-subtle line-through' : 'text-ink',
-                )}
-              >
-                {cash(line.amount_minor)}
-              </span>
-
-              {!reversal && !isHire(line) && canReverse && isFinalized ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => startReversal(line)}
-                  aria-label={`Reverse ${describeChargeLine(line, currency)}`}
-                >
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
-                </Button>
+              {blockedReason && !reversal ? (
+                <p className="text-ink-subtle mt-1 inline-flex items-start gap-1.5 text-[0.6875rem]">
+                  <LockKeyhole aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                  <span>{blockedReason}</span>
+                </p>
               ) : null}
 
-              {!isFinalized && canRemove && !isHire(line) ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isLoading={isRemoving}
-                  onClick={() => onRemove(line.id)}
-                  aria-label={`Remove ${describeChargeLine(line, currency)}`}
-                >
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                </Button>
-              ) : null}
-            </div>
-
-            {reversal ? (
-              <div className="border-caution-200 bg-caution-50 mt-2 rounded-md border px-3 py-2">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-ink text-[0.75rem] font-medium">Reversed</p>
-                    <p className="text-ink-subtle mt-0.5 text-[0.6875rem]">
-                      {reversal.reversal_reason}
-                    </p>
-                    <p className="text-ink-subtle mt-0.5 text-[0.6875rem]">
-                      {formatDateTime(new Date(reversal.created_at), { locale, timeZone })}
-                    </p>
+              {reversal ? (
+                <div className="border-caution-200 bg-caution-50 mt-2 rounded-md border px-3 py-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-ink text-[0.75rem] font-medium">Reversed</p>
+                      <p className="text-ink-subtle mt-0.5 text-[0.6875rem]">
+                        {reversal.reversal_reason}
+                      </p>
+                      <p className="text-ink-subtle mt-0.5 text-[0.6875rem]">
+                        {formatDateTime(new Date(reversal.created_at), { locale, timeZone })}
+                      </p>
+                    </div>
+                    <span data-numeric="" className="text-ink shrink-0 text-[0.8125rem]">
+                      {cash(reversal.amount_minor)}
+                    </span>
                   </div>
-                  <span data-numeric="" className="text-ink shrink-0 text-[0.8125rem]">
-                    {cash(reversal.amount_minor)}
-                  </span>
+                  <p className="text-ink-subtle mt-1.5 text-[0.6875rem]">
+                    Net effect on this contract: {cash(line.amount_minor + reversal.amount_minor)}
+                  </p>
                 </div>
-                <p className="text-ink-subtle mt-1.5 text-[0.6875rem]">
-                  Net effect on this contract: {cash(line.amount_minor + reversal.amount_minor)}
-                </p>
-              </div>
-            ) : null}
-          </li>
-        ))}
+              ) : null}
+            </li>
+          )
+        })}
 
         {rows.length === 0 ? (
           <li className="text-ink-subtle py-4 text-center text-[0.8125rem]">

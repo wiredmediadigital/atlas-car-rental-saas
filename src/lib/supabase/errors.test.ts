@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { functionErrorKind, toAppError } from './errors'
+import { functionErrorKind, toAppError, toErrorMessage } from './errors'
 
 /** The shape supabase-js gives an Auth answer: name, HTTP status, code, message. */
 function authError(status: number, code: string, message: string) {
@@ -139,6 +139,28 @@ describe('toAppError — Auth', () => {
       // The action named has to be one that exists.
       expect(error.message).not.toMatch(/retain/i)
     }
+  })
+})
+
+describe('Optional Product lifecycle refusals', () => {
+  it('explains locked protection as a lifecycle rule', () => {
+    expect(
+      toErrorMessage({
+        code: '23514',
+        message: 'Full-duration protection is locked after rental commencement.',
+      }),
+    ).toBe(
+      'Vehicle protection must be agreed before the rental commences and cannot be added or removed after it starts.',
+    )
+  })
+
+  it('explains committed standard product refusal without exposing SQL details', () => {
+    expect(
+      toErrorMessage({
+        code: '23514',
+        message: 'This Optional Product is committed because its service has begun.',
+      }),
+    ).toBe('This product is committed and cannot be removed after service has started.')
   })
 })
 

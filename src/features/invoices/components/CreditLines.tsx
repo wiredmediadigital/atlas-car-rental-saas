@@ -17,6 +17,7 @@ export function CreditLines({
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<Record<string, string>>({})
+  const [scope, setScope] = useState<'selected' | 'remaining'>('remaining')
   const [reason, setReason] = useState('')
   const [plan, setPlan] = useState<CreditPlan>()
   const [problem, setProblem] = useState('')
@@ -25,16 +26,20 @@ export function CreditLines({
   const submitting = useRef(false)
   const attempt = useRef<{ body: string; key: string } | null>(null)
   const cash = (n: number) => formatMoney(n, invoice.currency)
-  const lines = Object.keys(draft).length
-    ? Object.fromEntries(
-        Object.entries(draft).map(([id, amount]) => [
-          id,
-          parseMoneyToMinor(amount, invoice.currency) ?? 0,
-        ]),
-      )
-    : null
+  const lines =
+    scope === 'selected' && Object.keys(draft).length > 0
+      ? Object.fromEntries(
+          Object.entries(draft).map(([id, amount]) => [
+            id,
+            parseMoneyToMinor(amount, invoice.currency) ?? 0,
+          ]),
+        )
+      : null
   const serialized = JSON.stringify(lines)
   useEffect(() => {
+    if (scope === 'selected' && Object.keys(draft).length === 0) {
+      return
+    }
     let live = true
     const timer = setTimeout(() => {
       previewCredit(invoice.id, JSON.parse(serialized) as Record<string, number> | null)
@@ -52,7 +57,7 @@ export function CreditLines({
       live = false
       clearTimeout(timer)
     }
-  }, [invoice.id, serialized, revision])
+  }, [invoice.id, serialized, revision, scope, draft])
   function change(id: string, amount?: string) {
     const next = { ...draft }
     if (amount === undefined) delete next[id]
@@ -63,7 +68,15 @@ export function CreditLines({
     setDraft(next)
   }
   async function issue() {
-    if (!plan || !ready || pending || submitting.current || !reason.trim()) return
+    if (
+      !plan ||
+      !ready ||
+      (scope === 'selected' && Object.keys(draft).length === 0) ||
+      pending ||
+      submitting.current ||
+      !reason.trim()
+    )
+      return
     submitting.current = true
     const body = JSON.stringify([serialized, reason, plan.previous_minor])
     if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
@@ -90,58 +103,112 @@ export function CreditLines({
         {cash(invoice.total_minor - (plan?.previous_minor ?? invoice.credited_minor ?? 0))}
       </p>
       <p>
-        {plan?.available.length === 0
-          ? 'Line amounts cannot be allocated from this invoice. A full credit is permitted only when the original tax detail is documented; if that is unclear, stop and review before issuing.'
-          : 'Choose charges and enter net amounts before tax. To credit everything left, keep all charges unselected and review the full-credit preview below.'}
+        {scope === 'selected'
+          ? 'Choose original charges and enter the net amount to credit for each.'
+          : plan?.available.length === 0
+            ? 'Line amounts cannot be allocated from this invoice. A full credit is permitted only when the original tax detail is documented; if that is unclear, stop and review before issuing.'
+            : 'Credit the entire remaining invoice amount using its original frozen tax facts.'}
       </p>
-      {plan?.available.length === 0 && (
+      <fieldset className="space-y-2">
+        <legend className="text-ink text-xs font-medium">Credit scope</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <label className="text-ink inline-flex items-center gap-2 text-xs">
+            <input
+              type="radio"
+              name={`credit-scope-${invoice.id}`}
+              value="selected"
+              checked={scope === 'selected'}
+              onChange={() => {
+                setScope('selected')
+                setDraft({})
+                setReady(false)
+                setRevision((value) => value + 1)
+              }}
+              className="accent-brand-600 size-4"
+            />
+            Selected charges
+          </label>
+          <label className="text-ink inline-flex items-center gap-2 text-xs">
+            <input
+              type="radio"
+              name={`credit-scope-${invoice.id}`}
+              value="remaining"
+              checked={scope === 'remaining'}
+              onChange={() => {
+                setScope('remaining')
+                setDraft({})
+                setReady(false)
+                setRevision((value) => value + 1)
+              }}
+              className="accent-brand-600 size-4"
+            />
+            Entire remaining invoice
+          </label>
+        </div>
+      </fieldset>
+      {scope === 'remaining' && plan?.available.length === 0 && (
         <p role="note">Only the complete remaining amount is available for this correction.</p>
       )}
-      {plan?.available.map((line) => {
-        const id = line.line_item_id
-        return (
-          <div key={id} className="space-y-2 rounded-md border p-3">
-            <strong>{line.description}</strong>
-            <p>
-              Original net {cash(line.original_minor)} · Remaining net {cash(line.remaining_minor)}
-            </p>
-            <p>
-              {line.components
-                .map((c) => c.display_name + ' ' + formatTaxRatePpm(c.rate_ppm ?? 0))
-                .join(', ') || 'No tax selected'}
-            </p>
-            {line.remaining_minor > 0 && (
-              <>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={pending}
-                    onClick={() =>
-                      change(id, minorToDecimalString(line.remaining_minor, invoice.currency))
-                    }
-                  >
-                    Full line
-                  </Button>
-                  {id in draft && (
-                    <Button size="sm" variant="ghost" disabled={pending} onClick={() => change(id)}>
-                      Remove
+      {scope === 'selected' &&
+        plan?.available.map((line) => {
+          const id = line.line_item_id
+          return (
+            <div
+              key={id}
+              className="border-line grid gap-2 border-b py-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+            >
+              <div className="min-w-0">
+                <strong className="text-ink">{line.description}</strong>
+                <p className="text-ink-subtle text-xs">
+                  Original net {cash(line.original_minor)} · Remaining net{' '}
+                  {cash(line.remaining_minor)}
+                </p>
+                <p className="text-ink-subtle text-xs">
+                  {line.components
+                    .map((c) => c.display_name + ' ' + formatTaxRatePpm(c.rate_ppm ?? 0))
+                    .join(', ') || 'No tax selected'}
+                </p>
+              </div>
+              {line.remaining_minor > 0 && (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() =>
+                        change(id, minorToDecimalString(line.remaining_minor, invoice.currency))
+                      }
+                    >
+                      Full line
                     </Button>
-                  )}
-                </div>
-                <Field label={'Net credit for ' + line.description}>
-                  <Input
-                    inputMode="decimal"
-                    disabled={pending}
-                    value={draft[id] ?? ''}
-                    onChange={(e) => change(id, e.target.value || undefined)}
-                  />
-                </Field>
-              </>
-            )}
-          </div>
-        )
-      })}
+                    {id in draft && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={pending}
+                        onClick={() => change(id)}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <Field label={'Net credit for ' + line.description} className="sm:w-40">
+                    <Input
+                      inputMode="decimal"
+                      disabled={pending}
+                      value={draft[id] ?? ''}
+                      onChange={(e) => change(id, e.target.value || undefined)}
+                    />
+                  </Field>
+                </>
+              )}
+            </div>
+          )
+        })}
+      {scope === 'selected' && Object.keys(draft).length === 0 ? (
+        <p className="text-ink-subtle text-xs">Select a charge to preview a partial credit.</p>
+      ) : null}
       {problem ? (
         <Alert tone="critical">
           {problem}{' '}
@@ -157,7 +224,7 @@ export function CreditLines({
             Refresh
           </Button>
         </Alert>
-      ) : !ready ? (
+      ) : scope === 'selected' && Object.keys(draft).length === 0 ? null : !ready ? (
         <p role="status">Checking remaining credit…</p>
       ) : (
         plan && (
@@ -190,11 +257,17 @@ export function CreditLines({
         </Button>
         <Button
           variant="primary"
-          disabled={!ready || !reason.trim() || pending}
+          disabled={
+            !plan ||
+            !ready ||
+            (scope === 'selected' && Object.keys(draft).length === 0) ||
+            !reason.trim() ||
+            pending
+          }
           isLoading={pending}
           onClick={() => void issue()}
         >
-          {plan?.available.length === 0 ? 'Issue full credit note' : 'Issue credit note'}
+          {scope === 'remaining' ? 'Credit entire remaining invoice' : 'Issue selected credit'}
         </Button>
       </div>
     </div>
