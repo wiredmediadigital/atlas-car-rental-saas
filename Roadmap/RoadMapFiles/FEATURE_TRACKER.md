@@ -415,3 +415,7 @@ The R1 status supersedes earlier DR-D PARTIAL verification rows. The accepted MP
 ## 2026-12-15 — DR-D R1 staging promotion preflight
 
 **DR-D Phase 1 R1: LOCAL SOURCE CERTIFIED — STAGING PROMOTION BLOCKED BEFORE HOSTED MUTATION.** Candidate `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; documentation baseline `b7e099194019343dd8c640e005aa80b4af97f437`; live remote staging remains `ee6653a8175f295a4c236824215049b04b96eb83`. Dry-run lists the two approved migrations only, in order. Current completed physical backup observed; PITR off. Awaiting owner dashboard verification of recovery permissions/target, Hostinger deploy and rollback controls, and no competing release. No hosted isolation, migration, push or deployment occurred. See the DR-D implementation report for the full evidence and owner checklist.
+
+## 2026-12-15 — R1 owner blocker clearance and isolation gate
+
+Owner recovery, Hostinger and no-competing-release confirmations accepted. Live migration history is reconciled at 198 applied plus exactly two authorized pending migrations, with no remote-only/divergent entries. Release remains **BLOCKED BEFORE ISOLATION / HOSTED MUTATION** because the current Data API/Auth state is not verified, Storage mutation policies are absent, and active Edge Function writers/external effects are not yet contained. No hosted change occurred; see the DR-D report for owner action needed.
