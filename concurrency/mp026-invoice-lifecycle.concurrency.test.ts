@@ -1164,6 +1164,50 @@ describe('MP-026 credit and Void concurrency', () => {
     })
     expect(activeProducts).toHaveLength(3)
     expect(rental).toEqual({ total_minor: '16400', status: 'active' })
+
+    const extensionEnd = new Date(scheduledEnd.getTime() + 24 * 60 * 60 * 1000)
+    await setup.asUser(fixture.ownerId)
+    const [extensionQuote] = await setup.query<{
+      preview: {
+        quote_id: string
+        revised_total_minor: number
+        additional_products: Array<{ pricing_basis: string; amount_minor: number }>
+      }
+    }>(
+      `select public.rental_extension_preview($1::uuid,$2::timestamptz,5000,'Early-handover extension') preview`,
+      [rentalId, extensionEnd.toISOString()],
+    )
+    expect(extensionQuote!.preview).toMatchObject({
+      revised_total_minor: 23_900,
+      additional_products: [{ pricing_basis: 'per_day', amount_minor: 2_500 }],
+    })
+    await setup.query(`select public.rental_extension_confirm($1::uuid)`, [
+      extensionQuote!.preview.quote_id,
+    ])
+    await setup.reset()
+    const [extended] = await setup.query<{ total_minor: string; billable_days: number }>(
+      `select total_minor::text,billable_days from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    const extendedProducts = await setup.query<{
+      product_id: string
+      amount_minor: string
+    }>(
+      `select f.product_id,sum(l.amount_minor)::text amount_minor
+         from public.rental_line_item_optional_products f
+         join public.rental_line_items l on l.id=f.line_item_id
+        where f.rental_id=$1::uuid and not exists(
+          select 1 from public.rental_line_items rev where rev.reverses_line_item_id=l.id
+        ) group by f.product_id`,
+      [rentalId],
+    )
+    const extendedAmounts = new Map(
+      extendedProducts.map((row) => [row.product_id, row.amount_minor]),
+    )
+    expect(extended).toEqual({ total_minor: '23900', billable_days: 3 })
+    expect(extendedAmounts.get(products.protection)).toBe('7500')
+    expect(extendedAmounts.get(products.perRental)).toBe('4000')
+    expect(extendedAmounts.get(products.perUnit)).toBe('2400')
   })
 
   it('blocks early handover during scheduled vehicle maintenance on PostgreSQL', async () => {
