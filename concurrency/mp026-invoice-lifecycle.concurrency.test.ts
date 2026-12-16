@@ -327,4 +327,71 @@ describe('MP-026 credit and Void concurrency', () => {
     await a.end()
     await b.end()
   })
+
+  it('refuses direct early check-out without a quoted schedule and pricing amendment', async () => {
+    const rentalId = await addRental(setup, fixture, '29')
+    await setup.asUser(fixture.ownerId)
+    await expect(
+      setup.query(
+        `select public.rental_check_out($1::uuid,123456,null,'Unquoted early handover',now())`,
+        [rentalId],
+      ),
+    ).rejects.toThrow(/explicit schedule and pricing amendment preview/i)
+    await setup.reset()
+    const [rental] = await setup.query<{ status: string; picked_up_at: string | null }>(
+      `select status,picked_up_at from public.rentals where id=$1`,
+      [rentalId],
+    )
+    expect(rental).toEqual({ status: 'reserved', picked_up_at: null })
+  })
+
+  it('commits a concurrent early-handover quote once and keeps the schedule atomic', async () => {
+    const rentalId = await addRental(setup, fixture, '28')
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    const endsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
+    await setup.query(
+      `update public.rentals set starts_at=$2::timestamptz,ends_at=$3::timestamptz where id=$1`,
+      [rentalId, startsAt, endsAt],
+    )
+    const handoverAt = new Date(Date.now() - 60 * 1000).toISOString()
+    const quoteSession = await world.open()
+    await quoteSession.asUser(fixture.ownerId)
+    const [quote] = await quoteSession.query<{ preview: { quote_id: string } }>(
+      `select public.rental_early_handover_preview(
+         $1::uuid,$2::timestamptz,false,123456,null,'Concurrent early handover',false
+       ) preview`,
+      [rentalId, handoverAt],
+    )
+    await quoteSession.end()
+
+    const a = await world.open()
+    const b = await world.open()
+    await a.asUser(fixture.ownerId)
+    await b.asUser(fixture.ownerId)
+    const results = await Promise.allSettled([
+      a.query(`select (r).id from (select public.rental_early_handover_confirm($1::uuid) r) x`, [
+        quote!.preview.quote_id,
+      ]),
+      b.query(`select (r).id from (select public.rental_early_handover_confirm($1::uuid) r) x`, [
+        quote!.preview.quote_id,
+      ]),
+    ])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    const [after] = await setup.query<{
+      starts_at: string
+      ends_at: string
+      picked_up_at: string | null
+      status: string
+    }>(
+      `select starts_at::text,ends_at::text,picked_up_at::text,status from public.rentals where id=$1`,
+      [rentalId],
+    )
+    expect(new Date(after!.starts_at).toISOString()).toBe(handoverAt)
+    expect(new Date(after!.ends_at).toISOString()).toBe(endsAt)
+    expect(after!.picked_up_at).not.toBeNull()
+    expect(after!.status).not.toBe('reserved')
+    await a.end()
+    await b.end()
+  })
 })
