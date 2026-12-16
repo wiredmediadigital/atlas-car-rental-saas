@@ -1,18 +1,30 @@
 # Feature tracker
 
-## 2026-12-16 — MP026-DR-D R2 current disposition
+## 2026-12-16 — MP026-DR-D R3 current disposition
+
+| Feature | Status | Evidence |
+|---|---|---|
+| MP026-DR-D R3 Optional Products remediation | **BLOCKED — EXACT TECHNICAL REQUIREMENTS REMAIN; LOCAL ONLY** | Source `d814d0d3f95ae6c26dd4c8d0f9f139d8b078b8dc`; credit intent/provenance and adjusted obligation implemented locally; migration `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` unapplied. Safe concession-preserving invoice replacement, atomic early handover and authoritative extension preview remain incomplete. See R3 section of the existing implementation report. |
+| Standalone customer-credit settlement | **PARTIALLY IMPLEMENTED — REPLACEMENT FAILS CLOSED** | Durable new credit intent; historical credits remain `historical_unknown`; settlement/refund use adjusted obligation; unsupported invoice replacement cannot carry the concession safely. |
+| Early handover amendment | **POLICY APPROVED — IMPLEMENTATION OPEN** | Require committed schedule/pricing/product/availability amendment before handover; no atomic operation or preview yet. |
+| Extension financial preview | **TECHNICAL REMEDIATION OPEN** | Full quote is not yet bound to the server commit operation. |
+| Handover/completion readiness | **PROPOSAL ONLY — NOT IMPLEMENTED** | Advisory checklist only; no new payment, document, signature or deposit gate authorized. |
+
+Verification: focused UI suites 43/43; focused affected database/document suites 141/141; final canonical suite 274/274 files / 5,596/5,596 tests and inventory guard PASS; real PostgreSQL concurrency 7 files / 31 tests; TypeScript PASS; ESLint 0 errors / 14 existing warnings; changed source/test formatting and Git whitespace PASS. The guarded staging build was blocked before compilation because `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` were absent from the executing process. No staging mutation, migration, push or deployment occurred. MP-026 taxation remains accepted; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
+## 2026-12-16 — MP026-DR-D R2 historical disposition
 
 | Feature | Status | Evidence |
 |---|---|---|
 | MP026-DR-D R2 Optional Products remediation | **BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED; LOCAL ONLY** | Local R2 fixes cover booking keep/reprice sequencing, negotiated-rate preservation, explicit credit scope, lifecycle feedback and frozen pricing-basis timeline labels. Migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is unapplied. Canonical suite 273/5,580; PostgreSQL concurrency 7/31; guarded build 216 files. See existing DR-D implementation/certification report. |
-| R2 credit-note settlement intent | **OWNER DECISION REQUIRED** | Distinguish standalone obligation-reducing customer credit from replacement credit and charge-ledger correction before changing settlement/refund projections. |
-| R2 early handover pricing | **OWNER POLICY CLARIFICATION REQUIRED** | Define effect on agreed rental period and prospective per-day optional-product service periods; no date clamping or inferred start time. |
+| R2 credit-note settlement intent | **SUPERSEDED — OWNER POLICY APPROVED IN R3** | R3 distinguishes standalone obligation-reducing customer credit from invoice-replacement credit and charge-ledger correction; safe replacement representation remains technically open. |
+| R2 early handover pricing | **SUPERSEDED — OWNER POLICY APPROVED IN R3; IMPLEMENTATION OPEN** | Early handover requires an explicit schedule/pricing/product amendment before handover; atomic implementation remains open. |
 | R2 authoritative extension preview | **TECHNICAL REMEDIATION OPEN** | Current base preview and server product/tax commit do not share an authoritative quote contract. |
 | Handover/completion readiness | **PROPOSAL ONLY — NOT IMPLEMENTED** | Advisory four-stage checklist; no new payment, document, signature or deposit gate authorized. |
 
-The R2 local status supersedes the R1 “owner UAT pending” label for current release readiness only. R1 deployed staging state and accepted owner observations are preserved. No staging changes occurred in R2. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+This R2 section is historical. R2 superseded the R1 “owner UAT pending” label at its time; the R3 status above is now current. R1 deployed staging state and accepted owner observations are preserved. No R2 or R3 staging changes occurred. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
-**Current MP026-DR-D status (2026-12-16): R2 BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** Local R2 source `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`; migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is unapplied. R1 staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` and owner UAT evidence remain preserved; no R2 staging changes occurred. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+**R2 status when recorded (historical): BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** Local R2 source `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`; migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is unapplied. R1 staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` and owner UAT evidence remain preserved. The owner decisions were resolved in R3; current technical blockers are listed above. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
 
 | Feature | Status | Evidence |
 |---|---|---|

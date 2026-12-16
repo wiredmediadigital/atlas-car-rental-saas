@@ -1,8 +1,20 @@
 # Core Product Execution Checkpoint — MP-026
 
-## 2026-12-16 — DR-D R2 local remediation
+## 2026-12-16 — DR-D R3 local remediation status
 
-**Current DR-D disposition: BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** This current status supersedes the earlier R1 “deployed to staging — owner UAT pending” readiness label; the R1 staging source and owner UAT remain historical and unchanged. R2 authorization is local-only: no staging migration, push, deployment, financial mutation or production access occurred.
+**Current DR-D disposition: BLOCKED — EXACT TECHNICAL REQUIREMENTS REMAIN.** Owner-approved standalone-credit and early-handover policies are implemented only in part. No staging migration, financial mutation, push, deployment or production access occurred.
+
+R3 adds private credit-intent provenance and an adjusted rental-obligation projection while retaining original charge totals, immutable invoice/tax facts, existing customer-payment records, and the authoritative separate deposit position. Historical credits are explicitly tagged `historical_unknown` and do not alter settlement. New standalone credits can create refund/keep-on-account eligibility only through eligible payment surplus. Internal allocation reversals remain return-to-account transfers. Applied standalone concessions block unsafe invoice issuance/replacement because immutable snapshots cannot yet represent carrying the concession forward.
+
+R3 also corrects per-rental/per-unit timeline labels and hides ordinary charge reversals when product lifecycle facts prohibit them or cannot be loaded. Focused UI suites passed 43/43; focused affected settlement/payment/document suites passed 141/141; final rental-invoicing suite passed 57/57. Final canonical suite passed **274/274 files / 5,596/5,596 tests**, and the inventory guard passed. Real PostgreSQL concurrency passed 7 files / 31 tests; TypeScript passed; ESLint 0 errors / 14 existing warnings; changed source/test formatting and Git whitespace passed. The guarded staging build stopped before compilation because the executing process did not contain `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; no credential was read or exposed. Existing PDF adapter suites passed, but no fresh R3-specific rendered PDFs or authenticated browser/visual certification were produced. Inventory baseline updated to 274 files / 5,596 tests.
+
+**Remaining technical blockers:** (1) implement a safe replacement invoice representation and authoritative preview that preserves standalone concessions, or keep replacement fail-closed; (2) implement an atomic early-handover schedule/pricing/product/availability operation and preview; (3) implement a server-bound extension quote/commit projection. Fresh generated R3-specific PDFs and authenticated visual acceptance remain outstanding. Exact details are in the R3 section of the DR-D implementation report.
+
+Local source candidate: `d814d0d3f95ae6c26dd4c8d0f9f139d8b078b8dc` on `integration/master-roadmap`, descendant of accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. Migrations R2 `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` and R3 `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` are unapplied to staging. The initial documentation closeout commit will be identified in a follow-up documentation record and final handoff. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
+## 2026-12-16 — DR-D R2 historical local remediation
+
+**R2 disposition when recorded: BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** The owner policy blockers were resolved in R3; current disposition appears in the R3 section above. R1 staging source and owner UAT remain historical and unchanged. R2 authorization was local-only; no staging migration, push, deployment, financial mutation or production access occurred.
 
 R2 adds local booking keep/reprice sequencing, agreement issuance after successful booking/pricing work, vehicle substitution that retains negotiated rate unless explicitly repriced, explicit selected-lines/full-remaining-invoice credit scope, clearer credit-only notice, optional-product lifecycle visibility/errors, and accurate frozen per-day/per-rental/per-unit timeline labels. New migration: `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` (local only).
 
