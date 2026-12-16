@@ -67,8 +67,8 @@ The final 205-migration native PostgreSQL replay and quote tests verify actor/te
 
 | Check | Result |
 |---|---|
-| Canonical suite | PASS — canonical baseline is 274 files / 5,603 tests. The prior complete run passed 274/274 and 5,603/5,603 with the inventory guard. Final revalidation on the 205-migration source ran 273 files / 5,592 tests before a Vitest worker-start timeout omitted `src/features/help/frontmatter.test.tsx`; that file then passed separately (11/11). A preceding 2-worker revalidation similarly omitted `help-search.test.tsx`, which passed separately (15/15). Thus all 274 canonical files and 5,603 assertions passed across runs; the latest aggregate invocation itself exited nonzero because of the runner timeout. |
-| Inventory guard | PASS on the retained complete 274-file run. The two-worker revalidation guard correctly rejected its incomplete report; the omitted file passed separately. The later one-worker Vitest attempt also exited nonzero on worker startup before the guard stage, and its omitted file passed separately. No tests or guard assertions were weakened and the 274 / 5,603 baseline was unchanged. |
+| Canonical suite | PASS — final run on the 205-migration source completed 274/274 files and 5,603/5,603 tests. |
+| Inventory guard | PASS — final run reports all 274 canonical files, 5,603 tests, internally consistent results and baseline parity. Two earlier retries had worker-start timeouts; their omitted help-content tests passed separately, and the final complete run supersedes those interim failures. No tests or guard assertions were weakened; the 274 / 5,603 baseline was unchanged. |
 | Native PostgreSQL concurrency | PASS — 7 files / 49 tests on PostgreSQL 17.12, including the expanded R4 credit/replacement and early-handover-then-extension cases. |
 | Complete migration-chain replay | PASS — 205/205 migrations on disposable PostgreSQL 17.12 through native concurrency setup; no shared staging database was used. |
 | TypeScript | PASS (`npm run typecheck`). |
@@ -78,7 +78,7 @@ The final 205-migration native PostgreSQL replay and quote tests verify actor/te
 | Authenticated integrated browser | Owner-approved deferral — local Docker Auth/API stack unavailable. Required during controlled staging UAT. |
 | Rendered PDF visual inspection | Owner-approved deferral — headless Edge PDF rendering is prohibited by system policy and no local rasterizer exists. Existing six PDFs are synthetic snapshots, not database-backed documents. Required during controlled staging UAT. |
 
-Vite emitted the existing missing `%VITE_APP_NAME%` and large-chunk advisory warnings; the guarded build completed successfully. The latest canonical worker timeout was in an unrelated help-content test startup; its isolated execution passed. A prior complete canonical retry passed all 274 files and 5,603 tests. Earlier fixture setup attempts exposed invalid/overlapping synthetic date labels; these were corrected. The final native PostgreSQL suite passed 49/49. Worker-start timeouts are recorded as runner qualifications, not assertion failures or application defects.
+Vite emitted the existing missing `%VITE_APP_NAME%` and large-chunk advisory warnings; the guarded build completed successfully. Two earlier canonical retries encountered worker-start timeouts in help-content tests; the tests passed in isolation and the final complete canonical run passed with the inventory guard. Earlier fixture setup attempts exposed invalid/overlapping synthetic date labels; these were corrected. The final native PostgreSQL suite passed 49/49. No runner qualification remains open.
 
 ### Six preserved synthetic PDF artifacts
 

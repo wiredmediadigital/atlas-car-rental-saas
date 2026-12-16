@@ -5,7 +5,7 @@
 | Feature | Status | Evidence |
 |---|---|---|
 | MP026-DR-D R4 local implementation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; replacement, atomic early handover and frozen optional-product extension after repricing. No shared staging changes. |
-| Canonical / inventory | **274 FILES / 5,603 TESTS PASS WITH RUNNER QUALIFICATION** | Retained complete canonical pass and inventory guard. Final revalidation: 273/274, 5,592 tests, one worker-start timeout; missing help-content test passed separately 11/11. Earlier two-worker run omitted a different test, accurately flagged by its inventory guard; that test passed separately 15/15. |
+| Canonical / inventory | **PASS** | Final full run and inventory guard: 274/274 files, 5,603/5,603 tests, baseline accounted. Two earlier worker-start retries are superseded by this complete run. |
 | Real PostgreSQL and migration chain | **PASS** | 205/205 disposable migrations; concurrency 7 files / 49 tests, including the sequential early-handover → extension correction. |
 | Static checks and build | **PASS** | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; guarded artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
 | Integrated browser / rendered PDF acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six synthetic snapshot PDFs are text-checked only; authenticated integrated browser and actual DB-backed rendered documents remain required before formal DR-D closure. |
