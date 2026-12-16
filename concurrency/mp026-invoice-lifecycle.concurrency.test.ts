@@ -37,7 +37,335 @@ async function invoicedRental(label: string, amountMinor: number) {
   return { rentalId, invoiceId: invoice!.id }
 }
 
+async function earlyHandoverRental(
+  label: string,
+  startsAt: Date,
+  endsAt: Date,
+  vehicleId?: string,
+) {
+  await setup.reset()
+  let assignedVehicleId = vehicleId
+  if (!assignedVehicleId) {
+    const [vehicle] = await setup.query<{ id: string }>(
+      `insert into public.vehicles
+         (organization_id,make,model,registration_plate,currency,daily_rate_minor)
+       values ($1,'Harness','Early handover',$2,'USD',5000) returning id`,
+      [fixture.organizationId, `R4-EH-${label}-${crypto.randomUUID().slice(0, 6)}`],
+    )
+    assignedVehicleId = vehicle!.id
+  }
+  const [rental] = await setup.query<{ id: string }>(
+    `insert into public.rentals
+       (organization_id,vehicle_id,customer_id,starts_at,ends_at,currency,status,
+        daily_rate_minor,billable_days,tax_rate_bps)
+     values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','reserved',5000,1,0)
+     returning id`,
+    [
+      fixture.organizationId,
+      assignedVehicleId,
+      fixture.customerId,
+      startsAt.toISOString(),
+      endsAt.toISOString(),
+    ],
+  )
+  return { rentalId: rental!.id, vehicleId: assignedVehicleId }
+}
+
 describe('MP-026 credit and Void concurrency', () => {
+  it('reconciles a standalone concession across unpaid, part-paid, paid, and surplus settlements on PostgreSQL', async () => {
+    const cases = [
+      { label: '11', paid: 0, due: 9_000, credit: 0 },
+      { label: '12', paid: 5_000, due: 4_000, credit: 0 },
+      { label: '13', paid: 9_000, due: 0, credit: 0 },
+      { label: '14', paid: 9_500, due: 0, credit: 500 },
+      { label: '15', paid: 10_000, due: 0, credit: 1_000 },
+      { label: '16', paid: 12_000, due: 0, credit: 3_000 },
+    ]
+
+    for (const [index, scenario] of cases.entries()) {
+      const { rentalId, invoiceId } = await invoicedRental(scenario.label, 10_000)
+      await setup.asUser(fixture.ownerId)
+      if (scenario.paid > 0) {
+        await setup.query(
+          `select id from public.rental_record_payment(
+             $1::uuid,$2::bigint,'inbound'::public.payment_direction,
+             'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+             now(),null,'R4 settlement matrix',$3::uuid
+           )`,
+          [
+            rentalId,
+            scenario.paid,
+            `02640000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+          ],
+        )
+      }
+      await setup.query(
+        `select id from public.rental_credit_note_issue(
+           $1::uuid,'Standalone customer concession',1000,$2::uuid
+         )`,
+        [invoiceId, `02641000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`],
+      )
+      await setup.reset()
+
+      const [rental] = await setup.query<{
+        total_minor: string
+        customer_obligation_credit_minor: string
+        balance_due_minor: string
+      }>(
+        `select total_minor::text,customer_obligation_credit_minor::text,balance_due_minor::text
+           from public.rentals where id=$1::uuid`,
+        [rentalId],
+      )
+      const [invoice] = await setup.query<{
+        outstanding_minor: string
+        settled_minor: string
+        credited_minor: string
+      }>(
+        `select outstanding_minor::text,settled_minor::text,credited_minor::text
+           from public.invoice_ledger where id=$1::uuid`,
+        [invoiceId],
+      )
+
+      expect(rental).toEqual({
+        total_minor: '10000',
+        customer_obligation_credit_minor: '1000',
+        balance_due_minor: String(scenario.due > 0 ? scenario.due : -scenario.credit),
+      })
+      expect(invoice).toEqual({
+        outstanding_minor: String(scenario.due),
+        settled_minor: String(Math.min(scenario.paid, 9_000)),
+        credited_minor: '1000',
+      })
+    }
+  })
+
+  it('carries one standalone concession through successive replacements without changing payments or deposit position on PostgreSQL', async () => {
+    const { rentalId, invoiceId } = await invoicedRental('21', 100_000)
+    await setup.asUser(fixture.ownerId)
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,100000,'inbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'R4 replacement carry',$2::uuid
+       )`,
+      [rentalId, '02642000-0000-4000-8000-000000000001'],
+    )
+    await setup.query(
+      `select id from public.rental_credit_note_issue(
+         $1::uuid,'Standalone customer concession',10000,$2::uuid
+       )`,
+      [invoiceId, '02642000-0000-4000-8000-000000000002'],
+    )
+    await setup.reset()
+
+    await addCharge(setup, fixture.organizationId, rentalId, 20_000)
+    await setup.asUser(fixture.ownerId)
+    const [firstQuote] = await setup.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
+    const [firstReplacement] = await setup.query<{ id: string }>(
+      `select id from public.rental_invoice_reissue_confirm(
+         $1::uuid,'Additional agreed rental charge',gen_random_uuid(),$2::uuid
+       )`,
+      [rentalId, firstQuote!.preview.quote_id],
+    )
+    await setup.reset()
+
+    await addCharge(setup, fixture.organizationId, rentalId, 10_000)
+    await setup.asUser(fixture.ownerId)
+    const [secondQuote] = await setup.query<{
+      preview: {
+        quote_id: string
+        carried_customer_credit_minor: number
+        revised_collectible_minor: number
+      }
+    }>(`select public.rental_invoice_reissue_preview($1::uuid) preview`, [rentalId])
+    expect(secondQuote!.preview).toMatchObject({
+      carried_customer_credit_minor: 10_000,
+      revised_collectible_minor: 120_000,
+    })
+    const [secondReplacement] = await setup.query<{
+      id: string
+      total_minor: string
+      customer_credit_applied_minor: string
+    }>(
+      `select id,total_minor::text,customer_credit_applied_minor::text
+         from public.rental_invoice_reissue_confirm(
+           $1::uuid,'Second agreed rental charge',gen_random_uuid(),$2::uuid
+         )`,
+      [rentalId, secondQuote!.preview.quote_id],
+    )
+    await setup.reset()
+
+    const [rental] = await setup.query<{
+      total_minor: string
+      customer_obligation_credit_minor: string
+      balance_due_minor: string
+      amount_paid_minor: string
+      deposit_held_minor: string
+    }>(
+      `select total_minor::text,customer_obligation_credit_minor::text,balance_due_minor::text,
+              amount_paid_minor::text,deposit_held_minor::text
+         from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    const [liveInvoice] = await setup.query<{
+      total_minor: string
+      customer_credit_applied_minor: string
+      outstanding_minor: string
+      settled_minor: string
+    }>(
+      `select i.total_minor::text,i.customer_credit_applied_minor::text,
+              l.outstanding_minor::text,l.settled_minor::text
+         from public.rental_invoices i join public.invoice_ledger l on l.id=i.id
+        where i.id=$1::uuid`,
+      [secondReplacement!.id],
+    )
+    const [history] = await setup.query<{ invoices: number; credits: number; live: number }>(
+      `select count(*) filter(where kind='invoice')::int invoices,
+              count(*) filter(where kind='credit_note')::int credits,
+              count(*) filter(where kind='invoice' and status='issued' and
+                not exists(select 1 from public.rental_invoices c
+                            where c.credits_invoice_id=rental_invoices.id and c.status='issued'))::int live
+         from public.rental_invoices where rental_id=$1::uuid`,
+      [rentalId],
+    )
+    const [paymentFacts] = await setup.query<{
+      inbound_minor: string
+      outbound_minor: string
+      deposits: number
+    }>(
+      `select coalesce(sum(amount_minor) filter(where direction='inbound' and purpose='rental_charge'),0)::text inbound_minor,
+              coalesce(sum(amount_minor) filter(where direction='outbound' and purpose='rental_charge'),0)::text outbound_minor,
+              count(*) filter(where purpose='deposit')::int deposits
+         from public.payments where rental_id=$1::uuid`,
+      [rentalId],
+    )
+
+    expect(firstReplacement!.id).not.toBe(secondReplacement!.id)
+    expect(secondReplacement).toMatchObject({
+      total_minor: '130000',
+      customer_credit_applied_minor: '10000',
+    })
+    expect(rental).toEqual({
+      total_minor: '130000',
+      customer_obligation_credit_minor: '10000',
+      balance_due_minor: '20000',
+      amount_paid_minor: '100000',
+      deposit_held_minor: '0',
+    })
+    expect(liveInvoice).toEqual({
+      total_minor: '130000',
+      customer_credit_applied_minor: '10000',
+      outstanding_minor: '20000',
+      settled_minor: '100000',
+    })
+    expect(history).toEqual({ invoices: 3, credits: 3, live: 1 })
+    expect(paymentFacts).toEqual({ inbound_minor: '100000', outbound_minor: '0', deposits: 0 })
+  })
+
+  it('limits a refund to the available surplus after a standalone credit on PostgreSQL', async () => {
+    const { rentalId, invoiceId } = await invoicedRental('22', 10_000)
+    await setup.asUser(fixture.ownerId)
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,12000,'inbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'R4 concession refund cap',$2::uuid
+       )`,
+      [rentalId, '02643000-0000-4000-8000-000000000001'],
+    )
+    await setup.query(
+      `select id from public.rental_credit_note_issue(
+         $1::uuid,'Standalone customer concession',1000,$2::uuid
+       )`,
+      [invoiceId, '02643000-0000-4000-8000-000000000002'],
+    )
+    await expect(
+      setup.query(
+        `select id from public.rental_record_payment(
+           $1::uuid,3001,'outbound'::public.payment_direction,
+           'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+           now(),null,'Exceeds available surplus',$2::uuid
+         )`,
+        [rentalId, '02643000-0000-4000-8000-000000000003'],
+      ),
+    ).rejects.toThrow(/only 3000 is available as customer credit/i)
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,3000,'outbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'Refund available surplus',$2::uuid
+       )`,
+      [rentalId, '02643000-0000-4000-8000-000000000004'],
+    )
+    await setup.reset()
+    const [position] = await setup.query<{
+      balance_due_minor: string
+      amount_paid_minor: string
+      customer_obligation_credit_minor: string
+    }>(
+      `select balance_due_minor::text,amount_paid_minor::text,customer_obligation_credit_minor::text
+         from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    const [payments] = await setup.query<{ inbound_minor: string; outbound_minor: string }>(
+      `select coalesce(sum(amount_minor) filter(where direction='inbound' and purpose='rental_charge'),0)::text inbound_minor,
+              coalesce(sum(amount_minor) filter(where direction='outbound' and purpose='rental_charge'),0)::text outbound_minor
+         from public.payments where rental_id=$1::uuid`,
+      [rentalId],
+    )
+    expect(position).toEqual({
+      balance_due_minor: '0',
+      amount_paid_minor: '9000',
+      customer_obligation_credit_minor: '1000',
+    })
+    expect(payments).toEqual({ inbound_minor: '12000', outbound_minor: '3000' })
+  })
+
+  it('rejects an invoice replacement preview after rental payment changes on PostgreSQL', async () => {
+    const { rentalId, invoiceId } = await invoicedRental('23', 10_000)
+    await addCharge(setup, fixture.organizationId, rentalId, 2_000)
+    await setup.asUser(fixture.ownerId)
+    const [preview] = await setup.query<{ preview: { quote_id: string } }>(
+      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+      [rentalId],
+    )
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,1000,'inbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'Payment after preview',$2::uuid
+       )`,
+      [rentalId, '02644000-0000-4000-8000-000000000001'],
+    )
+    await expect(
+      setup.query(
+        `select id from public.rental_invoice_reissue_confirm(
+           $1::uuid,'Stale quote must be refreshed',gen_random_uuid(),$2::uuid
+         )`,
+        [rentalId, preview!.preview.quote_id],
+      ),
+    ).rejects.toThrow(/changed after preview/i)
+    await setup.reset()
+    const [docs] = await setup.query<{ invoices: number; credits: number; live: number }>(
+      `select count(*) filter(where kind='invoice')::int invoices,
+              count(*) filter(where kind='credit_note')::int credits,
+              count(*) filter(where kind='invoice' and status='issued' and
+                not exists(select 1 from public.rental_invoices c
+                            where c.credits_invoice_id=rental_invoices.id and c.status='issued'))::int live
+         from public.rental_invoices where rental_id=$1::uuid`,
+      [rentalId],
+    )
+    expect(docs).toEqual({ invoices: 1, credits: 0, live: 1 })
+    const [oldInvoice] = await setup.query<{ id: string; status: string }>(
+      `select id,status from public.rental_invoices where id=$1::uuid`,
+      [invoiceId],
+    )
+    expect(oldInvoice).toEqual({ id: invoiceId, status: 'issued' })
+  })
+
   it('refuses aggregate-only historical full credit and replacement atomically on PostgreSQL', async () => {
     const rentalId = await addRental(setup, fixture, '24')
     await addCharge(setup, fixture.organizationId, rentalId, 15_000)
@@ -345,14 +673,366 @@ describe('MP-026 credit and Void concurrency', () => {
     expect(rental).toEqual({ status: 'reserved', picked_up_at: null })
   })
 
-  it('commits a concurrent early-handover quote once and keeps the schedule atomic', async () => {
-    const rentalId = await addRental(setup, fixture, '28')
-    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-    const endsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString()
-    await setup.query(
-      `update public.rentals set starts_at=$2::timestamptz,ends_at=$3::timestamptz where id=$1`,
-      [rentalId, startsAt, endsAt],
+  it.each([
+    { label: '17', reprice: false, expectedTotal: 5_000 },
+    { label: '18', reprice: true, expectedTotal: 10_000 },
+  ])(
+    'requires an explicit early-handover price choice and commits the matching total on PostgreSQL (reprice=$reprice)',
+    async ({ label, reprice, expectedTotal }) => {
+      const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+      const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+      const { rentalId } = await earlyHandoverRental(label, scheduledStart, scheduledEnd)
+      const handoverAt = new Date(Date.now() - 60 * 1000)
+      await addCharge(setup, fixture.organizationId, rentalId, 5_000)
+
+      await setup.asUser(fixture.ownerId)
+      const [quote] = await setup.query<{
+        preview: {
+          quote_id: string
+          reprice: boolean
+          original_billable_days: number
+          revised_billable_days: number
+          original_total_minor: number
+          revised_total_minor: number
+          agreed_hire_rate_minor: number
+          protection_accepted: boolean
+        }
+      }>(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,$3,5000,null,'Explicit early-handover pricing choice',false
+         ) preview`,
+        [rentalId, handoverAt.toISOString(), reprice],
+      )
+      expect(quote!.preview).toMatchObject({
+        reprice,
+        original_billable_days: 1,
+        revised_billable_days: 2,
+        original_total_minor: 5_000,
+        revised_total_minor: expectedTotal,
+        agreed_hire_rate_minor: 5_000,
+        protection_accepted: false,
+      })
+      const [unchanged] = await setup.query<{
+        status: string
+        starts_at: string
+        total_minor: string
+      }>(`select status,starts_at::text,total_minor::text from public.rentals where id=$1::uuid`, [
+        rentalId,
+      ])
+      expect(unchanged!.status).toBe('reserved')
+      expect(unchanged!.total_minor).toBe('5000')
+      expect(new Date(unchanged!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
+
+      await setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+        quote!.preview.quote_id,
+      ])
+      await setup.reset()
+      const [committed] = await setup.query<{
+        status: string
+        starts_at: string
+        picked_up_at: string
+        billable_days: number
+        total_minor: string
+        daily_rate_minor: string
+      }>(
+        `select status,starts_at::text,picked_up_at::text,billable_days,total_minor::text,daily_rate_minor::text
+           from public.rentals where id=$1::uuid`,
+        [rentalId],
+      )
+      expect(committed).toMatchObject({
+        status: 'active',
+        billable_days: 2,
+        total_minor: String(expectedTotal),
+        daily_rate_minor: '5000',
+      })
+      expect(new Date(committed!.starts_at).toISOString()).toBe(handoverAt.toISOString())
+      expect(new Date(committed!.picked_up_at).toISOString()).toBe(handoverAt.toISOString())
+    },
+  )
+
+  it('binds early-handover quotes to the actor, expiration, and current rental facts on PostgreSQL', async () => {
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+    const { rentalId } = await earlyHandoverRental('19', scheduledStart, scheduledEnd)
+    await setup.asUser(fixture.ownerId)
+    const [quote] = await setup.query<{ preview: { quote_id: string } }>(
+      `select public.rental_early_handover_preview(
+         $1::uuid,$2::timestamptz,false,5000,null,'Early-handover quote binding',false
+       ) preview`,
+      [rentalId, handoverAt.toISOString()],
     )
+    await setup.reset()
+
+    const [stranger] = await setup.query<{ id: string }>(
+      `insert into auth.users(email,raw_user_meta_data)
+       values($1,'{"full_name":"Unrelated User"}'::jsonb) returning id`,
+      [`r4-quote-stranger-${crypto.randomUUID()}@concurrency.invalid`],
+    )
+    const wrongActor = await world.open()
+    await wrongActor.asUser(stranger!.id)
+    await expect(
+      wrongActor.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+        quote!.preview.quote_id,
+      ]),
+    ).rejects.toThrow(/expired or access denied/i)
+    await wrongActor.end()
+
+    await setup.query(
+      `update app.rental_early_handover_quotes
+          set created_at=clock_timestamp()-interval '16 minutes'
+        where id=$1::uuid`,
+      [quote!.preview.quote_id],
+    )
+    await setup.asUser(fixture.ownerId)
+    await expect(
+      setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+        quote!.preview.quote_id,
+      ]),
+    ).rejects.toThrow(/expired or access denied/i)
+    await setup.reset()
+
+    const [freshQuote] = await setup.asUser(fixture.ownerId).then(() =>
+      setup.query<{ preview: { quote_id: string } }>(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,false,5000,null,'Stale early-handover quote',false
+         ) preview`,
+        [rentalId, handoverAt.toISOString()],
+      ),
+    )
+    await setup.reset()
+    await addCharge(setup, fixture.organizationId, rentalId, 2_500)
+    await setup.asUser(fixture.ownerId)
+    await expect(
+      setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+        freshQuote!.preview.quote_id,
+      ]),
+    ).rejects.toThrow(/changed after preview/i)
+    await setup.reset()
+    const [unchanged] = await setup.query<{
+      status: string
+      starts_at: string
+      picked_up_at: string | null
+    }>(`select status,starts_at::text,picked_up_at::text from public.rentals where id=$1::uuid`, [
+      rentalId,
+    ])
+    expect(unchanged!.status).toBe('reserved')
+    expect(new Date(unchanged!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
+    expect(unchanged!.picked_up_at).toBeNull()
+  })
+
+  it('rejects an early handover that conflicts with another reservation without partial changes on PostgreSQL', async () => {
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+    const { rentalId, vehicleId } = await earlyHandoverRental('20', scheduledStart, scheduledEnd)
+    await earlyHandoverRental(
+      '21',
+      new Date(handoverAt.getTime() - 60 * 60 * 1000),
+      new Date(handoverAt.getTime() + 60 * 60 * 1000),
+      vehicleId,
+    )
+    await setup.asUser(fixture.ownerId)
+    await expect(
+      setup.query(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,false,5000,null,'Conflicting early handover',false
+         )`,
+        [rentalId, handoverAt.toISOString()],
+      ),
+    ).rejects.toThrow(/vehicle is not available/i)
+    await setup.reset()
+    const [rental] = await setup.query<{
+      status: string
+      starts_at: string
+      picked_up_at: string | null
+    }>(`select status,starts_at::text,picked_up_at::text from public.rentals where id=$1::uuid`, [
+      rentalId,
+    ])
+    expect(rental!.status).toBe('reserved')
+    expect(new Date(rental!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
+    expect(rental!.picked_up_at).toBeNull()
+  })
+
+  it('reprices accepted full-duration protection while preserving per-rental and per-unit products on PostgreSQL', async () => {
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+    const { rentalId } = await earlyHandoverRental('24', scheduledStart, scheduledEnd)
+    const productDefinitions = [
+      {
+        key: 'protection',
+        name: 'R4 full-duration protection',
+        category: 'insurance',
+        price: 2_500,
+        basis: 'per_day',
+        lifecycle: 'full_duration_protection',
+      },
+      {
+        key: 'perRental',
+        name: 'R4 per-rental service',
+        category: 'other',
+        price: 4_000,
+        basis: 'per_rental',
+        lifecycle: 'standard',
+      },
+      {
+        key: 'perUnit',
+        name: 'R4 per-unit equipment',
+        category: 'other',
+        price: 1_200,
+        basis: 'per_unit',
+        lifecycle: 'standard',
+      },
+    ] as const
+    const products: Record<(typeof productDefinitions)[number]['key'], string> = {
+      protection: '',
+      perRental: '',
+      perUnit: '',
+    }
+
+    await setup.asUser(fixture.ownerId)
+    for (const product of productDefinitions) {
+      const [created] = await setup.query<{ id: string }>(
+        `select public.optional_product_create(
+           $1::uuid,$2,null,$3::public.rental_charge_kind,$4::bigint,
+           'USD'::public.currency_code,$5,$6,'{}'::uuid[]
+         ) id`,
+        [
+          fixture.organizationId,
+          product.name,
+          product.category,
+          product.price,
+          product.basis,
+          product.lifecycle,
+        ],
+      )
+      products[product.key] = created!.id
+    }
+    await setup.reset()
+    await addCharge(setup, fixture.organizationId, rentalId, 5_000)
+    await setup.asUser(fixture.ownerId)
+    for (const product of productDefinitions) {
+      await setup.query(
+        `select public.rental_add_optional_product(
+           $1::uuid,$2::uuid,$3::integer,$4::bigint,'{}'::uuid[],gen_random_uuid()
+         )`,
+        [rentalId, products[product.key], product.key === 'perUnit' ? 2 : 1, product.price],
+      )
+    }
+    const [preview] = await setup.query<{
+      result: {
+        quote_id: string
+        original_billable_days: number
+        revised_billable_days: number
+        protection_accepted: boolean
+      }
+    }>(
+      `select public.rental_early_handover_preview(
+         $1::uuid,$2::timestamptz,false,5000,null,'Full-duration protection early handover',false
+       ) result`,
+      [rentalId, handoverAt.toISOString()],
+    )
+    expect(preview!.result).toMatchObject({
+      original_billable_days: 1,
+      revised_billable_days: 2,
+      protection_accepted: true,
+    })
+    await setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+      preview!.result.quote_id,
+    ])
+    await setup.reset()
+
+    const activeProducts = await setup.query<{
+      product_id: string
+      pricing_basis: string
+      lifecycle_class: string
+      quantity: number
+      amount_minor: string
+      reversals: number
+    }>(
+      `select f.product_id,f.pricing_basis,f.lifecycle_class,f.quantity,l.amount_minor::text,
+              (select count(*)::int from public.rental_line_items rev where rev.reverses_line_item_id=l.id) reversals
+         from public.rental_line_item_optional_products f
+         join public.rental_line_items l on l.id=f.line_item_id
+        where f.rental_id=$1::uuid and not exists(
+          select 1 from public.rental_line_items rev where rev.reverses_line_item_id=l.id
+        ) order by f.pricing_basis`,
+      [rentalId],
+    )
+    const [rental] = await setup.query<{ total_minor: string; status: string }>(
+      `select total_minor::text,status from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    const byProduct = new Map(activeProducts.map((row) => [row.product_id, row]))
+    expect(byProduct.get(products.protection)).toMatchObject({
+      pricing_basis: 'per_day',
+      lifecycle_class: 'full_duration_protection',
+      quantity: 2,
+      amount_minor: '5000',
+    })
+    expect(byProduct.get(products.perRental)).toMatchObject({
+      pricing_basis: 'per_rental',
+      quantity: 1,
+      amount_minor: '4000',
+    })
+    expect(byProduct.get(products.perUnit)).toMatchObject({
+      pricing_basis: 'per_unit',
+      quantity: 2,
+      amount_minor: '2400',
+    })
+    expect(activeProducts).toHaveLength(3)
+    expect(rental).toEqual({ total_minor: '16400', status: 'active' })
+  })
+
+  it('blocks early handover during scheduled vehicle maintenance on PostgreSQL', async () => {
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+    const { rentalId, vehicleId } = await earlyHandoverRental('25', scheduledStart, scheduledEnd)
+    await setup.asUser(fixture.ownerId)
+    await setup.query(
+      `select public.maintenance_create(
+         p_organization_id => $1::uuid,
+         p_vehicle_id => $2::uuid,
+         p_title => 'R4 early-handover maintenance conflict',
+         p_category => 'vehicle_inspection'::public.maintenance_category,
+         p_scheduled_start => $3::timestamptz,
+         p_expected_completion => $4::timestamptz
+       )`,
+      [
+        fixture.organizationId,
+        vehicleId,
+        new Date(handoverAt.getTime() - 60 * 60 * 1000).toISOString(),
+        scheduledStart.toISOString(),
+      ],
+    )
+    await expect(
+      setup.query(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,false,5000,null,'Maintenance conflict',false
+         )`,
+        [rentalId, handoverAt.toISOString()],
+      ),
+    ).rejects.toThrow(/vehicle is not available/i)
+    await setup.reset()
+    const [rental] = await setup.query<{
+      status: string
+      starts_at: string
+      picked_up_at: string | null
+    }>(`select status,starts_at::text,picked_up_at::text from public.rentals where id=$1::uuid`, [
+      rentalId,
+    ])
+    expect(rental!.status).toBe('reserved')
+    expect(new Date(rental!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
+    expect(rental!.picked_up_at).toBeNull()
+  })
+
+  it('commits a concurrent early-handover quote once and keeps the schedule atomic', async () => {
+    const startsAtDate = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const endsAtDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+    const endsAt = endsAtDate.toISOString()
+    const { rentalId } = await earlyHandoverRental('28', startsAtDate, endsAtDate)
     const handoverAt = new Date(Date.now() - 60 * 1000).toISOString()
     const quoteSession = await world.open()
     await quoteSession.asUser(fixture.ownerId)
