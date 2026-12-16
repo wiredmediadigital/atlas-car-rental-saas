@@ -1,14 +1,26 @@
 # Core Product Execution Checkpoint — MP-026
 
-**Checkpoint date:** 2026-12-15 (final DR-D post-restoration verification)
+## 2026-12-16 — DR-D R2 local remediation
+
+**Current DR-D disposition: BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** This current status supersedes the earlier R1 “deployed to staging — owner UAT pending” readiness label; the R1 staging source and owner UAT remain historical and unchanged. R2 authorization is local-only: no staging migration, push, deployment, financial mutation or production access occurred.
+
+R2 adds local booking keep/reprice sequencing, agreement issuance after successful booking/pricing work, vehicle substitution that retains negotiated rate unless explicitly repriced, explicit selected-lines/full-remaining-invoice credit scope, clearer credit-only notice, optional-product lifecycle visibility/errors, and accurate frozen per-day/per-rental/per-unit timeline labels. New migration: `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` (local only).
+
+Certification: canonical suite **273 files / 5,580 tests PASS**; inventory guard PASS; real PostgreSQL concurrency **7 files / 31 tests PASS**; Optional Products database suite **17/17 PASS**; TypeScript PASS; ESLint zero errors / 14 existing warnings; changed-file formatting and whitespace PASS; guarded staging build PASS (216 files; SHA-256 `5db15e37ed93f3eba7b22a3c845e8661c0e5b8fcc6610c3c268d949a3ea56c57`). Authenticated browser verification and screenshots unavailable. Invoice/agreement adapter PDF tests passed, but no fresh rendered visual evidence was produced.
+
+**Open blockers:** (1) owner approval of a durable financial intent distinguishing a standalone obligation-reducing customer credit from replacement credit and charge-ledger correction; (2) owner definition of how early handover changes the agreed rental and prospective optional-product period; (3) technical implementation of a server-authoritative extension preview consistent with the commit path. Handover/completion readiness remains an advisory design proposal only; do not add payment, invoice, agreement, signature or deposit gates without owner approval. See the R2 section of `PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md` for findings and next actions.
+
+MP-026 International Taxation remains complete and accepted. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
+**Checkpoint date:** 2026-12-16 (DR-D R2 local remediation)
 **Worktree:** `E:\pevvy-master-integration`  
 **Branch:** `integration/master-roadmap`  
-**Application candidate:** `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
-**Current HEAD:** final documentation-only verification commit; see live Git history.
-**Current staging SHA:** `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
+**Application candidate:** R2 local source `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`
+**Current HEAD:** R2 source and documentation commits; see live Git history.
+**Current staging SHA (R1):** `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
 **Supabase project:** `yeklucfthspvejlkffln`
-**Current migrations:** 200 applied through `20261215100000`; zero pending/divergent.
-**Current DR-D status:** **DEPLOYED TO STAGING — OWNER UAT PENDING.** Data API ON; signup and anonymous sign-ins OFF.
+**Current staging migrations (R1):** 200 applied through `20261215100000`; zero pending/divergent. R2 migration remains local and unapplied.
+**Current DR-D status:** **R2 BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** R1 remains deployed; no R2 staging changes occurred.
 
 The dated entries below preserve the historical release record. The latest DR-D entry supersedes prior pre-release blocker and Data API restoration-pending dispositions.
 

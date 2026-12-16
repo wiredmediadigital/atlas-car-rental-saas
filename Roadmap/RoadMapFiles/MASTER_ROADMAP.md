@@ -1,6 +1,12 @@
 # Master roadmap
 
-**Current release status (2026-12-15):** MP-026 International Taxation remains COMPLETE / STAGING DEPLOYED / OWNER UAT ACCEPTED. MP026-DR-D Phase 1 R1 is **DEPLOYED TO STAGING — OWNER UAT PENDING** on source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; both authorized migrations are applied with 200/200 parity. Data API is restored ON; signup and anonymous sign-ins remain OFF. Prior DR-D pre-release blocked statements below are historical and superseded by the final verification entry. Production NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+## 2026-12-16 — MP026-DR-D R2 disposition
+
+MP026-DR-D R1 remains deployed to the approved staging environment, with prior owner UAT preserved. The R2 local-only remediation is **BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED** and has not been promoted. R2 includes explicit booking keep/reprice sequencing, agreement issuance after successful booking/pricing operations, negotiated-rate preservation on vehicle substitution, explicit credit-note scope, clearer locked-product feedback and accurate product pricing-basis timeline labels. Local migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` remains unapplied.
+
+Release blockers: financial settlement needs an owner-approved credit intent that distinguishes standalone customer-obligation reductions from replacement credits and rental charge corrections; early handover's impact on agreed duration and prospective product periods needs owner clarification; extension preview requires a server-authoritative quote/commit contract. The handover/completion readiness indicator remains advisory design only; no new operational gate is authorized. R2 local certification passed 273 files / 5,580 tests, inventory guard, 7-file/31-test PostgreSQL concurrency, typecheck, lint (14 existing warnings), formatting, whitespace and guarded staging build. Authenticated browser and fresh visual/PDF acceptance remain unavailable. Full evidence is in the existing DR-D implementation report. MP-026 taxation remains closed; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
+**Current release status (2026-12-16):** MP-026 International Taxation remains COMPLETE / STAGING DEPLOYED / OWNER UAT ACCEPTED. DR-D R1 source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` remains deployed, with owner UAT evidence preserved. **DR-D R2 is BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED** at local source `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`; migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is unapplied. No R2 staging change occurred. Production NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A deferred.
 
 ## 2026-12-06 — MP-026 invoice lifecycle remediation
 

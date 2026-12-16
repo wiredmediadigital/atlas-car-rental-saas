@@ -1,19 +1,47 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
-- Report date: 2026-12-15 (final post-restoration verification)
+## R2 — 2026-12-16 local remediation and certification status
+
+**Current disposition: DR-D R2 — BLOCKED, OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** This dated section supersedes the R1 “owner UAT pending” status for current release readiness only; R1 staging deployment and owner observations remain historical evidence. No staging migration, push, deployment, financial mutation, or production access occurred in R2.
+
+**R2 implementation:** added a local migration, `20261216100000_mp026_dr_d_r2_pricing_sequence.sql`, to preserve negotiated hire pricing on vehicle substitution and require an explicit keep/reprice choice for booking date amendments. Updated date-move and vehicle-substitution dialogues to progressively reveal repricing choices and issue a new agreement only after the selected booking/pricing operations succeed. Added compact explicit credit scope selection (selected lines or entire remaining invoice), clearer customer-credit-only document guidance, locked product lifecycle actions and messages, and timeline labels that distinguish per-day, per-rental and per-unit frozen pricing facts. Manual insurance charges now receive visible staff guidance after commencement. R1 financial posting and lifecycle guards remain authoritative.
+
+**Confirmed findings and disposition:**
+
+- **Credit settlement — BLOCKED / owner policy required.** The invoice ledger’s credit allocations reduce the invoice collectible position, while rental/customer settlement and refunds derive from rental charge/payment balances. Replacement credits are recorded through the replacement operation (`credit_operation='legacy'`) and are not separately tagged as customer-obligation reductions. Applying every invoice credit to rental settlement would risk duplicate refunds, reinstating replacement concessions, double counting charge corrections, and mixing deposit liability. No accounting behavior was changed. Owner must choose a persisted credit intent/provenance model before this financial change can be implemented safely.
+- **Booking agreement sequencing — locally corrected, migration pending.** The prior reschedule path could issue a new agreement before a separate manual repricing. R2 coordinates the explicit keep/reprice decision and agreement issuance within the database transaction; vehicle substitution retains agreed pricing unless repricing is explicitly selected. The additive migration has not been applied to staging.
+- **Product lifecycle controls — locally corrected.** Ordinary reversal controls are hidden when known to be prohibited; locked/committed states use accessible explanations; manual insurance additions and failed reversals surface domain-specific messages. Server-side lifecycle enforcement was not weakened.
+- **Timeline basis — locally corrected presentation.** Timeline text now uses frozen pricing basis and quantity rather than describing all products as daily. Existing net/tax/period facts are retained.
+- **Early handover — BLOCKED / owner policy required.** Current active-rental product preview can measure from the actual current time through the scheduled end, yielding 28 periods for a rental scheduled for a later date. The intended relation between early handover, scheduled hire duration, and prospective service periods is not established. No date clamp or new billing rule was introduced.
+- **Extension preview — technical remediation outstanding.** Existing UI calculates base-hire preview locally; committed product/tax extensions are posted through server-side extension logic. There is no authoritative quote token/commit contract that guarantees a displayed product/tax preview matches commit under concurrent changes. No client-side tax engine or speculative preview was added.
+- **Handover/completion readiness — assessment only.** Existing lifecycle allows handover/completion without invoice, signed agreement, or full payment; vehicle/odometer and deposit-state requirements remain in existing operations. A four-stage advisory readiness indicator is recommended, but new mandatory gates were not authorized or implemented.
+- **PDF pagination** remains accepted as-is; no pagination remediation was made.
+
+**Verification:** the canonical suite passed **273/273 files, 5,580/5,580 tests**; test inventory guard passed. Real PostgreSQL concurrency passed **7 files / 31 tests**. Focused Optional Products database tests passed **17/17**; focused R2 runs passed (6 files / 88 tests for pricing/assignment and booking integration; 6 files / 52 UI tests). TypeScript passed. ESLint passed with zero errors and 14 existing warnings. Changed TypeScript formatting, test inventory, and `git diff --check` passed. Guarded staging build passed for project `yeklucfthspvejlkffln`: 216 files, artifact SHA-256 `5db15e37ed93f3eba7b22a3c845e8661c0e5b8fcc6610c3c268d949a3ea56c57`. The build used only the approved staging URL and browser publishable key in its child environment; privileged database credentials were not passed to the build. Existing Vite warnings about missing `%VITE_APP_NAME%` and large chunks remain non-blocking.
+
+Adapter-generated invoice/agreement PDF suites passed in the canonical tests (32 invoice and 10 agreement tests); no PDF templates were changed. Authenticated browser verification and new visual screenshots were unavailable. No staging data or previously issued document was modified. Migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is local only and must be reviewed/replayed against disposable PostgreSQL before any separate staging authorization. R2 has no staging promotion authorization.
+
+**Targeted next owner decisions and re-UAT:** decide whether a standalone credit reduces rental obligation and, if so, approve an explicit persisted credit intent that distinguishes it from replacement credits and charge-ledger corrections; clarify early handover’s effect on agreed duration and optional-product service periods; after a server-authoritative extension preview contract is implemented, verify additional hire/products/taxes/revised total; verify the explicit keep/reprice and agreement sequencing, product lock actions, and timeline pricing labels. Preserve prior accepted R1 scenarios unless a changed path requires focused retest.
+
+**Handover/completion readiness proposal (not implemented):** show a compact four-stage advisory checklist—reservation/preparation, financial/document readiness, handover, return/final settlement—with complete, outstanding, not applicable, and authorized-exception states sourced from existing facts. Do not block handover/completion on payment, invoice, agreement, signature, or deposit without explicit policy approval. If approved later, enforce only specific safety requirements in the existing backend transition operation; keep payment/document status advisory and allow documented commercial exceptions.
+
+Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized. R2 local source commit: `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`.
+
+- Report date: 2026-12-16 (R2 local remediation)
 - Worktree: `E:\pevvy-master-integration`
 - Branch: `integration/master-roadmap`
 - Previous accepted staging application: `ee6653a8175f295a4c236824215049b04b96eb83`
-- Current certified staging source: `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
+- Current certified staging source (R1): `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`
+- Current local R2 source candidate: `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`
 - Staging project: `yeklucfthspvejlkffln`
-- Current disposition: **MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING**
+- Current disposition: **DR-D R2 — BLOCKED, OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED**
 - Production: NOT AUTHORIZED
 
 ## Current disposition
 
-**MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** Both authorized migrations are applied and reconciled (200 applied, zero pending/divergent); `origin/staging` is the certified source. The owner restored Data API to ON. A read-only Data API probe reached PostgreSQL and received the expected anonymous `42501` privilege denial; authenticated browser/application access is unavailable in this session. Storage service read endpoints return HTTP 200 and temporary policies are absent. The webhook ledger has zero failed or unprocessed events; Stripe dashboard delivery state is not directly accessible. Product-specific owner browser and PDF acceptance remain open. MP-026 International Taxation remains complete and owner accepted. Marketing remains ON HOLD; WP8 remains GATED; DR-A remains deferred; production is unauthorized.
+**DR-D R2 — BLOCKED, OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** Local R2 source `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1` is not promoted. The certified R1 application remains on staging at `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; its 200-migration parity and owner UAT evidence are preserved as the hosted baseline. R2 migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is local and unapplied. No staging mutation, push, deployment, or production access occurred. R2 blockers are the owner-approved financial credit intent, early-handover pricing policy, and a server-authoritative extension quote/commit preview.
 
-The certification and dry-run paragraphs below describe the pre-release baseline and are retained as historical evidence. They are superseded by the dated release execution and post-restoration verification records at the end of this report.
+The older release and dry-run paragraphs below are retained as historical evidence. The R2 disposition at the start of this report supersedes the R1 readiness label for the current R2 workstream only.
 
 The accepted initial Core Product commit was `885b6241a2d1459db06838a5e1226c56ad19f763`; the accepted staging source is its ancestor. `origin/staging` was read-only verified at `ee6653a8175f295a4c236824215049b04b96eb83`. The linked project is `yeklucfthspvejlkffln`; migration parity was verified through `20261213110000`. Two local migrations are pending, in order: `20261214100000_mp026_dr_d_optional_products.sql`, then `20261215100000_mp026_dr_d_phase1_certification_fixes.sql`. No migration was applied remotely.
 
