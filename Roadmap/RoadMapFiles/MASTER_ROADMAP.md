@@ -1,6 +1,14 @@
 # Master roadmap
 
-## 2026-12-16 — MP026-DR-D R3 current disposition
+## 2026-12-16 — MP026-DR-D R4 final local certification status
+
+MP-026 International Taxation remains **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED**. DR-D R4 is local-only; separate controlled staging promotion authorization is required. Final source candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` builds on accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; approved project `yeklucfthspvejlkffln`. Five forward-only migrations remain unapplied to staging.
+
+R4 financial replacement, early-handover and quote/commit implementation is locally certified. Native PostgreSQL exposed that extension after pre-service repricing skipped the active frozen per-day product by following its reversed original line. The additive migration `20261220100000_mp026_dr_d_r4_repriced_product_extension.sql` makes existing repricing and extension operations follow the active frozen line and permits protection extension facts only within a verified quote. The sequential early-handover-plus-extension case passes. Final native PostgreSQL: 7/7 files, 49/49 tests, complete 205-migration disposable chain. TypeScript and lint pass; guarded staging build passes. Canonical inventory baseline is 274/5,603: a retained full pass and guard are supplemented by final revalidation (273 files/5,592) plus the omitted help-content file passing separately (11/11); a preceding two-worker run omitted a different file, which its inventory guard flagged and which passed separately (15/15). Neither latest aggregate revalidation completed with every worker-reported file in one run. Exact evidence is in the implementation report.
+
+The owner-approved deferral of local authenticated integrated browser and rendered database-backed PDF visual acceptance is not a local technical blocker. Both remain mandatory for controlled staging UAT before DR-D formal closure. No staging migration, financial mutation, push, deployment or production access occurred. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized. See the R4 section of the existing implementation report for coverage matrices, release prerequisites and UAT.
+
+## 2026-12-16 — MP026-DR-D R3 historical disposition (superseded)
 
 MP-026 International Taxation remains COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED. DR-D R3 is **BLOCKED — EXACT TECHNICAL REQUIREMENTS REMAIN**, local-only source `d814d0d3f95ae6c26dd4c8d0f9f139d8b078b8dc` on `integration/master-roadmap`. Owner-approved standalone-credit settlement and early-handover policies are recorded and partially implemented. The local migration `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` is unapplied; R2 migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is also unapplied. Accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` remains unchanged. No staging financial mutation, push, deployment or production access occurred.
 
@@ -659,18 +667,20 @@ Read-only Storage version and bucket-list requests return HTTP 200; all three te
 
 **MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** This supersedes the preceding Data API restoration-pending entry. Product-specific authenticated application and PDF acceptance remain. See the DR-D report for the concise owner checklist and $485.00 / $642.73 fixture. MP-026 taxation remains accepted; production NOT AUTHORIZED; Marketing ON HOLD; WP8 GATED; DR-A deferred.
 
-## 2026-12-16 — DR-D R4 current local status
+## 2026-12-16 — DR-D R4 final local certification status
 
 | Requirement | Current state | Evidence / next boundary |
 |---|---|---|
 | MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved and unchanged. |
-| MP026-DR-D R4 | **LOCAL REMEDIATION IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Candidate `99bf2bac34c1e3777f2fdf503a7cf659edef5eeb`; standalone-credit carry through replacement, authoritative replacement/extension quotes, atomic early handover, and focused bypass/concurrency checks. See the R4 section in the DR-D implementation report. |
-| Local technical checks | **PASS** | Canonical 274/5,603; inventory guard; PostgreSQL 17 migration replay 203/203; concurrency baseline 7/33 plus updated invoice-lifecycle 8/8 (35 distinct assertions); typecheck, lint, changed-file formatting, Git whitespace, and guarded build. |
-| PDF visual and authenticated browser acceptance | **OUTSTANDING** | Synthetic PDFs generated and text-checked; raster visual evidence and authenticated browser screenshots unavailable in this environment. |
-| Staging promotion | **NOT AUTHORIZED** | No staging migration, push, deployment, or financial mutation in R4. Three local migrations remain pending against the accepted 200-migration staging baseline. |
+| MP026-DR-D R4 | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; concession-preserving replacement, server-bound quotes, atomic early handover, and frozen product extension following handover. |
+| Canonical and inventory | **PASS WITH RUNNER QUALIFICATION** | Baseline 274 files / 5,603 tests. Retained full 274/5,603 + guard pass; latest revalidation omitted one worker-start file (273/274, 5,592) and that file passed separately 11/11. A preceding revalidation's omitted file passed separately 15/15. Latest aggregate guard accurately reported the worker omission. |
+| Real PostgreSQL | **PASS** | Complete disposable chain 205/205; concurrency 7/7 files, 49/49 tests. |
+| Build and static checks | **PASS** | TypeScript PASS; ESLint 0 errors / 14 existing warnings; formatting/whitespace PASS; guarded staging artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
+| Integrated browser and database-backed PDF visual acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six synthetic adapter PDFs inventoried and text-checked; no local authenticated integrated browser or permitted PDF rasterizer. These remain required before formal DR-D closure. |
+| Staging promotion | **NOT AUTHORIZED** | No staging migration, push, deployment, or financial mutation in R4. Five local migrations remain pending against the owner-supplied 200-migration staging baseline; live staging was not checked. |
 | MP026-DR-A | **DEFERRED** | No implementation. |
 | WP8 | **GATED** | No activation. |
 | Terminal 2 Marketing | **ON HOLD** | Isolated Marketing worktrees remain untouched. |
 | Production | **NOT AUTHORIZED** | No production access. |
 
-This R4 status supersedes the preceding R3 local blocker summary without changing accepted R1 staging or granting deployment authority. The local staging build has 216 files and content SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. A separately authorized promotion must maintain effective write isolation across the migration-first compatibility window, apply exactly the three migrations in the implementation report, promote the certified source, verify served assets, then restore access. Frontend rollback is not database rollback; use forward recovery or a separate staging restore and never rewrite historical financial rows.
+This status supersedes the prior R4 interim `FINAL CERTIFICATION BLOCKED` label and R3 local blocker summary without changing accepted R1 staging or granting deployment authority. Five local migrations are pending against the owner-supplied 200-version staging baseline; their exact names and SHA-256 checksums are in the DR-D report. The R1 frontend is incompatible with the R4 database state. Any later separately authorized promotion must use the established isolation/recovery procedure and migration-first sequence; frontend rollback is not database rollback. Never rewrite historical financial rows.

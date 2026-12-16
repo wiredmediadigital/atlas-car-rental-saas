@@ -1,6 +1,19 @@
 # Feature tracker
 
-## 2026-12-16 — MP026-DR-D R3 current disposition
+## 2026-12-16 — MP026-DR-D R4 final local certification status
+
+| Feature | Status | Evidence |
+|---|---|---|
+| MP026-DR-D R4 local implementation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; replacement, atomic early handover and frozen optional-product extension after repricing. No shared staging changes. |
+| Canonical / inventory | **274 FILES / 5,603 TESTS PASS WITH RUNNER QUALIFICATION** | Retained complete canonical pass and inventory guard. Final revalidation: 273/274, 5,592 tests, one worker-start timeout; missing help-content test passed separately 11/11. Earlier two-worker run omitted a different test, accurately flagged by its inventory guard; that test passed separately 15/15. |
+| Real PostgreSQL and migration chain | **PASS** | 205/205 disposable migrations; concurrency 7 files / 49 tests, including the sequential early-handover → extension correction. |
+| Static checks and build | **PASS** | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; guarded artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
+| Integrated browser / rendered PDF acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six synthetic snapshot PDFs are text-checked only; authenticated integrated browser and actual DB-backed rendered documents remain required before formal DR-D closure. |
+| Handover/completion readiness | **PROPOSAL ONLY — NOT IMPLEMENTED** | Advisory proposal remains deferred; no new payment, invoice, signature, agreement or deposit gate authorized. |
+
+Staging source baseline supplied by owner: `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; approved project `yeklucfthspvejlkffln`. Five migrations remain locally pending against the owner-supplied 200-version staging baseline; live staging was not checked. This final row supersedes interim R4 `IN PROGRESS` and `BLOCKED` labels. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized. See the current R4 section of the existing DR-D implementation report.
+
+## 2026-12-16 — MP026-DR-D R3 historical disposition (superseded)
 
 | Feature | Status | Evidence |
 |---|---|---|
@@ -456,15 +469,15 @@ Owner restored Enable Data API to ON. A valid-key read-only REST request reaches
 
 Migration parity is 200 applied, zero pending/divergent through `20261215100000`. `origin/staging` remains `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. **Current: MP026-DR-D PHASE 1 R1 — DEPLOYED TO STAGING — OWNER UAT PENDING.** This supersedes all earlier pre-release and Data API-pending statuses. Authenticated application and product-specific invoice/agreement PDF acceptance remain open. See the implementation report for the owner checklist. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
 
-## 2026-12-16 — MP026-DR-D R4 current status
+## 2026-12-16 — MP026-DR-D R4 final local certification status
 
 | Requirement | Status | Evidence / boundary |
 |---|---|---|
-| DR-D R4 local remediation | **IMPLEMENTED — FINAL CERTIFICATION BLOCKED** | Candidate `99bf2bac34c1e3777f2fdf503a7cf659edef5eeb`; immutable concession carry through replacement invoices, authoritative quote/confirm, atomic early handover, and focused bypass/concurrency checks. |
-| Canonical / inventory | **PASS** | 274 files / 5,603 tests; all files ran; baseline updated for 7 added tests. |
-| Real PostgreSQL | **PASS** | Full migration replay 203/203; full concurrency 7 files / 33 tests plus updated invoice-lifecycle suite 8/8 on local PostgreSQL 17.12 (35 distinct assertions). |
-| Build | **PASS** | Guarded staging artifact 216 files; SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
-| Authenticated browser / PDF visual review | **OPEN** | Local Supabase Auth/API unavailable because Docker Desktop did not start; Edge headless PDF rendering blocked by system policy. Six synthetic PDFs exist and extracted text was checked, but screenshot-based visual acceptance is not claimed. |
-| Promotion / formal closeout | **NOT AUTHORIZED / OPEN** | No R4 staging mutation or promotion. Owner UAT and formal DR-D closure are separate future gates. |
+| DR-D R4 local remediation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; concession carry, atomic early handover, and frozen optional-product extension after repricing. |
+| Canonical / inventory | **PASS WITH RUNNER QUALIFICATION** | Baseline 274 files / 5,603 tests. Retained full suite + guard passed; latest revalidation ran 273/274 (5,592), then omitted `help/frontmatter.test.tsx` passed 11/11 separately. `help-search.test.tsx` also passed 15/15 after an earlier worker timeout. Latest aggregate guard accurately reported omission. |
+| Real PostgreSQL | **PASS** | Complete local disposable migration replay 205/205; concurrency 7/7 files / 49/49 tests. |
+| Static / guarded build | **PASS** | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; staging artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
+| Integrated browser / PDF visual acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six adapter-generated synthetic PDFs text-checked, not DB-backed or visually accepted. Authenticated integrated browser and actual DB-backed PDF visual checks remain required for formal closure. |
+| Promotion / formal closeout | **NOT AUTHORIZED / OPEN** | No R4 staging migration, financial mutation, push, deployment or production access. |
 
-See the current R4 section in `Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md` for migration checksums, migration-first compatibility sequencing, synthetic PDF paths, remaining coverage qualifications, and the focused owner re-UAT checklist. MP-026 taxation remains closed; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+This final status supersedes the R4 interim `FINAL CERTIFICATION BLOCKED` row above. Five local migrations remain pending against the owner-supplied 200-version staging baseline; staging was not rechecked. See the current R4 report for exact migration checksums, migration-first compatibility sequencing, six PDF hashes, canonical runner qualification and focused owner re-UAT checklist. MP-026 taxation remains closed; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.

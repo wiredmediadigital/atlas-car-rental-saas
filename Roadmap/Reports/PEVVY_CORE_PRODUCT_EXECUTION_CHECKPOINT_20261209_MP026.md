@@ -1,5 +1,15 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-16 — DR-D R4 targeted local certification clearance
+
+**Current disposition: DR-D R4 — LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING.** This supersedes prior interim R4 blocker/in-progress wording. The owner-approved deferral of authenticated integrated browser and rendered database-backed PDF visual checks to controlled staging UAT remains accepted. No shared staging migration, financial mutation, push, deployment or production access occurred. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
+Final local source candidate: `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; accepted staging baseline: `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; project: `yeklucfthspvejlkffln`. Migration `20261220100000_mp026_dr_d_r4_repriced_product_extension.sql` corrects extension after pre-service product repricing to use the active replacement line and permits protection extension snapshots only inside the verified extension quote. The sequential early-handover + extension PostgreSQL case passes with frozen daily protection facts and unchanged per-rental/per-unit charges.
+
+Final evidence: canonical baseline 274 files / 5,603 tests. A prior complete canonical run and inventory guard passed; final revalidation ran 273/274 files (5,592 tests) before a Vitest worker-start timeout, and the omitted `help/frontmatter.test.tsx` passed separately 11/11. A preceding two-worker run omitted `help-search.test.tsx`; its inventory guard accurately flagged the omission and the test passed separately 15/15. All canonical files/assertions passed across the retained full run and revalidations, though neither latest aggregate revalidation produced a clean full-inventory run. Native PostgreSQL 17.12 passed 7/7 files / 49/49 tests on the 205-migration chain. TypeScript passed; ESLint passed with 0 errors / 14 existing warnings; changed test formatting and whitespace passed. Guarded staging artifact: 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. Five migrations remain pending relative to the owner-supplied 200-version staging baseline (not rechecked live). Six synthetic PDFs remain preserved; they are not database-backed or visually accepted. No local authenticated browser stack or permitted PDF rasterizer is available; owner-approved integrated checks remain for staging UAT.
+
+See the current R4 section of `PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md` for the A–S financial matrix, early-handover matrix, migration order/checksums, PDF inventory and focused UAT list. No staging release sequence has been executed or authorized.
+
 ## 2026-12-16 — DR-D R3 local remediation status
 
 **Current DR-D disposition: BLOCKED — EXACT TECHNICAL REQUIREMENTS REMAIN.** Owner-approved standalone-credit and early-handover policies are implemented only in part. No staging migration, financial mutation, push, deployment or production access occurred.

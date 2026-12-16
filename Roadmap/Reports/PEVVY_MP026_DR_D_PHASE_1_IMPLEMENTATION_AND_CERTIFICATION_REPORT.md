@@ -1,8 +1,127 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
-## R4 — 2026-12-16 final local remediation and certification status
+## R4 — Targeted certification clearance — 2026-12-16
 
-**Current disposition: DR-D R4 — BLOCKED — authenticated browser and rendered-PDF visual certification remain unavailable.** R3's partial disposition is superseded for the local implementation state. Commercial policies remain settled; no owner policy decision is outstanding. No staging migration, shared financial mutation, push, hosted deployment, or production access occurred.
+**Current disposition: DR-D R4 — LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING.** This supersedes the earlier R4 interim `BLOCKED` label below. The owner approved deferring authenticated integrated browser verification and actual database-backed PDF visual acceptance to separately authorized staging UAT. This is not a local implementation blocker. No staging migration, shared staging financial mutation, push, deployment or production access occurred. All commercial policies remain settled.
+
+### Exact repository and release identity
+
+- Worktree: `E:\\pevvy-master-integration`; branch: `integration/master-roadmap`.
+- Final local source candidate: `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` (source commits: `14a7b7dfd9525ff1cb663bdda3a0706dd71d6b55`, `fa2eb830e32fb45702509dc870c8d2d1c06a3288`, then `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`).
+- Accepted staging source baseline supplied by the owner: `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; staging was not contacted or mutated during this local certification.
+- Approved staging project: `yeklucfthspvejlkffln`; production remains unauthorized.
+- Local migration inventory: 205 SQL migrations. The owner-provided accepted staging history is expected to contain 200 applied versions; live staging was not contacted. Five migrations remain pending for a separately authorized release.
+
+### R4 protection early-handover correction
+
+Real PostgreSQL testing exposed two lifecycle gaps. First, the early-handover repricing path could not perform the exact frozen-line protection reversal required to extend accepted full-duration protection to the amended commencement. Migration `20261219100000_mp026_dr_d_r4_protection_handover_repricing.sql` scopes that internal correction to a verified early-handover quote. Second, after pre-service repricing, later extension followed the reversed original product line and omitted the active replacement line. Migration `20261220100000_mp026_dr_d_r4_repriced_product_extension.sql` updates the existing repricing/extension functions to use current active frozen facts and permits a protection extension snapshot only inside the verified extension quote. The ordinary active-rental protection guard and exact whole-line reversal rules remain in force. Native PostgreSQL tests verify early handover followed by extension, frozen price/tax preservation, per-rental and per-unit stability, and duplicate/concurrent quote behavior.
+
+### Financial scenarios A–S
+
+`PostgreSQL` means the native disposable PostgreSQL 17.12 suite. `PGlite` means the repository's disposable embedded PostgreSQL migration/test database; it executes database contracts but is not evidence of server concurrency. Frontend arithmetic alone is not used as mutation evidence.
+
+| ID | Expected invariant | Evidence and database basis | Result |
+|---|---|---|---|
+| A | A standalone concession survives a replacement with added charges exactly once; obligation and due reconcile. | `concurrency/mp026-invoice-lifecycle.concurrency.test.ts` — successive replacement/carry case (PostgreSQL); `supabase/tests/rental-invoicing.test.ts` — concession plus added charge (PGlite). | PASS |
+| B | Fully paid customer with a standalone concession has only the resulting payment surplus available. | Native settlement matrix plus `rental-invoicing.test.ts` customer-credit preview. | PASS |
+| C | Unpaid rental credit reduces obligation but creates no cash refund. | Native settlement matrix at zero payment; `rental-invoicing.test.ts` adjusted-obligation cases. | PASS |
+| D | Partial payments below adjusted obligation produce the exact remaining balance. | Native settlement matrix ($5,000 paid against $9,000 adjusted obligation); PGlite adjusted-obligation cases. | PASS |
+| E | Fully paid adjusted obligation has zero due; only excess payments are customer credit. | Native matrix at $9,000, $9,500, $10,000 and $12,000 against $9,000 collectible. | PASS |
+| F | Successive partial credits preserve exact original-line tax allocation and rounding residuals. | `supabase/tests/mp026-dr-b3-tax-document-integration.test.ts` successive frozen-component credits after rate change; PGlite. | PASS |
+| G | Successive invoice replacements carry the concession once, keep one live invoice and do not alter payment/deposit facts. | Native PostgreSQL successive replacement case. | PASS |
+| H | Added charges and legitimate charge corrections reconcile without double reducing the obligation. | `rental-invoicing.test.ts` replacement after added charge; B3 tax/document replacement/correction tests (PGlite); native successive added-charge replacements. | PASS |
+| I | Replacement with frozen multi-tax components preserves original jurisdictional attribution. | `supabase/tests/mp026-dr-b3-tax-document-integration.test.ts` frozen multi-tax credit/replacement cases; PGlite. | PASS |
+| J | Reversed account-payment allocation remains append-only and is not silently reapplied during replacement. | New native PostgreSQL sequence: allocate account payment, reverse allocation, issue standalone credit, add charge, replace; asserts zero net allocation, carried credit once and exact outstanding. | PASS |
+| K | A partial refund already paid out is not recreated as a second surplus by replacement. | New native PostgreSQL sequence: full rental payment, standalone credit, $500 refund, added charge and replacement; asserts $9,500 net paid, $1,500 due, one $1,000 carried credit and zero deposit. | PASS |
+| L | Historical `historical_unknown` credit does not grant retrospective obligation reduction or refund entitlement. | New native PostgreSQL synthetic historical-unknown classification case; asserts zero obligation reduction. R3 migration backfill also records ambiguous pre-R3 notes with zero reduction. | PASS |
+| M | Deposits remain separate from rental payment, obligation reduction and customer refund. | Native successive replacement/deposit-position assertions; `rental-invoicing.test.ts` and `payment-reconciliation.test.ts` deposit-not-settlement cases; PGlite. | PASS |
+| N | Duplicate/concurrent credit and replacement requests cannot over-credit or consume a quote twice. | Native competing credit, Void, and replacement-quote concurrency cases. | PASS |
+| O | A stale replacement preview is rejected after material payment facts change. | Native stale-preview test; `rental-invoicing.test.ts` equivalent PGlite regression. | PASS |
+| P | Cross-tenant, unauthorized, anonymous and billing-restricted mutation is denied. | `supabase/tests/rental-invoicing.test.ts`, `payment-reconciliation.test.ts`, and `analytics-security.test.ts`; PGlite authorization/RLS tests. | PASS |
+| Q | Historical invoice and credit-note facts remain immutable; actual rendered historical PDFs remain visually reviewed. | Immutable issued-document and PDF-adapter tests; six synthetic snapshot PDFs inventoried below. Actual database-backed PDF visual review is explicitly deferred to staging UAT by owner approval. | PASS — snapshot contract; visual UAT pending |
+| R | Replacement invoice collectible, settled, outstanding and rental obligation agree after carry. | Native settlement/replacement assertions and `rental-invoicing.test.ts` invoice-ledger assertions. | PASS |
+| S | Unsupported historical/tax-attribution shapes fail closed without partial writes. | Native aggregate-only historical full-credit/replacement atomic refusal; B3 unsupported historical tax-allocation failure-atomic tests; PGlite. | PASS |
+
+Native PostgreSQL settlement values use a $100 fixture with $10 concession: payment `$0/$50/$90/$95/$100/$120` yields effective invoice collectible `$90`, due `$90/$40/$0/$0/$0/$0`, and available customer credit `$0/$0/$0/$5/$10/$30`. The separate partial-refund/replacement fixture verifies current payment facts are net of the recorded refund. These are scaled disposable fixtures for the owner's $1,184.91 reference scenario, not new tax or pricing policy.
+
+### Early-handover certification
+
+| Requirement | Evidence | Result |
+|---|---|---|
+| Keep agreed hire and explicitly reprice choices | Native parameterized early-handover test; revised total and rate are checked after commit. | PASS |
+| Daily frozen product repricing and accepted/declined protection | Native accepted protection plus per-rental/per-unit case; PGlite frozen per-day product early-handover case; declined protection is asserted in the no-protection quote. | PASS |
+| Per-rental and per-unit independence | Native PostgreSQL facts remain once-per-rental and quantity-based through revised duration. | PASS |
+| Vehicle reservation and maintenance conflicts | Native PostgreSQL preview rejection; reservation conflict leaves schedule/status unchanged. | PASS |
+| Exact 24-hour and DST duration convention | Existing `supabase/tests/optional-products.test.ts` exercises exact 24-hour and DST billing boundaries through the authoritative billable-day function; early-handover cases exercise a 23-hour scheduled period becoming two billable days. | PASS — shared duration contract |
+| Stale, expired, wrong-actor, duplicate/replayed quote | Native PostgreSQL actor, expiry, fingerprint, concurrent one-use commit cases. | PASS |
+| Direct early checkout cannot bypass amendment | Native PostgreSQL direct check-out refusal with unchanged reservation. | PASS |
+| Failed financial/availability/lifecycle change is atomic | Native reservation and maintenance conflict checks plus concurrent confirmation; PGlite early-handover preview rollback/no-premature-mutation checks. | PASS |
+| Agreement is issued only on explicit request and after commit | New native PostgreSQL paired case: quote preview creates no contract; false choice leaves no new contract; true choice issues one after confirmation. | PASS |
+| Extension following handover and on-time handover compatibility | New native PostgreSQL sequential case: early handover reprices an accepted protection selection, then extension charges its additional billable period using the active frozen line; per-rental and per-unit charges remain unchanged. Existing on-time checkout regressions remain passing. | PASS |
+
+### Quote controls and database lifecycle
+
+The final 205-migration native PostgreSQL replay and quote tests verify actor/tenant binding, bounded 15-minute expiry, single-use consumption, rental/financial fingerprint invalidation, availability revalidation, preview rollback, atomic confirmation and concurrency refusal for replacement, extension and early-handover quotes. Quote tables are private under RLS/restricted grants and are included in the account-closure purge contract. No cleanup scheduler was added; expiry is enforced at confirmation and parent rental/account purge removes associated records. The accepted R4 replacement carry is applied to replacement collectible exactly once, without generating a second rental-level credit or changing the original invoice.
+
+### Final local verification
+
+| Check | Result |
+|---|---|
+| Canonical suite | PASS — canonical baseline is 274 files / 5,603 tests. The prior complete run passed 274/274 and 5,603/5,603 with the inventory guard. Final revalidation on the 205-migration source ran 273 files / 5,592 tests before a Vitest worker-start timeout omitted `src/features/help/frontmatter.test.tsx`; that file then passed separately (11/11). A preceding 2-worker revalidation similarly omitted `help-search.test.tsx`, which passed separately (15/15). Thus all 274 canonical files and 5,603 assertions passed across runs; the latest aggregate invocation itself exited nonzero because of the runner timeout. |
+| Inventory guard | PASS on the retained complete 274-file run. The two-worker revalidation guard correctly rejected its incomplete report; the omitted file passed separately. The later one-worker Vitest attempt also exited nonzero on worker startup before the guard stage, and its omitted file passed separately. No tests or guard assertions were weakened and the 274 / 5,603 baseline was unchanged. |
+| Native PostgreSQL concurrency | PASS — 7 files / 49 tests on PostgreSQL 17.12, including the expanded R4 credit/replacement and early-handover-then-extension cases. |
+| Complete migration-chain replay | PASS — 205/205 migrations on disposable PostgreSQL 17.12 through native concurrency setup; no shared staging database was used. |
+| TypeScript | PASS (`npm run typecheck`). |
+| ESLint | PASS — 0 errors, 14 existing warnings. |
+| Changed-file formatting / whitespace | PASS — Prettier and `git diff --check`. |
+| Guarded staging artifact | PASS — 216 files; approved project `yeklucfthspvejlkffln`; content SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. Build used only `VITE_SUPABASE_URL` and the browser publishable key from the existing local config; no privileged credential was passed or printed. Staging noindex protection and artifact provenance passed the build guard. |
+| Authenticated integrated browser | Owner-approved deferral — local Docker Auth/API stack unavailable. Required during controlled staging UAT. |
+| Rendered PDF visual inspection | Owner-approved deferral — headless Edge PDF rendering is prohibited by system policy and no local rasterizer exists. Existing six PDFs are synthetic snapshots, not database-backed documents. Required during controlled staging UAT. |
+
+Vite emitted the existing missing `%VITE_APP_NAME%` and large-chunk advisory warnings; the guarded build completed successfully. The latest canonical worker timeout was in an unrelated help-content test startup; its isolated execution passed. A prior complete canonical retry passed all 274 files and 5,603 tests. Earlier fixture setup attempts exposed invalid/overlapping synthetic date labels; these were corrected. The final native PostgreSQL suite passed 49/49. Worker-start timeouts are recorded as runner qualifications, not assertion failures or application defects.
+
+### Six preserved synthetic PDF artifacts
+
+These files were generated by existing document adapters from manually constructed synthetic frozen snapshots and text-checked. They do not establish PostgreSQL-backed integration or rendered visual acceptance.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `e2e-artifacts/r4-documents/01-original-invoice.pdf` | 4,115 | `8B8C51EEC427A1BE4397FA63ADE8BAC780CB68D4873FF507C10816BBD68750F0` |
+| `e2e-artifacts/r4-documents/02-standalone-credit.pdf` | 3,793 | `695C4EE01F683E7DC61EF3FDBA838BACB87688069DBC382E58B51CB586A0675F` |
+| `e2e-artifacts/r4-documents/03-replacement-with-credit.pdf` | 4,243 | `E81EB07EE1C7889141104D4D7D36E77F5EE05491F49F55C8979E58DFC47539D1` |
+| `e2e-artifacts/r4-documents/04-replacement-after-added-charge.pdf` | 4,468 | `86A46E50D12A95B818FDEAE8866D142AF7CD8283F9B15A55F12B9510047B05C6` |
+| `e2e-artifacts/r4-documents/05-early-handover-agreement.pdf` | 6,204 | `980132B76905A4643324FB1EC3FE8CD56DBEDF7C9D29D35EAEF56DB1D3107ACA` |
+| `e2e-artifacts/r4-documents/06-extension-agreement.pdf` | 6,391 | `4B5F3A4BFC404F9557527FAFA7933AD6B83E871B2C7DA100433398CBF7A4703F` |
+
+### Pending migrations and later controlled release prerequisites
+
+| Order | Migration | SHA-256 |
+|---:|---|---|
+| 1 | `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` | `E8ECBA76C539F1570E0F762C758AB34B40DEFBD2742843CCD57835678E2A28E5` |
+| 2 | `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` | `F7FA5E4858660778E87FA9BC666D943BB69D85E6DB63F6375FFABFAF8450ACBE` |
+| 3 | `20261218100000_mp026_dr_d_r4_invoice_concession_carry.sql` | `7EAB395D377762E33D26B3AC7A2901F061E5CC75FEDCC4B7346363E3BB7400AE` |
+| 4 | `20261219100000_mp026_dr_d_r4_protection_handover_repricing.sql` | `A19CEF041A6CDCC68CE9299BC45194DE21DACBFD86720BFE5CE6EF9E61C44EAA` |
+| 5 | `20261220100000_mp026_dr_d_r4_repriced_product_extension.sql` | `BB2EC8DB1E9BCB10BBDF0E8866870DF3EC3EBFCAEA6F9800F83D99D1F3C56D0D` |
+
+The R1 frontend is not compatible with the R4 database state. A later release must be migration-first and coordinated: authenticate exact remote baseline/project, verify a fresh completed backup and recovery readiness, establish the previously approved Data API/Storage/write isolation, confirm external writers and drain in-flight operations, verify the exact five migration names/checksums, apply and structurally verify all migrations, then promote only a separately authorized compatible source and verify hosted assets/project/noindex before restoring controls. An R1 frontend rollback is not a valid recovery after these migrations. No such release action is authorized here.
+
+### Focused owner staging UAT (pending)
+
+1. Verify a standalone concession on unpaid, partly paid, fully paid and overpaid rentals; verify refund and keep-on-account consume only available surplus.
+2. Replace an invoice with a standalone concession and added charge; repeat replacement; verify original documents stay unchanged, concession is carried once, and no refund is duplicated.
+3. Inspect the actual generated invoice, credit-note and agreement PDFs for the accepted $1,184.91 scenario and replacement/payment cases; confirm product/tax lines and settlement.
+4. Verify early handover with keep/reprice, accepted/declined protection, availability/maintenance conflicts, explicit agreement issuance, and an extension after commencement.
+5. Verify extension quote values match committed hire, daily products, tax and revised total; test stale confirmation.
+6. In an authenticated browser, review Optional Products, rental creation/detail, credit and replacement dialogues, extension/early-handover preview, lock states, accessible controls and responsive layout.
+7. Confirm no new payment, deposit, refund, document or invoice behavior exceeds the stated financial facts; retain screenshots and generated database-backed PDFs as owner acceptance evidence.
+
+No commercial decision remains open. The sequential early-handover-then-extension contract passes locally on native PostgreSQL; repeat it as part of integrated staging UAT together with authenticated browser workflows and actual database-backed rendered PDFs. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
+## R4 — Earlier interim certification (historical; superseded)
+
+The prior interim label stated that authenticated browser and rendered-PDF visual certification were unavailable and classified R4 as blocked. The owner later explicitly approved deferring those environment-dependent checks to controlled staging UAT; the current disposition is the certification-clearance section above.
+
+## R4 implementation detail (historical evidence)
 
 ### Implemented
 
