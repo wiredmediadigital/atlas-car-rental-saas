@@ -1,5 +1,18 @@
 # Feature tracker
 
+## 2026-12-17 — MP026-DR-D R4 controlled staging release
+
+| Work package | Current status | Evidence / next boundary |
+|---|---|---|
+| MP026-DR-D R4 | **MIGRATIONS APPLIED — CERTIFIED SOURCE PROMOTED — DATA API RESTORATION PENDING — OWNER UAT PENDING** | 205 applied through `20261220100000`; exact source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` on `origin/staging`; served R4 assets verified. Restore Data API to ON while signups and anonymous sign-ins stay OFF, then perform focused owner UAT and actual database-backed PDF review. |
+| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved; unchanged. |
+| Marketing | **ON HOLD** | No Marketing worktree or release activity. |
+| WP8 | **GATED** | No activation. |
+| DR-A | **DEFERRED** | No implementation. |
+| Production | **UNAUTHORIZED** | No access or deployment. |
+
+The current DR-D release record supersedes the 2026-12-16 local-only R4 status below. The detailed migration checksums, isolation observations and served-asset qualification are in the existing implementation report. DR-D is not formally closed.
+
 ## 2026-12-16 — MP026-DR-D R4 final local certification status
 
 | Feature | Status | Evidence |

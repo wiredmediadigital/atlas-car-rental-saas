@@ -1,5 +1,53 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## R4 controlled staging release execution — 2026-12-17 (Data API restoration pending)
+
+**Current release state:** the five authorized migrations are applied, the exact certified source is promoted, and current hosted assets expose the R4 workflows. Temporary Storage barriers have been removed. The staging Data API remains OFF pending the owner-operated restoration and final verification. Staging is not yet reopened for authenticated UAT; DR-D is not formally closed.
+
+### Owner attestations and technical preflight
+
+The owner attested that the staging Data API was saved OFF; signup and anonymous sign-in restrictions remain OFF; a completed physical backup and separate-project restore option are available; Hostinger is connected to `staging` with automatic deployment and recovery controls; Stripe test mode has no pending/retrying deliveries or active payment test; and no other direct PostgreSQL, staging scheduler, or external service-role Storage writer is active. These are recorded as owner attestations. They are distinct from the following independently observed checks.
+
+The authorized worktree was clean on `integration/master-roadmap`, documentation HEAD `df7d01b50a48d9232690fa24194e59ed28462cde`, with certified source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` descended from accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. Before promotion, authenticated `ls-remote` matched that staging baseline. The linked project reference was `yeklucfthspvejlkffln`. The latest listed completed physical backup remained `2026-12-16T07:29:22.720Z`; PITR is disabled, Storage objects are excluded, and recovery is limited to a separately named staging project under the accepted synthetic-data-loss policy. No restore was initiated.
+
+The fresh pre-migration history was 200 applied through `20261215100000`, five pending in the certified order, with no remote-only or divergent versions. The live file checksums matched the certified record:
+
+| Migration | SHA-256 |
+|---|---|
+| `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` | `E8ECBA76C539F1570E0F762C758AB34B40DEFBD2742843CCD57835678E2A28E5` |
+| `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` | `F7FA5E4858660778E87FA9BC666D943BB69D85E6DB63F6375FFABFAF8450ACBE` |
+| `20261218100000_mp026_dr_d_r4_invoice_concession_carry.sql` | `7EAB395D377762E33D26B3AC7A2901F061E5CC75FEDCC4B7346363E3BB7400AE` |
+| `20261219100000_mp026_dr_d_r4_protection_handover_repricing.sql` | `A19CEF041A6CDCC68CE9299BC45194DE21DACBFD86720BFE5CE6EF9E61C44EAA` |
+| `20261220100000_mp026_dr_d_r4_repriced_product_extension.sql` | `BB2EC8DB1E9BCB10BBDF0E8866870DF3EC3EBFCAEA6F9800F83D99D1F3C56D0D` |
+
+### Isolation, migration, and hosted verification
+
+Before migration, the Data API returned HTTP 503 / `PGRST002`; Auth settings showed signup disabled, while the anonymous-sign-in control was confirmed by the owner and was not exposed in the current settings response. Storage RLS was enabled. Exactly three temporary restrictive policies (`mp026_staging_r4_release_freeze_{insert,update,delete}_20261217`) were created for `authenticated`; their exact commands and false predicates were read back. The per-command policy counts increased by one, and unrelated policies were preserved. A drain longer than 400 seconds followed barrier activation; four interval observations showed zero active transactions and zero idle-in-transaction sessions. Supabase function invocation logs were unavailable through the authorized CLI, so this is a bounded drain based on Data API denial, database activity, previously inspected deployed-function dependencies, and owner writer attestations—not independent invocation-log proof.
+
+The five migrations applied in order without error. Live history is **205 applied through `20261220100000`; zero pending, divergent, or remote-only versions**. Read-only checks confirmed the Optional Products and provenance/quote tables, tenant-scoped product RLS, no direct anonymous or authenticated writes to product tables, private quote/provenance table privileges, authenticated-only RPC execution, `SECURITY DEFINER` quote entry points with explicit search paths, the exact whole-line reversal uniqueness constraint, and the R1 protection/product lifecycle guards. The one-live-draft invoice constraint remains present. Migration source review shows the R3 migration recomputes the existing rental balance/payment-status projection and records old ambiguous issued credits as `historical_unknown` with zero obligation reduction; it does not rewrite issued invoice/credit-note snapshots, payments, deposits, or charge lines. No hosted financial transactions were created for verification.
+
+The exact certified source was pushed non-force from `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` to `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; authenticated `ls-remote` confirms that exact `origin/staging` SHA. The existing Hostinger workflow served updated assets after the initial request still returned the old entry. Current HTML returns HTTP 200 and `noindex, nofollow, noarchive`. It references `/assets/index-CJLM_Gpc.js`; the served `optional-products-DakB2rSd.js` hash exactly matches the certified local artifact (`0DCE76823798CB48B54093057B76539E8C14C135E1DC40F1D5396F4171123DAF`). The served rental detail chunk contains the adjusted-obligation/customer-credit fields and labels. The environment asset includes the approved staging project reference, with no production reference or privileged token in the inspected assets. The Hostinger dashboard deployment record was not directly accessible in this session, and the full hosted bundle is not byte-for-byte identical to the local guarded artifact; these asset checks are scoped evidence, not a whole-site equivalence claim.
+
+After deployment verification, only the three release-specific Storage barriers were dropped. Read-back confirms zero such barriers, Storage RLS still enabled, and original policy counts restored (INSERT 8, UPDATE 6, DELETE 8, SELECT 8). The read-only Storage version endpoint returned HTTP 200; no object was created. The owner-operated Data API restoration is pending. Signups and anonymous sign-ins must remain OFF. The webhook ledger read-only aggregate shows 8 rows, 0 unprocessed, 0 failed, 0 pending/failed in the last hour; latest received row is 2026-12-08. This does not establish Stripe-side queue state; the owner attested no pending/retrying deliveries, and no event was generated or replayed.
+
+### Next gate and focused owner UAT
+
+Owner action: restore **Enable Data API = ON** for `yeklucfthspvejlkffln`, keeping new-user signups and anonymous sign-ins OFF. After confirmation, verify a read-only request reaches PostgreSQL with the expected anonymous privilege denial, confirm Storage read endpoints remain reachable without creating objects, recheck migration parity and remote SHA, and check for new webhook failures. Authenticated application access cannot be certified without an authorized agency session; the integrated browser and actual database-backed PDF review remain owner UAT requirements.
+
+Run focused UAT in this order:
+
+1. Standalone customer credit on a fully paid rental; verify adjusted obligation and one available customer-credit balance, then exercise refund or keep-on-account once.
+2. Replace an invoice carrying that concession; verify the concession remains applied once, no duplicate refund entitlement appears, and payments/deposits remain distinct.
+3. Repeat with an added charge and partial payment; verify preview, replacement collectible, due amount, and customer credit.
+4. Verify ordinary overpayment/refund and historical ambiguous-credit refusal.
+5. Amend a booking and substitute a vehicle; explicitly keep or reprice the negotiated rate, then issue an agreement only after the change commits.
+6. Perform an early handover with daily products and accepted/declined protection; confirm availability, duration, frozen tax/price facts, and atomic refusal on conflict.
+7. Preview and commit an extension with daily, per-rental and per-unit products; match each incremental amount and tax exactly.
+8. Confirm committed-product/protection restrictions, early-return preservation, and actionable domain messages.
+9. Generate and visually inspect actual database-backed invoice, credit note, replacement invoice and applicable agreement PDFs, including taxes, registration facts, settlement and original-document references.
+
+**Current disposition:** database migrations and frontend promotion are complete and verified; Data API restoration is pending. Integrated owner UAT and actual database-backed rendered-document acceptance remain required before formal DR-D closure. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
 ## R4 — Targeted certification clearance — 2026-12-16
 
 **Current disposition: DR-D R4 — LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING.** This supersedes the earlier R4 interim `BLOCKED` label below. The owner approved deferring authenticated integrated browser verification and actual database-backed PDF visual acceptance to separately authorized staging UAT. This is not a local implementation blocker. No staging migration, shared staging financial mutation, push, deployment or production access occurred. All commercial policies remain settled.

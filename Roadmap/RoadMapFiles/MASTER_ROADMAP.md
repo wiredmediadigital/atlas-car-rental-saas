@@ -1,5 +1,9 @@
 # Master roadmap
 
+## 2026-12-17 — MP026-DR-D R4 controlled staging release
+
+DR-D R4’s five approved migrations are applied to staging `yeklucfthspvejlkffln` (205 applied through `20261220100000`, zero pending/divergent/remote-only), and exact certified source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` is current on `origin/staging`. Hostinger serves the updated DR-D application assets with staging indexing protections. Temporary Storage barriers are removed and original Storage policy counts/RLS are restored. The Data API remains OFF pending owner restoration to ON; authenticated owner UAT and actual database-backed PDF review remain open. See the R4 release execution section in the existing implementation report. This supersedes the 2026-12-16 local-only R4 status below. MP-026 taxation remains complete and accepted; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
 ## 2026-12-16 — MP026-DR-D R4 final local certification status
 
 MP-026 International Taxation remains **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED**. DR-D R4 is local-only; separate controlled staging promotion authorization is required. Final source candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` builds on accepted staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; approved project `yeklucfthspvejlkffln`. Five forward-only migrations remain unapplied to staging.

@@ -1,5 +1,13 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-17 — DR-D R4 controlled staging promotion (Data API restoration pending)
+
+Owner attestations cleared the current backup/recovery, Hostinger, Stripe, and external-writer gates. The clean Core Product worktree was on `integration/master-roadmap`; certified source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` was promoted non-force from accepted staging baseline `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`. The five certified migrations applied in order; live parity is 205 through `20261220100000`, zero pending/divergent/remote-only. Details and checksums are in the existing DR-D implementation report.
+
+Data API OFF was independently confirmed (`PGRST002`). Three temporary authenticated restrictive Storage mutation policies were created, verified, and removed after migration and hosted asset checks; Storage RLS and original policy inventory remain intact. A >400-second drain showed zero active or idle-in-transaction sessions on four interval observations; invocation-log access was unavailable. Hostinger now serves updated DR-D assets and retains noindex protections; the Optional Products asset matches the certified artifact exactly. The full bundle and dashboard deployment record could not be independently matched byte-for-byte in this session. Webhook ledger has no pending/failed entries; Stripe queue state remains owner-attested.
+
+**Current operational step:** owner restoration of Enable Data API to ON for `yeklucfthspvejlkffln`, with signup and anonymous sign-in restrictions left OFF. Authenticated application acceptance and fresh database-backed rendered financial PDFs remain focused UAT requirements. No shared financial test records were created. This dated entry supersedes the 2026-12-16 local-only R4 status below; it does not close DR-D. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
 ## 2026-12-16 — DR-D R4 targeted local certification clearance
 
 **Current disposition: DR-D R4 — LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING.** This supersedes prior interim R4 blocker/in-progress wording. The owner-approved deferral of authenticated integrated browser and rendered database-backed PDF visual checks to controlled staging UAT remains accepted. No shared staging migration, financial mutation, push, deployment or production access occurred. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
