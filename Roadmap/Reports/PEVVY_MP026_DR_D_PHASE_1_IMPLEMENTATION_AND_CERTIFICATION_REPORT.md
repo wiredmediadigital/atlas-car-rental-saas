@@ -1,8 +1,8 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
-## R4 controlled staging release execution — 2026-12-17 (Data API restoration pending)
+## R4 controlled staging release execution — 2026-12-17 (post-restoration verified)
 
-**Current release state:** the five authorized migrations are applied, the exact certified source is promoted, and current hosted assets expose the R4 workflows. Temporary Storage barriers have been removed. The staging Data API remains OFF pending the owner-operated restoration and final verification. Staging is not yet reopened for authenticated UAT; DR-D is not formally closed.
+**Current release state:** the five authorized migrations are applied, the exact certified source is promoted, current hosted assets expose the R4 workflows, temporary Storage barriers are removed, and the owner-restored Data API has passed read-only availability verification. Staging is operationally reopened for focused authenticated owner UAT. DR-D is not formally closed.
 
 ### Owner attestations and technical preflight
 
@@ -28,11 +28,11 @@ The five migrations applied in order without error. Live history is **205 applie
 
 The exact certified source was pushed non-force from `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` to `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; authenticated `ls-remote` confirms that exact `origin/staging` SHA. The existing Hostinger workflow served updated assets after the initial request still returned the old entry. Current HTML returns HTTP 200 and `noindex, nofollow, noarchive`. It references `/assets/index-CJLM_Gpc.js`; the served `optional-products-DakB2rSd.js` hash exactly matches the certified local artifact (`0DCE76823798CB48B54093057B76539E8C14C135E1DC40F1D5396F4171123DAF`). The served rental detail chunk contains the adjusted-obligation/customer-credit fields and labels. The environment asset includes the approved staging project reference, with no production reference or privileged token in the inspected assets. The Hostinger dashboard deployment record was not directly accessible in this session, and the full hosted bundle is not byte-for-byte identical to the local guarded artifact; these asset checks are scoped evidence, not a whole-site equivalence claim.
 
-After deployment verification, only the three release-specific Storage barriers were dropped. Read-back confirms zero such barriers, Storage RLS still enabled, and original policy counts restored (INSERT 8, UPDATE 6, DELETE 8, SELECT 8). The read-only Storage version endpoint returned HTTP 200; no object was created. The owner-operated Data API restoration is pending. Signups and anonymous sign-ins must remain OFF. The webhook ledger read-only aggregate shows 8 rows, 0 unprocessed, 0 failed, 0 pending/failed in the last hour; latest received row is 2026-12-08. This does not establish Stripe-side queue state; the owner attested no pending/retrying deliveries, and no event was generated or replayed.
+After deployment verification, only the three release-specific Storage barriers were dropped. Read-back confirms zero such barriers, Storage RLS still enabled, and original policy counts restored (INSERT 8, UPDATE 6, DELETE 8, SELECT 8). The read-only Storage version endpoint returned HTTP 200; no object was created. The owner subsequently attested that Data API is ON and that new-user signups and anonymous sign-ins remain OFF. A safe anonymous REST request now reaches PostgreSQL and returns HTTP 401 / `42501`; the former disabled-API `PGRST002` response is absent. The Auth settings endpoint independently reports `disable_signup=true`, but does not expose the anonymous-sign-in field; that OFF state remains owner-attested. The webhook ledger read-only aggregate shows 8 rows, 0 unprocessed, 0 failed, 0 pending/failed in the last hour; latest received row is 2026-12-08. This does not establish Stripe-side queue state; the owner attested no pending/retrying deliveries, and no event was generated or replayed.
 
-### Next gate and focused owner UAT
+### Post-restoration release identity and focused owner UAT
 
-Owner action: restore **Enable Data API = ON** for `yeklucfthspvejlkffln`, keeping new-user signups and anonymous sign-ins OFF. After confirmation, verify a read-only request reaches PostgreSQL with the expected anonymous privilege denial, confirm Storage read endpoints remain reachable without creating objects, recheck migration parity and remote SHA, and check for new webhook failures. Authenticated application access cannot be certified without an authorized agency session; the integrated browser and actual database-backed PDF review remain owner UAT requirements.
+Final independent checks confirm `origin/staging` is exactly `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; migration history remains 205 applied through `20261220100000`, zero pending, zero divergent, and zero remote-only. Temporary policy count is zero; Storage RLS is true; original INSERT/UPDATE/DELETE/SELECT policy counts remain 8/6/8/8. Normal anonymous access to the private product table is denied by the expected privilege boundary. Storage read endpoint remains reachable. No Storage object or financial transaction was created. The owner-confirmed Auth anonymous-sign-in setting is not independently observable from the current Auth settings response. Authenticated application acceptance was not performed by Terminal 1; the actual authenticated browser and database-backed rendered-document checks remain owner UAT requirements.
 
 Run focused UAT in this order:
 
@@ -46,7 +46,7 @@ Run focused UAT in this order:
 8. Confirm committed-product/protection restrictions, early-return preservation, and actionable domain messages.
 9. Generate and visually inspect actual database-backed invoice, credit note, replacement invoice and applicable agreement PDFs, including taxes, registration facts, settlement and original-document references.
 
-**Current disposition:** database migrations and frontend promotion are complete and verified; Data API restoration is pending. Integrated owner UAT and actual database-backed rendered-document acceptance remain required before formal DR-D closure. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+**Current disposition: DR-D R4 — STAGING DEPLOYED AND OPERATIONALLY VERIFIED — INTEGRATED OWNER UAT PENDING.** This supersedes the preceding Data API restoration-pending status. Integrated owner UAT and actual database-backed rendered-document acceptance remain required before formal DR-D closure. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 ## R4 — Targeted certification clearance — 2026-12-16
 
