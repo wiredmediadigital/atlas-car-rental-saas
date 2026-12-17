@@ -1,5 +1,57 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## 2026-12-17 — R4.1 final local implementation and certification
+
+**Current disposition: DR-D R4.1 — LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — TARGETED OWNER UAT PENDING.** This supersedes the interim R4.1 blocked labels below. It does not supersede the deployed R4 staging state or authorize migration application, push, deployment, shared staging mutations, or production access. Marketing remains ON HOLD; WP8 remains GATED; DR-A remains deferred.
+
+### Release identity and implementation
+
+- Worktree `E:\pevvy-master-integration`, branch `integration/master-roadmap`.
+- Final local source: `61258b3349fbeff4c4f87fcf85f9b7bffe83695e` (implementation commits `522d843a943147bda02a6d5ebf25afc7dd625831` and `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`). Documentation commit follows this source commit.
+- Starting source: `b9b92acbadd035c1622121e39db824d1311cc86b`; starting documentation: `84e28feea2ea274f514179fe5d4466a530defcea`.
+- Accepted R4 staging source remains `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; approved project `yeklucfthspvejlkffln`. Staging was not queried or changed during this local work.
+
+The reproduced R4.1-01 failure had two linked causes: the form did not request a preview for its schema-valid formatted odometer value, and the server preview accepted only a reprice boolean while the existing repricing operation read the vehicle catalogue rate. The form now uses the parsed odometer. The additive migration adds an explicit rate to the existing single-use quote, extracts the existing repricing logic into one private rate-parameterized engine, and keeps the normal public repricing operation delegating with its established catalogue rate. The early-handover commit consumes the rate stored on the accepted quote, not a later catalogue value.
+
+Preview executes the existing amendment and repricing operations inside the rollback-only simulation. It returns original/revised dates and billable duration, base hire, subtotal, recorded tax totals and individual tax components, frozen optional-product facts, standalone credit-note tax facts separately, payment/settlement positions, deposit position, current invoice guidance, and total financial change. Confirmation reuses the actor, expiry, fingerprint, single-use, role/billing, availability and maintenance checks and commits schedule, price, eligible product facts and handover atomically. An issued invoice with unsupported line-level tax attribution blocks an amendment only when the simulated amount changes and a document correction would need that attribution; a schedule-only handover with no financial change is allowed. No historical document or tax facts are reconstructed.
+
+The compact handover dialog offers **Keep the agreed hire price** or **Reprice the base hire**, conditionally shows an editable rate, treats the reference rate as informational, and requires acceptance tied to the current quote and inputs. Changing the rate, handover facts, or agreement choice invalidates acceptance and requests a fresh server quote. Loading, invalid-rate, unavailable-preview and retry states are visible. Formatted odometer input such as `54,375` remains supported.
+
+### R4.1-01 acceptance evidence
+
+- Native PostgreSQL `concurrency/mp026-invoice-lifecycle.concurrency.test.ts`: 25/25 pass. Cases verify keep-price, catalogue-rate entry, a distinct manually entered rate, catalogue edit after preview (accepted rate remains exact), invalid/missing/negative/overflow rates with no quote or rental writes, formatted input at the component boundary, existing standalone credit and payment surplus in the preview, actor and expiry binding, stale rental facts, vehicle conflicts, maintenance, agreement opt-in, direct early-checkout refusal, concurrent confirmation, and atomic handover. The preview and persisted customer obligation/credit remain unchanged for a schedule-only amendment.
+- `src/features/rentals/components/HandoverDialog.test.tsx`: 2/2 interaction tests pass for keep and reprice. They verify parsed `54,375`, accepted rate sent to the quote hook, changing `125` to `126` disables confirmation and resets acceptance, and only the refreshed quote can be submitted.
+- Existing native/canonical product lifecycle regressions retain accepted/declined protection, frozen daily product facts, per-rental/per-unit duration independence, pre-service repricing followed by extension, and on-time handover compatibility. No protection lifecycle policy changed.
+- The new migration's rollback-only preview, commit operation, historical attribution refusal, and transaction behavior were exercised by the final native suite and full migration-chain replay.
+
+### Final local certification
+
+- Canonical suite: **276/276 files, 5,616/5,616 tests PASS**. A parallel run once hit a Vitest worker-start timeout; the complete one-worker rerun passed, including every test file. Inventory guard: **PASS**, all 276 files accounted for.
+- Native disposable PostgreSQL concurrency: **7/7 files, 52/52 tests PASS**. The final suite includes the updated early-handover, settlement-preview and rate-bound cases. The migration chain replayed through 208 local migrations.
+- TypeScript: **PASS**. ESLint: **0 errors, 14 existing warnings**. Changed-file Prettier: **PASS**. Git whitespace: **PASS**.
+- Guarded staging build: **PASS**, 216 files, SHA-256 `b4958eddbfb97575892bf33a848219e76302bce2cc701bbef8042f38247958cf`. Manifest project reference is `yeklucfthspvejlkffln`; staging mode and existing indexing/credential guard passed. Existing `%VITE_APP_NAME%` and large-chunk warnings remain.
+- Local migration inventory: **208** SQL files. The deployed R4 staging baseline was previously verified at 205 through `20261220100000`; the three R4.1 files below are local and unapplied. This is not a fresh live staging parity check.
+
+| Pending local migration | SHA-256 |
+|---|---|
+| `20261221100000_mp026_dr_d_r4_1_reserved_product_eligibility.sql` | `3A77B7B19DF2FA87B74CC692BFED755E1C5744D7B40D7883E97CBDDAA650DD11` |
+| `20261222100000_mp026_dr_d_r4_1_customer_actual_returned.sql` | `A2C5999BFBB880132D90854BD20D9A53DB49576B306F4FB265ED9C904E4477BF` |
+| `20261223100000_mp026_dr_d_r4_1_early_handover_rate_quote.sql` | `788FA361B3D681561A54445991BE8246A6B5B049817F1A3A13C8FC1FF3839115` |
+
+The six existing adapter-generated PDF snapshots listed in the R4 section remain preserved and unchanged. Authenticated integrated browser acceptance and actual database-backed rendered-PDF visual review remain owner staging UAT items under the previously approved local environment deferral; no visual acceptance is claimed here. The synthetic PDF snapshots are not database-backed document integration evidence.
+
+### Targeted owner UAT and release boundary
+
+1. Repeat the reproduced Honda CR-V early handover with **Keep the agreed hire price**, then with an explicit rate different from the catalogue reference; verify the displayed settlement preview and exact committed rate.
+2. Change the rate or handover time after preview; verify the dialog requires a fresh quote and renewed acceptance.
+3. Repeat with accepted and declined protection, daily products, per-rental and per-unit products, and configured multi-tax selections; verify the committed frozen facts and no automatic refunds.
+4. Verify an early handover following pre-service repricing and a subsequent extension; compare persisted totals with the accepted preview.
+5. Verify a schedule-only amendment on a historical invoice with incomplete attribution succeeds only when financial amounts remain unchanged; verify a financial change requiring unsupported attribution is refused without partial mutation.
+6. Verify explicit agreement issuance and no-issuance paths, a vehicle/maintenance conflict, and the existing on-time handover path.
+7. Visually inspect the authenticated staging dialog and freshly database-generated agreement/invoice/credit PDFs. These remain required before formal DR-D closure.
+
+No staging migration, hosted financial mutation, push, deployment, production access, Marketing change, WP8 activation, or DR-A work occurred. A separate controlled staging promotion authorization is still required.
+
 ## R4 controlled staging release execution — 2026-12-17 (post-restoration verified)
 
 **Current release state:** the five authorized migrations are applied, the exact certified source is promoted, current hosted assets expose the R4 workflows, temporary Storage barriers are removed, and the owner-restored Data API has passed read-only availability verification. Staging is operationally reopened for focused authenticated owner UAT. DR-D is not formally closed.
@@ -469,13 +521,13 @@ Do not repeat previously accepted MP-026 scenarios unless DR-D exposes a regress
 
 ## 2026-12-17 — R4.1 consolidated owner UAT remediation
 
-**Current disposition: DR-D R4.1 — BLOCKED — one required early-handover pricing contract is not implemented.** Local remediation below is not staging promotion authorization. The latest accepted staging source remains `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` by prior release evidence; no remote was contacted in this local-only continuation. Current source commit: `b9b92ac` (full identity recorded after commit); two additive migrations remain local and unapplied. No staging or production mutation occurred.
+**Historical interim disposition (superseded 2026-12-17): DR-D R4.1 was BLOCKED pending the early-handover pricing contract.** The blocker is resolved in the final local candidate documented at the beginning of this report. The prior deployed R4 staging source remains `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; the R4.1 source has not been promoted. No staging or production mutation occurred.
 
 ### Consolidated owner UAT remediation register
 
 | ID | Finding / disposition | Root cause, change and evidence |
 |---|---|---|
-| R4.1-01 | **BLOCKED — partial remediation** | Reproduction root cause confirmed: the handover form schema accepts a formatted odometer such as `54,375`, but the early-preview gate previously required only digits, so it never requested a quote and left Hand over disabled. The dialog now uses the schema-parsed number, gives a retry/actionable quote error and has interaction coverage for both keep/reprice choices. However, the server contract still accepts only a reprice boolean and `rental_reprice` uses the vehicle catalogue rate. The required editable, explicitly accepted base-hire rate and a complete server-authoritative original/revised settlement preview are not implemented. This is the remaining local implementation blocker. |
+| R4.1-01 | **REMEDIATED AND LOCALLY CERTIFIED** | See the final R4.1 certification section at the beginning of this report. The quote binds explicit keep/reprice choice and accepted rate, returns the authoritative settlement comparison and commits the accepted rate exactly. Native PostgreSQL and component interaction regressions pass. |
 | R4.1-02 | **ALREADY RESOLVED in R2/R4** | The existing move/reprice flow preserves negotiated pricing unless staff explicitly select repricing and issues the agreement after the successful operation. `RescheduleDialog` sequencing regression passed in the canonical suite. No new change. |
 | R4.1-03 | **REMEDIATED** | `FinancialOverview` now wraps labels and descriptions, uses tabular amounts and balanced responsive columns; original tax is explicitly labelled. Focused financial overview tests pass. |
 | R4.1-04 | **REMEDIATED** | Customer Contracts rows now read the server-side `customer_rental_obligation` projection and label original charges separately when they differ. Rental summary retains original charges, credits and adjusted obligation. Component coverage passes. |
@@ -500,7 +552,7 @@ Do not repeat previously accepted MP-026 scenarios unless DR-D exposes a regress
 - Focused UI suites: **5 files / 48 tests PASS**; focused database suites: **3 files / 100 tests PASS** before the final canonical rerun. Final canonical run includes the current targeted changes.
 - TypeScript PASS. ESLint **0 errors / 14 existing warnings**. Changed-file Prettier PASS. Repository-wide `format:check` still reports five unrelated pre-existing files (`InvoiceCardList.tsx`, `OutstandingTab.tsx`, `allocation-void-guard.test.ts`, `financing.test.ts`, `mp025-customer-deposit-reporting.test.ts`); none was modified. `git diff --check` PASS.
 - Guarded staging build PASS using the existing `.env.local` procedure with Node `--env-file`; approved project only, no privileged credential. **216 files**, artifact SHA-256 `48842e0fe8f3b4dff2ead8d5028b31b4601ba1b40da34b7cbc3831b82459cf85`. Existing `VITE_APP_NAME` and large-chunk warnings remain. No deployment occurred.
-- Full local migration inventory: 207 SQL files; accepted R4 staging baseline was 205 applied through `20261220100000`; the two R4.1 migrations below are pending locally and were not applied to staging. The canonical disposable database suites replay the migration chain successfully. Native PostgreSQL concurrency passed. No historical financial/document record rewrite was introduced.
+- Historical interim inventory (superseded): 207 SQL files and two R4.1 migrations. Final local inventory is 208 SQL files with three R4.1 migrations pending relative to the previously verified R4 staging baseline of 205 through `20261220100000`; no fresh live staging parity check was authorized, and none was applied to staging.
 - Local authenticated integrated browser acceptance and fresh database-backed PDF rendering were not performed. Prior owner-approved environment deferral remains applicable; actual authenticated visual and PDF acceptance is still required in controlled staging UAT before closure.
 
 Pending migration checksums (SHA-256):
@@ -512,6 +564,6 @@ Pending migration checksums (SHA-256):
 
 The six existing synthetic snapshot PDFs in `e2e-artifacts/r4-documents/` remain supporting adapter fixtures only: (1) `01-original-invoice.pdf`, 4,115 bytes, SHA-256 `8B8C51EEC427A1BE4397FA63ADE8BAC780CB68D4873FF507C10816BBD68750F0`; (2) `02-standalone-credit.pdf`, 3,793 bytes, `695C4EE01F683E7DC61EF3FDBA838BACB87688069DBC382E58B51CB586A0675F`; (3) `03-replacement-with-credit.pdf`, 4,243 bytes, `E81EB07EE1C7889141104D4D7D36E77F5EE05491F49F55C8979E58DFC47539D1`; (4) `04-replacement-after-added-charge.pdf`, 4,468 bytes, `86A46E50D12A95B818FDEAE8866D142AF7CD8283F9B15A55F12B9510047B05C6`; (5) `05-early-handover-agreement.pdf`, 6,204 bytes, `980132B76905A4643324FB1EC3FE8CD56DBEDF7C9D29D35EAEF56DB1D3107ACA`; (6) `06-extension-agreement.pdf`, 6,391 bytes, `4B5F3A4BFC404F9557527FAFA7933AD6B83E871B2C7DA100433398CBF7A4703F`. These were not regenerated or visually accepted in this continuation.
 
-### Remaining owner UAT and implementation gate
+### Remaining owner UAT
 
-Before any DR-D promotion request, finish R4.1-01 by adding a server-accepted editable base-hire rate to the early-handover quote, showing original/revised hire and financial settlement facts from authoritative data, and ensuring quote preview/commit use the same accepted rate. Then test both keep-price and explicit-rate paths through the dialog and database, including conflict/stale quote/atomic rollback. The final local source does not yet meet that requirement. After separately authorized staging promotion, owner UAT must first exercise the historical Reserved rental product cases (no invoice, supported invoice, and unsupported tax attribution), then standalone credit/replacement, early-handover pricing, actual rendered documents and responsive workflows. No staging migration, financial mutation, push, deployment or production access is authorized by this work.
+The R4.1-01 implementation gate is closed locally. Before formal DR-D closure, separately authorized controlled staging promotion and targeted owner UAT remain required. Owner UAT should verify the historical Reserved-rental Optional Products cases (no invoice, supported invoice, and unsupported tax attribution), both early-handover pricing choices and preview/commit reconciliation, subsequent extension, standalone credit/replacement, actual database-backed rendered documents and responsive workflows. No staging migration, financial mutation, push, deployment or production access is authorized by this local work.

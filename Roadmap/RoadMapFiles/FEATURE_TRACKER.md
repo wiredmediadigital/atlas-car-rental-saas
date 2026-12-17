@@ -1,17 +1,17 @@
 # Feature tracker
 
-## 2026-12-17 — MP026-DR-D R4.1 local remediation
+## 2026-12-17 — MP026-DR-D R4.1 final local certification
 
 | Work package | Current status | Evidence / next boundary |
 |---|---|---|
 | DR-D R4 staging release | **DEPLOYED AND OPERATIONALLY VERIFIED — OWNER UAT PENDING** | Prior deployed source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; do not conflate with the local R4.1 candidate. |
-| DR-D R4.1 local remediation | **BLOCKED — EDITABLE EARLY-HANDOVER BASE-HIRE RATE REQUIRED** | Local source `b9b92ac`; canonical 276/5,616 and native PostgreSQL concurrency 7/49 PASS; guarded staging artifact 216 files. R4.1 was not promoted. |
+| DR-D R4.1 local remediation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — TARGETED OWNER UAT PENDING** | Source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; canonical 276/5,616, native PostgreSQL 7/52, TypeScript, lint, formatting, whitespace and guarded staging build PASS. |
 | Historical Reserved-rental Optional Products | **REMEDIATED LOCALLY** | `20261221100000` permits eligible additions before actual handover, starts new service prospectively for past scheduled starts, and fails safely on unsupported issued-invoice tax allocation. UI consolidates the rental-wide warning. |
 | Customer actual return / current obligation presentation | **REMEDIATED LOCALLY** | `20261222100000` adds actual-return projection and security-invoker obligation view; old scheduled dates and original financial charges remain preserved. |
-| R4.1-01 early-handover repricing | **BLOCKED — LOCAL IMPLEMENTATION REMAINS** | Formatted odometer quote trigger is fixed; quote still reprices from vehicle catalogue and lacks the required editable agreed rate and complete settlement preview. |
+| R4.1-01 early-handover repricing | **REMEDIATED LOCALLY** | Explicit keep-agreed or reprice choice; accepted rate bound to authoritative single-use quote; complete original/revised financial settlement preview; exact preview-to-commit rate consistency verified in PostgreSQL and frontend interaction tests. |
 | Authenticated browser / rendered database PDFs | **OWNER-APPROVED STAGING UAT DEFERRAL** | Local Docker/Auth and PDF visual limitations remain; actual integrated browser and rendered-document acceptance are required before closure. |
 
-The detailed R4.1-01 to R4.1-17 register and test/build evidence are in the existing DR-D implementation report. Two local migrations are unapplied; no shared staging migration, financial mutation, push, deployment or production access occurred. This local status does not replace the R4 deployed-staging record below. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+The detailed R4.1-01 to R4.1-17 register and test/build evidence are in the existing DR-D implementation report. Three local migrations are unapplied relative to the previously verified 205-migration R4 staging baseline; no fresh live parity check was authorized. No shared staging migration, financial mutation, push, deployment or production access occurred. This local status does not replace the R4 deployed-staging record below. Authenticated browser and database-backed PDF visual acceptance remain targeted staging owner UAT. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 ## 2026-12-17 — MP026-DR-D R4 controlled staging release
 
