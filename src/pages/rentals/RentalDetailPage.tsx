@@ -1098,6 +1098,7 @@ export function RentalDetailPage() {
           locale={locale}
           currency={rental.currency}
           startsAt={rental.starts_at}
+          currentDailyRateMinor={rental.daily_rate_minor}
         />
       ) : null}
 

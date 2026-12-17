@@ -12,7 +12,7 @@ import {
   useToast,
 } from '@/components/ui'
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/datetime/timezone'
-import { formatMoney } from '@/lib/money/money'
+import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
 import {
@@ -38,6 +38,7 @@ export interface HandoverDialogProps {
   locale: string
   currency: string
   startsAt: string
+  currentDailyRateMinor: number
 }
 
 /**
@@ -61,6 +62,7 @@ export function HandoverDialog({
   locale,
   currency,
   startsAt,
+  currentDailyRateMinor,
 }: HandoverDialogProps) {
   const toast = useToast()
   const checkOut = useCheckOutRental(rentalId)
@@ -73,6 +75,9 @@ export function HandoverDialog({
   const [at, setAt] = useState(() => toDateTimeLocalValue(new Date(), timeZone))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [repriceEarlyHandover, setRepriceEarlyHandover] = useState<boolean | null>(null)
+  const [dailyRateInput, setDailyRateInput] = useState('')
+  const [issueAgreement, setIssueAgreement] = useState(false)
+  const [acceptedQuoteToken, setAcceptedQuoteToken] = useState<string | null>(null)
 
   const changeOpen = (nextOpen: boolean) => {
     if (!nextOpen) setRepriceEarlyHandover(null)
@@ -99,15 +104,43 @@ export function HandoverDialog({
     handoverInstant && handoverInstant.getTime() < Date.parse(startsAt),
   )
   const fuelNumber = /^\d+$/.test(fuelPercent.trim()) ? Number(fuelPercent.trim()) : null
+  const parsedDailyRate = parseMoneyToMinor(dailyRateInput, currency)
+  const acceptedDailyRateMinor =
+    repriceEarlyHandover === true &&
+    parsedDailyRate !== null &&
+    Number.isSafeInteger(parsedDailyRate) &&
+    parsedDailyRate >= 0
+      ? parsedDailyRate
+      : null
+  const quoteInputKey = JSON.stringify([
+    rentalId,
+    handoverInstant?.toISOString() ?? null,
+    repriceEarlyHandover,
+    acceptedDailyRateMinor,
+    odometer,
+    odometerNumber,
+    fuelPercent,
+    fuelNumber,
+    notes || null,
+    issueAgreement,
+  ])
   const earlyPreview = useEarlyHandoverPreview({
     rentalId,
     at: isEarlyHandover && handoverInstant ? handoverInstant.toISOString() : null,
     reprice: repriceEarlyHandover ?? false,
+    baseDailyRateMinor: acceptedDailyRateMinor,
     odometer: odometerNumber,
     fuelPercent: fuelNumber,
     notes: notes || null,
-    enabled: open && isEarlyHandover && repriceEarlyHandover !== null,
+    issueAgreement,
+    enabled:
+      open &&
+      isEarlyHandover &&
+      repriceEarlyHandover !== null &&
+      (repriceEarlyHandover === false || acceptedDailyRateMinor !== null),
   })
+
+  const quoteAcceptanceToken = `${quoteInputKey}|${earlyPreview.data?.quote_id ?? ''}`
 
   const submit = async () => {
     const parsed = handoverSchema.safeParse({ odometer, fuelPercent, notes, at })
@@ -181,7 +214,10 @@ export function HandoverDialog({
               disabled={
                 phase === 'pickup' &&
                 isEarlyHandover &&
-                (repriceEarlyHandover === null || !earlyPreview.data?.quote_id)
+                (repriceEarlyHandover === null ||
+                  !earlyPreview.data?.quote_id ||
+                  earlyPreview.isFetching ||
+                  acceptedQuoteToken !== quoteAcceptanceToken)
               }
             >
               {phase === 'pickup' ? 'Hand over' : 'Record return'}
@@ -266,7 +302,12 @@ export function HandoverDialog({
                   value={
                     repriceEarlyHandover === null ? '' : repriceEarlyHandover ? 'reprice' : 'keep'
                   }
-                  onChange={(event) => setRepriceEarlyHandover(event.target.value === 'reprice')}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    setRepriceEarlyHandover(value === '' ? null : value === 'reprice')
+                    setDailyRateInput('')
+                    setAcceptedQuoteToken(null)
+                  }}
                   placeholder="Choose how to price the changed schedule"
                   options={[
                     { value: 'keep', label: 'Keep the agreed hire price' },
@@ -274,6 +315,45 @@ export function HandoverDialog({
                   ]}
                 />
               </Field>
+              {repriceEarlyHandover ? (
+                <div className="space-y-1">
+                  <Field label="Revised daily hire rate" required>
+                    <Input
+                      inputMode="decimal"
+                      value={dailyRateInput}
+                      onChange={(event) => {
+                        setDailyRateInput(event.target.value)
+                        setAcceptedQuoteToken(null)
+                      }}
+                      aria-describedby="early-handover-rate-reference"
+                    />
+                  </Field>
+                  <p id="early-handover-rate-reference" className="text-ink-subtle text-xs">
+                    Current agreed rate for reference:{' '}
+                    {formatMoney(currentDailyRateMinor, currency, { locale })}. The revised rate is
+                    used only after you review and confirm the quote.
+                  </p>
+                  {dailyRateInput.trim() !== '' && acceptedDailyRateMinor === null ? (
+                    <p className="text-danger text-xs" role="alert">
+                      Enter a valid amount using {currency} precision and supported monetary range.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {repriceEarlyHandover === true && acceptedDailyRateMinor === null ? (
+                <p className="text-ink-subtle text-sm" role="status">
+                  Enter the revised daily rate to request an authoritative preview.
+                </p>
+              ) : null}
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={issueAgreement}
+                  onChange={(event) => setIssueAgreement(event.target.checked)}
+                  className="mt-0.5 size-4 rounded border-border accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                />
+                <span>Issue an updated rental agreement after this amendment</span>
+              </label>
               {earlyPreview.isError ? (
                 <div className="space-y-2" role="status" aria-live="polite">
                   <Alert tone="critical" title="Amendment preview unavailable">
@@ -303,41 +383,187 @@ export function HandoverDialog({
                 >
                   <h3 className="text-sm font-semibold">Revised schedule and total</h3>
                   <p className="mt-1 text-sm">
+                    Collection:{' '}
+                    {new Date(earlyPreview.data.scheduled_start).toLocaleString(locale, {
+                      timeZone,
+                    })}{' '}
+                    →{' '}
+                    {new Date(earlyPreview.data.actual_handover_at).toLocaleString(locale, {
+                      timeZone,
+                    })}
+                  </p>
+                  <p className="text-sm">
+                    Scheduled return remains{' '}
+                    {new Date(earlyPreview.data.scheduled_end).toLocaleString(locale, { timeZone })}
+                    .
+                  </p>
+                  <p className="mt-1 text-sm">
                     {earlyPreview.data.original_billable_days} to{' '}
                     {earlyPreview.data.revised_billable_days} billable days
                   </p>
+                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                    <span>Base hire before</span>
+                    <span className="text-right tabular-nums">
+                      {formatMoney(earlyPreview.data.original_base_hire_minor, currency, {
+                        locale,
+                      })}
+                    </span>
+                    <span>Base hire after</span>
+                    <span className="text-right tabular-nums">
+                      {formatMoney(earlyPreview.data.revised_base_hire_minor, currency, { locale })}
+                    </span>
+                    <span>Subtotal before tax</span>
+                    <span className="text-right tabular-nums">
+                      {formatMoney(earlyPreview.data.original_subtotal_minor, currency, { locale })}
+                    </span>
+                    <span>Revised subtotal</span>
+                    <span className="text-right tabular-nums">
+                      {formatMoney(earlyPreview.data.revised_subtotal_minor, currency, { locale })}
+                    </span>
+                    <span>Original recorded tax</span>
+                    <span className="text-right tabular-nums">
+                      {formatMoney(earlyPreview.data.original_tax_minor, currency, { locale })}
+                    </span>
+                    <span>Revised recorded tax</span>
+                    <span className="text-right tabular-nums">
+                      {formatMoney(earlyPreview.data.revised_tax_minor, currency, { locale })}
+                    </span>
+                  </div>
+                  <div className="mt-2 space-y-1 border-t border-border pt-2 text-sm">
+                    <h4 className="font-medium">Original recorded tax components</h4>
+                    {earlyPreview.data.original_tax_facts.components.map((tax) => (
+                      <p
+                        key={`original-${tax.tax_version_id}`}
+                        className="flex justify-between gap-3"
+                      >
+                        <span>{tax.display_name}</span>
+                        <span className="tabular-nums">
+                          {formatMoney(tax.tax_minor, currency, { locale })}
+                        </span>
+                      </p>
+                    ))}
+                    {earlyPreview.data.original_tax_facts.legacy ? (
+                      <p className="flex justify-between gap-3">
+                        <span>
+                          {earlyPreview.data.original_tax_facts.legacy.display_name} (original tax
+                          record)
+                        </span>
+                        <span className="tabular-nums">
+                          {formatMoney(
+                            earlyPreview.data.original_tax_facts.legacy.tax_minor,
+                            currency,
+                            { locale },
+                          )}
+                        </span>
+                      </p>
+                    ) : null}
+                    <h4 className="mt-2 font-medium">Revised individual taxes</h4>
+                    {earlyPreview.data.revised_tax_facts.components.map((tax) => (
+                      <p key={tax.tax_version_id} className="flex justify-between gap-3">
+                        <span>{tax.display_name}</span>
+                        <span className="tabular-nums">
+                          {formatMoney(tax.tax_minor, currency, { locale })}
+                        </span>
+                      </p>
+                    ))}
+                    {earlyPreview.data.revised_tax_facts.legacy ? (
+                      <p className="flex justify-between gap-3">
+                        <span>
+                          {earlyPreview.data.revised_tax_facts.legacy.display_name} (original tax
+                          record)
+                        </span>
+                        <span className="tabular-nums">
+                          {formatMoney(
+                            earlyPreview.data.revised_tax_facts.legacy.tax_minor,
+                            currency,
+                            { locale },
+                          )}
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                  {earlyPreview.data.credit_note_tax_facts.length > 0 ? (
+                    <div className="mt-2 space-y-1 border-t border-border pt-2 text-sm">
+                      <h4 className="font-medium">
+                        Credit-note tax adjustments, recorded separately
+                      </h4>
+                      {earlyPreview.data.credit_note_tax_facts.map((credit) => (
+                        <div key={credit.document_number}>
+                          <p className="flex justify-between gap-3">
+                            <span>{credit.document_number} tax adjustment</span>
+                            <span className="tabular-nums">
+                              {credit.tax_minor === null
+                                ? 'Attribution unavailable'
+                                : formatMoney(credit.tax_minor, currency, { locale })}
+                            </span>
+                          </p>
+                          {credit.allocations.flatMap((allocation) =>
+                            (allocation.components ?? []).map((component, index) => (
+                              <p
+                                key={`${credit.document_number}-${component.display_name ?? 'tax'}-${index}`}
+                                className="flex justify-between gap-3 ps-3 text-ink-subtle"
+                              >
+                                <span>
+                                  {allocation.description ??
+                                    component.display_name ??
+                                    'Tax component'}
+                                </span>
+                                <span className="tabular-nums">
+                                  {formatMoney(component.tax_minor, currency, { locale })}
+                                </span>
+                              </p>
+                            )),
+                          )}
+                        </div>
+                      ))}
+                      <p className="text-ink-subtle">
+                        These frozen credit-note amounts are shown separately and are not netted
+                        into the original recorded charge-tax totals above.
+                      </p>
+                    </div>
+                  ) : null}
                   <p className="mt-1 text-sm">
                     Protection:{' '}
                     {earlyPreview.data.protection_accepted
                       ? 'accepted for the full revised rental duration'
                       : 'declined'}
                   </p>
-                  {(earlyPreview.data.optional_products ?? []).map((product) => (
-                    <div className="mt-2 space-y-1 text-sm" key={product.line_id}>
-                      <div className="flex justify-between gap-3">
-                        <span>
-                          {product.description} ({product.pricing_basis.replace('_', ' ')})
-                        </span>
-                        <span>{formatMoney(product.amount_minor, currency, { locale })}</span>
-                      </div>
-                      <p className="text-ink-subtle">
-                        {product.pricing_basis === 'per_day'
-                          ? `${product.billable_days} days × ${formatMoney(product.unit_price_minor, currency, { locale })}`
-                          : product.pricing_basis === 'per_unit'
-                            ? `${product.quantity} units × ${formatMoney(product.unit_price_minor, currency, { locale })}`
-                            : `Once per rental at ${formatMoney(product.unit_price_minor, currency, { locale })}`}
-                      </p>
-                      {product.taxes.map((tax) => (
-                        <p
-                          className="flex justify-between gap-3 text-ink-subtle"
-                          key={`${product.line_id}-${tax.display_name}`}
-                        >
-                          <span>{tax.display_name}</span>
-                          <span>{formatMoney(tax.tax_minor, currency, { locale })}</span>
+                  {(earlyPreview.data.optional_products ?? []).map((product) => {
+                    const original = earlyPreview.data.original_optional_products.find(
+                      (line) => line.product_id === product.product_id,
+                    )
+                    return (
+                      <div className="mt-2 space-y-1 text-sm" key={product.line_id}>
+                        <div className="flex justify-between gap-3">
+                          <span>
+                            {product.description} ({product.pricing_basis.replace('_', ' ')})
+                          </span>
+                          <span>{formatMoney(product.amount_minor, currency, { locale })}</span>
+                        </div>
+                        <p className="text-ink-subtle">
+                          {original
+                            ? `Previously ${formatMoney(original.amount_minor, currency, { locale })} → revised ${formatMoney(product.amount_minor, currency, { locale })}`
+                            : 'Added for the revised schedule'}
                         </p>
-                      ))}
-                    </div>
-                  ))}
+                        <p className="text-ink-subtle">
+                          {product.pricing_basis === 'per_day'
+                            ? `${product.billable_days} days × ${formatMoney(product.unit_price_minor, currency, { locale })}`
+                            : product.pricing_basis === 'per_unit'
+                              ? `${product.quantity} units × ${formatMoney(product.unit_price_minor, currency, { locale })}`
+                              : `Once per rental at ${formatMoney(product.unit_price_minor, currency, { locale })}`}
+                        </p>
+                        {product.taxes.map((tax) => (
+                          <p
+                            className="flex justify-between gap-3 text-ink-subtle"
+                            key={`${product.line_id}-${tax.display_name}`}
+                          >
+                            <span>{tax.display_name}</span>
+                            <span>{formatMoney(tax.tax_minor, currency, { locale })}</span>
+                          </p>
+                        ))}
+                      </div>
+                    )
+                  })}
                   <div className="mt-2 flex justify-between gap-3 text-sm">
                     <span>Previous rental total</span>
                     <span>
@@ -350,6 +576,116 @@ export function HandoverDialog({
                       {formatMoney(earlyPreview.data.revised_total_minor, currency, { locale })}
                     </span>
                   </div>
+                  <p className="flex justify-between gap-3 text-sm">
+                    <span>Financial change</span>
+                    <span className="tabular-nums">
+                      {formatMoney(earlyPreview.data.financial_change_minor, currency, { locale })}
+                    </span>
+                  </p>
+                  <div className="mt-2 border-t border-border pt-2 text-sm">
+                    <h4 className="font-medium">Customer settlement before → after</h4>
+                    <p>
+                      Customer credits applied:{' '}
+                      {formatMoney(
+                        earlyPreview.data.original_settlement.customer_credit_minor,
+                        currency,
+                        { locale },
+                      )}{' '}
+                      →{' '}
+                      {formatMoney(
+                        earlyPreview.data.revised_settlement.customer_credit_minor,
+                        currency,
+                        { locale },
+                      )}
+                    </p>
+                    <p>
+                      Adjusted obligation:{' '}
+                      {formatMoney(
+                        earlyPreview.data.original_settlement.adjusted_obligation_minor,
+                        currency,
+                        { locale },
+                      )}{' '}
+                      →{' '}
+                      {formatMoney(
+                        earlyPreview.data.revised_settlement.adjusted_obligation_minor,
+                        currency,
+                        { locale },
+                      )}
+                    </p>
+                    <p>
+                      Payments:{' '}
+                      {formatMoney(earlyPreview.data.original_settlement.payments_minor, currency, {
+                        locale,
+                      })}{' '}
+                      →{' '}
+                      {formatMoney(earlyPreview.data.revised_settlement.payments_minor, currency, {
+                        locale,
+                      })}
+                    </p>
+                    <p>
+                      Outstanding:{' '}
+                      {formatMoney(
+                        earlyPreview.data.original_settlement.outstanding_minor,
+                        currency,
+                        { locale },
+                      )}{' '}
+                      →{' '}
+                      {formatMoney(
+                        earlyPreview.data.revised_settlement.outstanding_minor,
+                        currency,
+                        { locale },
+                      )}
+                    </p>
+                    <p>
+                      Available customer credit:{' '}
+                      {formatMoney(
+                        earlyPreview.data.original_settlement.available_customer_credit_minor,
+                        currency,
+                        { locale },
+                      )}{' '}
+                      →{' '}
+                      {formatMoney(
+                        earlyPreview.data.revised_settlement.available_customer_credit_minor,
+                        currency,
+                        { locale },
+                      )}
+                    </p>
+                    {earlyPreview.data.invoice_guidance ? (
+                      <p className="mt-1 text-ink-subtle">{earlyPreview.data.invoice_guidance}</p>
+                    ) : null}
+                    {earlyPreview.data.current_invoice ? (
+                      <p className="mt-1 text-ink-subtle">
+                        Current issued invoice: {earlyPreview.data.current_invoice.document_number}.
+                      </p>
+                    ) : null}
+                    {earlyPreview.data.deposit_position ? (
+                      <p className="mt-1 text-ink-subtle">
+                        Deposit held separately:{' '}
+                        {formatMoney(
+                          Number(earlyPreview.data.deposit_position.held_minor ?? 0),
+                          currency,
+                          { locale },
+                        )}
+                      </p>
+                    ) : null}
+                  </div>
+                  <label className="mt-3 flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={acceptedQuoteToken === quoteAcceptanceToken}
+                      onChange={(event) => {
+                        setAcceptedQuoteToken(event.target.checked ? quoteAcceptanceToken : null)
+                      }}
+                      className="mt-0.5 size-4 rounded border-border accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    />
+                    <span>
+                      I accept this revised schedule and financial preview
+                      {repriceEarlyHandover
+                        ? `, including the ${formatMoney(acceptedDailyRateMinor!, currency, { locale })} daily hire rate`
+                        : ''}
+                      .
+                    </span>
+                  </label>
                 </section>
               ) : null}
             </>

@@ -191,7 +191,7 @@ export async function earlyHandoverWithAuthoritativeQuote(
 ) {
   const [quote] = await session.sql<{ preview: { quote_id: string } }>(
     `select public.rental_early_handover_preview(
-       $1, clock_timestamp(), false, $2, null, 'Test early handover', false
+       $1, clock_timestamp(), false, $2, null, 'Test early handover', false, null
      ) as preview`,
     [rentalId, odometer],
   )

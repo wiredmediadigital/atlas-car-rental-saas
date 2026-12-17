@@ -738,7 +738,7 @@ describe('R4 server-bound lifecycle quotes', () => {
     ).rejects.toThrow(/explicit schedule and pricing amendment/i)
     const [previewRow] = await db.asUser(ownerId, (s) =>
       s.sql<{ quote: Record<string, unknown> }>(
-        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false) quote`,
+        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false,null) quote`,
         [rental!.id, handoverAt],
       ),
     )

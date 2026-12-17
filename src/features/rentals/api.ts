@@ -900,10 +900,45 @@ export interface EarlyHandoverPreview {
   readonly original_total_minor: number
   readonly revised_total_minor: number
   readonly financial_change_minor: number
+  readonly base_daily_rate_minor: number | null
+  readonly original_base_hire_minor: number
+  readonly revised_base_hire_minor: number
+  readonly original_subtotal_minor: number
+  readonly revised_subtotal_minor: number
+  readonly original_tax_minor: number
+  readonly revised_tax_minor: number
   readonly currency: string
+  readonly original_tax_facts: EarlyHandoverTaxFacts
+  readonly revised_tax_facts: EarlyHandoverTaxFacts
+  readonly original_optional_products: readonly {
+    line_id: string
+    product_id: string
+    description: string
+    amount_minor: number
+    pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
+    unit_price_minor: number
+    quantity: number
+    billable_days: number
+  }[]
+  readonly original_settlement: EarlyHandoverSettlement
+  readonly revised_settlement: EarlyHandoverSettlement
+  readonly deposit_position: Readonly<Record<string, number | string>> | null
+  readonly credit_note_tax_facts: readonly {
+    document_number: string
+    gross_minor: number
+    tax_minor: number | null
+    tax_attribution: string | null
+    allocations: readonly {
+      description?: string
+      components?: readonly { display_name?: string; tax_minor: number }[]
+    }[]
+  }[]
+  readonly current_invoice: { invoice_id: string; document_number: string; status: string } | null
+  readonly invoice_guidance: string | null
   readonly protection_accepted: boolean
   readonly optional_products: readonly {
     line_id: string
+    product_id: string
     description: string
     amount_minor: number
     pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
@@ -914,13 +949,36 @@ export interface EarlyHandoverPreview {
   }[]
 }
 
+export interface EarlyHandoverTaxFacts {
+  readonly total_tax_minor: number
+  readonly allocation_available: boolean
+  readonly legacy: { display_name: string; taxable_base_minor: number; tax_minor: number } | null
+  readonly components: readonly {
+    tax_version_id: string
+    display_name: string
+    taxable_base_minor: number
+    tax_minor: number
+  }[]
+}
+
+export interface EarlyHandoverSettlement {
+  readonly rental_charges_minor: number
+  readonly customer_credit_minor: number
+  readonly adjusted_obligation_minor: number
+  readonly payments_minor: number
+  readonly outstanding_minor: number
+  readonly available_customer_credit_minor: number
+}
+
 export async function fetchEarlyHandoverPreview(input: {
   rentalId: string
   at: string
   reprice: boolean
+  baseDailyRateMinor: number | null
   odometer: number
   fuelPercent: number | null
   notes: string | null
+  issueAgreement: boolean
 }): Promise<EarlyHandoverPreview> {
   const { data, error } = await getSupabaseClient().rpc('rental_early_handover_preview', {
     p_rental_id: input.rentalId,
@@ -929,7 +987,8 @@ export async function fetchEarlyHandoverPreview(input: {
     p_odometer: input.odometer,
     p_fuel_percent: input.fuelPercent,
     p_notes: input.notes,
-    p_issue_agreement: false,
+    p_issue_agreement: input.issueAgreement,
+    p_base_daily_rate_minor: input.baseDailyRateMinor,
   })
   if (error) throw toAppError(error)
   return data as unknown as EarlyHandoverPreview

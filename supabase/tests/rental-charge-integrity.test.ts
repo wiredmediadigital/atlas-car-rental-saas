@@ -949,9 +949,24 @@ describe('the privileged pricing boundary', () => {
         [proname],
       )
       expect(row?.security_definer, proname).toBe(true)
-      expect(row?.body, proname).toMatch(/billing_require_write\s*\(/)
-      expect(row?.body, proname).toMatch(/has_min_role/)
       expect(row?.body, proname).toMatch(/search_path/)
+      if (proname === 'rental_reprice') {
+        // The public wrapper chooses the catalogue rate and delegates to the
+        // private shared engine, where the original authorization gates live.
+        expect(row?.body).toMatch(/app\.rental_reprice_at_rate\s*\(/)
+        const [engine] = await db.sql<{ security_definer: boolean; body: string }>(
+          `select p.prosecdef as security_definer, pg_get_functiondef(p.oid) as body
+             from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'app' and p.proname = 'rental_reprice_at_rate'`,
+        )
+        expect(engine?.security_definer).toBe(true)
+        expect(engine?.body).toMatch(/billing_require_write\s*\(/)
+        expect(engine?.body).toMatch(/has_min_role/)
+        expect(engine?.body).toMatch(/search_path/)
+      } else {
+        expect(row?.body, proname).toMatch(/billing_require_write\s*\(/)
+        expect(row?.body, proname).toMatch(/has_min_role/)
+      }
     }
   })
 

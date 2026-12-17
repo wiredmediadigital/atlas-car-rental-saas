@@ -576,9 +576,11 @@ export function useEarlyHandoverPreview(input: {
   rentalId: string
   at: string | null
   reprice: boolean
+  baseDailyRateMinor: number | null
   odometer: number | null
   fuelPercent: number | null
   notes: string | null
+  issueAgreement: boolean
   enabled: boolean
 }) {
   return useQuery<EarlyHandoverPreview>({
@@ -587,18 +589,22 @@ export function useEarlyHandoverPreview(input: {
       input.rentalId,
       input.at,
       input.reprice,
+      input.baseDailyRateMinor,
       input.odometer,
       input.fuelPercent,
       input.notes,
+      input.issueAgreement,
     ],
     queryFn: () =>
       fetchEarlyHandoverPreview({
         rentalId: input.rentalId,
         at: input.at!,
         reprice: input.reprice,
+        baseDailyRateMinor: input.baseDailyRateMinor,
         odometer: input.odometer!,
         fuelPercent: input.fuelPercent,
         notes: input.notes,
+        issueAgreement: input.issueAgreement,
       }),
     enabled: input.enabled && Boolean(input.at) && input.odometer !== null && input.odometer >= 0,
     staleTime: 0,

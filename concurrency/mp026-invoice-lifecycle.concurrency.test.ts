@@ -855,11 +855,12 @@ describe('MP-026 credit and Void concurrency', () => {
   })
 
   it.each([
-    { label: '17', reprice: false, expectedTotal: 5_000 },
-    { label: '18', reprice: true, expectedTotal: 10_000 },
+    { label: '17', reprice: false, baseDailyRateMinor: null, expectedTotal: 5_000 },
+    { label: '18', reprice: true, baseDailyRateMinor: 5_000, expectedTotal: 10_000 },
+    { label: '18a', reprice: true, baseDailyRateMinor: 7_250, expectedTotal: 14_500 },
   ])(
     'requires an explicit early-handover price choice and commits the matching total on PostgreSQL (reprice=$reprice)',
-    async ({ label, reprice, expectedTotal }) => {
+    async ({ label, reprice, baseDailyRateMinor, expectedTotal }) => {
       const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
       const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
       const { rentalId } = await earlyHandoverRental(label, scheduledStart, scheduledEnd)
@@ -875,14 +876,18 @@ describe('MP-026 credit and Void concurrency', () => {
           revised_billable_days: number
           original_total_minor: number
           revised_total_minor: number
-          agreed_hire_rate_minor: number
+          base_daily_rate_minor: number | null
+          original_base_hire_minor: number
+          revised_base_hire_minor: number
+          original_settlement: { outstanding_minor: number }
+          revised_settlement: { outstanding_minor: number }
           protection_accepted: boolean
         }
       }>(
         `select public.rental_early_handover_preview(
-           $1::uuid,$2::timestamptz,$3,5000,null,'Explicit early-handover pricing choice',false
+           $1::uuid,$2::timestamptz,$3,5000,null,'Explicit early-handover pricing choice',false,$4
          ) preview`,
-        [rentalId, handoverAt.toISOString(), reprice],
+        [rentalId, handoverAt.toISOString(), reprice, baseDailyRateMinor],
       )
       expect(quote!.preview).toMatchObject({
         reprice,
@@ -890,7 +895,11 @@ describe('MP-026 credit and Void concurrency', () => {
         revised_billable_days: 2,
         original_total_minor: 5_000,
         revised_total_minor: expectedTotal,
-        agreed_hire_rate_minor: 5_000,
+        base_daily_rate_minor: baseDailyRateMinor,
+        original_base_hire_minor: 5_000,
+        revised_base_hire_minor: reprice ? expectedTotal : 5_000,
+        original_settlement: { outstanding_minor: 5_000 },
+        revised_settlement: { outstanding_minor: expectedTotal },
         protection_accepted: false,
       })
       const [unchanged] = await setup.query<{
@@ -903,6 +912,16 @@ describe('MP-026 credit and Void concurrency', () => {
       expect(unchanged!.status).toBe('reserved')
       expect(unchanged!.total_minor).toBe('5000')
       expect(new Date(unchanged!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
+
+      if (baseDailyRateMinor === 7_250) {
+        // A catalogue edit after the quote cannot silently replace the rate
+        // explicitly accepted by this quote.
+        await setup.query(
+          `update public.vehicles set daily_rate_minor=9900
+            where id=(select vehicle_id from public.rentals where id=$1::uuid)`,
+          [rentalId],
+        )
+      }
 
       await setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
         quote!.preview.quote_id,
@@ -924,12 +943,71 @@ describe('MP-026 credit and Void concurrency', () => {
         status: 'active',
         billable_days: 2,
         total_minor: String(expectedTotal),
-        daily_rate_minor: '5000',
+        daily_rate_minor: String(baseDailyRateMinor ?? 5_000),
       })
       expect(new Date(committed!.starts_at).toISOString()).toBe(handoverAt.toISOString())
       expect(new Date(committed!.picked_up_at).toISOString()).toBe(handoverAt.toISOString())
     },
   )
+
+  it('rejects incomplete or out-of-range early-handover rates without persisting a quote on PostgreSQL', async () => {
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+    const { rentalId } = await earlyHandoverRental('18b', scheduledStart, scheduledEnd)
+    await setup.asUser(fixture.ownerId)
+
+    await expect(
+      setup.query(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,false,5000,null,'Rate supplied for keep choice',false,$3::bigint
+         )`,
+        [rentalId, handoverAt.toISOString(), 5_000],
+      ),
+    ).rejects.toThrow(/choose to keep the agreed hire or enter a valid daily rate/i)
+
+    await expect(
+      setup.query(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,true,5000,null,'Missing repricing amount',false,null
+         )`,
+        [rentalId, handoverAt.toISOString()],
+      ),
+    ).rejects.toThrow(/choose to keep the agreed hire or enter a valid daily rate/i)
+
+    await expect(
+      setup.query(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,true,5000,null,'Negative repricing amount',false,-1
+         )`,
+        [rentalId, handoverAt.toISOString()],
+      ),
+    ).rejects.toThrow(/choose to keep the agreed hire or enter a valid daily rate/i)
+
+    await expect(
+      setup.query(
+        `select public.rental_early_handover_preview(
+           $1::uuid,$2::timestamptz,true,5000,null,'Out-of-range repricing amount',false,9223372036854775807
+         )`,
+        [rentalId, handoverAt.toISOString()],
+      ),
+    ).rejects.toThrow(/supported monetary range/i)
+
+    await setup.reset()
+    const [after] = await setup.query<{
+      status: string
+      total_minor: string
+      starts_at: string
+      quote_count: number
+    }>(
+      `select r.status,r.total_minor::text,r.starts_at::text,
+              (select count(*)::int from app.rental_early_handover_quotes q where q.rental_id=r.id) quote_count
+         from public.rentals r where r.id=$1::uuid`,
+      [rentalId],
+    )
+    expect(after).toMatchObject({ status: 'reserved', total_minor: '0', quote_count: 0 })
+    expect(new Date(after!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
+  })
 
   it('binds early-handover quotes to the actor, expiration, and current rental facts on PostgreSQL', async () => {
     const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
@@ -940,7 +1018,7 @@ describe('MP-026 credit and Void concurrency', () => {
     const [quote] = await setup.query<{ preview: { quote_id: string } }>(
       `select public.rental_early_handover_preview(
          $1::uuid,$2::timestamptz,false,5000,null,'Early-handover quote binding',false
-       ) preview`,
+       , null) preview`,
       [rentalId, handoverAt.toISOString()],
     )
     await setup.reset()
@@ -977,7 +1055,7 @@ describe('MP-026 credit and Void concurrency', () => {
       setup.query<{ preview: { quote_id: string } }>(
         `select public.rental_early_handover_preview(
            $1::uuid,$2::timestamptz,false,5000,null,'Stale early-handover quote',false
-         ) preview`,
+         , null) preview`,
         [rentalId, handoverAt.toISOString()],
       ),
     )
@@ -1018,7 +1096,7 @@ describe('MP-026 credit and Void concurrency', () => {
       setup.query(
         `select public.rental_early_handover_preview(
            $1::uuid,$2::timestamptz,false,5000,null,'Conflicting early handover',false
-         )`,
+         , null)`,
         [rentalId, handoverAt.toISOString()],
       ),
     ).rejects.toThrow(/vehicle is not available/i)
@@ -1111,7 +1189,7 @@ describe('MP-026 credit and Void concurrency', () => {
     }>(
       `select public.rental_early_handover_preview(
          $1::uuid,$2::timestamptz,false,5000,null,'Full-duration protection early handover',false
-       ) result`,
+       , null) result`,
       [rentalId, handoverAt.toISOString()],
     )
     expect(preview!.result).toMatchObject({
@@ -1236,7 +1314,7 @@ describe('MP-026 credit and Void concurrency', () => {
       setup.query(
         `select public.rental_early_handover_preview(
            $1::uuid,$2::timestamptz,false,5000,null,'Maintenance conflict',false
-         )`,
+         , null)`,
         [rentalId, handoverAt.toISOString()],
       ),
     ).rejects.toThrow(/vehicle is not available/i)
@@ -1273,7 +1351,7 @@ describe('MP-026 credit and Void concurrency', () => {
       const [quote] = await setup.query<{ preview: { quote_id: string } }>(
         `select public.rental_early_handover_preview(
            $1::uuid,$2::timestamptz,false,5000,null,'Agreement sequencing', $3
-         ) preview`,
+         , null) preview`,
         [rentalId, handoverAt.toISOString(), issueAgreement],
       )
       const [duringPreview] = await setup.query<{ count: number }>(
@@ -1312,7 +1390,7 @@ describe('MP-026 credit and Void concurrency', () => {
     const [quote] = await quoteSession.query<{ preview: { quote_id: string } }>(
       `select public.rental_early_handover_preview(
          $1::uuid,$2::timestamptz,false,123456,null,'Concurrent early handover',false
-       ) preview`,
+       , null) preview`,
       [rentalId, handoverAt],
     )
     await quoteSession.end()

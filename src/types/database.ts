@@ -3878,9 +3878,10 @@ export interface Database {
           p_handover_at: string
           p_reprice: boolean
           p_odometer: number
-          p_fuel_percent?: number | null
-          p_notes?: string | null
-          p_issue_agreement?: boolean
+          p_fuel_percent: number | null
+          p_notes: string | null
+          p_issue_agreement: boolean
+          p_base_daily_rate_minor: number | null
         }
         Returns: Json
       }

@@ -1612,7 +1612,7 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
           protection_accepted: boolean
         }
       }>(
-        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false) preview`,
+        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false,null) preview`,
         [rentalId, handoverAt],
       ),
     )
