@@ -193,11 +193,12 @@ export function CreditLines({
                       </Button>
                     )}
                   </div>
-                  <Field label={'Net credit for ' + line.description} className="sm:w-40">
+                  <Field label="Net credit" className="sm:w-40">
                     <Input
                       inputMode="decimal"
                       disabled={pending}
                       value={draft[id] ?? ''}
+                      aria-label={`Net credit for ${line.description}`}
                       onChange={(e) => change(id, e.target.value || undefined)}
                     />
                   </Field>

@@ -306,6 +306,52 @@ describe('the events that owe a customer a message', () => {
   })
 })
 
+describe('customer last returned date', () => {
+  it('uses only a recorded return timestamp and does not substitute the scheduled rental end', async () => {
+    const [customer] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, 'Actual', 'Return') returning id`,
+      [organizationId],
+    )
+    const rentalId = await makeRental({ status: 'active', customer: customer!.id })
+    const returnedAt = '2026-12-15T12:00:00.000Z'
+    await db.sql(`update public.rentals set returned_at = $2::timestamptz where id = $1`, [
+      rentalId,
+      returnedAt,
+    ])
+
+    const [recorded] = await db.sql<{ returned_at: string; ends_at: string }>(
+      `select returned_at, ends_at from public.rentals where id = $1`,
+      [rentalId],
+    )
+    const [actual] = await asOwner((session) =>
+      session.sql<{ customer_last_returned_at: string }>(
+        `select public.customer_last_returned_at($1) as customer_last_returned_at`,
+        [customer!.id],
+      ),
+    )
+    const actualReturn = new Date(actual!.customer_last_returned_at).toISOString()
+    expect(actualReturn).toBe(new Date(recorded!.returned_at).toISOString())
+    expect(actualReturn).not.toBe(new Date(recorded!.ends_at).toISOString())
+  })
+
+  it('returns null when no actual return is recorded', async () => {
+    const [customer] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, 'Never', 'Returned') returning id`,
+      [organizationId],
+    )
+    await makeRental({ customer: customer!.id, status: 'completed' })
+    const [actual] = await asOwner((session) =>
+      session.sql<{ customer_last_returned_at: string | null }>(
+        `select public.customer_last_returned_at($1) as customer_last_returned_at`,
+        [customer!.id],
+      ),
+    )
+    expect(actual?.customer_last_returned_at).toBeNull()
+  })
+})
+
 describe('a deposit going back', () => {
   /** A booking with a deposit taken and an authorized release against it. */
   async function withHeldDeposit(customer = customerId) {

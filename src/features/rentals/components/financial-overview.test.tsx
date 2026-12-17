@@ -34,6 +34,38 @@ function renderOverview(
 }
 
 describe('FinancialOverview', () => {
+  it('keeps financial labels readable and labels recorded tax as original rental tax', () => {
+    const taxFacts: TaxDocumentFacts = {
+      document_version: 1,
+      contract: 'charge_level_v2',
+      tax_treatment: 'taxable',
+      allocation_available: true,
+      legacy: null,
+      components: [
+        {
+          tax_id: 'vat',
+          tax_version_id: 'vat-v1',
+          tax_code: 'vat',
+          display_name: 'VAT',
+          rate_ppm: 200_000,
+          registration_identifier: null,
+          taxable_base_minor: 10_000,
+          tax_minor: 2_000,
+        },
+      ],
+      total_tax_minor: 2_000,
+    }
+    renderOverview({ customerObligationCreditMinor: 1200, taxFacts })
+
+    expect(screen.getByText('Customer credits applied')).toBeInTheDocument()
+    expect(screen.getByText('Adjusted rental total')).toBeInTheDocument()
+    expect(screen.getByText('Original rental charge tax')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Tax adjustments recorded by customer credit notes/i),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Rental charges').className).not.toContain('truncate')
+  })
+
   it('reports the rental total and what has been paid against it', () => {
     renderOverview()
 

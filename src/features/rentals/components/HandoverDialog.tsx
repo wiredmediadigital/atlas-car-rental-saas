@@ -87,8 +87,9 @@ export function HandoverDialog({
    * 5-kilometre return would cost is noise. Anything that is not a plain
    * number asks nothing at all.
    */
-  const proposedOdometer =
-    phase === 'return' && /^\d+$/.test(odometer.trim()) ? Number(odometer.trim()) : null
+  const parsedOdometer = handoverSchema.shape.odometer.safeParse(odometer)
+  const odometerNumber = parsedOdometer.success ? parsedOdometer.data : null
+  const proposedOdometer = phase === 'return' ? odometerNumber : null
   const reconciliation = useDistanceReconciliation(
     phase === 'return' ? rentalId : undefined,
     proposedOdometer,
@@ -97,7 +98,6 @@ export function HandoverDialog({
   const isEarlyHandover = Boolean(
     handoverInstant && handoverInstant.getTime() < Date.parse(startsAt),
   )
-  const odometerNumber = /^\d+$/.test(odometer.trim()) ? Number(odometer.trim()) : null
   const fuelNumber = /^\d+$/.test(fuelPercent.trim()) ? Number(fuelPercent.trim()) : null
   const earlyPreview = useEarlyHandoverPreview({
     rentalId,
@@ -275,9 +275,26 @@ export function HandoverDialog({
                 />
               </Field>
               {earlyPreview.isError ? (
-                <Alert tone="critical" title="Amendment preview unavailable">
-                  {toErrorMessage(earlyPreview.error)}
-                </Alert>
+                <div className="space-y-2" role="status" aria-live="polite">
+                  <Alert tone="critical" title="Amendment preview unavailable">
+                    {toErrorMessage(earlyPreview.error)} Review the handover time and pricing
+                    choice, then retry the preview.
+                  </Alert>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    isLoading={earlyPreview.isFetching}
+                    disabled={earlyPreview.isFetching}
+                    onClick={() => void earlyPreview.refetch()}
+                  >
+                    Retry preview
+                  </Button>
+                </div>
+              ) : earlyPreview.isFetching ? (
+                <p className="text-ink-subtle text-sm" role="status" aria-live="polite">
+                  Checking availability and recalculating the rental…
+                </p>
               ) : null}
               {earlyPreview.data ? (
                 <section

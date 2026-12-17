@@ -183,18 +183,18 @@ export function FinancialOverview({
       <dl
         className={cn(
           'border-line bg-surface grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border p-4',
-          'sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7',
+          'sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5',
         )}
       >
         {figures.map((figure) => (
           <div key={figure.label} className="min-w-0">
-            <dt className="text-ink-subtle text-[0.6875rem] tracking-wide uppercase">
+            <dt className="text-ink-subtle text-[0.6875rem] tracking-wide break-words uppercase">
               {figure.label}
             </dt>
             <dd
               data-numeric=""
               className={cn(
-                'mt-1 truncate text-[1.0625rem] font-semibold',
+                'mt-1 break-words text-[1.0625rem] font-semibold tabular-nums',
                 figure.tone === 'critical' && 'text-critical-700',
                 figure.tone === 'positive' && 'text-positive-700',
                 !figure.tone && 'text-ink',
@@ -203,7 +203,7 @@ export function FinancialOverview({
               {figure.isLoading ? '—' : figure.value}
             </dd>
             {figure.hint ? (
-              <p className="text-ink-subtle mt-0.5 truncate text-[0.6875rem]">{figure.hint}</p>
+              <p className="text-ink-subtle mt-0.5 text-[0.6875rem] break-words">{figure.hint}</p>
             ) : null}
           </div>
         ))}
@@ -215,7 +215,7 @@ export function FinancialOverview({
         >
           <div className="mb-3 flex items-baseline justify-between gap-3">
             <h3 className="text-ink text-sm font-semibold">Tax breakdown</h3>
-            <span className="text-ink-subtle text-xs">Authoritative recorded facts</span>
+            <span className="text-ink-subtle text-xs">Original rental charge tax</span>
           </div>
           <div className="space-y-2">
             {taxRows.map((row, index) => (
@@ -223,7 +223,7 @@ export function FinancialOverview({
                 className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 text-sm"
                 key={`${row.tax_version_id ?? row.tax_code ?? 'tax'}-${index}`}
               >
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 break-words">
                   {row.display_name ?? row.tax_code ?? 'Tax'}
                   {typeof row.rate_ppm === 'number' ? ` (${formatTaxRatePpm(row.rate_ppm)})` : ''}
                 </span>
@@ -239,6 +239,12 @@ export function FinancialOverview({
           {taxFacts.tax_treatment === 'legacy_unallocated' || taxFacts.tax_treatment === 'mixed' ? (
             <p className="text-ink-subtle mt-3 text-xs">
               Historical line-level tax allocation was not recorded for the legacy portion.
+            </p>
+          ) : null}
+          {customerObligationCreditMinor > 0 ? (
+            <p className="text-ink-subtle mt-3 text-xs">
+              Tax adjustments recorded by customer credit notes are shown with those documents; a
+              consolidated net tax figure is not inferred here.
             </p>
           ) : null}
         </section>

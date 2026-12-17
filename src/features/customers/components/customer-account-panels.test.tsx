@@ -17,6 +17,7 @@ import { CustomerRentalsPanel } from './CustomerRentalsPanel'
 
 const useCustomerFinancialSummary = vi.hoisted(() => vi.fn())
 const useCustomerRentalSummary = vi.hoisted(() => vi.fn())
+const useCustomerLastReturnedAt = vi.hoisted(() => vi.fn())
 const useCustomerRentals = vi.hoisted(() => vi.fn())
 const useCustomerPayments = vi.hoisted(() => vi.fn())
 const useCustomerAccountBalance = vi.hoisted(() => vi.fn())
@@ -26,6 +27,7 @@ const useApplyCustomerCredit = vi.hoisted(() => vi.fn())
 vi.mock('../queries', () => ({
   useCustomerFinancialSummary,
   useCustomerRentalSummary,
+  useCustomerLastReturnedAt,
   useCustomerRentals,
   useCustomerPayments,
   useCustomerAccountBalance,
@@ -73,6 +75,7 @@ function money(overrides: Partial<CustomerFinancialSummaryRow> = {}): CustomerFi
 
 function renderActivity(cancelledCount = 0): ReturnType<typeof render> {
   useCustomerRentalSummary.mockReturnValue({ data: { cancelled_count: cancelledCount } })
+  useCustomerLastReturnedAt.mockReturnValue({ data: '2026-04-15T14:30:00Z', isPending: false })
 
   return render(
     <MemoryRouter>
@@ -80,6 +83,26 @@ function renderActivity(cancelledCount = 0): ReturnType<typeof render> {
     </MemoryRouter>,
   )
 }
+
+describe('customer last returned date', () => {
+  it('uses the actual recorded return rather than the scheduled rental end', () => {
+    renderActivity()
+    const lastReturned = screen.getByText('Last returned').parentElement
+    expect(lastReturned?.textContent).toContain('Apr 15, 2026')
+    expect(lastReturned?.textContent).not.toContain('May 01, 2026')
+  })
+
+  it('does not invent a returned date when no actual return has been recorded', () => {
+    useCustomerRentalSummary.mockReturnValue({ data: { cancelled_count: 0 } })
+    useCustomerLastReturnedAt.mockReturnValue({ data: null, isPending: false })
+    render(
+      <MemoryRouter>
+        <CustomerActivityPanel customer={CUSTOMER} compliance={COMPLIANCE} locale="en" />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Not recorded')).toBeInTheDocument()
+  })
+})
 
 function renderMoney(
   finance: CustomerFinancialSummaryRow[],
@@ -167,7 +190,9 @@ describe('a cancelled booking on the account', () => {
   })
 })
 
-function rental(overrides: Partial<RentalBoardEntry> = {}): RentalBoardEntry {
+function rental(
+  overrides: Partial<RentalBoardEntry> & { adjusted_obligation_minor?: number } = {},
+): RentalBoardEntry & { adjusted_obligation_minor: number } {
   return {
     id: 'rental-1',
     reference: 'RNT-0001',
@@ -176,10 +201,11 @@ function rental(overrides: Partial<RentalBoardEntry> = {}): RentalBoardEntry {
     ends_at: '2026-05-05T09:00:00Z',
     currency: 'EUR',
     total_minor: 60_000,
+    adjusted_obligation_minor: 60_000,
     vehicle_make: 'Dacia',
     vehicle_model: 'Duster',
     ...overrides,
-  } as RentalBoardEntry
+  } as RentalBoardEntry & { adjusted_obligation_minor: number }
 }
 
 function renderRentals(rentals: RentalBoardEntry[], isPending = false): ReturnType<typeof render> {
@@ -193,6 +219,13 @@ function renderRentals(rentals: RentalBoardEntry[], isPending = false): ReturnTy
 }
 
 describe('the contracts on a customer’s account', () => {
+  it('shows the adjusted obligation and labels the original charges where a credit applies', () => {
+    renderRentals([rental({ total_minor: 66_273, adjusted_obligation_minor: 61_943 })])
+    const contract = screen.getByRole('link', { name: 'RNT-0001' }).closest('li')
+    expect(contract?.textContent).toContain('Current obligation €619.43')
+    expect(contract?.textContent).toContain('Original charges €662.73')
+  })
+
   it('lists a cancelled booking rather than filtering it out', () => {
     // There was previously no way to reach a cancelled reservation from the
     // customer it belonged to: the account showed what was out and what was
@@ -217,7 +250,7 @@ describe('the contracts on a customer’s account', () => {
 
   it('shows what each booking came to', () => {
     renderRentals([rental()])
-    expect(screen.getByText(formatMoney(60_000, 'EUR', { locale: 'en' }))).toBeInTheDocument()
+    expect(screen.getByText(/Current obligation €600\.00/)).toBeInTheDocument()
   })
 
   it('says so plainly when there are no contracts', () => {
@@ -248,6 +281,21 @@ describe('the money on a customer’s record', () => {
     renderMoney([money()], [payment({ direction: 'outbound', amount_minor: 7_000 })])
     expect(screen.getByText('−€70.00')).toBeInTheDocument()
     expect(screen.getByText('Refund')).toBeInTheDocument()
+  })
+
+  it('labels account-credit transfers as internal movements rather than cash', () => {
+    renderMoney(
+      [money()],
+      [
+        payment({
+          notes: "Applied from the customer's account",
+          method: 'other',
+        }),
+      ],
+    )
+    expect(screen.getByText('Account credit applied')).toBeInTheDocument()
+    expect(screen.getByText(/Customer account transfer/)).toBeInTheDocument()
+    expect(screen.queryByText(/Other ·/)).not.toBeInTheDocument()
   })
 
   it('keeps a voided entry visible rather than dropping it', () => {

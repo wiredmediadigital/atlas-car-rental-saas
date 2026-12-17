@@ -7,7 +7,7 @@ import type { ComplianceOptions } from '@/lib/compliance/expiry'
 import { formatDate } from '@/lib/datetime/format'
 import type { CustomerDirectoryEntry } from '@/types/database'
 
-import { useCustomerRentalSummary } from '../queries'
+import { useCustomerLastReturnedAt, useCustomerRentalSummary } from '../queries'
 
 export interface CustomerActivityPanelProps {
   customer: CustomerDirectoryEntry
@@ -32,6 +32,7 @@ export function CustomerActivityPanel({
   // never rendered anywhere, so a cancelled reservation left no trace on the
   // account at all.
   const rentalSummary = useCustomerRentalSummary(customer.customer_id).data
+  const lastReturnedAt = useCustomerLastReturnedAt(customer.customer_id)
   const cancelledCount = Number(rentalSummary?.cancelled_count ?? 0)
 
   const hasHistory = customer.rental_count > 0
@@ -70,12 +71,16 @@ export function CustomerActivityPanel({
               <Figure
                 label="Last returned"
                 value={
-                  customer.last_rental_ends_at
-                    ? formatDate(new Date(customer.last_rental_ends_at), {
+                  lastReturnedAt.data
+                    ? formatDate(new Date(lastReturnedAt.data), {
                         locale,
                         timeZone: compliance.timeZone,
                       })
-                    : '—'
+                    : lastReturnedAt.isError
+                      ? 'Could not load'
+                      : lastReturnedAt.isPending
+                        ? 'Loading…'
+                        : 'Not recorded'
                 }
               />
               <Figure

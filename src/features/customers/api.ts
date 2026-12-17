@@ -357,6 +357,14 @@ export async function fetchRentalSummary(customerId: string): Promise<CustomerRe
   )
 }
 
+export async function fetchCustomerLastReturnedAt(customerId: string): Promise<string | null> {
+  const { data, error } = await getSupabaseClient().rpc('customer_last_returned_at', {
+    p_customer_id: customerId,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
 /** One row per currency — never a mixed-currency total. */
 export async function fetchFinancialSummary(
   customerId: string,
@@ -379,6 +387,10 @@ export async function fetchFinancialSummary(
  */
 export const CUSTOMER_RENTAL_LIMIT = 25
 
+export type CustomerRentalEntry = RentalBoardEntry & {
+  adjusted_obligation_minor: number
+}
+
 /**
  * The contracts this customer is the renter on, newest first.
  *
@@ -387,16 +399,30 @@ export const CUSTOMER_RENTAL_LIMIT = 25
  * staff checking whether a booking was ever made — and leaving them out is how
  * a cancelled reservation became invisible everywhere except its own URL.
  */
-export async function fetchCustomerRentals(customerId: string): Promise<RentalBoardEntry[]> {
-  const { data, error } = await getSupabaseClient()
-    .from('rental_board')
-    .select('*')
-    .eq('customer_id', customerId)
-    .order('starts_at', { ascending: false })
-    .limit(CUSTOMER_RENTAL_LIMIT)
+export async function fetchCustomerRentals(customerId: string): Promise<CustomerRentalEntry[]> {
+  const client = getSupabaseClient()
+  const [rentalsResult, obligationsResult] = await Promise.all([
+    client
+      .from('rental_board')
+      .select('*')
+      .eq('customer_id', customerId)
+      .order('starts_at', { ascending: false })
+      .limit(CUSTOMER_RENTAL_LIMIT),
+    client.from('customer_rental_obligation').select('*').eq('customer_id', customerId),
+  ])
 
-  if (error) throw toAppError(error)
-  return data ?? []
+  if (rentalsResult.error) throw toAppError(rentalsResult.error)
+  if (obligationsResult.error) throw toAppError(obligationsResult.error)
+  const obligations = new Map(
+    (obligationsResult.data ?? []).map((row) => [row.rental_id, row.adjusted_obligation_minor]),
+  )
+  return (rentalsResult.data ?? []).map((rental) => {
+    const adjusted = obligations.get(rental.id)
+    if (adjusted === undefined) {
+      throw new AppError('unknown', 'The rental financial position could not be loaded.')
+    }
+    return { ...rental, adjusted_obligation_minor: adjusted }
+  })
 }
 
 /**

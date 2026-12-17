@@ -24,6 +24,7 @@ import {
   fetchCustomerDocuments,
   fetchCustomerPayments,
   fetchCustomerRentals,
+  fetchCustomerLastReturnedAt,
   fetchCustomerUsage,
   fetchCustomers,
   fetchFinancialSummary,
@@ -64,6 +65,8 @@ export const customerKeys = {
     ['organization', organizationId, 'customers', 'rentals', customerId] as const,
   rentalList: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'customers', 'rental-list', customerId] as const,
+  lastReturned: (organizationId: string, customerId: string) =>
+    ['organization', organizationId, 'customers', 'last-returned', customerId] as const,
   payments: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'customers', 'payments', customerId] as const,
   accountBalance: (organizationId: string, customerId: string) =>
@@ -171,6 +174,16 @@ export function useCustomerRentals(customerId: string | undefined) {
   return useQuery({
     queryKey: customerKeys.rentalList(organization.id, customerId ?? 'none'),
     queryFn: () => fetchCustomerRentals(customerId!),
+    enabled: Boolean(customerId),
+    retry: false,
+  })
+}
+
+export function useCustomerLastReturnedAt(customerId: string | undefined) {
+  const organization = useOrganization()
+  return useQuery({
+    queryKey: customerKeys.lastReturned(organization.id, customerId ?? 'none'),
+    queryFn: () => fetchCustomerLastReturnedAt(customerId!),
     enabled: Boolean(customerId),
     retry: false,
   })

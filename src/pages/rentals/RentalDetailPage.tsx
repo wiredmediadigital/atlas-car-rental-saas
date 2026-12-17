@@ -577,6 +577,12 @@ export function RentalDetailPage() {
         <RentalStatusBadge status={rental.status} />
         <PaymentStatusBadge status={rental.payment_status} />
         <OverdueBadge isOverdue={board?.is_overdue ?? false} />
+        {rental.status === 'active' && rental.returned_at ? (
+          <span className="text-positive-700 inline-flex items-center gap-1.5 text-xs">
+            <Check aria-hidden="true" className="size-4" />
+            Vehicle returned · rental completion pending
+          </span>
+        ) : null}
         {rental.extension_count > 0 ? (
           <span className="text-ink-subtle text-[0.75rem]">
             Extended {rental.extension_count} {rental.extension_count === 1 ? 'time' : 'times'}

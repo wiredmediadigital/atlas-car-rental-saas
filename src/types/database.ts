@@ -1039,6 +1039,13 @@ type RentalBoardRow = {
   contract_signed_at: string | null
 }
 
+type CustomerRentalObligationRow = {
+  rental_id: string
+  organization_id: string
+  customer_id: string
+  adjusted_obligation_minor: number
+}
+
 /**
  * public.rental_schedule — the fleet timeline's read model.
  *
@@ -3713,6 +3720,10 @@ export interface Database {
         Row: RentalBoardRow
         Relationships: []
       }
+      customer_rental_obligation: {
+        Row: CustomerRentalObligationRow
+        Relationships: []
+      }
       rental_board_deposits: {
         Row: RentalBoardDepositsRow
         Relationships: []
@@ -3976,6 +3987,10 @@ export interface Database {
       customer_rental_summary: {
         Args: { p_customer_id: string }
         Returns: CustomerRentalSummaryRow[]
+      }
+      customer_last_returned_at: {
+        Args: { p_customer_id: string }
+        Returns: string | null
       }
       customer_financial_summary: {
         Args: { p_customer_id: string }

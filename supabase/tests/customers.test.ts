@@ -233,7 +233,11 @@ describe('tenant isolation', () => {
   })
 
   it('gives the same answer from the rental and financial summaries', async () => {
-    for (const fn of ['customer_rental_summary', 'customer_financial_summary']) {
+    for (const fn of [
+      'customer_rental_summary',
+      'customer_financial_summary',
+      'customer_last_returned_at',
+    ]) {
       const foreign = await db.expectRejection(() =>
         db.asUser(agencyA.userId, (session) =>
           session.sql(`select * from public.${fn}($1)`, [customerB]),
@@ -261,6 +265,7 @@ describe('tenant isolation', () => {
       for (const fn of [
         `select * from public.customer_usage('00000000-0000-0000-0000-000000000000')`,
         `select * from public.customer_rental_summary('00000000-0000-0000-0000-000000000000')`,
+        `select public.customer_last_returned_at('00000000-0000-0000-0000-000000000000')`,
         `select * from public.find_customer_duplicates('00000000-0000-0000-0000-000000000000')`,
       ]) {
         await session.expectRejection(() => session.sql(fn), /permission denied/i)

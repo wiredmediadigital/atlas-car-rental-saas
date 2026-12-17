@@ -245,6 +245,195 @@ afterAll(async () => {
 })
 
 describe('Optional Products catalogue and authoritative rental posting', () => {
+  it('allows eligible product selection on a reserved rental with a past scheduled start without backdating service', async () => {
+    const now = Date.now()
+    const startsAt = new Date(now - 5 * 24 * 60 * 60 * 1000).toISOString()
+    const endsAt = new Date(now + 2 * 24 * 60 * 60 * 1000).toISOString()
+    const perDay = await createProduct({
+      name: 'Historical reserved daily',
+      price: 1100,
+      basis: 'per_day',
+    })
+    const perRental = await createProduct({
+      name: 'Historical reserved rental',
+      price: 2400,
+      basis: 'per_rental',
+    })
+    const perUnit = await createProduct({
+      name: 'Historical reserved unit',
+      price: 700,
+      basis: 'per_unit',
+    })
+    const protection = await createProduct({
+      name: 'Historical reserved protection',
+      chargeKind: 'insurance',
+      price: 900,
+      basis: 'per_day',
+      lifecycle: 'full_duration_protection',
+      taxes: [vatId],
+    })
+    const rentalId = await createRental({ startsAt, endsAt, billableDays: 7 })
+    await db.sql(`update public.rentals set status = 'reserved' where id = $1`, [rentalId])
+
+    const [rental] = await db.sql<{ status: string; starts_at: string }>(
+      `select status, starts_at from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(rental?.status).toBe('reserved')
+    expect(Date.parse(rental!.starts_at)).toBeLessThan(Date.now())
+
+    const selections = [
+      { id: perDay, price: 1100, quantity: 1 },
+      { id: perRental, price: 2400, quantity: 1 },
+      { id: perUnit, price: 700, quantity: 3 },
+      { id: protection, price: 900, quantity: 1 },
+    ]
+
+    for (const selection of selections) {
+      const versions = await versionsFor(selection.id === protection ? [vatId] : [])
+      const [preview] = await db.asUser(ownerId, (session) =>
+        session.sql<{
+          result: { service_starts_at: string; service_ends_at: string; net_minor: number }
+        }>(`select public.rental_optional_product_preview($1,$2,$3) result`, [
+          rentalId,
+          selection.id,
+          selection.quantity,
+        ]),
+      )
+      expect(Date.parse(preview!.result.service_starts_at)).toBeGreaterThanOrEqual(
+        Date.parse(rental!.starts_at),
+      )
+      expect(Date.parse(preview!.result.service_starts_at)).toBeGreaterThanOrEqual(now - 1000)
+      expect(Date.parse(preview!.result.service_starts_at)).toBeLessThanOrEqual(Date.now() + 1000)
+
+      await db.asUser(ownerId, (session) =>
+        session.sql(`select public.rental_add_optional_product($1,$2,$3,$4,$5::uuid[],$6)`, [
+          rentalId,
+          selection.id,
+          selection.quantity,
+          selection.price,
+          versions,
+          crypto.randomUUID(),
+        ]),
+      )
+      const [fact] = await db.sql<{
+        amount_minor: number
+        quantity: number
+        service_starts_at: string
+        billable_days: number
+      }>(
+        `select l.amount_minor, f.quantity, f.service_starts_at, f.billable_days
+           from public.rental_line_items l
+           join public.rental_line_item_optional_products f on f.line_item_id = l.id
+          where l.rental_id = $1 and f.product_id = $2 and f.is_extension = false`,
+        [rentalId, selection.id],
+      )
+      expect(Date.parse(fact!.service_starts_at)).toBeGreaterThanOrEqual(
+        Date.parse(rental!.starts_at),
+      )
+      expect(Date.parse(fact!.service_starts_at)).toBeGreaterThanOrEqual(now - 1000)
+      if (selection.id === perDay || selection.id === protection) {
+        expect(fact!.amount_minor).toBe(selection.price * fact!.billable_days)
+      } else if (selection.id === perUnit) {
+        expect(fact!.quantity).toBe(3)
+        expect(fact!.amount_minor).toBe(2100)
+      } else {
+        expect(fact!.amount_minor).toBe(2400)
+      }
+    }
+  }, 120_000)
+
+  it('keeps historical reserved product preview available for supported invoices and explains unsupported legacy tax attribution', async () => {
+    const product = await createProduct({
+      name: 'Historical invoice compatible product',
+      price: 1200,
+      basis: 'per_day',
+    })
+    const supportedRental = await createRental({ baseTaxes: [gstId] })
+    await db.sql(
+      `update public.rentals
+          set starts_at = clock_timestamp() - interval '5 days',
+              ends_at = clock_timestamp() + interval '3 days'
+        where id = $1`,
+      [supportedRental],
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_invoice_issue($1, gen_random_uuid())`, [supportedRental]),
+    )
+    await db.sql(`update public.rentals set status = 'reserved' where id = $1`, [supportedRental])
+    const [supportedTaxFacts] = await db.asUser(ownerId, (session) =>
+      session.sql<{ allocation_available: boolean }>(
+        `select (public.rental_tax_document_facts($1)->>'allocation_available')::boolean allocation_available`,
+        [supportedRental],
+      ),
+    )
+    expect(supportedTaxFacts?.allocation_available).toBe(true)
+    const [supportedPreview] = await db.asUser(ownerId, (session) =>
+      session.sql<{ result: { net_minor: number; service_starts_at: string } }>(
+        `select public.rental_optional_product_preview($1,$2,1) result`,
+        [supportedRental, product],
+      ),
+    )
+    expect(supportedPreview?.result.net_minor).toBe(3600)
+    expect(Date.parse(supportedPreview!.result.service_starts_at)).toBeGreaterThanOrEqual(
+      Date.now() - 1000,
+    )
+
+    const [legacyRental] = await db.sql<{ id: string }>(
+      `insert into public.rentals
+         (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+          daily_rate_minor, billable_days, tax_rate_bps, tax_label, pricing_model)
+       values ($1,$2,$3,'2040-02-01 09:00+00','2040-02-04 09:00+00','USD','reserved',10000,3,2000,'Legacy VAT','daily')
+       returning id`,
+      [organizationId, vehicleId, customerId],
+    )
+    const unsupportedRental = legacyRental!.id
+    await db.sql(
+      `insert into public.rental_line_items
+         (organization_id, rental_id, kind, description, quantity, unit_amount_minor,
+          amount_minor, currency, is_taxable, sort_order)
+       values ($1,$2,'base_rental','Legacy hire',3,10000,30000,'USD',true,0)`,
+      [organizationId, unsupportedRental],
+    )
+    await db.sql(`select app.recalculate_rental_totals($1)`, [unsupportedRental])
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_invoice_issue($1, gen_random_uuid())`, [unsupportedRental]),
+    )
+    const [unsupportedTaxFacts] = await db.asUser(ownerId, (session) =>
+      session.sql<{ allocation_available: boolean }>(
+        `select (public.rental_tax_document_facts($1)->>'allocation_available')::boolean allocation_available`,
+        [unsupportedRental],
+      ),
+    )
+    expect(unsupportedTaxFacts?.allocation_available).toBe(false)
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(`select public.rental_optional_product_preview($1,$2,1)`, [
+            unsupportedRental,
+            product,
+          ]),
+        ),
+      /issued invoice without line-level tax attribution.*supported invoice correction/i,
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(`select public.rental_add_optional_product($1,$2,1,1200,'{}'::uuid[],$3)`, [
+            unsupportedRental,
+            product,
+            crypto.randomUUID(),
+          ]),
+        ),
+      /issued invoice without line-level tax attribution.*supported invoice correction/i,
+    )
+    const [selectionCount] = await db.sql<{ count: number }>(
+      `select count(*)::int count from public.rental_line_item_optional_products where rental_id = $1`,
+      [unsupportedRental],
+    )
+    expect(selectionCount?.count).toBe(0)
+  })
+
   it('creates a full-duration protection product with server-owned price and frozen tax facts', async () => {
     const [product] = await db.asUser(ownerId, (session) =>
       session.sql<{ id: string }>(

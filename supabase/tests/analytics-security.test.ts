@@ -249,6 +249,7 @@ describe('nothing in the schema can bypass RLS', () => {
      * The correction entry point is narrowly scoped to an authorized manager,
      * a pre-service whole-line correction and the established billing gate.
      */
+    // This customer activity projection checks both tenant membership and staff role.
     expect(definerFunctions.map((row) => row.proname).sort()).toEqual([
       'accept_team_invitation',
       'assignment_feature_eligibility',
@@ -260,6 +261,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'change_team_member_role',
       'create_organization',
       'create_team_invitation',
+      'customer_last_returned_at',
       'driver_availability',
       'financing_activate_agreement',
       'financing_generate_schedule',

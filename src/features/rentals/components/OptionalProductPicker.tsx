@@ -2,7 +2,7 @@ import { Alert, Button, Field, Input } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { addOptionalProduct, fetchOptionalProductTimeline, previewOptionalProduct } from '../api'
 import { useOptionalProducts } from '../queries'
@@ -19,11 +19,15 @@ function OptionalProductChoice({
   rentalId,
   product,
   onAdd,
+  onRentalBlocked,
+  rentalBlockedReason,
   pending,
 }: {
   rentalId: string
   product: OptionalProductRow
   onAdd: (product: OptionalProductRow, quantity: number) => void
+  onRentalBlocked: (message: string) => void
+  rentalBlockedReason: string | null
   pending: boolean
 }) {
   const organization = useOrganization()
@@ -41,6 +45,13 @@ function OptionalProductChoice({
     queryFn: () => previewOptionalProduct(rentalId, product.id, quantity),
     retry: false,
   })
+  const previewError = preview.error instanceof Error ? preview.error.message : ''
+  const invoiceAttributionBlocked = previewError.includes(
+    'issued invoice without line-level tax attribution',
+  )
+  useEffect(() => {
+    if (invoiceAttributionBlocked) onRentalBlocked(previewError)
+  }, [invoiceAttributionBlocked, onRentalBlocked, previewError])
   return (
     <div className="border-line flex flex-wrap items-center gap-3 rounded-md border p-3">
       <OptionalProductIcon
@@ -54,8 +65,7 @@ function OptionalProductChoice({
         <p className="text-ink text-sm font-medium">{product.name}</p>
         <p className="text-ink-subtle text-xs">
           {OPTIONAL_PRODUCT_BASIS_LABELS[product.pricing_basis]} ·{' '}
-          {formatMoney(product.unit_price_minor, product.currency, { locale: organization.locale })}{' '}
-          per configured unit
+          {formatMoney(product.unit_price_minor, product.currency, { locale: organization.locale })}
           {product.lifecycle_class === 'full_duration_protection'
             ? ' · Full-duration protection'
             : ''}
@@ -91,7 +101,7 @@ function OptionalProductChoice({
             })}
           </p>
         ) : null}
-        {preview.isError ? (
+        {preview.isError && !(invoiceAttributionBlocked || previewError === rentalBlockedReason) ? (
           <p className="text-critical-700 mt-1 text-xs">
             {preview.error instanceof Error
               ? preview.error.message
@@ -129,6 +139,7 @@ function OptionalProductChoice({
 
 export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
   const organization = useOrganization()
+  const [rentalBlockedReason, setRentalBlockedReason] = useState<string | null>(null)
   const products = useOptionalProducts()
   const timeline = useQuery({
     queryKey: ['organization', organization.id, 'rentals', rentalId, 'optional-product-timeline'],
@@ -163,6 +174,7 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
           Choose a configured product to add it with its saved price and taxes.
         </p>
       </div>
+      {rentalBlockedReason ? <Alert tone="critical">{rentalBlockedReason}</Alert> : null}
       {add.isError ? (
         <Alert tone="critical">
           {add.error instanceof Error ? add.error.message : 'Could not add this product.'}
@@ -180,6 +192,8 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
             key={product.id}
             rentalId={rentalId}
             product={product}
+            onRentalBlocked={setRentalBlockedReason}
+            rentalBlockedReason={rentalBlockedReason}
             pending={add.isPending}
             onAdd={(row, quantity) => add.mutate({ product: row, quantity })}
           />

@@ -48,7 +48,7 @@ export function CustomerRentalsPanel({
         description={
           isCapped
             ? `The ${CUSTOMER_RENTAL_LIMIT} most recent. Older ones are in Rentals.`
-            : 'Every booking in this customer’s name, cancelled ones included.'
+            : 'Current rental obligations, with original charges identified where a customer credit applies.'
         }
       />
 
@@ -89,11 +89,17 @@ export function CustomerRentalsPanel({
                   {rental.vehicle_make} {rental.vehicle_model}
                 </span>
 
-                <span
-                  data-numeric=""
-                  className="text-ink ms-auto text-[0.8125rem] font-medium whitespace-nowrap"
-                >
-                  {formatMoney(rental.total_minor, rental.currency, { locale })}
+                <span className="ms-auto grid justify-items-end text-[0.8125rem]">
+                  <span data-numeric="" className="text-ink font-medium whitespace-nowrap">
+                    Current obligation{' '}
+                    {formatMoney(rental.adjusted_obligation_minor, rental.currency, { locale })}
+                  </span>
+                  {rental.adjusted_obligation_minor !== rental.total_minor ? (
+                    <span data-numeric="" className="text-ink-subtle text-xs whitespace-nowrap">
+                      Original charges{' '}
+                      {formatMoney(rental.total_minor, rental.currency, { locale })}
+                    </span>
+                  ) : null}
                 </span>
               </li>
             ))}

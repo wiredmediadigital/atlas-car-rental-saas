@@ -253,6 +253,14 @@ export function CustomerMoneyPanel({
             {payments.map((entry) => {
               const isVoided = entry.voided_at !== null
               const isOut = entry.direction === 'outbound'
+              const isAccountCreditApplied =
+                entry.direction === 'inbound' &&
+                entry.notes === "Applied from the customer's account"
+              const isAccountCreditTransferred =
+                entry.direction === 'outbound' &&
+                entry.rental_id === null &&
+                entry.notes?.startsWith('Applied to ') === true
+              const isAccountTransfer = isAccountCreditApplied || isAccountCreditTransferred
 
               return (
                 <li key={entry.id} className={cn('px-5 py-3', isVoided && 'opacity-60')}>
@@ -271,6 +279,10 @@ export function CustomerMoneyPanel({
 
                     {entry.purpose === 'deposit' ? (
                       <Badge tone="info">Deposit</Badge>
+                    ) : isAccountCreditTransferred ? (
+                      <Badge tone="neutral">Account credit transferred</Badge>
+                    ) : isAccountCreditApplied ? (
+                      <Badge tone="neutral">Account credit applied</Badge>
                     ) : (
                       <Badge tone="neutral">{isOut ? 'Refund' : 'Rental'}</Badge>
                     )}
@@ -292,7 +304,10 @@ export function CustomerMoneyPanel({
                   </p>
 
                   <p className="text-ink-subtle mt-0.5 text-[0.75rem]">
-                    {PAYMENT_METHOD_LABELS[entry.method]} ·{' '}
+                    {isAccountTransfer
+                      ? 'Customer account transfer'
+                      : PAYMENT_METHOD_LABELS[entry.method]}{' '}
+                    ·{' '}
                     {formatDateTime(new Date(entry.paid_at), {
                       locale,
                       timeZone: compliance.timeZone,
