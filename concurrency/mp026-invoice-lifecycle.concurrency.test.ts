@@ -1009,6 +1009,81 @@ describe('MP-026 credit and Void concurrency', () => {
     expect(new Date(after!.starts_at).toISOString()).toBe(scheduledStart.toISOString())
   })
 
+  it('previews existing standalone credit and payment surplus before and after early handover on PostgreSQL', async () => {
+    const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)
+    const handoverAt = new Date(Date.now() - 60 * 1000)
+    const { rentalId } = await earlyHandoverRental('18c', scheduledStart, scheduledEnd)
+    await addCharge(setup, fixture.organizationId, rentalId, 10_000)
+    const [invoice] = await setup.query<{ id: string }>(
+      `select id from public.rental_invoice_issue($1::uuid,null)`,
+      [rentalId],
+    )
+    const paymentKey = crypto.randomUUID()
+    const creditKey = crypto.randomUUID()
+    await setup.asUser(fixture.ownerId)
+    await setup.query(
+      `select id from public.rental_record_payment(
+         $1::uuid,10000,'inbound'::public.payment_direction,
+         'rental_charge'::public.payment_purpose,'cash'::public.payment_method,
+         now(),null,'Early-handover settlement preview',$2::uuid
+       )`,
+      [rentalId, paymentKey],
+    )
+    await setup.query(
+      `select id from public.rental_credit_note_issue(
+         $1::uuid,'Standalone customer concession',1000,$2::uuid
+       )`,
+      [invoice!.id, creditKey],
+    )
+    const [quote] = await setup.query<{
+      preview: {
+        quote_id: string
+        original_settlement: Record<string, number>
+        revised_settlement: Record<string, number>
+        credit_note_tax_facts: unknown[]
+      }
+    }>(
+      `select public.rental_early_handover_preview(
+         $1::uuid,$2::timestamptz,false,5000,null,'Existing credit and payment surplus',false,null
+       ) preview`,
+      [rentalId, handoverAt.toISOString()],
+    )
+    expect(quote!.preview.original_settlement).toMatchObject({
+      rental_charges_minor: 10_000,
+      customer_credit_minor: 1_000,
+      adjusted_obligation_minor: 9_000,
+      payments_minor: 10_000,
+      outstanding_minor: 0,
+      available_customer_credit_minor: 1_000,
+    })
+    expect(quote!.preview.revised_settlement).toEqual(quote!.preview.original_settlement)
+    expect(quote!.preview.credit_note_tax_facts).toHaveLength(1)
+    await setup.asUser(fixture.ownerId)
+    await setup.query(`select public.rental_early_handover_confirm($1::uuid)`, [
+      quote!.preview.quote_id,
+    ])
+    const [after] = await setup.query<{
+      status: string
+      total_minor: string
+      customer_obligation_credit_minor: string
+      amount_paid_minor: string
+      balance_due_minor: string
+    }>(
+      `select status,total_minor::text,customer_obligation_credit_minor::text,
+              amount_paid_minor::text,balance_due_minor::text
+         from public.rentals where id=$1::uuid`,
+      [rentalId],
+    )
+    expect(after).toEqual({
+      status: 'active',
+      total_minor: '10000',
+      customer_obligation_credit_minor: '1000',
+      amount_paid_minor: '10000',
+      balance_due_minor: '-1000',
+    })
+  })
+
   it('binds early-handover quotes to the actor, expiration, and current rental facts on PostgreSQL', async () => {
     const scheduledStart = new Date(Date.now() + 24 * 60 * 60 * 1000)
     const scheduledEnd = new Date(scheduledStart.getTime() + 23 * 60 * 60 * 1000)

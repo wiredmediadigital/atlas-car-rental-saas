@@ -82,13 +82,6 @@ BEGIN
 ' ||
     '  v_old_tax:=app.rental_tax_document_facts(r.id);
 ' ||
-    '  IF EXISTS (SELECT 1 FROM public.rental_invoices i WHERE i.rental_id=r.id AND i.kind=''invoice'' AND i.status=''issued'')
-' ||
-    '     AND coalesce((v_old_tax->>''allocation_available'')::boolean,false)=false THEN
-' ||
-    '    RAISE EXCEPTION ''This rental has an issued invoice without supported line-level tax attribution. Complete an authorized invoice correction before changing the handover schedule.'' USING ERRCODE=''23514'';
-  END IF;
-' ||
     '  SELECT coalesce(sum(l.amount_minor),0)::bigint INTO v_old_base FROM public.rental_line_items l
 ' ||
     '   WHERE l.rental_id=r.id AND l.kind=''base_rental'' AND NOT EXISTS (SELECT 1 FROM public.rental_line_items x WHERE x.reverses_line_item_id=l.id);
@@ -130,7 +123,16 @@ BEGIN
     '    RAISE EXCEPTION ''R4_SIM_ROLLBACK'' USING ERRCODE=''P0001'';',
     '    SELECT app.rental_tax_document_facts(r.id) INTO v_new_tax;
 ' ||
-    '    SELECT coalesce(sum(l.amount_minor),0)::bigint INTO v_new_base FROM public.rental_line_items l
+    '    IF r.total_minor IS DISTINCT FROM v_old_total
+' ||
+    '       AND EXISTS (SELECT 1 FROM public.rental_invoices i WHERE i.rental_id=r.id AND i.kind=''invoice'' AND i.status=''issued'')
+' ||
+    '       AND coalesce((v_new_tax->>''allocation_available'')::boolean,false)=false THEN
+' ||
+    '      RAISE EXCEPTION ''This issued invoice lacks supported tax attribution for the amended charges. Complete an authorized invoice correction before changing the financial terms.'' USING ERRCODE=''23514'';
+' ||
+    '    END IF;
+' ||    '    SELECT coalesce(sum(l.amount_minor),0)::bigint INTO v_new_base FROM public.rental_line_items l
 ' ||
     '     WHERE l.rental_id=r.id AND l.kind=''base_rental'' AND NOT EXISTS (SELECT 1 FROM public.rental_line_items x WHERE x.reverses_line_item_id=l.id);
 ' ||
