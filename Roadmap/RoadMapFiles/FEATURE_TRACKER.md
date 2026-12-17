@@ -1,5 +1,16 @@
 # Feature tracker
 
+## 2026-12-17 — MP026-DR-D R4.1 final operational status
+
+| Work package | Current status | Evidence / next boundary |
+|---|---|---|
+| DR-D R4.1 staging release | **STAGING DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING** | Exact source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; 208 migrations through `20261223100000`, zero pending/divergent/remote-only. Data API restored and read-only verified; Storage RLS and original 30-policy inventory intact; release barriers absent. |
+| Early-handover quote-table security | **REVIEWED — NO UNAUTHORIZED PATH FOUND** | Private `app` table is not PostgREST-exposed (`Accept-Profile: app` returns `PGRST106`), grants no direct table rights to API roles, and is accessed only through actor/tenant/staff/billing-checked security-definer functions. Rental and actor FKs cascade during purge/deletion. RLS-off matches private-schema pattern. |
+| Operational qualifications | **RECORDED** | Backup/recovery and Stripe delivery status are owner-attested; ledger has 6 applied + 2 ignored, no pending/processing/failures. Function invocation logs and Hostinger deployment records unavailable. Entry/style and five relevant chunks return HTTP 200; scoped asset comparison only. |
+| Integrated owner UAT and rendered PDFs | **PENDING — REQUIRED BEFORE FORMAL CLOSURE** | Authenticate to staging and verify changed financial, early-handover, Optional Products and document flows. No DR-D closure implied. |
+
+This final operational status supersedes the earlier local-only/promotion-required R4.1 row below. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
 ## 2026-12-17 — MP026-DR-D R4.1 final local certification
 
 | Work package | Current status | Evidence / next boundary |

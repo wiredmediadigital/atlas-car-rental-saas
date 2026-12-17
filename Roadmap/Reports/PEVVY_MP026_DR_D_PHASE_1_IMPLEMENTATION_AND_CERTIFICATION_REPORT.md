@@ -1,5 +1,37 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## 2026-12-17 — R4.1 final post-restoration verification
+
+**Current disposition: DR-D R4.1 — STAGING DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING.** This supersedes the R4.1 local-only / promotion-required disposition below. It does not constitute formal DR-D closure. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+### Release identity and live parity
+
+- Approved staging project: `yeklucfthspvejlkffln`. Certified source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e` is the authenticated `origin/staging` SHA. Documentation was updated separately; the application source and certified build were not changed.
+- Live migration inventory: **208 applied**, latest `20261223100000`, **0 pending, 0 divergent, 0 remote-only**. `supabase migration list --linked` reports 208 matching local/remote entries. The three R4.1 migration file checksums still match the certified release inventory: `20261221100000` `3A77B7B19DF2FA87B74CC692BFED755E1C5744D7B40D7883E97CBDDAA650DD11`; `20261222100000` `A2C5999BFBB880132D90854BD20D9A53DB49576B306F4FB265ED9C904E4477BF`; `20261223100000` `788FA361B3D681561A54445991BE8246A6B5B049817F1A3A13C8FC1FF3839115`.
+- The owner attests that the latest completed physical backup and separately named staging restoration option remain available. This is an owner recovery attestation, not an independently performed restore test. The accepted recovery limitations remain: PITR disabled, storage objects excluded from database backups, and no production recovery target.
+
+### Post-restoration operational checks
+
+- The owner confirms Data API ON and saved; signup and anonymous sign-in remain OFF. A request to the approved REST table endpoint returned HTTP 401 / `42501` for the anonymous role; this is the expected privilege denial. The former disabled-API `PGRST002` is absent. This establishes API availability and anonymous denial, not authenticated application acceptance.
+- The public Auth settings endpoint independently reports `disable_signup=true` and `external.anonymous_users=false`.
+- Read-only Storage bucket listing returned HTTP 200. `storage.objects` RLS is enabled; the inventory remains **30 policies**, matching the accepted original count. All three release barriers are absent: `mp026_r4_1_staging_freeze_insert_20261217`, `mp026_r4_1_staging_freeze_update_20261217`, and `mp026_r4_1_staging_freeze_delete_20261217`. No object or bucket was created or changed.
+- The read-only webhook ledger aggregate reports 8 rows: 6 `applied`, 2 `ignored_unknown_customer`, 0 unprocessed, 0 failure-marked, and no processing/pending state. Its latest recorded event is December 8, 2026. This does not observe Stripe deliveries that failed before reaching the database. The owner attests test mode had no pending/retrying deliveries and no active payment test; Stripe dashboard delivery queues and Edge Function invocation logs were unavailable.
+- The staging site remains reachable: root and `robots.txt` returned HTTP 200; HTML includes `noindex`, `nofollow`, and `noarchive`, and robots disallows crawling. The served entry (`index-CUUB-Tdq.js`) and stylesheet (`index-C2-cBl2Q.css`) returned HTTP 200 with JavaScript/CSS content types. The served entry references `CalendarPage-CUX40Csm.js`, `CustomerDetailPage-BNRporOM.js`, `optional-products-I-j8c8kL.js`, `OptionalProductIcon-CYnpUP-7.js`, and `RentalDetailPage-DaoRryYS.js`; each returned HTTP 200 with a JavaScript content type. The approved R4.1 environment and Optional Products chunk were byte-matched to the certified local artifact in the earlier scoped comparison. Other current feature chunks were availability-checked, not byte-compared. Hostinger deployment records remain inaccessible; whole-site byte equivalence is not claimed.
+
+### Private early-handover quote table security review
+
+The live `app.rental_early_handover_quotes` table has RLS disabled and no RLS policies. This is consistent with the existing private-schema quote-table pattern and is adequately protected by independently verified boundaries: an explicit read-only REST request with `Accept-Profile: app` returned HTTP 406 / `PGRST106` (“Invalid schema: app”), confirming `app` is not exposed by the live Data API; the default-profile relation request returned HTTP 404 / `PGRST205`. The table is owned by `postgres` and its ACL grants table rights only to that owner. Effective SELECT/INSERT/UPDATE/DELETE privileges are false for `anon`, `authenticated`, `service_role`, and `PUBLIC`. No schema-specific default ACL entries exist for `app`, and the migration explicitly revokes direct table rights from those API roles. No direct unauthorized table access path was found; no security migration or release change was made.
+
+Only `public.rental_early_handover_preview` and `public.rental_early_handover_confirm` reference the quote table. Both are `SECURITY DEFINER`, use explicit `search_path=public, app, pg_temp`, are executable by `authenticated` and `service_role` but not `anon`, and check actor identity, active organization membership, staff role, billing permission, and rental/organization binding. Confirmation locks and consumes the quote once, checks expiry and the current financial fingerprint, and then commits from the stored quote. The membership helper also requires the active authenticated organization member and second-factor condition. Tenant and actor boundaries were verified from the deployed definitions and grants; no request or financial mutation was used as a probe.
+
+Account closure does not list this ephemeral quote table explicitly in `app.organization_purge_tables()`. Its organization-scoped rental foreign key uses `ON DELETE CASCADE`, and `rentals` is in the explicit purge list, so quote rows cascade when the rental is purged. A second cascading foreign key removes rows when their actor is deleted from `auth.users`. This protects tenant account closure and user deletion without retaining quote records. No new purge entry was required.
+
+### Remaining owner acceptance
+
+Integrated authenticated owner UAT remains pending, including standalone customer credit settlement and concession-preserving invoice replacement, early-handover keep/reprice paths, extension, historical Reserved-rental Optional Products, locked product feedback, and fresh database-backed invoice/credit-note/agreement PDFs with visual inspection. Authenticated application access was not verified in this post-restoration check. Invocation-log and Hostinger deployment-record limitations remain as described above. No payment/webhook event was generated or replayed, no hosted synthetic financial record was created, and no migration, build or deployment was repeated.
+
+**Documentation-only update:** source remains `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; the final documentation commit is recorded in Git after this update.
+
 ## 2026-12-17 — R4.1 final local implementation and certification
 
 **Current disposition: DR-D R4.1 — LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — TARGETED OWNER UAT PENDING.** This supersedes the interim R4.1 blocked labels below. It does not supersede the deployed R4 staging state or authorize migration application, push, deployment, shared staging mutations, or production access. Marketing remains ON HOLD; WP8 remains GATED; DR-A remains deferred.
