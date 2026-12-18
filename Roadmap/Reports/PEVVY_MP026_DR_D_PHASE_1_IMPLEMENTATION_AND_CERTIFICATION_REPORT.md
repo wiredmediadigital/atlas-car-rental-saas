@@ -1,5 +1,57 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## 2026-12-17 — R4.2 frontend-only staging promotion
+
+**Current disposition: DR-D R4.2 — FRONTEND-ONLY STAGING PROMOTED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING.** This supersedes the R4.2 locally-certified disposition below. DR-D is **not** closed. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+### Release identity
+
+| | |
+|---|---|
+| Previous staging SHA | `61258b3349fbeff4c4f87fcf85f9b7bffe83695e` (fresh authenticated `git ls-remote`, not a cached reference) |
+| New staging SHA | `eb94c5cc11861917b5526a54d65691f967224241` |
+| Push | `61258b3..eb94c5c` — non-force fast-forward to `refs/heads/staging` on `wiredmediadigital/atlas-car-rental-saas` |
+| Certified application commit | `f90c924a44c9e2a80613dc86d1cd5797494fa3d6` |
+| Application tree identity | `git diff f90c924 eb94c5c -- src/ supabase/ public/ index.html vite.config.ts package.json package-lock.json` returns **0 files**. The promoted commit adds only four roadmap documents and `scripts/test-baseline.json`, none of which enters the bundle. |
+| Certified local artifact | 216 files, SHA-256 `0ec677c0a7de8863def295bb9f7c44c3367f04e1a2661d3f82990c93205c757e`, re-verified from disk before the push |
+
+### Frontend-only classification, established by diff
+
+Against the deployed baseline: **0** changed files in `supabase/migrations`, `supabase/functions`, `supabase/config.toml`, `.github`, `scripts/build-staging.mjs`, `scripts/staging-build-guard.mjs`, `.env.example`, `package.json`, `package-lock.json`, `vite.config.ts` and `index.html`. Outside `supabase/tests/`, **zero** files under `supabase/` changed at all, which is what makes it impossible for this release to have altered a migration, grant, RLS policy, RPC definition, Storage policy or Edge Function. Only two files enter the bundle: `src/lib/supabase/errors.ts` and `src/features/rentals/components/HandoverDialog.tsx`.
+
+The migration-first Data API isolation and temporary Storage barrier procedure was therefore **not** repeated. Its purpose is to prevent a window in which a new schema meets an old bundle; with no schema change that window cannot exist, and repeating it would have caused a deliberate outage to guard against a hazard this release cannot create. Data API stayed enabled, signups stayed disabled, anonymous sign-in stayed disabled, no Storage barrier was created, no migration was applied, no grant, RLS policy or RPC was changed, no Stripe activity was suspended or replayed, and no Edge Function was touched.
+
+### Fresh preflight
+
+Worktree clean. Fresh authenticated remote staging SHA retrieved by `git ls-remote` and matching the expected deployed source. Candidate confirmed a fast-forward descendant. Complete diff inspected, 20 files. Linked project exclusively `yeklucfthspvejlkffln`, matching `.env.local`. **Fresh live migration parity: 208 applied, 0 pending, 0 divergent, 0 remote-only, latest `20261223100000`** — parsed from `supabase migration list --linked`, not inferred. No competing promotion: `origin/staging` stable across two authenticated reads, the local `staging` branch 0 ahead and 186 behind and an ancestor of the remote, and the Marketing worktree untouched at `7b7527400fa2ffb461432361181062e29aff4544`. Artifact re-verified from disk at 216 files and the recorded SHA-256 with no guard errors.
+
+### Hosted verification
+
+Hostinger builds from the branch rather than serving the uploaded artifact, so **the hosted bundle is a Hostinger rebuild of the same source, not the certified artifact file-for-file. Whole-site byte equivalence is not claimed.** What was established:
+
+| Check | Result |
+|---|---|
+| Served entry and CSS | `index-CaINhD72.js`, `index-C2-cBl2Q.css` — hashes differ from the local artifact's `index-CS8Y_q1L.js` and `index-WmVr5V8x.css`, consistent with an independent rebuild |
+| **Scoped byte match, error mapping** | `assets/errors-DAT7Fx7Z.js` SHA-256 `4c76ef385cfab08e74e9826b62dbab49c4fb3675db990df4b34204578a0f29c7` — **identical** to the certified artifact. This is the chunk carrying the R4.2 error-mapping work. |
+| **Scoped byte match, environment** | `assets/env-B5obPimh.js` SHA-256 `65c22cbdafced51e0abbfa96494df0f8ef0ff3ca7572bc0d712d4777a5378b5a` — **identical** to the certified artifact, so the compiled environment configuration is exactly what was certified |
+| R4.2 error strings live | `is already driving rental`, `still has rental`, `maintenance booking overlaps`, `accepted schedule and pricing preview` — all present in the served chunk |
+| R4.2 handover strings live | `records a vehicle that has already gone out`, `This amendment was refused`, `which cannot be in the future` — all present in served `RentalDetailPage-DNYct5Zi.js`; its hash differs from the local `RentalDetailPage-C1iky4zC.js`, so content is verified by marker rather than by byte |
+| Asset availability | entry, CSS, errors chunk and rental-detail chunk all HTTP 200 with correct content types |
+| Project reference | staging reference present in the served environment chunk; **zero** occurrences of the production project in the served entry or environment chunk |
+| Indexing | `<meta name="robots" content="noindex, nofollow, noarchive">` present on the served HTML |
+| Data API | anonymous REST on an approved table returns HTTP 401 and `42501`; `Accept-Profile: app` returns HTTP 406 and `PGRST106`, so the private schema remains unexposed |
+| Auth restrictions | `/auth/v1/settings` reports `disable_signup: true` and `external.anonymous_users: false` |
+| Storage | bucket listing reachable, HTTP 200; zero buckets disclosed to the unauthenticated role |
+| Migration parity after deploy | **unchanged** at 208 / 0 / 0 / 0 |
+
+**The `sb_secret_` string in the served environment chunk is not a leaked key.** It is the source literal of the guard that detects one: `isPrivilegedKey()` at `src/lib/config/env.ts:85` tests `key.startsWith('sb_secret_')` and the application refuses a privileged key in a browser variable. The chunk containing it byte-matches the certified artifact exactly, and the guarded build independently rejects any `VITE_` value containing `sb_secret_`, a `service_role` JWT or a production project reference.
+
+**robots.txt, stated accurately.** The hosted file is `User-agent: Googlebot` then `Disallow: /`, followed by `User-agent: *` then `Allow: /`, and it did **not** change across this deployment, so it is maintained outside the build rather than taken from the artifact, whose own `robots.txt` is `User-agent: *` then `Allow: /`. Crawling is therefore **not** disabled in general — only Googlebot is disallowed. Protection against indexing for every crawler comes from the `noindex, nofollow, noarchive` meta directive, which is present and which the build guard verifies. The 2026-12-17 R4.1 entry below, describing robots as disallowing crawling, is accurate only for Googlebot; it is left as the historical record and corrected here.
+
+### Not re-verified in this release
+
+Hostinger deployment records remain inaccessible; the owner reports the deployment pipeline green. The `storage.objects` RLS policy inventory and the webhook ledger aggregate require a database credential this session does not hold and did not request, so they were **not** re-read. They are unchanged by construction: this release altered no file under `supabase/` outside `supabase/tests/`. No authenticated preview or confirmation RPC was invoked as a deployment probe, because preview persists a quote row. No hosted rental or financial record was created or altered.
+
 ## 2026-12-17 — R4.2 consolidated remediation (local)
 
 **Current disposition: DR-D R4.2 — CONSOLIDATED REMEDIATION FULLY LOCALLY CERTIFIED — FRONTEND-ONLY STAGING PROMOTION AUTHORIZATION PENDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** This supersedes the R4.1 dispositions below only in respect of R4.1-01 and R4.1-12 and the two newly recorded deficiencies. It does not close DR-D, does not supersede the deployed R4.1 staging record, and authorizes nothing. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred; advisory handover readiness deferred.
@@ -56,7 +108,7 @@ All changes are frontend, test and documentation. **No migration, no backend beh
 
 | File | Coverage |
 |---|---|
-| `src/lib/supabase/errors.test.ts` | 20 cases. The verbatim captured 23P01 response: driver, reference, vehicle and both period bounds reach the message; the generic 23P01 and 23514 sentences do not; the conflict is also carried as structured detail. The custody variant. Fact-length bounding. An unrecognised exclusion-constraint violation still falls back safely without leaking the constraint name. Thirteen DR-D refusals mapped to the correct kind and sentence, by actual SQLSTATE and actual server message. Field attribution. An unexpected `XX000` left on the safe generic fallback with no internal text. |
+| `src/lib/supabase/errors.test.ts` | 21 cases. The verbatim captured 23P01 response: driver, reference, vehicle and both period bounds reach the message; the generic 23P01 and 23514 sentences do not; the conflict is also carried as structured detail. The custody variant. Fact-length bounding. An unrecognised exclusion-constraint violation still falls back safely without leaking the constraint name. Thirteen DR-D refusals mapped to the correct kind and sentence, by actual SQLSTATE and actual server message. Field attribution. An unexpected `XX000` left on the safe generic fallback with no internal text. |
 | `src/features/rentals/components/HandoverDialog.test.tsx` | 9 cases. The driver conflict reaching the screen intact. Confirmation disabled and no financial panel shown while refused, with a stale quote still cached. An accepted quote withdrawn when the next preview is refused. A corrected input producing a fresh acceptable preview with the odometer preserved. Agreement issuance passed through. Current time accepted. A future-dated amendment refused on the field with `enabled: false` — the RPC is never requested. Agency-zone conversion (Asia/Tokyo wall time to the correct UTC instant). The refusal lifting as the clock advances past the chosen time. |
 | `supabase/tests/driver-availability.test.ts` | 4 cases on a disposable PostgreSQL instance. A rental does not conflict with its own driver when its dates move. The amendment is refused when the revised period double-books the driver. The refused preview leaves status, both timestamps, subtotal, tax, total and billable days untouched and writes no quote row. A driver free for the revised period still gets a quote, with the rental unmutated by the simulation. |
 
@@ -113,7 +165,20 @@ Certification was re-executed sequentially, one stage at a time, on a machine wi
 
 **Correction to an earlier record.** The 2026-12-17 R4.1 post-restoration entry below states that "robots disallows crawling". The certified artifact's `robots.txt` is `User-agent: *` / `Allow: /` — by design, because a `Disallow` would stop a crawler reading the `noindex` directive and could leave the URL indexed anyway. Indexing protection comes from the meta directive, which the build guard verifies. The earlier sentence is inaccurate as a description of the artifact; it is left in place as the historical record rather than rewritten, and this is the correct current fact.
 
-**Residual automated-coverage gap, reported rather than closed.** The early-handover quote's actor binding, fifteen-minute expiry, single-use consumption and concurrent confirmation are verified in the deployed function source — `rental_early_handover_confirm` locks the row `FOR UPDATE`, checks `actor_id`, `consumed_at`, `created_at < clock_timestamp() - interval '15 minutes'`, membership, role, billing and the financial fingerprint before consuming it — but no automated test exercises those four branches directly. The extension quote's fingerprint rejection is tested; the early-handover equivalent is not. Closing this would mean new coverage rather than a regression correction, and would require a further full canonical run, so it is recorded here for a separate decision.
+**Correction — the quote security controls ARE covered; the R4.2 statement claiming a gap was wrong.** An earlier R4.2 draft recorded actor binding, expiry, single-use consumption, fingerprint rejection and concurrent confirmation as source-verified only. That was an error of search, not of fact: the coverage lives in `concurrency/`, which was not searched. The earlier R4 and R4.1 records were right. Exact references, all executed in this certification's 7/7-file, 52/52-test native PostgreSQL run:
+
+| Control | Test | Assertion |
+|---|---|---|
+| Quote actor binding | `concurrency/mp026-invoice-lifecycle.concurrency.test.ts:1087` — *binds early-handover quotes to the actor, expiration, and current rental facts on PostgreSQL* | A second authenticated `auth.users` row confirming another actor's quote rejects with `/expired or access denied/i`. |
+| Quote expiry | same test | `created_at` forced to `clock_timestamp() - interval '16 minutes'`, then confirmation rejects with `/expired or access denied/i`. |
+| Fingerprint rejection, direct early-handover | same test | A charge added after preview makes confirmation reject with `/changed after preview/i`; the rental is then asserted still `reserved`, `starts_at` unchanged and `picked_up_at` null. This is direct early-handover coverage, distinct from the extension quote (`supabase/tests/rental-invoicing.test.ts:763`) and from invoice replacement (`:508`, `:751`). |
+| Single-use consumption and concurrent confirmation | `concurrency/mp026-invoice-lifecycle.concurrency.test.ts:1457` — *commits a concurrent early-handover quote once and keeps the schedule atomic* | Two concurrent sessions confirm the same quote under `Promise.allSettled`; exactly one fulfils and exactly one rejects, and the committed rental shows `starts_at` moved to the handover instant, `ends_at` unchanged, `picked_up_at` set and status no longer `reserved`. |
+| No quote persisted on a refused rate | `concurrency/mp026-invoice-lifecycle.concurrency.test.ts:953` | Four invalid rate/keep combinations reject, then `quote_count` from `app.rental_early_handover_quotes` is asserted `0` with the rental still `reserved` and `total_minor` `0`. |
+| Unquoted direct check-out refused | `concurrency/…:840`, and `supabase/tests/rental-invoicing.test.ts:721` | Direct `rental_check_out` before the scheduled start rejects with `/explicit schedule and pricing amendment/i`; the quoted path then commits schedule and check-out atomically. |
+
+**No material security or financial-atomicity coverage gap exists.** The R4.2 statement to the contrary is superseded.
+
+**The one-minute client tolerance, documented precisely.** The client refuses an early-handover instant later than `now + 60 s`; the server refuses anything later than its own `clock_timestamp()`. The gap is deliberate: the input carries minutes, never seconds, so the current minute is the latest value the desk can express and is itself up to 59 seconds in the past, and browser and database clocks disagree by small amounts. Its exact limitation: an instant inside that window reaches the server and may be refused there. That refusal is now mapped with field `at` to *"This handover cannot be amended. The rental has to still be reserved, and the handover time has to be before the scheduled collection and not in the future."*; it is raised **before** the simulation sub-block and before the quote `INSERT`, so no quote row is persisted; and `previewRefused` keeps confirmation disabled. It fails closed in the other direction too — a browser clock running slow refuses a time the server would accept, which costs a retry and permits nothing. No server validation is bypassed or weakened; the client check is strictly additional. Agency-zone conversion is covered by the Asia/Tokyo regression, minute-precision usability by the current-time regression, and the passage of time by the advancing-clock regression.
 
 ### Remaining limitations
 

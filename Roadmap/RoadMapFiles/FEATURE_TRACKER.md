@@ -1,5 +1,19 @@
 # Feature tracker
 
+## 2026-12-17 — MP026-DR-D R4.2 frontend-only staging promotion
+
+| Item | Status | Notes |
+|---|---|---|
+| DR-D R4.2 staging release | **STAGING PROMOTED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING** | `61258b3349…` → `eb94c5cc11861917b5526a54d65691f967224241`, non-force fast-forward. Application tree byte-identical to certified commit `f90c924a44c9e2a80613dc86d1cd5797494fa3d6`. |
+| Frontend-only classification | **ESTABLISHED BY DIFF** | Zero changes under `supabase/` outside tests; zero in CI, build scripts, dependencies, vite config or `index.html`. Two files reach the browser. Migration-first isolation procedure correctly not repeated. |
+| Live migration parity | **208 / 0 / 0 / 0** | Verified fresh before and after the push from `supabase migration list --linked`; latest `20261223100000`. |
+| Hosted bundle identity | **SCOPED MATCH — WHOLE-SITE EQUIVALENCE NOT CLAIMED** | Hostinger rebuilds from branch. `errors-DAT7Fx7Z.js` and `env-B5obPimh.js` byte-match the certified artifact; entry, CSS and rental-detail chunks differ in hash with R4.2 content verified by marker. |
+| Early-handover quote security coverage | **COVERED — EARLIER R4.2 GAP CLAIM WITHDRAWN** | Actor binding, expiry and direct fingerprint rejection at `concurrency/mp026-invoice-lifecycle.concurrency.test.ts:1087`; single-use and concurrent confirmation at `:1457`; no quote persisted on a refused rate at `:953`. All executed in the 7/7-file, 52/52-test run. |
+| Future-timestamp tolerance | **DELIBERATE, DOCUMENTED** | Client refuses beyond `now + 60 s`; the window exists for minute precision and clock skew. Inside it the server refuses, the refusal is actionable and field-attributed, no quote row is persisted, and confirmation stays disabled. No server validation bypassed. |
+| Regression inventory | **21 / 9 / 4 = 34** | `errors.test.ts` 21 (the earlier "20" is corrected), `HandoverDialog.test.tsx` 9, `driver-availability.test.ts` 4. Canonical 276 files, 5,650 tests. |
+| R4.1-03, R4.1-15, fresh PDFs | **VISUAL ACCEPTANCE PENDING** | Not claimed resolved. Requires owner inspection on staging. |
+| Storage policy inventory, webhook ledger | **NOT RE-READ THIS RELEASE** | Needs a database credential this session does not hold. Unchanged by construction: no file under `supabase/` outside tests changed. |
+
 ## 2026-12-17 — MP026-DR-D R4.2 consolidated remediation (local)
 
 | Item | Status | Notes |
