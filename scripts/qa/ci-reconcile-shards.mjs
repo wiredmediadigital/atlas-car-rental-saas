@@ -37,7 +37,7 @@
  *
  *   node scripts/qa/ci-reconcile-shards.mjs --dir=<artifacts> --of=<n> [--commit=<sha>]
  */
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -372,10 +372,18 @@ function report({ directory, failures, shards, expectedTotal, commit, summary, e
     failures,
     generatedAt: new Date().toISOString(),
   }
-  writeFileSync(
-    resolve(process.cwd(), 'reconciliation.json'),
-    `${JSON.stringify(record, null, 2)}\n`,
-  )
+  // Beside merged.json, in the directory the shard reports were collected into,
+  // because that is the pair the workflow uploads and the pair a reader needs
+  // together: the verdict, and the evidence it was drawn from. Writing it to the
+  // working directory instead put it somewhere the upload step does not look, so
+  // `if-no-files-found: warn` quietly discarded the only durable record of what
+  // this gate decided -- on a green run and, worse, on a red one.
+  //
+  // Created when it is absent, which is the case where the shard artifacts never
+  // downloaded: that run must still leave a record saying so, and must fail on
+  // the missing shards rather than on an ENOENT writing the report about them.
+  mkdirSync(directory, { recursive: true })
+  writeFileSync(resolve(directory, 'reconciliation.json'), `${JSON.stringify(record, null, 2)}\n`)
 
   emitOutputs({
     reconciled: passed ? 'true' : 'false',
