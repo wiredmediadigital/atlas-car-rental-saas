@@ -85,9 +85,7 @@ export function InvoiceCardList({
                 ? formatDate(new Date(row.issued_at), { locale, timeZone })
                 : 'Not yet issued'}
             </span>
-            <span>
-              Paid {formatMoney(row.settled_minor, row.currency, { locale })}
-            </span>
+            <span>Paid {formatMoney(row.settled_minor, row.currency, { locale })}</span>
             <span className="inline-flex items-center gap-1">
               Outstanding
               <OutstandingAmount row={row} locale={locale} />
