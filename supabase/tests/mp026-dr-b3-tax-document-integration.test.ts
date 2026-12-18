@@ -350,9 +350,19 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
     expect(after).toEqual(before)
   })
 
-  it('refuses a historical replacement atomically when tax attribution is absent', async () => {
+  /*
+   * DR-D R4.3. The refusal moved forward, from confirmation to preview.
+   *
+   * It used to arrive only when the replacement was confirmed, so the desk was
+   * shown a complete financial preview and an enabled Credit and re-issue
+   * action for an invoice that could never be replaced -- and a quote row was
+   * written for it. The safeguard always held; it simply answered too late.
+   * The preview now reaches the same authoritative planner the confirmation
+   * path reaches, which is why the refusal reads identically.
+   */
+  it('refuses a historical replacement at preview when tax attribution is absent', async () => {
     const rentalId = await createRental([vatId])
-    await issueHistoricalFixture(rentalId, null)
+    const invoiceId = await issueHistoricalFixture(rentalId, null)
     const before = await db.sql<{ docs: number; credits: number; payments: number }>(
       `select (select count(*)::int from public.rental_invoices where rental_id=$1) docs,
               (select count(*)::int from public.rental_invoices where rental_id=$1 and kind='credit_note') credits,
@@ -360,20 +370,19 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       [rentalId],
     )
 
-    const [quote] = await db.asUser(ownerId, (session) =>
-      session.sql<{ preview: { quote_id: string } }>(
-        `select public.rental_invoice_reissue_preview($1) preview`,
-        [rentalId],
-      ),
-    )
     await expect(
       db.asUser(ownerId, (session) =>
-        session.sql(
-          `select id from public.rental_invoice_reissue_confirm($1,'Unsupported historical replacement',gen_random_uuid(),$2)`,
-          [rentalId, quote!.preview.quote_id],
-        ),
+        session.sql(`select public.rental_invoice_reissue_preview($1) preview`, [rentalId]),
       ),
     ).rejects.toThrow(/original frozen tax components/i)
+
+    // A refused preview is not a preview: nothing is left for a later
+    // confirmation to pick up.
+    const [quotes] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from app.rental_invoice_reissue_quotes where rental_id = $1`,
+      [rentalId],
+    )
+    expect(quotes!.count).toBe(0)
 
     const after = await db.sql<{ docs: number; credits: number; payments: number }>(
       `select (select count(*)::int from public.rental_invoices where rental_id=$1) docs,
@@ -382,6 +391,21 @@ describe('MP-026 DR-B3 authoritative tax document integration', () => {
       [rentalId],
     )
     expect(after).toEqual(before)
+
+    // Defence in depth: the authoritative planner still refuses on its own.
+    // This adds a gate, it does not move one.
+    const [invoice] = await db.sql<{ total_minor: number }>(
+      `select total_minor from public.rental_invoices where id = $1`,
+      [invoiceId],
+    )
+    await expect(
+      db.asUser(ownerId, (session) =>
+        session.sql(`select app.invoice_credit_plan($1, null, $2)`, [
+          invoiceId,
+          invoice!.total_minor,
+        ]),
+      ),
+    ).rejects.toThrow(/tax attribution/i)
   })
 
   it('permits a complete historical correction when the frozen legacy component is sufficient', async () => {

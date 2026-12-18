@@ -1918,3 +1918,284 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     )
   }, 120_000)
 })
+
+/*
+ * DR-D R4.3. Optional Product commitment follows actual handover.
+ *
+ * The owner's commercial policy, stated plainly: while the vehicle has not
+ * gone out, every eligible product comes back off again -- protection
+ * included, on every pricing basis. The rule that replaced this one keyed off
+ * the scheduled collection timestamp, so on a rental whose collection slot had
+ * come and gone while the car sat on the forecourt, a product was committed
+ * the moment it was sold. R4.1 let staff add products to such a rental and
+ * left them unable to take any of them off again.
+ *
+ * These exercise the real shape of that failure: a Reserved rental whose
+ * scheduled start is behind us and whose prospective service start is
+ * therefore already past, which is the only configuration in which the old and
+ * new rules disagree. The pairs on a future Reserved rental are kept alongside
+ * so a regression that re-broke the ordinary case could not hide.
+ */
+describe('optional product commitment follows actual handover', () => {
+  /** A rental the desk confirmed, whose collection time then passed uncollected. */
+  async function historicalReserved(): Promise<string> {
+    const rentalId = await createRental()
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [rentalId]),
+    )
+    // Confirmed while the collection date was still ahead; then time passed
+    // and nobody came for the car. That is how RNT-2026-00037 arose.
+    await db.sql(
+      `update public.rentals
+          set starts_at = now() - interval '3 days',
+              ends_at = now() + interval '4 days'
+        where id = $1`,
+      [rentalId],
+    )
+    const [row] = await db.sql<{ status: string }>(
+      `select status from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(row!.status).toBe('reserved')
+    return rentalId
+  }
+
+  async function addProduct(
+    rentalId: string,
+    productId: string,
+    price: number,
+    quantity = 1,
+    taxes: string[] = [],
+  ): Promise<string> {
+    const versions = await versionsFor(taxes)
+    const [row] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.rental_add_optional_product($1,$2,$3,$4,$5::uuid[],$6) as id`,
+        [rentalId, productId, quantity, price, versions, crypto.randomUUID()],
+      ),
+    )
+    return row!.id
+  }
+
+  async function productLine(rentalId: string, productId: string) {
+    const [row] = await db.sql<{
+      id: string
+      amount_minor: number
+      tax_minor: number | null
+    }>(
+      `select l.id, l.amount_minor,
+              (select sum(s.tax_minor)::int from public.rental_line_item_tax_snapshots s
+                where s.rental_line_item_id = l.id) as tax_minor
+         from public.rental_line_items l
+         join public.rental_line_item_optional_products f on f.line_item_id = l.id
+        where f.rental_id = $1 and f.product_id = $2 and not f.is_extension
+          and l.reverses_line_item_id is null`,
+      [rentalId, productId],
+    )
+    return row!
+  }
+
+  async function totals(rentalId: string) {
+    const [row] = await db.sql<{ extras_minor: number; total_minor: number; tax_minor: number }>(
+      `select extras_minor, total_minor, tax_minor from public.rentals where id = $1`,
+      [rentalId],
+    )
+    return row!
+  }
+
+  let perRental: string
+  let perUnit: string
+  let perDay: string
+  let protectionId: string
+
+  beforeAll(async () => {
+    perRental = await createProduct({
+      name: 'R43 Additional Driver',
+      price: 4000,
+      basis: 'per_rental',
+      taxes: [vatId],
+    })
+    perUnit = await createProduct({
+      name: 'R43 Child Seat',
+      price: 1500,
+      basis: 'per_unit',
+      taxes: [vatId],
+    })
+    perDay = await createProduct({
+      name: 'R43 GPS Navigation',
+      price: 1000,
+      basis: 'per_day',
+      taxes: [vatId],
+    })
+    protectionId = await createProduct({
+      name: 'R43 Vehicle Protection',
+      chargeKind: 'insurance',
+      price: 2500,
+      basis: 'per_day',
+      lifecycle: 'full_duration_protection',
+      taxes: [vatId],
+    })
+  })
+
+  const bases = () => [
+    { label: 'Additional Driver, per rental', product: perRental, price: 4000, quantity: 1 },
+    { label: 'Child Seat, per unit', product: perUnit, price: 1500, quantity: 2 },
+    { label: 'GPS Navigation, per day', product: perDay, price: 1000, quantity: 1 },
+    {
+      label: 'Vehicle Protection, full-duration',
+      product: protectionId,
+      price: 2500,
+      quantity: 1,
+    },
+  ]
+
+  it('adds and removes every eligible product on a historical Reserved rental', async () => {
+    for (const basis of bases()) {
+      const rentalId = await historicalReserved()
+      const before = await totals(rentalId)
+
+      const lineId = await addProduct(rentalId, basis.product, basis.price, basis.quantity, [vatId])
+      const line = await productLine(rentalId, basis.product)
+      expect(lineId, `${basis.label} was not posted`).toBeTruthy()
+      expect(line.id).toBeTruthy()
+      expect(line.amount_minor).toBeGreaterThan(0)
+      expect(line.tax_minor).toBeGreaterThan(0)
+
+      const added = await totals(rentalId)
+      expect(added.extras_minor, `${basis.label} did not reach extras`).toBe(
+        before.extras_minor + line.amount_minor,
+      )
+
+      // The correction this package exists for: before the vehicle goes out,
+      // ordinary whole-line reversal is available for every basis.
+      const [reversal] = await db.asUser(ownerId, (session) =>
+        session.sql<{ id: string }>(`select (public.rental_reverse_charge($1, $2)).id as id`, [
+          line.id,
+          `Removed before collection: ${basis.label}`,
+        ]),
+      )
+      const [reversed] = await db.sql<{
+        amount_minor: number
+        reversal_tax_minor: number | null
+        target: string
+      }>(
+        `select r.amount_minor,
+                (select sum(s.tax_minor)::int from public.rental_line_item_tax_snapshots s
+                  where s.rental_line_item_id = r.id) as reversal_tax_minor,
+                r.reverses_line_item_id::text as target
+           from public.rental_line_items r where r.id = $1`,
+        [reversal!.id],
+      )
+      expect(reversed!.target, `${basis.label} reversal lost its target`).toBe(line.id)
+      expect(reversed!.amount_minor).toBe(-line.amount_minor)
+      expect(reversed!.reversal_tax_minor).toBe(-(line.tax_minor ?? 0))
+
+      // The original charge is still on the contract: this is a reversal, not a delete.
+      const [kept] = await db.sql<{ count: number }>(
+        `select count(*)::int as count from public.rental_line_items where id = $1`,
+        [line.id],
+      )
+      expect(kept!.count).toBe(1)
+
+      const after = await totals(rentalId)
+      expect(after.extras_minor, `${basis.label} did not come back off the total`).toBe(
+        before.extras_minor,
+      )
+      expect(after.total_minor).toBe(before.total_minor)
+    }
+  })
+
+  it('still adds and removes every eligible product on a future Reserved rental', async () => {
+    for (const basis of bases()) {
+      const rentalId = await createRental()
+      await db.asUser(ownerId, (session) =>
+        session.sql(`select public.rental_confirm($1)`, [rentalId]),
+      )
+      const before = await totals(rentalId)
+      await addProduct(rentalId, basis.product, basis.price, basis.quantity, [vatId])
+      const line = await productLine(rentalId, basis.product)
+      await db.asUser(ownerId, (session) =>
+        session.sql(`select public.rental_reverse_charge($1, $2)`, [
+          line.id,
+          `Removed before collection: ${basis.label}`,
+        ]),
+      )
+      expect((await totals(rentalId)).extras_minor, basis.label).toBe(before.extras_minor)
+    }
+  })
+
+  it('reports the rental as not commenced while it is reserved with a past start', async () => {
+    const rentalId = await historicalReserved()
+    await addProduct(rentalId, perDay, 1000, 1, [vatId])
+
+    const reserved = await db.asUser(ownerId, (session) =>
+      session.sql<{ rental_is_commenced: boolean }>(
+        `select rental_is_commenced from public.rental_optional_product_timeline($1)`,
+        [rentalId],
+      ),
+    )
+    expect(reserved.every((row) => row.rental_is_commenced === false)).toBe(true)
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [rentalId]),
+    )
+
+    const active = await db.asUser(ownerId, (session) =>
+      session.sql<{ rental_is_commenced: boolean }>(
+        `select rental_is_commenced from public.rental_optional_product_timeline($1)`,
+        [rentalId],
+      ),
+    )
+    expect(active.every((row) => row.rental_is_commenced === true)).toBe(true)
+  })
+
+  it('locks protection and commenced services once the vehicle has gone out', async () => {
+    const rentalId = await historicalReserved()
+    await addProduct(rentalId, protectionId, 2500, 1, [vatId])
+    await addProduct(rentalId, perDay, 1000, 1, [vatId])
+    const protectionLine = await productLine(rentalId, protectionId)
+    const standardLine = await productLine(rentalId, perDay)
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [rentalId]),
+    )
+
+    // Direct database calls, not interface actions: the restriction has to live
+    // in the database or it does not exist.
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(`select public.rental_reverse_charge($1, 'Attempted after handover')`, [
+            protectionLine.id,
+          ]),
+        ),
+      /protection is locked after the vehicle has been handed over/i,
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(`select public.rental_reverse_charge($1, 'Attempted after handover')`, [
+            standardLine.id,
+          ]),
+        ),
+      /committed because its service has begun/i,
+    )
+  })
+
+  it('keeps the authorized correction pathway open after handover', async () => {
+    const rentalId = await historicalReserved()
+    await addProduct(rentalId, perDay, 1000, 1, [vatId])
+    const line = await productLine(rentalId, perDay)
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [rentalId]),
+    )
+
+    const [corrected] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select (public.rental_correct_optional_product_charge($1, $2, $3)).id as id`,
+        [line.id, 'duplicate_post', 'Posted twice by the desk in error.'],
+      ),
+    )
+    expect(corrected!.id).toBeTruthy()
+  })
+})

@@ -261,6 +261,9 @@ describe('nothing in the schema can bypass RLS', () => {
       'change_team_member_role',
       'create_organization',
       'create_team_invitation',
+      // Both read one rental fact for a customer activity panel and check
+      // tenant membership and staff role themselves before returning it.
+      'customer_active_rental_returned_at',
       'customer_last_returned_at',
       'driver_availability',
       'financing_activate_agreement',
