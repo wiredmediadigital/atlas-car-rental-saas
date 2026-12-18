@@ -90,6 +90,26 @@ Because Docker is unavailable, the native certification used the harness's own s
 
 No test was weakened, skipped or removed, no inventory entry was dropped, and the canonical file count is unchanged.
 
+### Release readiness — delta, still not authorized
+
+The migration-first plan recorded in the consolidated remediation section below still stands. What this correction changes:
+
+**Identities.** Source `fb2f32faeb25c7767d9213ad0716fbd429531634` on `integration/master-roadmap`. Migration inventory **210**. The added migration is `20261225100000_mp026_dr_d_r4_3_commitment_survives_completion.sql`, SHA-256 `f19a4e06db1a309a51e392c73aa150e5b03ef08438354123010eef1d4ef4e6fc`. Deployed staging remains `eb94c5cc11861917b5526a54d65691f967224241`, an ancestor of this source. Promotion inventory is therefore the two R4.3 migrations together, `20261224100000` then `20261225100000`, in that order.
+
+**Ordering.** The two must be applied in filename order and in the same release. `20261225100000` patches the definitions `20261224100000` installs, asserting on their text, and refuses rather than half-applying if it does not find them. Applying the first alone leaves the completed-rental hole open; applying the second alone fails loudly and changes nothing.
+
+**Writer quiescence.** Unchanged in kind and smaller in scope: this migration redefines `app.guard_optional_product_reversal` and `rental_optional_product_timeline` only. `CREATE OR REPLACE FUNCTION` takes a brief exclusive lock on each and in-flight calls finish against the old definition, so the window is sub-second. No table is locked, no row is rewritten.
+
+**Compatibility.** The asymmetry runs the usual way and is why the release is migration-first. A new database with the old bundle is safe: the guard refuses a removal the old interface still offers, so staff see a refusal rather than a wrong outcome. An old database with the new bundle is the unsafe direction — the interface would correctly show a completed rental's products as committed while the database still permitted their removal. Migrations first, then the bundle.
+
+**Data API and Storage.** No schema structure, grant, RLS policy or table changes, so the Data API isolation and Storage barrier procedure is not required, for the same reason recorded below: it exists to close a window this release cannot open.
+
+**Backup and recovery.** Confirm a fresh completed backup before applying, as usual. Forward recovery is by function redefinition: both corrected functions are `CREATE OR REPLACE`, so a corrective migration can restore the prior definition without touching data. No historical charge, tax, payment or ledger row is read or written by either migration, so there is nothing to roll back. Frontend rollback is not database rollback; the old bundle against the new database is the safe direction, so a bundle rollback is available if the interface misbehaves.
+
+**Deployment verification.** After applying, expect migration parity at 210 with zero drift, and confirm the two corrected functions by `pg_get_functiondef`, looking for `status in ('active', 'completed')` in the guard and in the timeline flag. Then promote the bundle and verify the served assets, project reference and noindex headers before restoring normal staging access.
+
+**Owner UAT delta.** The ten-item plan recorded below is unchanged and still deliberately skips what RNT-2026-00038 and RNT-2026-00039 already established. One item is added, and it is the only one this correction requires: on a completed rental, confirm that vehicle protection and a product whose service had begun can no longer be removed by the ordinary action, and that the authorized correction pathway still can. Nothing in the early handover, extension, payment, credit or invoice scenarios is materially affected by this change, so none of them is repeated.
+
 ---
 
 ## 2026-12-18 — R4.3 consolidated remediation
