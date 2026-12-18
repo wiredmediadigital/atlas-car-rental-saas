@@ -1,5 +1,144 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-18 — B. Master Multi-Agent Delivery Plan
+
+Planning and read-only dependency analysis only. No feature implementation is commenced by this plan, no branch or worktree is created by it, and no staging or production action is authorized by it. The Marketing worktree was not accessed.
+
+### B.0 What orchestration this environment actually has
+
+Checked rather than assumed, because the authorization asked for exactly that.
+
+| Capability | State | Use in this program |
+|---|---|---|
+| Subagents (`Agent` tool, many specialist types) | **Available.** Two read-only planning agents produced the inventory and CI analysis below. | The unit of parallelism. Each runs in its own context and reports back. |
+| Isolated worktrees for agents | **Available** (`isolation: "worktree"`), alongside 22 existing `git worktree` checkouts. | Branch and worktree ownership per role. |
+| Peer-session messaging | **Available.** Two idle peer sessions exist, both other projects. | Not used; out of scope. |
+| Scripted multi-agent workflows | **Present but gated** behind explicit per-invocation owner opt-in. | Not used without a direct instruction. |
+| Agent teams | **NOT enabled.** No teammate roster exists. | The plan must not assume it. |
+
+So the program is: one orchestrating session, specialist subagents on owned branches, and a human gate at each wave boundary. Nothing here depends on experimental functionality.
+
+### B.1 Verified remaining feature inventory
+
+Reconciled against the authoritative documents, with later dated sections superseding earlier ones, and spot-checked against source. **Four corrections to the starting list are load-bearing:**
+
+- **Customer communications and public booking are not unbuilt.** WP9, WP10 and public booking were built, migrated and deployed to staging on 2026-12-04 (frozen baseline `a39e69d`, ledger 177/177). What is outstanding is **owner acceptance**, not implementation.
+- **"4 of 10 work packages" is stale** and must not be quoted; it predates the December completion program.
+- **WP8 is GATED, not active.** The 2026-12-06 "WP8 activation" text was explicitly revoked on 2026-12-11 and every entry since repeats GATED.
+- **Three workstreams were missing from the list:** DR-C2 jurisdictional document compliance, customer analytics, and the platform/release obligations register.
+
+| # | Workstream | Implementation | Deployment | Owner acceptance | Authorization | Parallel-safe? |
+|---|---|---|---|---|---|---|
+| 1 | **DR-D R4.3 optional products lifecycle** | Implemented; local certification incomplete | Staging behind local (208 vs 210 migrations) | Partial — 3 evidence items open | Promotion NOT authorized | **No — exclusive** |
+| 2 | **DR-A customer rental eligibility** | **Not started** (verified absent from source) | — | — | Deferred; needs scope approval | Partial — only after the migration tip is frozen |
+| 3 | **WP8 financial reporting / profitability** | Substantially exists; new work unstarted | Reporting migrations on staging | Not accepted | **GATED** | Yes, read-model work |
+| 4 | **WP6/7/9/10 acceptance campaign** | Built | Staging | **Not accepted — 4 named gaps** | Production prohibited | Yes (owner testing); no for the WP7 screen remainder |
+| 5 | **Deferred document compliance** (DR-C2, finding G, PDF visual acceptance, signature pagination) | Not started / deferred | — | — | Deferred | G and PDF evidence yes; DR-C2 no |
+| 6 | **Fleet and vehicle enhancements** | Proposed backlog | — | — | Not authorized | **Yes — best first candidate** |
+| 7 | **Rental operational policies** | Proposed backlog; extend-only | — | — | Not authorized | Yes if additive; no near handover |
+| 8 | **Public booking catalogue integration** | Deferred | Existing flow deployed | Live submission never executed | NOT authorized | **No** — convergence of DR-A and DR-D |
+| 9 | **Customer analytics** | Proposed backlog | — | — | Not authorized | Yes, read-only |
+| 10 | **Marketing release candidate** | Separate worktree | Historical baseline predates Core staging | — | **ON HOLD** | Yes on files; **no** on the staging target |
+| 11 | **Production readiness register** | Open obligations carried forward | — | — | Production NO-GO | Yes for audit; no for deploy |
+
+**Spot-checks I ran myself** rather than accepting: `doors` exists at `20260813090300_fleet.sql:34` but has **zero** references under `src/features/fleet/` — so the documented "doors is missing" is wrong; the real gap is the staff UI. DR-A is genuinely absent from `src/` and `supabase/`. Ten Edge Functions exist locally against six reported active on staging, so **four are undeployed**.
+
+**Two gating artefacts are missing from this worktree:** `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` and `PEVVY_PRODUCTION_RELEASE_PACKAGES.md`. They are cited as the gates for the acceptance campaign and must be recovered from whichever checkout holds them before item 4 can be planned in detail.
+
+### B.2 The dependency graph
+
+```
+DR-D R4.3 closure  ──┬──> DR-A eligibility ──┬──> public booking catalogue integration
+  (exclusive)        │     (needs frozen tip)│
+                     ├──> WP8 ungating ──────┴──> customer analytics
+                     └──> WP7 screen remainder
+
+independent of DR-D:
+  fleet & vehicle UI      owner acceptance campaign (WP6/7/9/10)
+  certification infra     finding G + rendered-PDF evidence
+  production obligations  Marketing (separate owner, separate staging slot)
+```
+
+The single hard serialization is the **staging deploy target**: Hostinger builds from the branch, so Core Product and Marketing cannot both own staging at once. That is a scheduling conflict, not a file conflict, and no branching strategy removes it.
+
+### B.3 Execution waves
+
+**Wave 0 — now, already under way.** DR-D R4.3 closure: finish the four certification gates, then owner UAT, then a separately authorized staging promotion. Exclusive on the migration tip. Running beside it, with zero file overlap: certification infrastructure (touches `.github/workflows/` only) and the production obligations audit (read-only).
+
+**Wave 1 — after DR-D staging acceptance.** Fleet and vehicle enhancements (additive columns plus the `doors` UI gap); finding G and the rendered-PDF visual acceptance; the owner acceptance campaign for WP6/7/9/10, once the two missing plan documents are recovered. These need owner scope approval but no longer contend with DR-D.
+
+**Wave 2 — after Wave 1 integrates.** DR-A eligibility, which needs the migration tip free and a settled commercial scope; WP8 metric definitions, which need the accrual-vs-cash deposit question answered first.
+
+**Wave 3.** Public booking catalogue integration, which is the convergence point and must not start before DR-A exists; customer analytics; DR-C2.
+
+Marketing runs on its own owner's clock throughout, and only claims the staging slot when Core Product is not holding it.
+
+### B.4 Roles, branches and worktrees
+
+| Role | Owns | Branch | Concurrency |
+|---|---|---|---|
+| **Lead Orchestrator** | Wave gates, migration tip allocation, the three shared files, integration order | `integration/master-roadmap` | Always on |
+| **Core Rental & Eligibility** | DR-D closure, then DR-A | `feat/dr-a-eligibility` | On demand, Wave 2 |
+| **Fleet & Vehicle** | Vehicle attributes, fleet UI | `feat/fleet-attributes` | Wave 1 |
+| **Rental Operations** | Additive scheduling/turnaround only | `feat/rental-ops` | On demand |
+| **Finance & Reporting** | WP8, customer analytics | `feat/wp8-reporting` | Wave 2 |
+| **Marketing & Public Booking** | Existing Marketing candidate; later catalogue integration | existing Marketing worktrees, **untouched** | Separate owner |
+| **Independent QA & Security** | Adversarial review, tenant-isolation and financial-invariant audit | read-only, no branch | Always on |
+| **Integration & Release Control** | Staging slot scheduling, release checklists, deployment verification | `staging` | Always on |
+
+Each implementing role gets its own `git worktree`, cut from the integration branch at a wave boundary, never from another role's branch.
+
+### B.5 Shared subsystem boundaries — the real conflict surface
+
+Three files collide between *any* two agents regardless of domain, and they need a protocol rather than good intentions:
+
+1. **`scripts/test-baseline.json`** — a hard gate that fails on any unaccounted difference in either direction. Two agents adding tests independently both change it and both fail. **Protocol:** only the Lead Orchestrator edits it, at integration time, after counting the merged suite.
+2. **`src/types/database.ts`** — regenerated on every schema change. **Protocol:** regenerated once per integration, by the orchestrator, never hand-merged.
+3. **The migration filename sequence** — the tip is `20261225100000`, migrations are forward-only and editing an applied one is forbidden. Two agents allocating timestamps independently produce either a collision or a mis-ordered chain. **Protocol:** the orchestrator allocates a reserved timestamp block per role before work starts, and no role invents its own.
+
+Beyond those, the exclusive surfaces are the rental lifecycle guards, `app.recalculate_rental_totals`, the invoice/credit/allocation path, the RLS and tenancy helpers, and the availability and reservation-conflict logic. **No two agents may hold any of these at once**, which is the §9 boundary stated as a file list rather than a principle.
+
+### B.6 Certification infrastructure — recommendation
+
+The recurring memory exhaustion is now a delivery constraint, so this is a program decision rather than a nuisance.
+
+**What exists today, verified:** two GitHub Actions workflows. `verify.yml` runs Prettier, ESLint, `tsc`, a test step and a build — but it triggers on **`main` only**, so `staging` and `integration/master-roadmap`, where every certification branch lives, have **no CI at all**. Its test step is `npx vitest run --maxWorkers=2`, **not** `npm test`, which bypasses `check-test-files-ran.mjs` — the repository's own guard against a green run that silently dropped test files, which is precisely the failure mode a constrained runner causes. Its build step has been broken on this lineage since `npm run build` became the env-guarded staging build on 2026-11-20, six days after the workflow was written, and nobody has seen it fail because of the trigger gap.
+
+**The decisive fact: the repository is PUBLIC.** Hosted `ubuntu-latest` is therefore 4 vCPU / 16 GB with unrestricted Actions minutes, not the 2 vCPU / 7 GB a private repository would get. That converts the canonical suite from a memory problem into a wall-clock problem, and wall-clock is solvable.
+
+**Recommended: option B — local implementation, remote CI certification**, with option A as the fallback while CI is being set up and option D as a complement rather than a substitute.
+
+| Gate | CI feasibility | What it needs |
+|---|---|---|
+| Prettier, ESLint, `tsc` | Works today | Only the trigger widened |
+| Canonical 276 files / 5,676 tests | Feasible **sharded** | A matrix of 4–6 shards in parallel, then a merge job that runs the accounting. `scripts/qa/run-tests-batched.mjs` already does exactly this merge locally; the CI version splits the shards across jobs and keeps the same merge. Raise `timeout-minutes` above 30. |
+| Concurrency suite | **Cleanest win** | A separate job using the harness's existing Docker path with the pinned `postgres:17`. **Zero secrets.** |
+| Guarded staging build | Feasible | Exactly two config values — `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` — and one prohibition: `VITE_SUPABASE_ANON_KEY` must stay unset, since setting it is itself a guard failure. `PEVVY_STAGING_BUILD_INTENT` must **not** be set externally; the build supplies it, and setting it would weaken the guard. |
+
+Nothing in the certification path touches a hosted project: PGlite is in-process, `pg-target.mjs` hard-refuses both Supabase projects and accepts only localhost, and the staging build never connects — it embeds and then verifies. **Full certification in CI needs no database credentials at all**, which is a strong result and the reason this is the right architecture.
+
+One honest caveat on option D: more local RAM would help, but the machine is already carrying a 9.4 GB WSL VM for an unrelated workstream. Buying headroom for a contended machine is weaker than moving certification somewhere uncontended.
+
+### B.7 Independent QA strategy
+
+The acceptance record has a specific hole worth naming: **no independent reviewer has examined this work**, and no part of WP5A/6/7/8/9/10 has been exercised by a person in a browser. An independent QA role should therefore be adversarial and read-only — auditing tenant isolation, financial invariants and lifecycle guards without authority to change them, and reporting to the orchestrator rather than to the implementing role. Automated browser acceptance stays unavailable because the second factor is owner-blocked, so human acceptance remains mandatory and cannot be delegated to an agent.
+
+### B.8 Exact owner authorization required
+
+Nothing below is assumed by this plan.
+
+1. **Approve the Wave 1 scope** — fleet attributes and the `doors` UI gap, finding G, and the rendered-PDF visual acceptance — or amend it.
+2. **Recover or re-point** `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` and `PEVVY_PRODUCTION_RELEASE_PACKAGES.md`, which gate the acceptance campaign and are not in this worktree.
+3. **Authorize the CI remediation** as its own small change: widen `verify.yml` triggers, replace `npx vitest run` with the accounted run, add the concurrency job, and fix the build step. This touches `.github/workflows/` only and collides with nothing.
+4. **Provide the two staging build config values** as repository variables or secrets, confirming `VITE_SUPABASE_ANON_KEY` stays unset.
+5. **Answer the carried WP8 question** — is a deposit applied to a charge recognised as revenue on an accrual basis — before any WP8 metric work starts.
+6. **Decide the DR-A commercial scope**, which has roughly a dozen open questions and cannot be inferred.
+7. **Schedule the staging slot** between Core Product and Marketing, since both cannot hold it at once.
+
+Staging promotion, remote migrations, remote configuration changes, production access and production deployment remain unauthorized, and no feature implementation begins until a wave is approved.
+
+---
+
 ## 2026-12-18 — DR-D R4.3 final certification
 
 **Current disposition: PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED; LOCAL CERTIFICATION INCOMPLETE — CANONICAL INVENTORY, REPOSITORY LINT AND GUARDED STAGING BUILD OUTSTANDING.** This supersedes the consolidated remediation disposition below. No staging mutation, remote migration, push, deployment or production access. Migration inventory 209 to 210.
