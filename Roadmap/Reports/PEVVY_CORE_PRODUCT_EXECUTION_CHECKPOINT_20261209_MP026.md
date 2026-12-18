@@ -1,5 +1,55 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-18 — A. DR-D R4.3 final certification — COMPLETE
+
+**Current disposition: PEVVY DR-D R4.3 — FINAL CONSOLIDATED REMEDIATION FULLY LOCALLY CERTIFIED — STAGING PROMOTION AUTHORIZATION PENDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** This supersedes the incomplete-certification disposition recorded below. Local certification only; no staging mutation, remote migration, Edge Function deployment, push, deployment or production access occurred.
+
+### Final source identity
+
+| | |
+|---|---|
+| Worktree / branch | `E:\pevvy-master-integration`, `integration/master-roadmap`, clean |
+| Certified source | `43d5fcae3986a59fd4e5ca31693f50c07f9b5bad` |
+| Database correction | `5d37affb3000d2b2e2f17ada81fc1e9a03971931` |
+| Frontend correction | `9581006d8c84f1da427be902244936af100eb5f1` |
+| Migration inventory | **210** |
+| R4.3 migrations | `20261224100000` SHA-256 `0dd0efc70842ab886ba93948a6182b58890d4435e098780d6187d37fd92b7237`; `20261225100000` SHA-256 `f19a4e06db1a309a51e392c73aa150e5b03ef08438354123010eef1d4ef4e6fc` |
+| Staging ancestry | `eb94c5cc…` confirmed an ancestor of the certified source |
+
+### Gate outcomes
+
+| Gate | Result |
+|---|---|
+| **Canonical inventory** | **PASS — 276/276 files, 5,676/5,676 tests.** Six sequential batches of 46 files (969 + 886 + 973 + 1,156 + 846 + 846), 37m50s, exit 0. Aggregate reconciliation: *all 276 test files ran, 5676 tests executed, report consistent, baseline accounted for* |
+| **Repository-wide ESLint** | **PASS — 0 errors**, 14 pre-existing warnings, unchanged |
+| **Native PostgreSQL concurrency** | **PASS — 8/8 files, 69/69 tests**, 548s, exit 0, on the corrected source. Includes the 17-test lifecycle walk |
+| **Guarded staging build** | **PASS — 216 files, SHA-256 `d788bd6e33a38c66c33ff6b0c82268f9aaedd1a298d1934af8f7c3c0d4b44503`** |
+| Migration replay | **210 migrations, replayed twice** — PGlite in the canonical suite, natively through `psql` in the concurrency harness |
+| TypeScript | PASS |
+| Changed-file Prettier, `git diff --check` | PASS |
+| Lifecycle walk | PASS — 17/17 across the full lifecycle matrix |
+| Repository-wide `format:check` | **FAILS — pre-existing, see below** |
+
+### Why batching was necessary, and why it is not a weaker standard
+
+Two monolithic canonical runs were killed by memory pressure **with no test failure**, which certifies nothing in either direction. `scripts/run-tests.mjs` treats any `--shard` run as narrowed and deliberately skips the every-file-ran gate, so naive sharding would have produced exactly the reduced standard the authorization forbade. `scripts/qa/run-tests-batched.mjs` runs every shard in a fresh process, keeps each report, merges them, and asks the same four questions of the merged report using `scripts/test-files-ran-lib.mjs` itself rather than a copy. The file set, configuration, assertions and baseline are untouched; only the process count changes, and a failing shard stops the run.
+
+### Certification environment
+
+Docker Desktop's daemon was unavailable throughout — `com.docker.service` stopped, the CLI unresponsive, and the hung `docker exec` processes belonging to an unrelated workstream's live deployment, which was deliberately left untouched. The concurrency gate therefore used the harness's own documented fallback, `PEVVY_PG_TEST_URL`, against a disposable cluster initialized for this purpose on **native PostgreSQL 17.12** — the same major version as the pinned `postgres:17` image — on port 5444, isolated from the machine's own PostgreSQL service on 5432, which was not touched. `scripts/qa/pg-target.mjs` still refused anything but a database on this machine. All 210 migrations replay on that path, and it removed the `docker exec` process churn behind the earlier `0xC0000142`, which did not recur.
+
+### One pre-existing failure, reported rather than absorbed
+
+`npm run format:check` fails on five files: `src/features/invoices/components/InvoiceCardList.tsx`, `src/pages/payments/OutstandingTab.tsx`, `supabase/tests/allocation-void-guard.test.ts`, `supabase/tests/financing.test.ts`, `supabase/tests/mp025-customer-deposit-reporting.test.ts`.
+
+None was touched by this workstream — zero commits since `bcdce1b` — and the same files fail at the pre-work baseline. They were last modified on 2026-12-06 by the WP6A/WP7A/MP-025 commit. **`npm run verify` has therefore been red on its own formatting gate since that date.** It is formatting only, with no behavioural effect, and it is unrelated to DR-D; it is recorded here as a separate obligation rather than fixed under a DR-D authorization.
+
+### What remains
+
+DR-D is **not closed**. Targeted owner UAT and a separately authorized staging promotion remain outstanding, and three R4.2 evidence items are still unconverted: the driver-specific early handover refusal is not owner-observed, pre-handover product removal on a Reserved rental is undemonstrated by the owner, and signature pagination is accepted for one fixture only. The R4.3 correction adds exactly one UAT item: on a completed rental, confirm protection and a commenced product can no longer be removed ordinarily, and that the authorized correction pathway still can.
+
+---
+
 ## 2026-12-18 — B. Master Multi-Agent Delivery Plan
 
 Planning and read-only dependency analysis only. No feature implementation is commenced by this plan, no branch or worktree is created by it, and no staging or production action is authorized by it. The Marketing worktree was not accessed.
