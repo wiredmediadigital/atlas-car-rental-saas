@@ -11,9 +11,11 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
+import { energyLabel } from '@/features/vehicles/energy'
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/datetime/timezone'
 import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
+import type { FuelType } from '@/types/database'
 
 import {
   useCheckInRental,
@@ -60,6 +62,14 @@ export interface HandoverDialogProps {
   distanceUnit: 'km' | 'mi'
   /** The last known reading, so the desk can see what it is starting from. */
   currentOdometer: number | null
+  /**
+   * The vehicle's fuel type, for the percentage field's label only.
+   *
+   * Optional, and absent reads "Fuel" -- the wording every caller had before
+   * this prop existed. Nothing is stored from it and nothing branches on it
+   * but one word.
+   */
+  fuelType?: FuelType | null
   /** For the money the return settles. The agency's, not the browser's. */
   locale: string
   currency: string
@@ -85,6 +95,7 @@ export function HandoverDialog({
   timeZone,
   distanceUnit,
   currentOdometer,
+  fuelType = null,
   locale,
   currency,
   startsAt,
@@ -345,7 +356,15 @@ export function HandoverDialog({
               />
             </Field>
 
-            <Field label="Fuel (%)" {...(errors.fuelPercent ? { error: errors.fuelPercent } : {})}>
+            {/*
+              "Fuel (%)" on an electric car asks the desk to translate what the
+              dashboard in front of them shows. The column, the number and the
+              units are the same either way; only the noun follows the vehicle.
+            */}
+            <Field
+              label={`${energyLabel(fuelType)} (%)`}
+              {...(errors.fuelPercent ? { error: errors.fuelPercent } : {})}
+            >
               <Input
                 value={fuelPercent}
                 inputMode="numeric"
