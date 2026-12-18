@@ -415,22 +415,29 @@ privacy-policy wording they fail to meet.
 applied on staging, and `mfa-reset` is the only route back for a user who loses their
 authenticator. It requires no new secret to deploy.
 
-### Wave 1 branch register (none pushed except the CI branch)
+### Wave 1 branch register
 
-| Branch                               | Worktree                      | Head      | State                                                                                              |
-| ------------------------------------ | ----------------------------- | --------- | -------------------------------------------------------------------------------------------------- |
-| `integration/master-roadmap`         | `E:\pevvy-master-integration` | `fcdf0ea` | Release record; **not pushed** — deployed staging tip stays the verified `2bf0ff7`                 |
-| `feat/ci-certification-architecture` | `E:\pevvy-ci-infrastructure`  | `fe27bff` | **Pushed**; two green remote runs; must not merge to `staging` without release-controller approval |
-| `feat/fleet-doors-and-battery-label` | `E:\pevvy-fleet-doors`        | `d2028a2` | Superseded by the integration candidate; PDF label reverted                                        |
-| `docs/owner-acceptance-campaign`     | `E:\pevvy-acceptance`         | `2a3709c` | 40-item campaign, unpushed                                                                         |
-| `integration/marketing-m1-4a-r1-5`   | Marketing worktree            | `7b75274` | Untouched, preserved                                                                               |
+Head values are as at the end of 2026-12-18. Only the CI branch has been pushed.
+
+| Branch                               | Worktree                      | Head          | State                                                                                                                  |
+| ------------------------------------ | ----------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `integration/master-roadmap`         | `E:\pevvy-master-integration` | see `git log` | Central record and shared-resource owner. **Not pushed** — the deployed staging tip stays the verified `2bf0ff7`       |
+| `integration/fleet-candidate`        | `E:\pevvy-fleet-integration`  | `005e8d1`     | Fleet merged onto the central lineage; **certified locally** at 280 files / 5,719 tests; unpushed, migration unapplied |
+| `feat/fleet-doors-and-battery-label` | `E:\pevvy-fleet-doors`        | `d2028a2`     | Source branch for the candidate; agreement PDF label reverted                                                          |
+| `feat/ci-certification-architecture` | `E:\pevvy-ci-infrastructure`  | `fe27bff`     | **Pushed.** Remote run `50383902605` is **CERTIFIED**. Must not merge to `staging` without release-controller approval |
+| `docs/owner-acceptance-campaign`     | `E:\pevvy-acceptance`         | `0142a37`     | 40-item campaign plus the DR-D A–E owner sequence; unpushed                                                            |
+| `integration/marketing-m1-4a-r1-5`   | Marketing worktree            | `7b75274`     | Untouched and preserved                                                                                                |
+
+The central branch head is deliberately not pinned in this table: it advances with every record
+entry, and a pinned value here goes stale the moment the next one lands.
 
 **Shared-resource change requests awaiting the central owner:**
 
-- `scripts/test-baseline.json` — the fleet branch adds 4 test files and 42 tests
-  (276 → **280** files, 5,676 → **5,718** tests). **Deliberately not applied yet:** updating
-  it before the fleet branch merges would make the canonical suite fail on this branch,
-  because it would expect 280 files that do not exist here.
+- `scripts/test-baseline.json` — **resolved on the fleet candidate**: measured at
+  **280 files, 5,719 tests** (not the 5,718 first reported — the agreement-immutability guard
+  added during the revert accounts for the difference). It remains at 276 / 5,676 on the central
+  branch, correctly: raising it there before the candidate merges would make the canonical suite
+  fail on files that do not exist on that branch.
 - `src/types/database.ts` — the fleet branch adds a single non-optional `doors: number | null`
   to `VehicleFleetRow`. Non-optional on purpose: an optional key is how the type and the view
   disagreed undetected in UAT-001.
