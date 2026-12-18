@@ -2182,6 +2182,72 @@ describe('optional product commitment follows actual handover', () => {
     )
   })
 
+  it('keeps protection and commenced services locked beyond the active phase', async () => {
+    // `status = 'active'` is true for exactly one phase of a rental's life, so
+    // a guard written only against it says nothing about a rental that has
+    // moved on. The expression it replaced covered those states by accident,
+    // because `clock_timestamp() >= starts_at` stays true forever once a
+    // rental has started. This walks past the active phase deliberately.
+    const rentalId = await historicalReserved()
+    await addProduct(rentalId, protectionId, 2500, 1, [vatId])
+    await addProduct(rentalId, perDay, 1000, 1, [vatId])
+    const protectionLine = await productLine(rentalId, protectionId)
+    const standardLine = await productLine(rentalId, perDay)
+
+    const refuses = (lineItemId: string, message: RegExp) =>
+      db.expectRejection(
+        () =>
+          db.asUser(ownerId, (session) =>
+            session.sql(`select public.rental_reverse_charge($1, 'Attempted after the fact')`, [
+              lineItemId,
+            ]),
+          ),
+        message,
+      )
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [rentalId]),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_check_in($1, 150, null, null, now())`, [rentalId]),
+    )
+
+    // Returned, completion pending. The rental is still active, so this is the
+    // easy half; it is here because the interface now distinguishes the two.
+    const [returned] = await db.sql<{ status: string; returned: boolean }>(
+      `select status::text as status, returned_at is not null as returned
+         from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(returned).toEqual({ status: 'active', returned: true })
+    await refuses(protectionLine.id, /protection is locked/i)
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_complete($1)`, [rentalId]),
+    )
+    const [completed] = await db.sql<{ status: string }>(
+      `select status::text as status from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(completed!.status).toBe('completed')
+
+    // The half that actually regressed: both came off again on a completed
+    // rental until `app.guard_optional_product_reversal` learned that handover
+    // is the active and completed states together.
+    await refuses(protectionLine.id, /protection is locked/i)
+    await refuses(standardLine.id, /committed because its service has begun/i)
+
+    // And the flag the interface reads agrees, so it cannot offer a removal
+    // the database would refuse.
+    const timeline = await db.asUser(ownerId, (session) =>
+      session.sql<{ rental_is_commenced: boolean }>(
+        `select rental_is_commenced from public.rental_optional_product_timeline($1)`,
+        [rentalId],
+      ),
+    )
+    expect(timeline.every((row) => row.rental_is_commenced === true)).toBe(true)
+  })
+
   it('keeps the authorized correction pathway open after handover', async () => {
     const rentalId = await historicalReserved()
     await addProduct(rentalId, perDay, 1000, 1, [vatId])

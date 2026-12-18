@@ -352,6 +352,66 @@ describe('customer last returned date', () => {
   })
 })
 
+describe('whether the customer still has a vehicle', () => {
+  async function activeReturnedAt(customer: string): Promise<string | null> {
+    const [row] = await asOwner((session) =>
+      session.sql<{ returned_at: string | null }>(
+        `select public.customer_active_rental_returned_at($1) as returned_at`,
+        [customer],
+      ),
+    )
+    return row?.returned_at ?? null
+  }
+
+  async function newCustomer(first: string, last: string): Promise<string> {
+    const [customer] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, $2, $3) returning id`,
+      [organizationId, first, last],
+    )
+    return customer!.id
+  }
+
+  it('says nothing is back while the only vehicle is still out', async () => {
+    const customer = await newCustomer('Still', 'Out')
+    await makeRental({ status: 'active', customer })
+    expect(await activeReturnedAt(customer)).toBeNull()
+  })
+
+  it('reports the return once the vehicle is back and completion is pending', async () => {
+    const customer = await newCustomer('Back', 'Pending')
+    const rentalId = await makeRental({ status: 'active', customer })
+    const returnedAt = '2026-12-16T09:30:00.000Z'
+    await db.sql(`update public.rentals set returned_at = $2::timestamptz where id = $1`, [
+      rentalId,
+      returnedAt,
+    ])
+    const actual = await activeReturnedAt(customer)
+    expect(actual).not.toBeNull()
+    expect(new Date(actual!).toISOString()).toBe(returnedAt)
+  })
+
+  it('does not let a returned vehicle conceal another that is still out', async () => {
+    // The ordering puts a not-yet-returned rental first precisely so the
+    // interface keeps saying "renting" while the customer still has a car.
+    const customer = await newCustomer('Two', 'Cars')
+    const returned = await makeRental({ status: 'active', customer })
+    await db.sql(
+      `update public.rentals set returned_at = '2026-12-16T09:30:00.000Z'::timestamptz
+        where id = $1`,
+      [returned],
+    )
+    await makeRental({ status: 'active', customer })
+    expect(await activeReturnedAt(customer)).toBeNull()
+  })
+
+  it('says nothing is back when the customer has no active rental at all', async () => {
+    const customer = await newCustomer('No', 'Rental')
+    await makeRental({ status: 'completed', customer })
+    expect(await activeReturnedAt(customer)).toBeNull()
+  })
+})
+
 describe('a deposit going back', () => {
   /** A booking with a deposit taken and an authorized release against it. */
   async function withHeldDeposit(customer = customerId) {

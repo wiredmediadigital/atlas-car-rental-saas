@@ -237,6 +237,7 @@ describe('tenant isolation', () => {
       'customer_rental_summary',
       'customer_financial_summary',
       'customer_last_returned_at',
+      'customer_active_rental_returned_at',
     ]) {
       const foreign = await db.expectRejection(() =>
         db.asUser(agencyA.userId, (session) =>
@@ -266,6 +267,7 @@ describe('tenant isolation', () => {
         `select * from public.customer_usage('00000000-0000-0000-0000-000000000000')`,
         `select * from public.customer_rental_summary('00000000-0000-0000-0000-000000000000')`,
         `select public.customer_last_returned_at('00000000-0000-0000-0000-000000000000')`,
+        `select public.customer_active_rental_returned_at('00000000-0000-0000-0000-000000000000')`,
         `select * from public.find_customer_duplicates('00000000-0000-0000-0000-000000000000')`,
       ]) {
         await session.expectRejection(() => session.sql(fn), /permission denied/i)
