@@ -39,6 +39,28 @@ privacy-policy wording they fail to meet.
 applied on staging, and `mfa-reset` is the only route back for a user who loses their
 authenticator. It requires no new secret to deploy.
 
+### Wave 1 branch register (none pushed except the CI branch)
+
+| Branch                               | Worktree                      | Head      | State                                                                                              |
+| ------------------------------------ | ----------------------------- | --------- | -------------------------------------------------------------------------------------------------- |
+| `integration/master-roadmap`         | `E:\pevvy-master-integration` | `fcdf0ea` | Release record; **not pushed** — deployed staging tip stays the verified `2bf0ff7`                 |
+| `feat/ci-certification-architecture` | `E:\pevvy-ci-infrastructure`  | `fe27bff` | **Pushed**; two green remote runs; must not merge to `staging` without release-controller approval |
+| `feat/fleet-doors-and-battery-label` | `E:\pevvy-fleet-doors`        | `2beaedd` | Implementation package complete, unpushed, unapplied                                               |
+| `docs/owner-acceptance-campaign`     | `E:\pevvy-acceptance`         | `2a3709c` | 40-item campaign, unpushed                                                                         |
+| `integration/marketing-m1-4a-r1-5`   | Marketing worktree            | `7b75274` | Untouched, preserved                                                                               |
+
+**Shared-resource change requests awaiting the central owner:**
+
+- `scripts/test-baseline.json` — the fleet branch adds 4 test files and 42 tests
+  (276 → **280** files, 5,676 → **5,718** tests). **Deliberately not applied yet:** updating
+  it before the fleet branch merges would make the canonical suite fail on this branch,
+  because it would expect 280 files that do not exist here.
+- `src/types/database.ts` — the fleet branch adds a single non-optional `doors: number | null`
+  to `VehicleFleetRow`. Non-optional on purpose: an optional key is how the type and the view
+  disagreed undetected in UAT-001.
+- Migration identifiers — `20261226100000` is allocated to the fleet view. The certified DR-D
+  sequence ends at `20261225100000` and is untouched.
+
 ### Workstream status after this entry
 
 | Workstream                    | Status                                                                                                                                          |
