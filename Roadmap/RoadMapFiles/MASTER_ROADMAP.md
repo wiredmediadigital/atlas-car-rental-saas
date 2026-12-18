@@ -1,5 +1,13 @@
 # Master roadmap
 
+## 2026-12-17 — MP026-DR-D R4.2 owner UAT reconciliation
+
+**PEVVY DR-D R4.2 — OWNER UAT RECONCILIATION COMPLETE — FINAL REMEDIATION SCOPE AND FORMAL ACCEPTANCE PENDING.** Investigation only. No implementation change, migration, staging mutation, deployment or production access. Local HEAD `a5af36f483aa7724b863f05bbf55d2e8fcdadd23`, clean; staging `eb94c5cc11861917b5526a54d65691f967224241`, verified live.
+
+Owner UAT accepted the DR-D financial contract on two fixtures covering both early-handover pricing paths, together with extensions, completion, invoicing, contract reissue, historical Reserved product eligibility and the historical tax attribution refusal. Nine R4.1 findings move to accepted. Two new confirmed defects are recorded: the R4.1 product commencement boundary moved on the add side but not in `app.guard_optional_product_reversal()` or `public.rental_optional_product_timeline`, leaving protection unremovable on a Reserved rental before handover; and `public.rental_invoice_reissue_preview` establishes historical tax attribution only at confirm, offering an action that cannot succeed. A third defect is the early-handover preview labelling base hire as the full tax-exclusive subtotal — correct figures, wrong label.
+
+Closure needs two commits: one additive migration (reversal guard, timeline commencement flag, reissue preview eligibility probe, confirm-side gate retained) and one frontend-only label correction. Four presentation improvements are deferred as a batch: custody copy, financial-overview grid auto-placement, service-period annotation and agreement rate disclosure. Outstanding evidence, not converted to passes: driver-specific early-handover refusal not owner-observed; pre-handover product removal on a Reserved rental undemonstrated; signature pagination accepted for one fixture only. DR-D is not closed. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
 ## 2026-12-17 — MP026-DR-D R4.2 frontend-only staging promotion
 
 **DR-D R4.2 — FRONTEND-ONLY STAGING PROMOTED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING.** Staging moved `61258b3349fbeff4c4f87fcf85f9b7bffe83695e` → `eb94c5cc11861917b5526a54d65691f967224241` by non-force fast-forward on `wiredmediadigital/atlas-car-rental-saas`. Both the previous and the new remote SHA were read with authenticated `git ls-remote`, not from a cached tracking reference. The promoted commit carries an application tree byte-identical to the certified application commit `f90c924a44c9e2a80613dc86d1cd5797494fa3d6`; its only extra files are four roadmap documents and `scripts/test-baseline.json`, neither of which enters the bundle.

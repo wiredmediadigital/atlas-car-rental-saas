@@ -1,5 +1,175 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## 2026-12-17 — R4.2 owner UAT reconciliation
+
+**Current disposition: PEVVY DR-D R4.2 — OWNER UAT RECONCILIATION COMPLETE — FINAL REMEDIATION SCOPE AND FORMAL ACCEPTANCE PENDING.** This supersedes the R4.2 promotion disposition below in respect of finding status only. DR-D is **not** closed. No application, migration, staging or production change was made in this reconciliation.
+
+### Baseline
+
+| | |
+|---|---|
+| Local source HEAD | `a5af36f483aa7724b863f05bbf55d2e8fcdadd23`, worktree clean, branch `integration/master-roadmap` |
+| Deployed staging SHA | `eb94c5cc11861917b5526a54d65691f967224241` — re-read live with authenticated `git ls-remote`, not a cached tracking reference |
+| Certified application commit | `f90c924a44c9e2a80613dc86d1cd5797494fa3d6` |
+| Independently verified this session | Both SHAs above, and every code and migration finding in this section, read from source at this HEAD |
+| Carried from prior certification, not re-executed | Canonical 276 files / 5,650 tests; concurrency 7/7 files / 52 tests; 208-migration parity; artifact `0ec677c0…` |
+
+### Reconciliation of the seven outstanding observations
+
+Each root cause below was read from source at this HEAD, not inferred from a function name or an aggregate pass count.
+
+#### A. Historical Reserved product commitment — CONFIRMED DEFECT (operational lifecycle) plus linked presentation defect
+
+R4.1 migration `20261221100000` patches exactly three functions: `public.rental_add_optional_product`, `app.capture_optional_product_line` and `public.rental_optional_product_preview`. It moves the add-side boundary so a **Reserved** rental is not treated as commenced merely because its scheduled start has passed, and it starts newly selected service **prospectively** at `now`.
+
+Two surfaces were not patched and still carry the pre-R4.1 expression:
+
+1. **`app.guard_optional_product_reversal()`** — defined in `20261214100000` and, verified across every migration, never redefined since. It locks `full_duration_protection` when `(v_rental.status = 'active' or clock_timestamp() >= v_rental.starts_at)`. On a historical Reserved rental that is true, so protection which R4.1 **deliberately permits staff to add** becomes unremovable the instant it is added — before any handover, while the vehicle is still on the forecourt. This is a real asymmetry against the approved actual-commencement boundary, not a display artifact. It is recoverable rather than a dead end: the authorized manager correction pathway (`public.rental_correct_optional_product_charge`, which sets `app.optional_product_correction`) is explicitly exempted by the same guard.
+2. **`public.rental_optional_product_timeline`** — returns `rental_is_commenced` as `(r.status = 'active' or clock_timestamp() >= r.starts_at)`. That drives the "Service committed" and protection "locked" chips at `OptionalProductTimeline.tsx:60-61` and, through `ChargesPanel.tsx:144`, the blocked reasons "Vehicle protection cannot be added or removed after the rental has commenced" and "This product is committed and cannot be removed after service has started." On a Reserved rental both sentences assert a commencement that has not happened.
+
+The three boundaries the directive asks to be distinguished, as the code actually implements them:
+
+| Boundary | Where it lives | Value on a historical Reserved rental |
+|---|---|---|
+| Scheduled commencement | `rentals.starts_at` | In the past; after R4.1 no longer the operative boundary |
+| Actual handover | `status = 'active'` (set at handover) | Not reached; vehicle not handed over |
+| Prospective product service commencement | `service_starts_at`, set to `now` by the R4.1 patch | The moment of sale |
+
+Because R4.1 sets `service_starts_at := now`, the **standard**-class rule `clock_timestamp() >= v_fact.service_starts_at` is satisfied within a second of adding the product. For standard products display and enforcement therefore agree, and both commit at the moment of sale rather than at handover. That is the owner's "immediately displayed committed" observation, and it is the designed prospective-start behaviour rather than a divergence. The defect is confined to protection, where add and remove now disagree.
+
+**Classification: confirmed defect** (protection reversal guard), with a linked **presentation defect** (commencement language on a rental that has not commenced). No blanket historical reservation restriction is implied or proposed.
+
+#### B. Returned but awaiting completion — PRESENTATION INCONSISTENCY; lifecycle model correct
+
+The lifecycle is intact: a returned rental stays `active` until administrative completion, which is the approved model. One surface is custody-aware and three are not.
+
+- Custody-aware: `RentalDetailPage.tsx:579-584` renders "Vehicle returned · rental completion pending" from `rental.status === 'active' && rental.returned_at`. This is the R4.1-13 remediation, working.
+- Status-keyed only: `lifecycle.ts:42`, `active: 'The vehicle is with the customer.'`; `CustomerActivityPanel.tsx:88-90` "Currently: Renting", sourced from `customer.active_rental_reference`, which `20260825100000_fleet_occupancy_follows_lifecycle.sql:192` computes with `filter (where r.status = 'active')` and no `returned_at` term; and the "due back" line driven by `active_rental_ends_at`.
+
+The contradiction is real and entirely presentational: three strings describe physical custody from an administrative status. No availability, billing or lifecycle rule is wrong. **Classification: presentation improvement.** The fix is to make those three surfaces custody-aware from `returned_at`, exactly as the detail badge already is, and not to add a status.
+
+#### C. Financial summary layout — PRESENTATION; R4.1-03 only partially satisfied
+
+`FinancialOverview.tsx:185-186` uses fixed column counts: `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5`. The metric list is conditional — `Rental charges`, optional `Customer credits applied` and `Adjusted rental total`, one or three settlement figures, `Outstanding`, optional `Customer credit`, `Deposit still held`, and `Agency costs` — so the rendered count varies from five upward. Whenever `count mod columns == 1`, the last metric orphans on a new row, and `Agency costs` is always rendered last. For a rental with five metrics at the `lg` breakpoint, four columns, that is exactly the screenshot.
+
+R4.1-03 did remediate label wrapping, tabular figures and column balance, and those hold. The orphan is a different failure mode: an artifact of fixed column counts against a variable item count, which no choice of fixed breakpoints removes. **Classification: presentation improvement; R4.1-03 partially satisfied.** The coherent fix is auto-placement, `repeat(auto-fit, minmax(…, 1fr))`, so the final row fills its track. Frontend-only; changes no figure.
+
+#### D. Early handover financial preview labels — CONFIRMED MISLEADING LABEL; values correct
+
+`rentals.subtotal_minor` is **base hire only**. The authoritative recompute at `20261211110000_mp026_dr_b2_charge_tax_integration.sql:337-338,370` sets `subtotal_minor = v_base`, where `v_base` sums only `kind = 'base_rental'`; optional products accumulate into `extras_minor`, and `total_minor = v_base + v_extras - v_discount + v_tax`.
+
+The early-handover quote at `20261223100000…:142` exposes that column as `original_subtotal_minor` and `revised_subtotal_minor`. `HandoverDialog.tsx:509-515` labels the pair "Subtotal before tax" and "Revised subtotal". Both numbers are correct: on RNT-2026-00038 the agreed base hire was indeed $300.00 before and after, which is precisely what keeping the agreed hire price means. But "Subtotal before tax" names the complete tax-exclusive subtotal, which with GPS and protection present is not $300.00. The figures are **not duplicated** — on the reprice path they diverge, as the owner's own $120 and $125 runs on RNT-2026-00039 show.
+
+**Classification: confirmed defect, financial presentation.** Label-only, frontend-only, no calculation change. Small but worth fixing: a staff member reconciling a quote against an invoice reads "Subtotal before tax" as the invoice subtotal.
+
+#### E. Historical invoice replacement preview — CONFIRMED SEQUENCING DEFECT; safeguard intact
+
+`public.rental_invoice_reissue_preview` at `20261218100000…:567-601` validates org membership, manager role and billing-write, confirms an issued invoice exists, **persists a quote row** into `app.rental_invoice_reissue_quotes`, and returns the financial preview. It never calls `app.invoice_credit_plan`, which is where the attribution gate lives — `20261213110000` wrapping the refusal at `20261212150000…:68`. The gate therefore fires only at `rental_invoice_reissue_confirm`.
+
+Consequences: staff are shown a complete replacement preview and an enabled **Credit and re-issue** action that cannot succeed, and a quote row is persisted against an ineligible invoice. The safeguard itself held, exactly as the owner observed, and no incorrect financial outcome is reachable.
+
+This does **not** contradict the R4.1-17 register entry. That entry's "refused in both preview and posting" describes the **Optional Products** path, whose distinct refusal — "This rental has an issued invoice without line-level tax attribution. Optional Products cannot be added until a supported invoice correction is available." — `20261221100000` injects into two functions, at lines 66 and 105, covering add and preview. That claim is accurate. The reissue path was never claimed to be preview-gated, and the owner has found a real gap in it.
+
+**Classification: confirmed defect, safeguard sequencing.** Remediation must *add* an eligibility probe to the preview and **keep** the confirm-side gate unchanged as defence in depth.
+
+#### F. Optional product service periods — INTENTIONALLY PRESERVED FACTS; labelling improvement only
+
+`OptionalProductTimeline.tsx:105-117` labels every non-extension, non-reversed row "Agreed service period" and prints `service_starts_at – service_ends_at` regardless of pricing basis. For per-rental and per-unit products those dates are the original captured facts: the charge is not duration-derived, so an early handover neither reverses nor re-posts it, and the dates correctly record what was agreed and billed. Only per-day products are reversed and re-posted against the revised period.
+
+These are immutable historical facts, correctly preserved, and the instruction not to rewrite them is the right call. The residual issue is that a date range under a heading reading "Optional Product service periods", labelled "Agreed service period", is read as operational coverage, which after an amendment it no longer describes. **Classification: presentation improvement.** Annotate the basis; change no stored date.
+
+#### G. Rental agreement presentation — NON-BLOCKING PRESENTATION IMPROVEMENT
+
+`contract-document.tsx:227-232` builds `pricingDisclosure` only when `pricingTerms.usage_based` is true. For a flat per-day hire the array is empty, so the "How this hire is priced" row — the only place `rental.daily_rate_minor` reaches the document — is never emitted. The agreement therefore prints five days and $625.00 correctly and omits the $125.00 rate.
+
+This predates DR-D and is not an early-handover regression, but a negotiated rate that differs from the catalogue rate makes the omission more consequential than it was. **Classification: presentation improvement, non-blocking.** Signature placement is confirmed for this two-page fixture only; no universal pagination correctness is claimed.
+
+### Evidence limitations, reconciled
+
+| Owner limitation | Reconciled position |
+|---|---|
+| The latest refusal was a **vehicle** conflict, not driver-specific | Both are mapped and distinct. Vehicle: `errors.ts:820`, "The vehicle is not free for the whole revised period…" — **owner-accepted this round**. Driver: `errors.ts:1109-1133`, `driverCommitmentRefusal()`, producing "…is already driving rental … which overlaps this period" plus the custody variant. The driver-specific **early-handover** refusal has automated coverage (`errors.test.ts`; `supabase/tests/driver-availability.test.ts:189`) but has **not** been owner-observed. Earlier Driver Availability owner acceptance, 9/9, covers booking-time refusals, which is a different surface and is not transferable. **Evidence outstanding.** |
+| The future-timestamp screenshot does not establish request suppression or footer state | Both are covered by automated regression rather than by that screenshot. `HandoverDialog.test.tsx:580` asserts the field message, `earlyHandoverPreview` last called with `enabled: false` so no request is issued, `Hand over` disabled, and `mutateAsync` not called. That is engineering evidence; it is **not** owner acceptance, and the owner-visible footer state remains owner-confirmable only. |
+| Historical product eligibility success does not establish pre-handover removal eligibility | Correct, and observation A is exactly that gap. Owner evidence covers **adding** products to RNT-2026-00037. **Removal** before handover is governed by the unpatched `app.guard_optional_product_reversal()` and is not demonstrated. Evidence outstanding, and now also a confirmed defect. |
+
+### Consolidated finding register
+
+Separated by concern, as directed.
+
+#### Financial integrity
+
+| ID | Original requirement | Implementation | Local certification | Owner UAT | Remaining discrepancy | Classification |
+|---|---|---|---|---|---|---|
+| R4.1-01 | Early handover: keep/reprice choice, authoritative preview, quote invalidation, atomic commit | Implemented R4.1 and R4.2 | Native PostgreSQL and component regressions pass | RNT-2026-00038 keep-price $628.73 → $670.73, three to four billable days, base hire held at $300.00; RNT-2026-00039 reprice $120 → $928.08 and $125 → $956.68 with re-acceptance, commit matched the accepted preview | None on the pricing contract | **ACCEPTED** |
+| R4.1-04 | Adjusted obligation | Server-side projection | Component coverage passes | Totals reconciled on both fixtures | None | **ACCEPTED** |
+| R4.1-05 | Original tax presentation | Explicit labelling; no synthesized net tax | Pass | Original reversals and frozen product pricing preserved | None | **ACCEPTED** |
+| R4.1-06 | Account-transfer labels | Provenance-aware labelling | Pass | Reconciled | None | **ACCEPTED** |
+| R4.1-07 | Keep-on-account presentation | No workflow change | Pass | Reconciled | None | **ACCEPTED** |
+| R4.1-08 | Selected-charge credit interface | Concise labels, full accessible name | Pass | Reconciled | None | **ACCEPTED** |
+| R4.1-09 | Concession-preserving replacement | R4 behaviour unchanged | Pass | Previously accepted; correctly not retested | None | **ACCEPTED (carried)** |
+| R4.1-10 | Optional Product pricing presentation | Basis-labelled picker and timeline | Pass | Per-rental, per-unit and per-day calculations reconciled | None | **ACCEPTED** |
+| **D (new)** | Preview subtotals must name what they contain | `subtotal_minor` is base hire only | Values correct and covered | Both read $300.00 with products present | Label claims the full tax-exclusive subtotal | **CONFIRMED DEFECT** |
+
+#### Operational lifecycle
+
+| ID | Original requirement | Implementation | Local certification | Owner UAT | Remaining discrepancy | Classification |
+|---|---|---|---|---|---|---|
+| R4.1-02 | Date change and vehicle substitution | Resolved in R2/R4 | `RescheduleDialog` regression passes | Not exercised this round | None known | **ACCEPTED (carried)** |
+| R4.1-11 | Committed product restrictions | R4 charge-panel behaviour | Lifecycle tests pass | Restrictions observed active | The boundary itself is the issue | **SUPERSEDED BY A** |
+| R4.1-13 | Returned vehicle status | `returned_at`-driven badge | Pass | Badge correct | Three sibling surfaces still status-keyed | **PRESENTATION IMPROVEMENT (B)** |
+| R4.1-14 | Customer actual last-returned date | Server RPC over `returned_at` | Database and component pass | Showed December 17, not the scheduled December 23; Idle after completion | None | **ACCEPTED** |
+| R4.1-17 | Historical Reserved Optional Products | Migration `20261221100000` | Disposable PostgreSQL and UI tests pass | RNT-2026-00037 accepted configured products | Add path correct; removal path did not move with it | **PARTIALLY ACCEPTED — see A** |
+| **A (new)** | Commitment must follow the approved actual-commencement boundary | `guard_optional_product_reversal` and `rental_optional_product_timeline` retain the pre-R4.1 expression | Not covered: no regression asserts pre-handover removal on a Reserved rental | Products showed committed or locked immediately while Reserved | Add-side boundary moved; remove-side and display did not | **CONFIRMED DEFECT** |
+| **E (new)** | Replacement eligibility should be established by the authoritative preview | Gate reached only at confirm | Confirm-side refusal covered | RNT-2026-00017 previewed and enabled, then refused | An action is offered that cannot succeed; a quote row is persisted | **CONFIRMED DEFECT — sequencing; safeguard intact** |
+
+#### Document correctness
+
+| ID | Original requirement | Implementation | Local certification | Owner UAT | Remaining discrepancy | Classification |
+|---|---|---|---|---|---|---|
+| R4.1-15 | Orphan-signature pagination | No redesign; fixtures preserved | Synthetic snapshots only, not raster-inspected | Both signature labels and lines together on page two of the RNT-2026-00039 agreement | Demonstrated for one fixture | **ACCEPTED FOR THIS FIXTURE — no universal claim** |
+| **G (new)** | Agreement should disclose the negotiated daily rate | Rate row emitted only for usage-based pricing | Not covered | Five days and $625.00 correct; $125.00 rate absent | Flat per-day hire emits no rate disclosure | **PRESENTATION IMPROVEMENT — non-blocking** |
+| — | Fresh database-backed documents | — | Previously synthetic fixtures only | Version 2 agreement reconciled to $1,177.39; INV-00052 issued at $1,040.68 and shown paid; reissue preserved the superseded version | None | **ACCEPTED** |
+
+#### Presentation
+
+| ID | Original requirement | Implementation | Local certification | Owner UAT | Remaining discrepancy | Classification |
+|---|---|---|---|---|---|---|
+| R4.1-03 | Financial overview presentation | Wrapping, tabular figures, responsive columns | Focused tests pass | Agency costs still orphaned on its own desktop row | Fixed column counts orphan the last metric when `count mod columns == 1` | **PARTIALLY SATISFIED — see C** |
+| R4.1-12 | Domain refusals must not be suppressed | R4.2 mapped 24 constraint messages plus the driver refusal | `errors.test.ts`, 60 cases, pass | Vehicle availability refusal showed an actionable explanation and disabled confirmation; future timestamp showed a field-level message | Driver-specific early-handover variant not owner-observed | **PARTIALLY ACCEPTED — evidence outstanding** |
+| R4.1-16 | Advisory handover readiness | Roadmap-only | Not applicable | Not applicable | By decision | **DEFERRED** |
+| **B (new)** | Custody and administrative completion must not contradict | Three surfaces status-keyed | Not covered | Four simultaneous contradictory statements | — | **PRESENTATION IMPROVEMENT** |
+| **F (new)** | Service periods must not misdescribe coverage | Facts correctly preserved | Covered | Original dates retained after amendment | Label reads as operational coverage | **PRESENTATION IMPROVEMENT** |
+
+### Smallest coherent remediation package for formal DR-D closure
+
+Two commits. Nothing else is required for closure; everything else is a deliberate deferral.
+
+**1. One additive migration — lifecycle correctness and safeguard sequencing**
+
+- Align the `app.guard_optional_product_reversal()` protection lock with the approved boundary so a Reserved rental that has not been handed over permits removal (A1). Do **not** relax the `active` case, the standard-class `service_starts_at` rule, or the correction pathway.
+- Align `public.rental_optional_product_timeline.rental_is_commenced` with the same boundary so the interface stops asserting commencement on a Reserved rental (A2).
+- Add a read-only eligibility probe to `public.rental_invoice_reissue_preview` so attribution is established before the action is offered, returning an ineligible reason rather than raising if that reads better at the desk (E). **Retain** the `app.invoice_credit_plan` gate unchanged as defence in depth.
+
+**2. One frontend-only commit — financial presentation**
+
+- Rename the early-handover preview pair so it names base hire rather than the full subtotal (D). Figures unchanged.
+
+**Deferred, explicitly, as a non-blocking presentation batch:** B, custody copy on three surfaces; C, auto-placement grid; F, service-period annotation; G, agreement rate disclosure. None of these affects a figure, a safeguard or a lifecycle rule.
+
+**Regression coverage the package must add:** pre-handover protection removal on a historical Reserved rental, which is currently unasserted and is the gap that let A through; reissue preview eligibility for an unsupported historical invoice, asserting that no quote row is persisted; and a label assertion on the early-handover subtotal pair.
+
+### Outstanding before formal closure
+
+1. The two commits above, certified and promoted under separate authorization.
+2. Owner observation of the **driver-specific** early-handover refusal. The vehicle variant is accepted and is not transferable to it.
+3. Owner confirmation of pre-handover product **removal** on a Reserved rental, after A is remediated.
+4. R4.1-16 remains deferred by decision.
+5. The `storage.objects` policy inventory and the webhook ledger remain un-re-read. They are unchanged by construction, since no file under `supabase/` outside `supabase/tests/` changed in R4.2.
+
+DR-D remains open. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+---
+
 ## 2026-12-17 — R4.2 frontend-only staging promotion
 
 **Current disposition: DR-D R4.2 — FRONTEND-ONLY STAGING PROMOTED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING.** This supersedes the R4.2 locally-certified disposition below. DR-D is **not** closed. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.

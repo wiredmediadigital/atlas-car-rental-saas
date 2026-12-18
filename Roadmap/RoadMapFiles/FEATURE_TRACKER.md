@@ -1,5 +1,26 @@
 # Feature tracker
 
+## 2026-12-17 — MP026-DR-D R4.2 owner UAT reconciliation
+
+| Item | Status | Notes |
+|---|---|---|
+| DR-D R4.2 owner UAT | **RECONCILIATION COMPLETE — FINAL REMEDIATION SCOPE AND FORMAL ACCEPTANCE PENDING** | Both pricing paths committed exactly their accepted preview. RNT-2026-00038 $670.73 then $1,040.68; RNT-2026-00039 $956.68 then $1,177.39. |
+| R4.1-01 Early handover | **ACCEPTED** | Keep-price and reprice both exercised end to end, including re-acceptance after a rate change and extension at the negotiated rate. |
+| R4.1-04 / -05 / -06 / -07 / -08 / -10 / -14 | **ACCEPTED** | Adjusted obligation, original tax labels, account-transfer labels, keep-on-account, selected-charge credit, product pricing bases and actual last-returned date all reconciled in UAT. |
+| R4.1-09 | **ACCEPTED (carried)** | Previously accepted; correctly not retested. |
+| R4.1-02 | **ACCEPTED (carried)** | Not exercised this round; no known discrepancy. |
+| R4.1-15 Orphan-signature PDF | **ACCEPTED FOR THIS FIXTURE** | Labels and lines together on page two of the RNT-2026-00039 agreement. No universal pagination correctness claimed. |
+| R4.1-17 Historical Reserved products | **PARTIALLY ACCEPTED** | Add path accepted on RNT-2026-00037. Removal path did not move with it — see observation A. |
+| R4.1-11 Committed product restrictions | **SUPERSEDED BY A** | Restrictions active, but the boundary itself is the defect. |
+| **A — Reserved product commitment** | **CONFIRMED DEFECT (lifecycle)** | `20261221100000` patched `rental_add_optional_product`, `app.capture_optional_product_line` and `rental_optional_product_preview` only. `app.guard_optional_product_reversal()` and `rental_optional_product_timeline` keep `(status='active' or now() >= starts_at)`, so protection is unremovable before handover and the UI asserts commencement. Manager correction pathway still available. |
+| **E — Reissue preview eligibility** | **CONFIRMED DEFECT (sequencing)** | `rental_invoice_reissue_preview` never calls `app.invoice_credit_plan`; attribution fires only at confirm, after a quote row is persisted. Safeguard intact; no incorrect financial outcome reachable. Does not contradict R4.1-17, which describes the Optional Products path. |
+| **D — Preview subtotal labels** | **CONFIRMED DEFECT (financial presentation)** | `rentals.subtotal_minor` is base hire only; products land in `extras_minor`. Labelled "Subtotal before tax". Values correct and not duplicated. Frontend-only fix. |
+| R4.1-03 Financial overview | **PARTIALLY SATISFIED** | Wrapping and tabular figures hold. Fixed `lg:grid-cols-4` against a variable metric count orphans Agency costs when `count mod columns == 1`. Auto-placement is the coherent fix. |
+| R4.1-12 Domain refusals | **PARTIALLY ACCEPTED** | Vehicle availability refusal and future-timestamp field message accepted. Driver-specific early-handover variant mapped and regression-covered but not owner-observed. |
+| **B / F / G** | **PRESENTATION IMPROVEMENT — DEFERRED** | Custody copy on three status-keyed surfaces; service-period label reading as coverage while facts are correctly preserved; agreement omitting the negotiated rate for non-usage-based pricing. |
+| R4.1-16 Advisory readiness | **DEFERRED** | Roadmap-only, by decision. |
+| Remediation scope | **TWO COMMITS PROPOSED — NOT IMPLEMENTED** | One additive migration (A1, A2, E; confirm-side gate retained) plus one frontend-only label fix (D). New regressions required for pre-handover removal, reissue preview eligibility and the subtotal labels. |
+
 ## 2026-12-17 — MP026-DR-D R4.2 frontend-only staging promotion
 
 | Item | Status | Notes |
