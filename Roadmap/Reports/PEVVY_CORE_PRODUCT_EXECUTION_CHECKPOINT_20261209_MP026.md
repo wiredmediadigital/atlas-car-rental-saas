@@ -1,5 +1,14 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-18 — DR-D R4.3 final certification
+
+**Current disposition: PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED; LOCAL CERTIFICATION INCOMPLETE — CANONICAL INVENTORY, REPOSITORY LINT AND GUARDED STAGING BUILD OUTSTANDING.** This supersedes the consolidated remediation disposition below. No staging mutation, remote migration, push, deployment or production access. Migration inventory 209 to 210.
+
+Completing the two outstanding gates found a regression inside R4.3 rather than confirming it. Moving commitment to `status = 'active'` is right at the near end of a rental's life and is what the owner's policy asked for, but that status is true for exactly one phase, while the expression it replaced stayed true forever once a rental had started. Once a rental was completed, neither branch of the reversal guard fired, so full-duration protection and a commenced standard product could both be removed by ordinary reversal. Both were refused before R4.3. Migration `20261225100000` corrects the reversal guard and the timeline flag, and `useRentalCommencement` follows so the interface cannot offer a removal the database refuses. The handed-over set is provably `{active, completed}`: completed is reachable only from active, and `rental_cancel` accepts only a draft or reservation, so a handed-over rental can never reach the cancellation bypass.
+
+The native concurrency inventory passed 7/7 files and 52/52 tests, but on the pre-fix source, so it is invalidated and must be re-run. The lifecycle walk passed 17/17 on the corrected source. The canonical inventory was reaped for low memory at 13 files with no failures, and the guarded staging build has not run. The blocker is external: 3.59 GB free of 31.92 GB, 49.2 GB committed of 63.1 GB, and `vmmemWSL` alone holding 9.42 GB while Docker's daemon is wedged carrying another workstream's live PrintTap deployment, which was deliberately left untouched.
+
+
 ## 2026-12-18 — DR-D R4.3 consolidated remediation
 
 **Current disposition: PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED AND LOCALLY CERTIFIED — STAGING PROMOTION AND FINAL OWNER ACCEPTANCE PENDING.** Implementation and local certification only. No staging mutation, no remote migration, no push, no deployment, no production access, no Marketing, DR-A or WP8 work. Branch `integration/master-roadmap` in `E:\pevvy-master-integration`, clean before and after. Deployed staging remains `eb94c5cc11861917b5526a54d65691f967224241`, confirmed an ancestor of local HEAD. Migration inventory 208 → 209.

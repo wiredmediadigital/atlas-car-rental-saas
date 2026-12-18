@@ -1,5 +1,12 @@
 # Master roadmap
 
+## 2026-12-18 — MP026-DR-D R4.3 final certification
+
+**PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED; LOCAL CERTIFICATION INCOMPLETE — CANONICAL INVENTORY, REPOSITORY LINT AND GUARDED STAGING BUILD OUTSTANDING.** Supersedes the consolidated remediation entry below. Migration inventory 209 to 210.
+
+Certification found a regression inside R4.3 and corrected it: commitment gated on `status = 'active'` stopped applying once a rental was completed, so protection and commenced services could be removed from a completed rental by ordinary reversal. `20261225100000` makes handover mean the active and completed states together, in the reversal guard and in the timeline flag the interface reads. Existing cancellation settlement semantics, the audited correction bypass, frozen service facts and the addition rules are unchanged. Deployment remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
+
+
 ## 2026-12-18 — MP026-DR-D R4.3 consolidated remediation
 
 **PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED AND LOCALLY CERTIFIED — STAGING PROMOTION AND FINAL OWNER ACCEPTANCE PENDING.** Implementation and local certification only; no staging mutation, remote migration, push, deployment or production access. Migration inventory 208 → 209.

@@ -1,5 +1,97 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## 2026-12-18 — R4.3 final certification, and the regression it found
+
+**Current disposition: PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED; LOCAL CERTIFICATION INCOMPLETE — CANONICAL INVENTORY, REPOSITORY LINT AND GUARDED STAGING BUILD OUTSTANDING.** This supersedes the disposition recorded in the consolidated remediation section below, which reported local certification as complete with two gates outstanding. Completing those gates found a regression inside R4.3; the correction is recorded here and the gates have not all finished. Local certification only. No staging mutation, remote migration, push, deployment or production access. Branch `integration/master-roadmap` in `E:\pevvy-master-integration`. Migration inventory 209 → **210**.
+
+### What certification found
+
+The R4.3 package was reported as implemented and locally certified with two gates outstanding. Completing those gates found a genuine regression inside R4.3, which is recorded here in full rather than quietly repaired.
+
+R4.3 moved optional product commitment from the clock to actual handover. That is right at the near end of a rental's life and is what the owner's policy asked for: while the vehicle is still on the forecourt, every eligible product comes off again. The expression it replaced did that job badly, but it did a second job by accident. `clock_timestamp() >= starts_at` becomes true at the scheduled start and stays true forever, so it also covered every state a rental reaches *after* it has been out. `status = 'active'` is true for exactly one phase and says nothing about a rental that has moved on.
+
+The hole that left was narrow and real. Once a rental was **completed**, neither branch of `app.guard_optional_product_reversal` fired, so full-duration protection and a standard product whose service had long since run could both be taken off by ordinary reversal. Before R4.3 both were refused. Nothing in the canonical suite covered it, and the owner's UAT would not have reached it.
+
+`20261225100000_mp026_dr_d_r4_3_commitment_survives_completion.sql` corrects the reversal guard and the timeline flag the interface reads, and `useRentalCommencement` follows, so the interface cannot offer a removal the database refuses.
+
+### Why the handed-over set is exactly {active, completed}
+
+This is established from the lifecycle functions rather than assumed:
+
+| State | Written by | Handed over? |
+|---|---|---|
+| `draft`, `reserved` | creation, `rental_confirm` | No — the owner's policy, unchanged by this correction |
+| `active` | `rental_check_out` only (`20261118120000:112`) | Yes |
+| `completed` | `rental_complete` only, which refuses anything not already `active` | Yes, necessarily |
+| `cancelled` | `rental_cancel` only, which refuses anything but a draft or reservation | Never — so a handed-over rental cannot reach the cancelled bypass |
+
+That last row matters: it is what makes the existing cancellation bypass safe. A handed-over rental can never become cancelled, so the bypass cannot be used to launder a post-handover removal. Cancellation settlement semantics are untouched; cancelling a reservation still reverses its optional products as part of settlement, which certification asserts directly.
+
+### Lifecycle verification
+
+Walked on real PostgreSQL, not inspected:
+
+| Case | Expected | Result |
+|---|---|---|
+| Future Reserved — per rental, per unit, per day, full-duration protection | all removable | removable |
+| Historical Reserved — same four bases | all removable | removable |
+| Reversal is audited, original stands | one original, one reversal | as expected |
+| Active after handover — protection | locked | locked |
+| Active after handover — commenced standard | committed | committed |
+| Historical active with `picked_up_at` null | locked | locked |
+| Returned, completion pending (`active` + `returned_at`) | locked | locked |
+| **Completed — protection** | **locked** | **regressed, now locked** |
+| **Completed — commenced standard** | **committed** | **regressed, now committed** |
+| Cancelled | settlement reverses; no lock | settlement reversed it |
+| Authorized correction after handover | permitted | permitted |
+
+Manual insurance charges reach the same reversal guard through the same `lifecycle_class`, so they are covered by the same correction without a separate pathway.
+
+### Customer custody verification
+
+`public.customer_active_rental_returned_at` is `SECURITY DEFINER` with an explicit `search_path = public, app, pg_temp`, revoked from `public` and `anon`, granted to `authenticated`, and enumerated in the reserved-definer inventory. It resolves the organization from the customer and then requires `app.is_org_member` and `app.has_min_role(..., 'staff')`; a foreign customer and a missing one are refused identically, so it discloses nothing by the shape of its refusal.
+
+One point is reported rather than claimed as tested: `public.org_role` is `('owner','admin','manager','staff')`, so `staff` is the lowest role and the staff minimum denies no member of the agency. The real authorization boundary here is membership plus the `authenticated` grant, and that is what the tests assert. There is no lower role to test against.
+
+The ordering sorts a not-yet-returned rental first, so a customer holding two cars — one back, one still out — reads as still renting. The interface agrees: `vehicleStillOut` requires an active rental reference *and* no recorded return, so a customer with no active rental is not mistaken for one whose vehicle is out.
+
+### Certification status — INCOMPLETE
+
+Two gates did not complete, and the package is **not** fully locally certified.
+
+| Gate | Result |
+|---|---|
+| Baseline verification | PASS — identities, ancestry, clean tree, migration checksum |
+| Lifecycle walk, real PostgreSQL | **PASS — 17/17**, on the corrected source |
+| Optional products, PGlite | **PASS — 26/26**, and the new case fails without the fix |
+| Customer suites, PGlite | PASS — 85/85 |
+| Frontend suites (rentals, customers) | PASS — 35 files, 622 tests |
+| TypeScript | PASS — exit 0 on the corrected source |
+| Changed-file Prettier | PASS |
+| Changed-file ESLint | PASS |
+| `git diff --check` | PASS |
+| Native PostgreSQL concurrency inventory | **PASS 7/7, 52/52 — but on the PRE-FIX source. Invalidated; must be re-run.** |
+| **Canonical inventory** | **INCOMPLETE — reaped for low memory at 13 files, 0 failures** |
+| **Repository-wide ESLint** | **NOT RE-RUN since the correction** |
+| **Guarded staging build** | **NOT RUN** |
+
+### The blocker, exactly
+
+The machine is short of memory, and the cause is outside this workstream.
+
+- Physical: **3.59 GB free of 31.92 GB (11.3%)** after cleanup.
+- Commit charge: **49.2 GB of 63.1 GB**.
+- `vmmemWSL` alone holds **9.42 GB**, having grown from 3.87 GB during this session.
+- Docker Desktop's daemon is wedged: `com.docker.service` is **Stopped** and the CLI does not respond. The hung `docker exec` processes belong to another workstream's live PrintTap VPS deployment (`printtap-rel-host`, `vps-deploy.sh --apply`), which is what the WSL VM is carrying. They were **not** touched: restarting Docker would have destroyed an in-flight deployment that is not ours.
+
+Cleanup performed, limited to this workstream's own disposable resources: two orphaned `vitest` processes left by the stopped and reaped canonical runs were stopped, freeing about 0.7 GB. No unrelated user process was terminated.
+
+Because Docker is unavailable, the native certification used the harness's own sanctioned fallback — `PEVVY_PG_TEST_URL` against a separately initialized throwaway cluster — on **native PostgreSQL 17.12**, the same major version as the pinned `postgres:17` image. `scripts/qa/pg-target.mjs` still refuses anything but a database on this machine. This is not a reduced gate: it replays all 210 migrations and runs genuinely independent sessions, and it is the path the harness documents for exactly this situation. It also removed the `docker exec` process churn that produced the earlier `0xC0000142`, which did not recur.
+
+No test was weakened, skipped or removed, no inventory entry was dropped, and the canonical file count is unchanged.
+
+---
+
 ## 2026-12-18 — R4.3 consolidated remediation
 
 **Current disposition: PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED AND LOCALLY CERTIFIED — STAGING PROMOTION AND FINAL OWNER ACCEPTANCE PENDING.** This supersedes the R4.2 reconciliation dispositions below for findings A, B, C, D, E and F. DR-D is **not** closed. No staging mutation, migration application, push, deployment or production access occurred. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.

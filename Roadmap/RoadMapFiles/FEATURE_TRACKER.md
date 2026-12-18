@@ -1,5 +1,18 @@
 # Feature tracker
 
+## 2026-12-18 — MP026-DR-D R4.3 final certification
+
+| Item | Status | Notes |
+|---|---|---|
+| DR-D R4.3 package | **IMPLEMENTED — LOCAL CERTIFICATION INCOMPLETE** | Canonical inventory reaped for low memory at 13 files, 0 failures. Repository lint not re-run. Guarded staging build not run. Migration inventory 209 to 210. |
+| **A — optional product commencement** | **REMEDIATED, THEN CORRECTED** | `20261225100000` closes a regression R4.3 introduced: `status = 'active'` stopped applying once a rental was completed, so protection and commenced services came off a completed rental by ordinary reversal. Handover is now the active and completed states together, in `app.guard_optional_product_reversal` and `rental_optional_product_timeline`, with `useRentalCommencement` following. |
+| Lifecycle verification | **PASS — 17/17 on real PostgreSQL** | Future and historical Reserved on all four bases, active, historical active with no `picked_up_at`, returned awaiting completion, completed, cancelled, and the audited correction. |
+| Customer custody verification | **PASS** | Explicit `search_path`, `is_org_member` plus staff minimum, revoked from `public` and `anon`, in the reserved-definer inventory. Four new database cases, plus the cross-tenant and anon enumerations. A returned vehicle cannot conceal one still out. Reported: `staff` is the lowest role, so the staff minimum denies no member; membership and the `authenticated` grant are the real boundary. |
+| Native PostgreSQL concurrency | **PASS 7/7, 52/52 — INVALIDATED** | Ran before the correction, so it cannot certify this source and must be re-run. Used the harness's sanctioned `PEVVY_PG_TEST_URL` path on native PostgreSQL 17.12 because Docker's daemon is wedged carrying another workstream's deployment. The earlier `0xC0000142` did not recur. |
+| Coverage baseline | 5,671 to **5,676** (+5) | File count unchanged at 276. The lifecycle walk lives in `concurrency/`, outside this inventory. |
+| Deployment | **NOT AUTHORIZED** | No push, remote migration, setting change or deployment performed. |
+
+
 ## 2026-12-18 — MP026-DR-D R4.3 consolidated remediation
 
 | Item | Status | Notes |
