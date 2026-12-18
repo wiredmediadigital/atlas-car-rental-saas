@@ -1,5 +1,80 @@
 # Master roadmap
 
+## 2026-12-18 — Roadmap reconciliation against verified source
+
+**Scope: documentation correction only.** No code, migration, deployment, staging or
+production action accompanies this entry. It corrects statements in the historical
+sections below that no longer describe the repository. Those sections are preserved as a
+record and are not rewritten; where this entry and an earlier section disagree, **this
+entry is current**. Every status below is marked either *verified in source in this
+worktree* or *claimed by a named document*.
+
+### What this supersedes
+
+| Superseded statement | Where it still appears | Corrected position |
+|---|---|---|
+| "Roadmap functional completion: 4 of 10 work packages" | lines 329, 384, 409, 441, 474 of this file | **Stale and must not be quoted.** It predates the December completion program, which built WP6 through WP10. A current count is not asserted here, because no work package past WP5 has an owner acceptance record. |
+| "WP5 closure and **WP8 activation**" (2026-12-06) | the dated section at line 477 | **Revoked.** Lines 500 and 508 of this file, both written 2026-12-11, state that the WP8 activation text is historical and does not authorize execution. **WP8 is GATED** and needs separate owner authorization. There is no ambiguity: no WP8 work is authorized. |
+
+### Built and deployed, not accepted
+
+| Work package | Status | Verified in this worktree | Deployment evidence |
+|---|---|---|---|
+| **WP9 — Rental Exceptions** | **BUILT AND DEPLOYED TO STAGING — OWNER ACCEPTANCE OUTSTANDING** | `supabase/migrations/20261203101000_rental_exception_kinds.sql` and `supabase/migrations/20261203101100_rental_exceptions.sql` both present | Claimed by `PEVVY_MASTER_EXECUTION_STATE.md` (primary checkout, last updated 2026-12-05): hosted ledger 183/183, last applied `20261205120000`, which is later than both WP9 timestamps. Not re-verified against live staging here; this worktree is read-only for this entry. |
+| **WP10 — Customer Communications** | **BUILT AND DEPLOYED — OWNER ACCEPTANCE OUTSTANDING, WITH ONE QUALIFICATION** | `supabase/migrations/20261203101200_customer_communications.sql`, `supabase/migrations/20261203101300_deposit_release_message.sql`, `supabase/functions/customer-messages/index.ts`, `src/features/communications/` | Same ledger. `PEVVY_MASTER_EXECUTION_STATE.md` records `customer-messages` deployed 2026-12-04 **and inert** — no runner secret, so it answers 401 to every caller. WP10 acceptance is therefore a **message-log** exercise, not a delivery exercise. |
+| **Public booking** | **IMPLEMENTED AND DEPLOYED — NO LIVE END-TO-END SUBMISSION HAS EVER BEEN EXECUTED** | `supabase/functions/public-booking/index.ts`, `supabase/migrations/20261113100400_public_booking_request.sql`, `src/features/booking/` | Two independent documents agree the live submission is unexecuted: `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` §1.8 step 4 and its "Outstanding acceptance scenarios" table row 1, and `PEVVY_MASTER_EXECUTION_STATE.md` ("Live public booking submission unexecuted — yes"). The automated verification ran the deployed functions inside a transaction that was rolled back, so no request was submitted and no acknowledgement was sent. |
+
+### Deferred, proposed and gated — unchanged, restated so they are unambiguous
+
+- **WP8 — Fleet Profitability and Reporting: GATED.** No activation. See the superseded row above.
+- **DR-C2 jurisdictional financial-document compliance: DEFERRED, NOT STARTED.** Consistent with lines 605 and 685 of this file. No implementation exists.
+- **Customer analytics: PROPOSED BACKLOG, NOT AUTHORIZED.** It appears in neither this file nor the feature tracker. Its only source is `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md:441`, which records the absence of booking-channel, day/hour and lifetime-value reporting as a proposal. Nothing authorizes it.
+- **MP026-DR-A, Marketing, production:** unchanged — DR-A deferred, Marketing ON HOLD, production UNAUTHORIZED.
+
+### Production obligations register — carried forward, none remediated
+
+Recorded at line 500 of this file on 2026-12-11 and still outstanding:
+
+1. React Router security advisories.
+2. **Four undeployed Edge Functions.** Ten deployable functions exist locally in this worktree — `account-closure`, `account-closure-notice`, `billing`, `billing-webhook`, `customer-messages`, `gps-provider`, `mfa-reset`, `pricing`, `public-booking`, `team-invitations` (`supabase/functions/_shared` and `supabase/functions/tests` are not deployables) — against six reported active on staging. The local count of ten is verified here; the staging count of six is a remote figure and was not re-read for this entry.
+3. Build-command separation (staging guard versus production build contract).
+4. Artifact provenance: Hostinger rebuilds from the branch, so whole-site byte equivalence with a certified artifact is not claimed.
+5. `noindex` is not access protection.
+6. Fourteen pre-existing ESLint warnings.
+7. `scripts/**` sits outside the Prettier contract.
+
+### Fleet `doors` — the documented claim is wrong
+
+`../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md` lines 390 and 441
+record `doors` as a vehicle attribute that was not found. **That is incorrect.** Verified
+in this worktree:
+
+- The column exists: `doors smallint check (doors is null or doors between 1 and 9)` at `supabase/migrations/20260813090300_fleet.sql:34`.
+- It is surfaced in the public-booking read models: `supabase/migrations/20261113100300_public_booking_reads.sql` and `supabase/migrations/20261202100500_public_booking_pricing_terms.sql`.
+- It is consumed by the public page: `src/features/booking/api.ts`, `src/features/booking/components/VehicleCard.tsx`, and typed in `src/types/database.ts`.
+
+**The real gap is the staff-facing interface.** The staff fleet feature is
+`src/features/vehicles/` — there is no `src/features/fleet/` directory at all, so an
+earlier spot-check phrased against that path was searching a directory that does not
+exist. Searched directly, `src/features/vehicles/` contains **zero** references to
+`doors`, including `VehicleForm.tsx` and `VehicleTable.tsx`. A stranger on the public
+booking page can be shown a door count that no member of staff can enter or edit. The
+remedy is a staff UI field, not a migration.
+
+### Gating artefacts recovered
+
+`PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` and `PEVVY_PRODUCTION_RELEASE_PACKAGES.md` are
+**not missing**. Both are untracked files in the protected primary checkout at
+`E:\pevvy-car-rental-saas-main\Roadmap\Reports\MasterCompletionProgram\`, dated
+2026-12-05. They are in **no commit on any branch**, so they cannot be recovered from git
+history and must be read at that path. `Roadmap/` is entirely untracked on `main`, the
+branch the primary checkout sits on; `integration/master-roadmap` does track 124 `Roadmap/`
+files, five of them under `Reports/MasterCompletionProgram/`, but these two were never
+added to it. This supersedes the "two gating artefacts are missing"
+statement in `../Reports/PEVVY_CORE_PRODUCT_EXECUTION_CHECKPOINT_20261209_MP026.md` lines
+46 and 131.
+
+
 ## 2026-12-18 — MP026-DR-D R4.3 final certification
 
 **PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED; LOCAL CERTIFICATION INCOMPLETE — CANONICAL INVENTORY, REPOSITORY LINT AND GUARDED STAGING BUILD OUTSTANDING.** Supersedes the consolidated remediation entry below. Migration inventory 209 to 210.

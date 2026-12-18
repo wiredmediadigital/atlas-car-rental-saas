@@ -1,5 +1,56 @@
 # Feature tracker
 
+## 2026-12-18 — Status reconciliation against verified source
+
+**Documentation correction only.** No code, migration, deployment or acceptance action
+accompanies this entry. Historical sections below are a record and are preserved; where
+they disagree with this one, **this one is current**. The *Evidence* column distinguishes
+what was **verified** by reading source in this worktree from what is **claimed** by a
+named document.
+
+| Item | Corrected status | Evidence | Supersedes |
+|---|---|---|---|
+| **WP9 — Rental Exceptions** | **BUILT, DEPLOYED TO STAGING 2026-12-04 — OWNER ACCEPTANCE OUTSTANDING** | **Verified:** `supabase/migrations/20261203101000_rental_exception_kinds.sql`, `supabase/migrations/20261203101100_rental_exceptions.sql`. **Claimed:** `PEVVY_MASTER_EXECUTION_STATE.md` (primary checkout, 2026-12-05) — ledger 183/183, last applied `20261205120000`, later than both files. | Every earlier record treating WP9 as not begun, including the "WP9 has not begun" note at `MASTER_ROADMAP.md:402`. |
+| **WP10 — Customer Communications** | **BUILT AND DEPLOYED — OWNER ACCEPTANCE OUTSTANDING — SENDER INERT** | **Verified:** `supabase/migrations/20261203101200_customer_communications.sql`, `20261203101300_deposit_release_message.sql`, `supabase/functions/customer-messages/index.ts`, `src/features/communications/`. **Claimed:** same document records `customer-messages` deployed 2026-12-04 with **no runner secret**, answering 401 to every caller. | Nothing contradicts it; row 551 below ("WP10 public booking catalogue integration — NOT AUTHORIZED") concerns the *catalogue* integration only and remains correct. |
+| **Public booking** | **IMPLEMENTED AND DEPLOYED — NO LIVE END-TO-END SUBMISSION EVER EXECUTED** | **Verified:** `supabase/functions/public-booking/index.ts`, `supabase/migrations/20261113100400_public_booking_request.sql`, `src/features/booking/`. **Claimed, by two independent documents:** `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` §1.8 step 4 and its outstanding-scenarios table, and `PEVVY_MASTER_EXECUTION_STATE.md`. Automated checks ran inside a rolled-back transaction, so no request was submitted and no acknowledgement sent. | Any reading of a green automated check as end-to-end proof. |
+| **WP8 — Fleet Profitability and Reporting** | **GATED. No activation, no authorization.** | **Verified in document:** `MASTER_ROADMAP.md:477` records a 2026-12-06 "WP8 activation"; `MASTER_ROADMAP.md:500` and `:508`, both 2026-12-11, revoke it as historical text that does not authorize execution. | The 2026-12-06 activation text. It is revoked, not qualified. |
+| **DR-C2 jurisdictional document compliance** | **DEFERRED — NOT STARTED** | **Verified:** no implementation in `src/` or `supabase/`. Consistent with row 472 and row 552 below. | — |
+| **Customer analytics** | **PROPOSED BACKLOG — NOT AUTHORIZED** | **Verified:** the word appears nowhere in this tracker or in `MASTER_ROADMAP.md`. Sole source is `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md:441`. | Any treatment of it as scheduled work. |
+| **Production obligations register** | **CARRIED FORWARD — NONE REMEDIATED** | React Router advisories; **four undeployed Edge Functions** (ten deployable locally — **verified** by listing `supabase/functions/`, excluding `_shared` and `tests` — against six reported active on staging, a remote figure **not** re-read here); build-command separation; artifact provenance (Hostinger rebuilds from branch); `noindex` is not access protection; 14 pre-existing ESLint warnings; `scripts/**` outside Prettier. | Nothing; restated because it has not moved since `MASTER_ROADMAP.md:500`. |
+| **Fleet `doors`** | **THE "DOORS IS MISSING" CLAIM IS WRONG** | **Verified:** `doors smallint` exists at `supabase/migrations/20260813090300_fleet.sql:34`; surfaced in `20261113100300_public_booking_reads.sql` and `20261202100500_public_booking_pricing_terms.sql`; consumed in `src/features/booking/api.ts`, `src/features/booking/components/VehicleCard.tsx`, `src/types/database.ts`. **The gap is the staff UI:** `src/features/vehicles/` has zero `doors` references, `VehicleForm.tsx` included. There is no `src/features/fleet/` directory, so a spot-check phrased against that path searched nothing. | `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md` lines 390 and 441. |
+| **"4 of 10 work packages"** | **STALE — DO NOT QUOTE** | Appears at `MASTER_ROADMAP.md` lines 329, 384, 409, 441, 474. It predates the December program that built WP6–WP10. No replacement count is asserted: nothing past WP5 has an owner acceptance record. | All five occurrences. |
+| **Gating artefacts** | **RECOVERED — NOT MISSING** | Both are untracked files at `E:\pevvy-car-rental-saas-main\Roadmap\Reports\MasterCompletionProgram\`, dated 2026-12-05. They are in **no commit on any branch**. `Roadmap/` is entirely untracked on `main`; `integration/master-roadmap` tracks 124 `Roadmap/` files, five under `Reports/MasterCompletionProgram/`, but never these two. | `../Reports/PEVVY_CORE_PRODUCT_EXECUTION_CHECKPOINT_20261209_MP026.md` lines 46 and 131. |
+
+### Consolidated owner acceptance campaign — proposed, not authorized
+
+This is **owner testing of functionality already deployed**, not a new implementation
+cycle. Nothing here proposes rebuilding WP9, WP10 or public booking; no confirmed defect
+in them was found during this reconciliation.
+
+**Every item must be run by a person in a browser.** Automated browser acceptance is
+unavailable because the second factor is owner-blocked — the automated browser cannot
+complete TOTP enrolment or challenge (recorded as MP-009 and in the "What this plan does
+not cover" table of `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md`). A passing test suite, an
+HTTP 200, or a staging migration is **not** acceptance.
+
+| Group | Source | Items | Note |
+|---|---|---|---|
+| A — Pricing and distance (WP5A) | Acceptance plan Part 1, §1.1–1.7 | 7 | Retest of UAT-001 to UAT-004 |
+| B — Public booking | Acceptance plan §1.8 | 5 | Contains the **first ever live submission**; use an address you control |
+| C — Invoicing (WP6) | Acceptance plan Part 2 | 3 | Drift notice and credit-and-reissue |
+| D — Payment reconciliation (WP7) | Acceptance plan Part 3 | 5 | Allocation, reversal, outstanding, exports |
+| E — Profitability and incidents (WP8) | Acceptance plan Part 4 | 3 | **Run only if WP8 is ungated** — it is currently GATED |
+| F — Rental exceptions (WP9) | Acceptance plan Part 5 | 2 | No-show, return-reading correction |
+| G — Customer communications (WP10) | Acceptance plan Part 6 | 4 | Message **log** only; the sender is inert |
+
+The ordered, executable checklist with per-item acceptance evidence is held in the
+recovery report accompanying this entry and in `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md`
+itself. Scenarios are ordered so each leaves the data the next one needs; the whole
+campaign is roughly 90 minutes if nothing is wrong. Record **Pass**, **Fail** (with a
+screenshot) or **Blocked** (with what stopped you) and nothing else. A scenario whose
+figure is wrong is a **Fail** even when the screen is otherwise fine.
+
+
 ## 2026-12-18 — MP026-DR-D R4.3 final certification
 
 | Item | Status | Notes |
