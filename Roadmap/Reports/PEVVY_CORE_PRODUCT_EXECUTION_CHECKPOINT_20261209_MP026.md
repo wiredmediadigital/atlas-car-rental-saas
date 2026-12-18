@@ -1,5 +1,11 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-17 — DR-D R4.2 consolidated remediation (local, certification outstanding)
+
+**Current disposition: DR-D R4.2 — CONSOLIDATED REMEDIATION IMPLEMENTED — FULL LOCAL CERTIFICATION OUTSTANDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** The early-handover acceptance failure is root-caused to a legitimate SQLSTATE 23P01 driver availability refusal raised by `app.validate_rental_driver_commitments` during the preview's rollback-only simulation; the earlier 23514 inference is superseded for that request. The rental is correctly excluded from its own conflict check and a refused preview writes no quote row — both now covered by new PostgreSQL regressions. The defect was that `src/lib/supabase/errors.ts` mapped no DR-D domain refusal, so the server's actionable sentence was discarded on the way to the screen; a future-dated early handover was also never refused client-side. Corrections are frontend and test only, with no migration and no backend behavioural change.
+
+Targeted regressions (33 new, across error mapping, the handover dialog and driver availability), TypeScript, changed-file ESLint and Prettier, and whitespace all pass. **The canonical suite was started and stopped by the development environment under system memory pressure before producing a result**; the native PostgreSQL concurrency suite, the complete migration replay, the inventory guard, repository-wide formatting and the guarded staging build were not run, and no build artifact was produced. This candidate is therefore not locally certified and is not promotable. No staging RPC was invoked, no staging record or configuration changed, nothing was pushed or deployed, and production was not accessed.
+
 ## 2026-12-17 — DR-D R4.1 final post-restoration operational verification
 
 **Current disposition: DR-D R4.1 — STAGING DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING.** This supersedes the R4.1 local-only/promotion-required entry below. Authenticated owner UAT and fresh database-backed rendered-PDF review remain required before formal closure.

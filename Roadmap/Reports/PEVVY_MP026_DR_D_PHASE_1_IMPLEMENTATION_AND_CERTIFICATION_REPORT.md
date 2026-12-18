@@ -1,5 +1,114 @@
 # MP026-DR-D Phase 1 — Implementation and Technical Certification
 
+## 2026-12-17 — R4.2 consolidated remediation (local)
+
+**Current disposition: DR-D R4.2 — CONSOLIDATED REMEDIATION IMPLEMENTED — FULL LOCAL CERTIFICATION OUTSTANDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** This supersedes the R4.1 dispositions below only in respect of R4.1-01 and R4.1-12 and the two newly recorded deficiencies. It does not close DR-D, does not supersede the deployed R4.1 staging record, and authorizes nothing. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred; advisory handover readiness deferred.
+
+### Confirmed root cause of the failed early-handover acceptance
+
+The owner captured the authenticated staging response from `rental_early_handover_preview` (project `yeklucfthspvejlkffln`, HTTP 400, request `01a2865d-b6e8-7da8-97f4-3b97a3400e53`, 2026-12-17 23:36:58 UTC):
+
+```json
+{ "code": "23P01", "details": null, "hint": null,
+  "message": "Driver availability conflict: NOW TEST is already assigned on rental RNT-2026-00035 from 2026-12-17 14:00 +00:00 to 2026-12-20 14:00 +00:00. Vehicle: DEMO-012 - Honda CR-V. Select another driver or adjust the rental dates." }
+```
+
+**This supersedes the earlier inferred SQLSTATE 23514 for this request.** The earlier inference was drawn from the owner's screenshot text, which matched the 23514 fallback sentence exactly; the captured response establishes that at least the recorded attempt failed on 23P01. Both sentences are generic fallbacks, so both observations are consistent with the same presentation defect.
+
+Verification of the conflict, from the repository and the captured response only:
+
+- **Raising function.** `app.validate_rental_driver_commitments(uuid, boolean)` — `supabase/migrations/20261125100000_driver_availability_conflicts.sql:110-116`.
+- **Not a physical constraint.** The refusal is an explicit `RAISE EXCEPTION … USING ERRCODE = '23P01'` from a business-rule helper. The only `EXCLUDE USING gist` constraints in the schema are `rentals_no_vehicle_overlap` and `rental_vehicle_assignments_no_overlap`; neither is on `rental_drivers`.
+- **Rule.** A driver on `rental_drivers` — the table does not distinguish primary from additional for this check — may not hold two commitments whose periods overlap, where the other rental is `reserved`, or `active` and not yet returned. On checkout the rule additionally refuses a driver still holding a vehicle that has already gone out.
+- **Self-exclusion is correct.** The conflict query carries `r2.id <> v_rental.id`. A rental cannot conflict with its own assignment. Now covered by a new regression.
+- **Detected during the simulation, not before it.** The amendment is simulated inside the preview's sub-block. The first `UPDATE public.rentals SET starts_at = …` fires `rentals_validate_driver_transition`, which calls the validator with the **revised** period. The sub-block's handler catches only `P0001` and re-raises anything else, so 23P01 propagates to PostgREST — which is exactly what the captured 400 shows.
+- **No quote is written.** The `INSERT INTO app.rental_early_handover_quotes` follows the sub-block and is never reached on a refusal. A refused preview leaves no schedule, pricing or quote state. Now covered by a new regression.
+- **The refusal is legitimate.** An early handover pulls the rental start back to the present, so the period the driver is checked against runs from now to the agreed return, not the window anybody booked. A commitment that never overlapped the original January schedule overlaps the amended one. The server is right to refuse, and the refusal is preserved unmodified.
+- **The target rental identity remains unconfirmed.** It was not inferred from the scheduled collection date or odometer. `RNT-2026-00035` is the *conflicting* rental named by the server, not necessarily the rental being amended.
+
+### Confirmed defect R4.1-12 — domain refusals suppressed in presentation
+
+`src/lib/supabase/errors.ts` contained **no mapping for any DR-D domain refusal**. `toAppError` matches `CONSTRAINT_MESSAGES` on the raw error text and falls through to `SQLSTATE_MESSAGES` when nothing matches. None of the early-handover, quote, extension, invoice-replacement or driver-availability sentences names a constraint or index, so every one of them was replaced by a fallback:
+
+- 23P01 → "This conflicts with an existing record for the same period."
+- 23514 → "Some of the values entered are not valid. Check the highlighted fields."
+
+The second is the sentence the owner saw, above a dialog with no field highlighted and nothing wrong with anything typed into it. `HandoverDialog` then appended "Review the handover time and pricing choice, then retry the preview," which was the only guidance offered for a refusal that had nothing to do with either.
+
+**Why certification did not catch it.** `HandoverDialog.test.tsx` mocked the preview hook and set `isError: false` in every case. The refusal path had no coverage at all, in a suite of 5,616 tests. This is recorded below as a confirmed test-coverage gap.
+
+### Confirmed deficiency — future-dated early handover was never refused client-side
+
+`rental_early_handover_preview` refuses `p_handover_at > clock_timestamp()`. Nothing on the client enforced or explained it: `localDateTime` in `src/features/rentals/schemas.ts` validates format only, the `datetime-local` input carried no bound, and the caution alert described the schedule change without stating the rule. A rental due in January is amended in December, so **every** time earlier than the scheduled collection is still in the future. The desk could select one, see the pricing panel, request a preview, and receive a sentence about highlighted fields.
+
+`rental_check_in` and the ordinary `rental_check_out` path have **no** future-time guard, so the new client validation is scoped to the early-handover amendment only. No restriction the server does not already impose was introduced.
+
+### R4.2 corrections
+
+All changes are frontend, test and documentation. **No migration, no backend behavioural change, no relaxation of any availability, pricing, tax, protection, credit, invoice, payment or deposit rule.**
+
+| File | Change |
+|---|---|
+| `src/lib/supabase/errors.ts` | `driverCommitmentRefusal()` recognises the two driver-availability shapes and rebuilds an actionable sentence from captured groups — driver, rental reference, vehicle, overlapping period — following the existing `fleetLimitRefusal` pattern. The facts are tenant-scoped by the function that raises them, so quoting them widens no boundary; each is length-bounded; no unrecognised database text can reach a screen through this path. Twenty-four `CONSTRAINT_MESSAGES` entries map the remaining DR-D refusals (early handover, quote expiry and fingerprint, extension preview, invoice replacement and correction) with correct permission/validation/conflict kinds and, where they belong on a box, the form field. Unrecognised errors keep the existing safe fallbacks. |
+| `src/features/rentals/components/HandoverDialog.tsx` | An early-handover time later than the browser clock (one minute of slack for the input's minute precision and clock skew) is refused on the field, blocks the preview request, and disables confirmation; an interval re-reads the clock so waiting lifts the refusal. A refused preview hides the stale financial panel, withdraws the accepted quote, and disables Hand over; the alert now carries the server's own reason and no longer appends generic retry guidance; the duplicate `role="alert"` wrapper was removed. Field errors clear when the field they belong to is edited, and the dialog resets its amendment state on close. Submitting re-requests the preview and surfaces the refusal instead of a generic sentence. |
+
+### Regression coverage added
+
+| File | Coverage |
+|---|---|
+| `src/lib/supabase/errors.test.ts` | 20 cases. The verbatim captured 23P01 response: driver, reference, vehicle and both period bounds reach the message; the generic 23P01 and 23514 sentences do not; the conflict is also carried as structured detail. The custody variant. Fact-length bounding. An unrecognised exclusion-constraint violation still falls back safely without leaking the constraint name. Thirteen DR-D refusals mapped to the correct kind and sentence, by actual SQLSTATE and actual server message. Field attribution. An unexpected `XX000` left on the safe generic fallback with no internal text. |
+| `src/features/rentals/components/HandoverDialog.test.tsx` | 9 cases. The driver conflict reaching the screen intact. Confirmation disabled and no financial panel shown while refused, with a stale quote still cached. An accepted quote withdrawn when the next preview is refused. A corrected input producing a fresh acceptable preview with the odometer preserved. Agreement issuance passed through. Current time accepted. A future-dated amendment refused on the field with `enabled: false` — the RPC is never requested. Agency-zone conversion (Asia/Tokyo wall time to the correct UTC instant). The refusal lifting as the clock advances past the chosen time. |
+| `supabase/tests/driver-availability.test.ts` | 4 cases on a disposable PostgreSQL instance. A rental does not conflict with its own driver when its dates move. The amendment is refused when the revised period double-books the driver. The refused preview leaves status, both timestamps, subtotal, tax, total and billable days untouched and writes no quote row. A driver free for the revised period still gets a quote, with the rental unmutated by the simulation. |
+
+### Consolidated 17-finding register
+
+| Finding | Audit result | Disposition |
+|---|---|---|
+| R4.1-01 Early handover | Formatted odometer parsing, explicit keep/reprice choice, editable accepted rate, authoritative preview, quote invalidation and atomic confirmation all verified present and correct. The failure was presentation and missing client validation, both corrected here. The refusal itself was legitimate. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-02 Date change / vehicle substitution | `rental_reprice` has exactly one client call site (`src/features/rentals/api.ts:1477`), invoked explicitly. No automatic repricing on a date change or vehicle substitution; agreement versions remain immutable. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-03 Financial overview presentation | `FinancialOverview.tsx` uses `break-words` with `tabular-nums` and contains no truncation. No layout defect could be demonstrated without rendering. | **VISUAL ACCEPTANCE PENDING** |
+| R4.1-04 Adjusted obligation | Authoritative adjusted obligation is consumed from the server in customer and rental surfaces; no second client balance calculation exists. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-05 Original tax presentation | Original and revised tax facts are presented separately, with credit-note tax adjustments shown apart and explicitly not netted. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-06 Customer-account transfer labels | Transaction provenance is classified in `src/features/payments/transaction-type.ts` with its own tests. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-07 Keep-on-account presentation | Unchanged since R4.1; accounting untouched. | **OWNER UAT PENDING** |
+| R4.1-08 Selected-charge credit interface | Unchanged since R4.1. | **OWNER UAT PENDING** |
+| R4.1-09 Concession-preserving replacement | Previously owner-accepted (`$642.73` → `$662.73`, `$6.70` due). Not reopened. The new error mappings are presentational and do not touch replacement accounting; covered by the unchanged canonical suite. | **OWNER ACCEPTED** |
+| R4.1-10 Optional Product pricing presentation | `describeOptionalProductPricing` drives per-day, per-rental and per-unit presentation in the timeline; the picker labels the basis and configured amount. Fresh database-backed document display remains owner UAT. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-11 Committed product restrictions | `ChargesPanel.tsx` gates ordinary reversal on `lifecycle_class` and commencement and directs the user to the authorised correction path. The server sentence it mirrors is already mapped in `CONSTRAINT_MESSAGES`. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-12 Actionable domain errors | **Confirmed implementation defect**, root-caused and corrected above; the whole DR-D refusal surface was unmapped, not only the handover. | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED — OWNER UAT PENDING** |
+| R4.1-13 Returned vehicle status | Rental detail distinguishes physical return from lifecycle completion from settlement. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-14 Customer actual last-returned date | `public.customer_last_returned_at` (migration `20261222100000`) is tenant- and role-checked and reads actual `returned_at`. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+| R4.1-15 Orphan-signature PDF | No browser or PDF rasterisation environment was available. The six synthetic artifacts are unchanged and remain supporting fixtures only. Not claimed resolved. | **VISUAL ACCEPTANCE PENDING** |
+| R4.1-16 Advisory handover readiness | Not implemented. No new readiness gate introduced. | **DEFERRED BY OWNER POLICY** |
+| R4.1-17 Historical Reserved Optional Products | Migration `20261221100000` makes commencement depend on active status; unsupported historical invoice attribution still fails closed. Not weakened. | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** |
+
+Two deficiencies are newly recorded and corrected under R4.2:
+
+| New record | Status |
+|---|---|
+| Future-dated early handover accepted by the client | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED** |
+| No preview error-state regression coverage | **CONFIRMED TEST COVERAGE GAP — CLOSED** |
+
+### Local certification
+
+- **Targeted regression — PASS.** `src/lib/supabase/errors.test.ts` 60/60 (20 new); `src/features/rentals/components/HandoverDialog.test.tsx` 11/11 (9 new); `supabase/tests/driver-availability.test.ts` 6/6 (4 new), replaying the migration chain on a disposable PostgreSQL instance.
+- **TypeScript — PASS** (`tsc -b --noEmit`).
+- **ESLint — PASS** on the five changed files: 0 errors, 0 warnings. The 14 pre-existing repository warnings were not re-measured.
+- **Changed-file Prettier — PASS.** `git diff --check` — PASS.
+- **Canonical suite — NOT COMPLETED.** The run was started and was stopped by the development environment under system memory pressure before producing a result. This is an environment outcome, not a test failure: no assertion failed and no result was recorded. It must be re-run before any promotion.
+- **NOT RUN:** native PostgreSQL concurrency suite, complete 208-migration replay, canonical inventory guard, repository-wide `format:check`, guarded staging build. **No build artifact was produced and no artifact SHA-256 is claimed.**
+
+**Because the canonical suite did not complete, this candidate is NOT locally certified.** The corrections and their targeted regressions are individually verified; whole-suite certification remains outstanding.
+
+### Remaining limitations
+
+- The amended rental's identity is still unconfirmed and was not inferred.
+- `origin/staging` was read from the cached remote-tracking reference last fetched 2026-12-13; no authenticated remote command was run, and remote migration parity remains attested from the R4.1 record rather than re-verified.
+- No browser was driven and no PDF was rasterised. R4.1-03 and R4.1-15 remain visually unaccepted.
+- Local automated certification is not authenticated owner acceptance.
+- No staging preview or confirmation RPC was invoked, no staging record was changed, no configuration was altered, nothing was pushed or deployed, and production was not accessed.
+
+
 ## 2026-12-17 — R4.1 final post-restoration verification
 
 **Current disposition: DR-D R4.1 — STAGING DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING.** This supersedes the R4.1 local-only / promotion-required disposition below. It does not constitute formal DR-D closure. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.

@@ -1,5 +1,18 @@
 # Feature tracker
 
+## 2026-12-17 — MP026-DR-D R4.2 consolidated remediation (local)
+
+| Item | Status | Notes |
+|---|---|---|
+| R4.1-01 Early handover | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** | The observed staging failure was a legitimate SQLSTATE 23P01 driver availability refusal, preserved unchanged. The amendment's own rental identity remains unconfirmed and was not inferred. A successful eligible early-handover UAT is still outstanding. |
+| R4.1-12 Actionable domain errors | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED — OWNER UAT PENDING** | No DR-D domain refusal was mapped in `src/lib/supabase/errors.ts`; all fell through to SQLSTATE fallbacks. Twenty-four mappings added, plus reconstruction of the driver conflict's driver, rental reference, vehicle and overlapping period from authorised server facts. |
+| Future-dated early handover | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED** | Newly recorded. The client never refused a handover time later than now although the server does. Field-level refusal added, scoped to the early-handover amendment, with a clock that re-reads while the dialog is open. |
+| Preview error-state coverage | **CONFIRMED TEST COVERAGE GAP — CLOSED** | Newly recorded. `HandoverDialog.test.tsx` had set `isError: false` in every case, so the refusal path was untested in a suite of 5,616 tests. |
+| Full local certification | **OUTSTANDING** | Targeted regressions, TypeScript, changed-file lint and formatting, and whitespace pass. The canonical suite was stopped by the environment under memory pressure; concurrency, migration replay, inventory guard, repository-wide formatting and the guarded staging build were not run. No artifact SHA-256 is claimed. |
+| Staging promotion | **NOT AUTHORIZED — NOT PERFORMED** | Frontend-and-test change only; no migration is required. Promotion requires separate owner authorization after certification completes. |
+
+The full R4.1-01 to R4.1-17 audit, the captured staging response and the regression inventory are in the DR-D implementation report. No staging preview or confirmation RPC was invoked, no staging record or configuration changed, nothing was pushed or deployed, and production was not accessed. DR-D is not formally closed.
+
 ## 2026-12-17 — MP026-DR-D R4.1 final operational status
 
 | Work package | Current status | Evidence / next boundary |
