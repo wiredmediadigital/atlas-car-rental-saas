@@ -418,3 +418,188 @@ describe('toAppError - the remaining deposit refusals', () => {
     expect(error.message).toMatch(/more than the rental still owes/i)
   })
 })
+
+/*
+ * DR-D R4.2. The early-handover amendment surface.
+ *
+ * R4.1-01 failed owner acceptance and could not be diagnosed from the screen,
+ * because the database wrote an exact sentence about a driver who was already
+ * committed elsewhere and this layer replaced it with a SQLSTATE fallback. The
+ * responses below are the real ones: the 23P01 body is the authenticated staging
+ * response, and every other message is copied from the migration that raises it.
+ */
+describe('toAppError - DR-D early handover and driver availability', () => {
+  /** A PostgREST error body, in the shape supabase-js hands the caller. */
+  const refused = (code: string, message: string) =>
+    toAppError({ code, message, details: null, hint: null })
+
+  /** The authenticated staging response, verbatim. */
+  const DRIVER_CONFLICT =
+    'Driver availability conflict: NOW TEST is already assigned on rental RNT-2026-00035 ' +
+    'from 2026-12-17 14:00 +00:00 to 2026-12-20 14:00 +00:00. Vehicle: DEMO-012 - Honda CR-V. ' +
+    'Select another driver or adjust the rental dates.'
+
+  it('keeps every fact the server named about the conflicting commitment', () => {
+    const error = refused('23P01', DRIVER_CONFLICT)
+
+    expect(error.kind).toBe('conflict')
+    expect(error.code).toBe('23P01')
+    expect(error.message).toContain('NOW TEST')
+    expect(error.message).toContain('RNT-2026-00035')
+    expect(error.message).toContain('DEMO-012 - Honda CR-V')
+    expect(error.message).toContain('2026-12-17 14:00 +00:00')
+    expect(error.message).toContain('2026-12-20 14:00 +00:00')
+    expect(error.message).toMatch(/assign a different driver/i)
+  })
+
+  it('does not substitute the generic conflict or highlighted-field sentence', () => {
+    const error = refused('23P01', DRIVER_CONFLICT)
+
+    expect(error.message).not.toMatch(/conflicts with an existing record for the same period/i)
+    expect(error.message).not.toMatch(/values entered are not valid/i)
+    expect(error.message).not.toMatch(/check the highlighted fields/i)
+  })
+
+  it('carries the conflict as structured detail, not only as prose', () => {
+    expect(refused('23P01', DRIVER_CONFLICT).detail).toEqual({
+      driver: 'NOW TEST',
+      reference: 'RNT-2026-00035',
+      vehicle: 'DEMO-012 - Honda CR-V',
+      from: '2026-12-17 14:00 +00:00',
+      to: '2026-12-20 14:00 +00:00',
+    })
+  })
+
+  it('explains a driver still holding a checked-out vehicle', () => {
+    const error = refused(
+      '23P01',
+      'NOW TEST is still assigned to checked-out vehicle under rental RNT-2026-00035 ' +
+        '(DEMO-012 - Honda CR-V). Return the previous vehicle or assign another eligible ' +
+        'driver before checkout.',
+    )
+
+    expect(error.kind).toBe('conflict')
+    expect(error.message).toContain('NOW TEST')
+    expect(error.message).toContain('RNT-2026-00035')
+    expect(error.message).toMatch(/record that return/i)
+  })
+
+  it('bounds a single fact so one long value cannot flood the dialog', () => {
+    const error = refused(
+      '23P01',
+      'Driver availability conflict: ' +
+        'A'.repeat(400) +
+        ' is already assigned on rental R-1 from 2026-12-17 14:00 +00:00 to ' +
+        '2026-12-20 14:00 +00:00. Vehicle: P-1 - Make Model. ' +
+        'Select another driver or adjust the rental dates.',
+    )
+
+    expect(String(error.detail?.driver).length).toBeLessThanOrEqual(120)
+  })
+
+  it('still falls back safely for an unrecognised period conflict', () => {
+    const error = refused('23P01', 'conflicting key value violates exclusion constraint x_excl')
+
+    expect(error.kind).toBe('conflict')
+    expect(error.message).toBe('This conflicts with an existing record for the same period.')
+    expect(error.message).not.toContain('x_excl')
+  })
+
+  it.each([
+    ['42501', 'Early handover access denied.', 'permission', /billing access/i],
+    ['23514', 'This is not a valid early handover amendment.', 'validation', /not in the future/i],
+    [
+      '23514',
+      'The vehicle is not available for the revised handover period.',
+      'conflict',
+      /maintenance booking overlaps/i,
+    ],
+    [
+      '23514',
+      'The vehicle is no longer available for the revised handover period.',
+      'conflict',
+      /maintenance booking overlaps/i,
+    ],
+    [
+      '23514',
+      'This issued invoice lacks supported tax attribution for the amended charges. Complete an authorized invoice correction before changing the financial terms.',
+      'conflict',
+      /authorised invoice correction/i,
+    ],
+    [
+      '23514',
+      'An early handover requires an explicit schedule and pricing amendment preview.',
+      'conflict',
+      /accepted schedule and pricing preview/i,
+    ],
+    [
+      '22023',
+      'Choose to keep the agreed hire or enter a valid daily rate to reprice.',
+      'validation',
+      /keep the agreed hire price or reprice/i,
+    ],
+    [
+      '22003',
+      'Enter a valid daily hire amount within the supported monetary range.',
+      'validation',
+      /outside the supported range/i,
+    ],
+    [
+      '42501',
+      'Handover preview expired or access denied. Refresh the amendment.',
+      'conflict',
+      /expired or is no longer yours/i,
+    ],
+    [
+      '40001',
+      'Rental, availability or financial facts changed after preview. Refresh the amendment.',
+      'conflict',
+      /request a fresh preview/i,
+    ],
+    [
+      '23514',
+      'The assigned vehicle is no longer available for handover.',
+      'conflict',
+      /no longer available for handover/i,
+    ],
+    [
+      '23514',
+      'Confirm a current server extension preview before extending this rental.',
+      'conflict',
+      /accepted extension preview/i,
+    ],
+    [
+      '42501',
+      'Extension quote expired or access denied. Refresh the preview.',
+      'conflict',
+      /expired or is no longer yours/i,
+    ],
+  ])('maps the %s refusal to an actionable %s message', (code, message, kind, expected) => {
+    const error = refused(code, message)
+
+    expect(error.kind).toBe(kind)
+    expect(error.message).toMatch(expected)
+    expect(error.message).not.toMatch(/values entered are not valid/i)
+    expect(error.message).not.toMatch(/check the highlighted fields/i)
+  })
+
+  it('puts the amendment refusals on the field they belong to', () => {
+    expect(refused('23514', 'This is not a valid early handover amendment.').field).toBe('at')
+    expect(
+      refused('23514', 'The vehicle is not available for the revised handover period.').field,
+    ).toBe('at')
+    expect(
+      refused('22023', 'Choose to keep the agreed hire or enter a valid daily rate to reprice.')
+        .field,
+    ).toBe('dailyRate')
+  })
+
+  it('leaves an unexpected internal failure on the safe generic fallback', () => {
+    const error = refused('XX000', 'cache lookup failed for type 2139062143')
+
+    expect(error.kind).toBe('unknown')
+    expect(error.message).toBe('Something went wrong. Please try again.')
+    expect(error.message).not.toContain('cache lookup failed')
+    expect(toErrorMessage(error)).toBe('Something went wrong. Please try again.')
+  })
+})

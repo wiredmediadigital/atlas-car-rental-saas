@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   Alert,
@@ -24,6 +24,32 @@ import {
 import { handoverSchema } from '../schemas'
 
 import { ReturnReconciliation } from './ReturnReconciliation'
+
+/**
+ * How far past the browser clock an early-handover time may still be sent.
+ *
+ * `rental_early_handover_preview` refuses a handover later than its own
+ * `clock_timestamp()`. The input carries minutes, never seconds, so "now" as the
+ * desk can express it is the current minute — up to 59 seconds behind the real
+ * instant and never ahead of it. A minute of slack keeps that boundary
+ * selectable and absorbs the small disagreement between a browser clock and the
+ * database clock, while still refusing a date plainly typed into the future.
+ */
+const EARLY_HANDOVER_FUTURE_TOLERANCE_MS = 60_000
+
+/** How often the open dialog re-reads the clock, so waiting makes a time valid. */
+const CLOCK_TICK_MS = 15_000
+
+/**
+ * R4.1-01. The amendment the owner could not complete was dated weeks ahead: the
+ * rental was due in January, an earlier handover was wanted, and every time
+ * before January is still in the future when it is December. Nothing on this
+ * screen said so. The preview went to the server, the server refused it on
+ * exactly this rule, and the refusal came back as a sentence about highlighted
+ * fields with no field highlighted.
+ */
+const FUTURE_HANDOVER_MESSAGE =
+  'An early handover records a vehicle that has already gone out, so this time cannot be in the future. Choose when the vehicle was actually handed over.'
 
 export interface HandoverDialogProps {
   open: boolean
@@ -78,10 +104,38 @@ export function HandoverDialog({
   const [dailyRateInput, setDailyRateInput] = useState('')
   const [issueAgreement, setIssueAgreement] = useState(false)
   const [acceptedQuoteToken, setAcceptedQuoteToken] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+
+  /*
+   * Time passes while the dialog is open. A handover minute chosen a moment too
+   * early becomes legitimate once the clock reaches it, so the refusal has to be
+   * able to lift itself rather than making the desk close and reopen.
+   */
+  useEffect(() => {
+    if (!open || phase !== 'pickup') return
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS)
+    return () => clearInterval(timer)
+  }, [open, phase])
 
   const changeOpen = (nextOpen: boolean) => {
-    if (!nextOpen) setRepriceEarlyHandover(null)
+    if (!nextOpen) {
+      setRepriceEarlyHandover(null)
+      setDailyRateInput('')
+      setIssueAgreement(false)
+      setAcceptedQuoteToken(null)
+      setErrors({})
+    }
     onOpenChange(nextOpen)
+  }
+
+  /** A refusal stops being true the moment the thing it was about is edited. */
+  const clearFieldError = (field: string) => {
+    setErrors((previous) => {
+      if (!(field in previous)) return previous
+      const next = { ...previous }
+      delete next[field]
+      return next
+    })
   }
 
   /*
@@ -102,6 +156,11 @@ export function HandoverDialog({
   const handoverInstant = phase === 'pickup' ? fromDateTimeLocalValue(at, timeZone) : null
   const isEarlyHandover = Boolean(
     handoverInstant && handoverInstant.getTime() < Date.parse(startsAt),
+  )
+  const earlyHandoverInFuture = Boolean(
+    isEarlyHandover &&
+    handoverInstant &&
+    handoverInstant.getTime() > now + EARLY_HANDOVER_FUTURE_TOLERANCE_MS,
   )
   const fuelNumber = /^\d+$/.test(fuelPercent.trim()) ? Number(fuelPercent.trim()) : null
   const parsedDailyRate = parseMoneyToMinor(dailyRateInput, currency)
@@ -136,11 +195,19 @@ export function HandoverDialog({
     enabled:
       open &&
       isEarlyHandover &&
+      !earlyHandoverInFuture &&
       repriceEarlyHandover !== null &&
       (repriceEarlyHandover === false || acceptedDailyRateMinor !== null),
   })
+  /*
+   * A refused preview is not a preview. Whatever quote was on screen before it
+   * failed describes inputs the server has just rejected, so it stops being
+   * shown, stops counting as accepted, and cannot be handed over against.
+   */
+  const previewRefused = earlyPreview.isError
+  const previewQuote = previewRefused ? undefined : earlyPreview.data
 
-  const quoteAcceptanceToken = `${quoteInputKey}|${earlyPreview.data?.quote_id ?? ''}`
+  const quoteAcceptanceToken = `${quoteInputKey}|${previewQuote?.quote_id ?? ''}`
 
   const submit = async () => {
     const parsed = handoverSchema.safeParse({ odometer, fuelPercent, notes, at })
@@ -164,7 +231,20 @@ export function HandoverDialog({
     try {
       let quoteId: string | undefined
       if (phase === 'pickup' && instant.getTime() < Date.parse(startsAt)) {
-        const preview = earlyPreview.data ?? (await earlyPreview.refetch()).data
+        if (instant.getTime() > Date.now() + EARLY_HANDOVER_FUTURE_TOLERANCE_MS) {
+          setErrors({ at: FUTURE_HANDOVER_MESSAGE })
+          return
+        }
+        let preview = previewQuote
+        if (!preview) {
+          const refreshed = await earlyPreview.refetch()
+          if (refreshed.error) {
+            // The server said why. Saying it is the whole of R4.1-12.
+            toast.error('Amendment preview unavailable', toErrorMessage(refreshed.error))
+            return
+          }
+          preview = refreshed.data
+        }
         if (!preview?.quote_id) {
           setErrors({
             at: 'The early-handover amendment could not be confirmed. Review the schedule and pricing preview.',
@@ -215,7 +295,9 @@ export function HandoverDialog({
                 phase === 'pickup' &&
                 isEarlyHandover &&
                 (repriceEarlyHandover === null ||
-                  !earlyPreview.data?.quote_id ||
+                  earlyHandoverInFuture ||
+                  previewRefused ||
+                  !previewQuote?.quote_id ||
                   earlyPreview.isFetching ||
                   acceptedQuoteToken !== quoteAcceptanceToken)
               }
@@ -229,12 +311,18 @@ export function HandoverDialog({
           <Field
             label={phase === 'pickup' ? 'Handed over at' : 'Returned at'}
             required
-            {...(errors.at ? { error: errors.at } : {})}
+            {...(errors.at || earlyHandoverInFuture
+              ? { error: errors.at ?? FUTURE_HANDOVER_MESSAGE }
+              : {})}
           >
             <Input
               type="datetime-local"
               value={at}
-              onChange={(event) => setAt(event.target.value)}
+              onChange={(event) => {
+                setAt(event.target.value)
+                clearFieldError('at')
+                setAcceptedQuoteToken(null)
+              }}
             />
           </Field>
 
@@ -250,7 +338,10 @@ export function HandoverDialog({
               <Input
                 value={odometer}
                 inputMode="numeric"
-                onChange={(event) => setOdometer(event.target.value)}
+                onChange={(event) => {
+                  setOdometer(event.target.value)
+                  clearFieldError('odometer')
+                }}
               />
             </Field>
 
@@ -259,7 +350,10 @@ export function HandoverDialog({
                 value={fuelPercent}
                 inputMode="numeric"
                 placeholder="100"
-                onChange={(event) => setFuelPercent(event.target.value)}
+                onChange={(event) => {
+                  setFuelPercent(event.target.value)
+                  clearFieldError('fuelPercent')
+                }}
               />
             </Field>
           </div>
@@ -295,7 +389,8 @@ export function HandoverDialog({
               <Alert tone="caution" title="This changes the agreed rental schedule">
                 Scheduled collection: {new Date(startsAt).toLocaleString(locale, { timeZone })}. The
                 earlier handover will become the rental start and recalculate applicable per-day
-                products.
+                products. Record it as the time the vehicle actually went out, which cannot be in
+                the future.
               </Alert>
               <Field label="Agreed hire price" required>
                 <Select
@@ -354,11 +449,11 @@ export function HandoverDialog({
                 />
                 <span>Issue an updated rental agreement after this amendment</span>
               </label>
-              {earlyPreview.isError ? (
-                <div className="space-y-2" role="status" aria-live="polite">
-                  <Alert tone="critical" title="Amendment preview unavailable">
-                    {toErrorMessage(earlyPreview.error)} Review the handover time and pricing
-                    choice, then retry the preview.
+              {previewRefused ? (
+                /* Alert already carries role="alert" for a critical tone. */
+                <div className="space-y-2">
+                  <Alert tone="critical" title="This amendment was refused">
+                    {toErrorMessage(earlyPreview.error)}
                   </Alert>
                   <Button
                     type="button"
@@ -376,7 +471,7 @@ export function HandoverDialog({
                   Checking availability and recalculating the rental…
                 </p>
               ) : null}
-              {earlyPreview.data ? (
+              {previewQuote ? (
                 <section
                   className="rounded-md border border-border p-3"
                   aria-label="Early handover financial preview"
@@ -384,54 +479,53 @@ export function HandoverDialog({
                   <h3 className="text-sm font-semibold">Revised schedule and total</h3>
                   <p className="mt-1 text-sm">
                     Collection:{' '}
-                    {new Date(earlyPreview.data.scheduled_start).toLocaleString(locale, {
+                    {new Date(previewQuote.scheduled_start).toLocaleString(locale, {
                       timeZone,
                     })}{' '}
                     →{' '}
-                    {new Date(earlyPreview.data.actual_handover_at).toLocaleString(locale, {
+                    {new Date(previewQuote.actual_handover_at).toLocaleString(locale, {
                       timeZone,
                     })}
                   </p>
                   <p className="text-sm">
                     Scheduled return remains{' '}
-                    {new Date(earlyPreview.data.scheduled_end).toLocaleString(locale, { timeZone })}
-                    .
+                    {new Date(previewQuote.scheduled_end).toLocaleString(locale, { timeZone })}.
                   </p>
                   <p className="mt-1 text-sm">
-                    {earlyPreview.data.original_billable_days} to{' '}
-                    {earlyPreview.data.revised_billable_days} billable days
+                    {previewQuote.original_billable_days} to {previewQuote.revised_billable_days}{' '}
+                    billable days
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                     <span>Base hire before</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(earlyPreview.data.original_base_hire_minor, currency, {
+                      {formatMoney(previewQuote.original_base_hire_minor, currency, {
                         locale,
                       })}
                     </span>
                     <span>Base hire after</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(earlyPreview.data.revised_base_hire_minor, currency, { locale })}
+                      {formatMoney(previewQuote.revised_base_hire_minor, currency, { locale })}
                     </span>
                     <span>Subtotal before tax</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(earlyPreview.data.original_subtotal_minor, currency, { locale })}
+                      {formatMoney(previewQuote.original_subtotal_minor, currency, { locale })}
                     </span>
                     <span>Revised subtotal</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(earlyPreview.data.revised_subtotal_minor, currency, { locale })}
+                      {formatMoney(previewQuote.revised_subtotal_minor, currency, { locale })}
                     </span>
                     <span>Original recorded tax</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(earlyPreview.data.original_tax_minor, currency, { locale })}
+                      {formatMoney(previewQuote.original_tax_minor, currency, { locale })}
                     </span>
                     <span>Revised recorded tax</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(earlyPreview.data.revised_tax_minor, currency, { locale })}
+                      {formatMoney(previewQuote.revised_tax_minor, currency, { locale })}
                     </span>
                   </div>
                   <div className="mt-2 space-y-1 border-t border-border pt-2 text-sm">
                     <h4 className="font-medium">Original recorded tax components</h4>
-                    {earlyPreview.data.original_tax_facts.components.map((tax) => (
+                    {previewQuote.original_tax_facts.components.map((tax) => (
                       <p
                         key={`original-${tax.tax_version_id}`}
                         className="flex justify-between gap-3"
@@ -442,23 +536,21 @@ export function HandoverDialog({
                         </span>
                       </p>
                     ))}
-                    {earlyPreview.data.original_tax_facts.legacy ? (
+                    {previewQuote.original_tax_facts.legacy ? (
                       <p className="flex justify-between gap-3">
                         <span>
-                          {earlyPreview.data.original_tax_facts.legacy.display_name} (original tax
+                          {previewQuote.original_tax_facts.legacy.display_name} (original tax
                           record)
                         </span>
                         <span className="tabular-nums">
-                          {formatMoney(
-                            earlyPreview.data.original_tax_facts.legacy.tax_minor,
-                            currency,
-                            { locale },
-                          )}
+                          {formatMoney(previewQuote.original_tax_facts.legacy.tax_minor, currency, {
+                            locale,
+                          })}
                         </span>
                       </p>
                     ) : null}
                     <h4 className="mt-2 font-medium">Revised individual taxes</h4>
-                    {earlyPreview.data.revised_tax_facts.components.map((tax) => (
+                    {previewQuote.revised_tax_facts.components.map((tax) => (
                       <p key={tax.tax_version_id} className="flex justify-between gap-3">
                         <span>{tax.display_name}</span>
                         <span className="tabular-nums">
@@ -466,28 +558,25 @@ export function HandoverDialog({
                         </span>
                       </p>
                     ))}
-                    {earlyPreview.data.revised_tax_facts.legacy ? (
+                    {previewQuote.revised_tax_facts.legacy ? (
                       <p className="flex justify-between gap-3">
                         <span>
-                          {earlyPreview.data.revised_tax_facts.legacy.display_name} (original tax
-                          record)
+                          {previewQuote.revised_tax_facts.legacy.display_name} (original tax record)
                         </span>
                         <span className="tabular-nums">
-                          {formatMoney(
-                            earlyPreview.data.revised_tax_facts.legacy.tax_minor,
-                            currency,
-                            { locale },
-                          )}
+                          {formatMoney(previewQuote.revised_tax_facts.legacy.tax_minor, currency, {
+                            locale,
+                          })}
                         </span>
                       </p>
                     ) : null}
                   </div>
-                  {earlyPreview.data.credit_note_tax_facts.length > 0 ? (
+                  {previewQuote.credit_note_tax_facts.length > 0 ? (
                     <div className="mt-2 space-y-1 border-t border-border pt-2 text-sm">
                       <h4 className="font-medium">
                         Credit-note tax adjustments, recorded separately
                       </h4>
-                      {earlyPreview.data.credit_note_tax_facts.map((credit) => (
+                      {previewQuote.credit_note_tax_facts.map((credit) => (
                         <div key={credit.document_number}>
                           <p className="flex justify-between gap-3">
                             <span>{credit.document_number} tax adjustment</span>
@@ -524,12 +613,12 @@ export function HandoverDialog({
                   ) : null}
                   <p className="mt-1 text-sm">
                     Protection:{' '}
-                    {earlyPreview.data.protection_accepted
+                    {previewQuote.protection_accepted
                       ? 'accepted for the full revised rental duration'
                       : 'declined'}
                   </p>
-                  {(earlyPreview.data.optional_products ?? []).map((product) => {
-                    const original = earlyPreview.data.original_optional_products.find(
+                  {(previewQuote.optional_products ?? []).map((product) => {
+                    const original = previewQuote.original_optional_products.find(
                       (line) => line.product_id === product.product_id,
                     )
                     return (
@@ -567,19 +656,19 @@ export function HandoverDialog({
                   <div className="mt-2 flex justify-between gap-3 text-sm">
                     <span>Previous rental total</span>
                     <span>
-                      {formatMoney(earlyPreview.data.original_total_minor, currency, { locale })}
+                      {formatMoney(previewQuote.original_total_minor, currency, { locale })}
                     </span>
                   </div>
                   <div className="flex justify-between gap-3 text-sm font-semibold">
                     <span>Revised rental total</span>
                     <span>
-                      {formatMoney(earlyPreview.data.revised_total_minor, currency, { locale })}
+                      {formatMoney(previewQuote.revised_total_minor, currency, { locale })}
                     </span>
                   </div>
                   <p className="flex justify-between gap-3 text-sm">
                     <span>Financial change</span>
                     <span className="tabular-nums">
-                      {formatMoney(earlyPreview.data.financial_change_minor, currency, { locale })}
+                      {formatMoney(previewQuote.financial_change_minor, currency, { locale })}
                     </span>
                   </p>
                   <div className="mt-2 border-t border-border pt-2 text-sm">
@@ -587,13 +676,13 @@ export function HandoverDialog({
                     <p>
                       Customer credits applied:{' '}
                       {formatMoney(
-                        earlyPreview.data.original_settlement.customer_credit_minor,
+                        previewQuote.original_settlement.customer_credit_minor,
                         currency,
                         { locale },
                       )}{' '}
                       →{' '}
                       {formatMoney(
-                        earlyPreview.data.revised_settlement.customer_credit_minor,
+                        previewQuote.revised_settlement.customer_credit_minor,
                         currency,
                         { locale },
                       )}
@@ -601,68 +690,64 @@ export function HandoverDialog({
                     <p>
                       Adjusted obligation:{' '}
                       {formatMoney(
-                        earlyPreview.data.original_settlement.adjusted_obligation_minor,
+                        previewQuote.original_settlement.adjusted_obligation_minor,
                         currency,
                         { locale },
                       )}{' '}
                       →{' '}
                       {formatMoney(
-                        earlyPreview.data.revised_settlement.adjusted_obligation_minor,
+                        previewQuote.revised_settlement.adjusted_obligation_minor,
                         currency,
                         { locale },
                       )}
                     </p>
                     <p>
                       Payments:{' '}
-                      {formatMoney(earlyPreview.data.original_settlement.payments_minor, currency, {
+                      {formatMoney(previewQuote.original_settlement.payments_minor, currency, {
                         locale,
                       })}{' '}
                       →{' '}
-                      {formatMoney(earlyPreview.data.revised_settlement.payments_minor, currency, {
+                      {formatMoney(previewQuote.revised_settlement.payments_minor, currency, {
                         locale,
                       })}
                     </p>
                     <p>
                       Outstanding:{' '}
-                      {formatMoney(
-                        earlyPreview.data.original_settlement.outstanding_minor,
-                        currency,
-                        { locale },
-                      )}{' '}
+                      {formatMoney(previewQuote.original_settlement.outstanding_minor, currency, {
+                        locale,
+                      })}{' '}
                       →{' '}
-                      {formatMoney(
-                        earlyPreview.data.revised_settlement.outstanding_minor,
-                        currency,
-                        { locale },
-                      )}
+                      {formatMoney(previewQuote.revised_settlement.outstanding_minor, currency, {
+                        locale,
+                      })}
                     </p>
                     <p>
                       Available customer credit:{' '}
                       {formatMoney(
-                        earlyPreview.data.original_settlement.available_customer_credit_minor,
+                        previewQuote.original_settlement.available_customer_credit_minor,
                         currency,
                         { locale },
                       )}{' '}
                       →{' '}
                       {formatMoney(
-                        earlyPreview.data.revised_settlement.available_customer_credit_minor,
+                        previewQuote.revised_settlement.available_customer_credit_minor,
                         currency,
                         { locale },
                       )}
                     </p>
-                    {earlyPreview.data.invoice_guidance ? (
-                      <p className="mt-1 text-ink-subtle">{earlyPreview.data.invoice_guidance}</p>
+                    {previewQuote.invoice_guidance ? (
+                      <p className="mt-1 text-ink-subtle">{previewQuote.invoice_guidance}</p>
                     ) : null}
-                    {earlyPreview.data.current_invoice ? (
+                    {previewQuote.current_invoice ? (
                       <p className="mt-1 text-ink-subtle">
-                        Current issued invoice: {earlyPreview.data.current_invoice.document_number}.
+                        Current issued invoice: {previewQuote.current_invoice.document_number}.
                       </p>
                     ) : null}
-                    {earlyPreview.data.deposit_position ? (
+                    {previewQuote.deposit_position ? (
                       <p className="mt-1 text-ink-subtle">
                         Deposit held separately:{' '}
                         {formatMoney(
-                          Number(earlyPreview.data.deposit_position.held_minor ?? 0),
+                          Number(previewQuote.deposit_position.held_minor ?? 0),
                           currency,
                           { locale },
                         )}

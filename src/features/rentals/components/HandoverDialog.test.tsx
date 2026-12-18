@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type CheckoutInput = {
   odometer: number
@@ -12,6 +12,7 @@ type CheckoutInput = {
 }
 type EarlyPreviewInput = {
   enabled: boolean
+  at: string | null
   odometer: number | null
   reprice: boolean
   baseDailyRateMinor: number | null
@@ -85,7 +86,7 @@ const { checkIn, checkOut, distanceReconciliation, earlyHandoverPreview, mutateA
         isError: boolean
         isFetching: boolean
         error?: Error
-        refetch: () => Promise<{ data?: EarlyPreviewData }>
+        refetch: () => Promise<{ data?: EarlyPreviewData; error?: Error }>
       }
     >(),
     mutateAsync: vi.fn<(input: CheckoutInput) => Promise<void>>(),
@@ -99,6 +100,7 @@ vi.mock('../queries', () => ({
     distanceReconciliation(rentalId, odometer),
   useEarlyHandoverPreview: (input: {
     enabled: boolean
+    at: string | null
     odometer: number | null
     reprice: boolean
     baseDailyRateMinor: number | null
@@ -278,4 +280,373 @@ describe('early handover preview interaction', () => {
       )
     },
   )
+})
+
+/*
+ * DR-D R4.2. What the owner's failed acceptance round actually met.
+ *
+ * The suite above only ever handed this dialog a preview that succeeded, so the
+ * whole refusal path — the one the owner hit twice — had no coverage at all.
+ * These exercise it: a real server refusal reaching the screen intact, an
+ * amendment dated into the future never leaving the browser, and an accepted
+ * quote that stops being accepted the moment the server refuses the next one.
+ */
+
+/** A rental collected well into the future, so every earlier time is an amendment. */
+const FUTURE_STARTS_AT = '2099-12-17T09:00:00.000Z'
+
+/** The authenticated staging response that ended the last acceptance round. */
+const DRIVER_CONFLICT = Object.assign(
+  new Error(
+    'Driver availability conflict: NOW TEST is already assigned on rental RNT-2026-00035 ' +
+      'from 2026-12-17 14:00 +00:00 to 2026-12-20 14:00 +00:00. Vehicle: DEMO-012 - Honda CR-V. ' +
+      'Select another driver or adjust the rental dates.',
+  ),
+  { code: '23P01', details: null, hint: null },
+)
+
+function previewFixture(quoteId: string): EarlyPreviewData {
+  return {
+    quote_id: quoteId,
+    scheduled_start: FUTURE_STARTS_AT,
+    actual_handover_at: '2099-12-16T09:00:00.000Z',
+    original_billable_days: 3,
+    revised_billable_days: 4,
+    original_total_minor: 67_162,
+    revised_total_minor: 69_000,
+    original_base_hire_minor: 33_000,
+    revised_base_hire_minor: 33_000,
+    original_subtotal_minor: 50_000,
+    revised_subtotal_minor: 52_000,
+    original_tax_minor: 17_162,
+    revised_tax_minor: 19_000,
+    original_tax_facts: {
+      components: [],
+      total_tax_minor: 17_162,
+      allocation_available: true,
+      legacy: null,
+    },
+    revised_tax_facts: {
+      components: [],
+      total_tax_minor: 19_000,
+      allocation_available: true,
+      legacy: null,
+    },
+    original_settlement: {
+      rental_charges_minor: 67_162,
+      customer_credit_minor: 0,
+      adjusted_obligation_minor: 67_162,
+      payments_minor: 0,
+      outstanding_minor: 67_162,
+      available_customer_credit_minor: 0,
+    },
+    revised_settlement: {
+      rental_charges_minor: 69_000,
+      customer_credit_minor: 0,
+      adjusted_obligation_minor: 69_000,
+      payments_minor: 0,
+      outstanding_minor: 69_000,
+      available_customer_credit_minor: 0,
+    },
+    deposit_position: { held_minor: 0 },
+    credit_note_tax_facts: [],
+    invoice_guidance: null,
+    current_invoice: null,
+    protection_accepted: false,
+    optional_products: [],
+  }
+}
+
+function renderDialog(props: { timeZone?: string } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <HandoverDialog
+        open
+        onOpenChange={vi.fn()}
+        rentalId="rental-1"
+        phase="pickup"
+        timeZone={props.timeZone ?? 'UTC'}
+        distanceUnit="km"
+        currentOdometer={null}
+        locale="en-US"
+        currency="USD"
+        startsAt={FUTURE_STARTS_AT}
+        currentDailyRateMinor={11_000}
+      />
+    </QueryClientProvider>,
+  )
+}
+
+describe('early handover preview refusals', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  beforeEach(() => {
+    // Call history is module-level; without this a later "was never called"
+    // assertion would be reading an earlier test's handover.
+    vi.clearAllMocks()
+    mutateAsync.mockResolvedValue(undefined)
+    checkIn.mockReturnValue({ mutateAsync: () => Promise.resolve(), isPending: false })
+    checkOut.mockReturnValue({ mutateAsync, isPending: false })
+    distanceReconciliation.mockReturnValue({ data: undefined, isPending: false })
+  })
+
+  it('shows the driver conflict the server named instead of a generic sentence', async () => {
+    const user = userEvent.setup()
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => ({
+      data: undefined,
+      isError: input.enabled,
+      isFetching: false,
+      error: DRIVER_CONFLICT,
+      refetch: vi.fn(),
+    }))
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('NOW TEST')
+    expect(alert).toHaveTextContent('RNT-2026-00035')
+    expect(alert).toHaveTextContent('DEMO-012 - Honda CR-V')
+    expect(alert).toHaveTextContent('2026-12-17 14:00 +00:00')
+    expect(alert).not.toHaveTextContent(/values entered are not valid/i)
+    expect(alert).not.toHaveTextContent(/check the highlighted fields/i)
+  })
+
+  it('keeps the handover disabled and shows no financial preview while refused', async () => {
+    const user = userEvent.setup()
+    // The worst case: a quote is still cached from an earlier success.
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => ({
+      data: input.enabled ? previewFixture('stale-quote') : undefined,
+      isError: input.enabled,
+      isFetching: false,
+      error: DRIVER_CONFLICT,
+      refetch: vi.fn(),
+    }))
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+
+    await screen.findByRole('alert')
+    expect(
+      screen.queryByRole('region', { name: 'Early handover financial preview' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('checkbox', {
+        name: /I accept this revised schedule and financial preview/,
+      }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hand over' })).toBeDisabled()
+  })
+
+  it('withdraws an accepted quote when the next preview is refused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2099-12-16T12:00:00.000Z'))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    // The first chosen time is quotable; the one the desk corrects to is not.
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => {
+      const refused = input.at === '2099-12-16T09:00:00.000Z'
+      return {
+        data: input.enabled && !refused ? previewFixture('keep-quote') : undefined,
+        isError: input.enabled && refused,
+        isFetching: false,
+        error: DRIVER_CONFLICT,
+        refetch: vi.fn(),
+      }
+    })
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+    await user.click(
+      await screen.findByRole('checkbox', {
+        name: /I accept this revised schedule and financial preview/,
+      }),
+    )
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Hand over' })).toBeEnabled())
+
+    fireEvent.change(screen.getByLabelText(/Handed over at/), {
+      target: { value: '2099-12-16T09:00' },
+    })
+
+    await screen.findByRole('alert')
+    expect(screen.getByRole('button', { name: 'Hand over' })).toBeDisabled()
+    expect(
+      screen.queryByRole('region', { name: 'Early handover financial preview' }),
+    ).not.toBeInTheDocument()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('lets a corrected input ask for a fresh preview and accept it again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2099-12-16T12:00:00.000Z'))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => {
+      const refused = input.at === '2099-12-16T09:00:00.000Z'
+      return {
+        data: input.enabled && !refused ? previewFixture('keep-quote') : undefined,
+        isError: input.enabled && refused,
+        isFetching: false,
+        error: DRIVER_CONFLICT,
+        refetch: vi.fn(),
+      }
+    })
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+    fireEvent.change(screen.getByLabelText(/Handed over at/), {
+      target: { value: '2099-12-16T09:00' },
+    })
+    await screen.findByRole('alert')
+
+    fireEvent.change(screen.getByLabelText(/Handed over at/), {
+      target: { value: '2099-12-15T09:00' },
+    })
+
+    const accept = await screen.findByRole('checkbox', {
+      name: /I accept this revised schedule and financial preview/,
+    })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/Odometer \(km\)/)).toHaveValue('54,375')
+    await user.click(accept)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Hand over' })).toBeEnabled())
+  })
+
+  it('passes the agreement choice through to the quote request', async () => {
+    const user = userEvent.setup()
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => ({
+      data: input.enabled ? previewFixture('keep-quote') : undefined,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    }))
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+    await user.click(screen.getByRole('checkbox', { name: /Issue an updated rental agreement/ }))
+
+    await waitFor(() =>
+      expect(earlyHandoverPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enabled: true, issueAgreement: true }),
+      ),
+    )
+  })
+})
+
+describe('early handover timestamp validation', () => {
+  beforeEach(() => {
+    // Call history is module-level; without this a later "was never called"
+    // assertion would be reading an earlier test's handover.
+    vi.clearAllMocks()
+    mutateAsync.mockResolvedValue(undefined)
+    checkIn.mockReturnValue({ mutateAsync: () => Promise.resolve(), isPending: false })
+    checkOut.mockReturnValue({ mutateAsync, isPending: false })
+    distanceReconciliation.mockReturnValue({ data: undefined, isPending: false })
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => ({
+      data: input.enabled ? previewFixture('keep-quote') : undefined,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    }))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('accepts the current time, which is what an early handover normally is', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+
+    expect(
+      screen.queryByText(/records a vehicle that has already gone out/i),
+    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(earlyHandoverPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enabled: true }),
+      ),
+    )
+  })
+
+  it('refuses a future-dated amendment on the field, without asking the server', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+    fireEvent.change(screen.getByLabelText(/Handed over at/), {
+      target: { value: '2099-12-16T09:00' },
+    })
+
+    expect(
+      await screen.findByText(/records a vehicle that has already gone out/i),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(earlyHandoverPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enabled: false }),
+      ),
+    )
+    expect(screen.getByRole('button', { name: 'Hand over' })).toBeDisabled()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('reads the chosen wall time in the agency zone, not the browser zone', async () => {
+    const user = userEvent.setup()
+    // Tokyo is UTC+9, so 18:00 local on the 16th is 09:00Z on the same day.
+    renderDialog({ timeZone: 'Asia/Tokyo' })
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+    fireEvent.change(screen.getByLabelText(/Handed over at/), {
+      target: { value: '2099-12-16T18:00' },
+    })
+
+    await waitFor(() =>
+      expect(earlyHandoverPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ at: '2099-12-16T09:00:00.000Z' }),
+      ),
+    )
+  })
+
+  it('lifts the refusal once the clock reaches the chosen time', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2099-12-10T12:00:00.000Z'))
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+    // Five minutes ahead: past the one-minute tolerance the input's precision needs.
+    fireEvent.change(screen.getByLabelText(/Handed over at/), {
+      target: { value: '2099-12-10T12:05' },
+    })
+    expect(
+      await screen.findByText(/records a vehicle that has already gone out/i),
+    ).toBeInTheDocument()
+
+    await act(async () => {
+      vi.setSystemTime(new Date('2099-12-10T12:06:00.000Z'))
+      await vi.advanceTimersByTimeAsync(20_000)
+    })
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText(/records a vehicle that has already gone out/i),
+      ).not.toBeInTheDocument(),
+    )
+    await waitFor(() =>
+      expect(earlyHandoverPreview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ enabled: true, at: '2099-12-10T12:05:00.000Z' }),
+      ),
+    )
+  })
 })

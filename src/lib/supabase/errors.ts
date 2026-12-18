@@ -791,6 +791,145 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
     'This rental has already been returned. Refresh the page to see the recorded return.',
     'conflict',
   ],
+
+  /*
+   * MP-026 DR-D. The amendment surface: early handover, the quotes that make it
+   * atomic, extension previews and invoice replacement.
+   *
+   * R4.1-12. Every sentence below was already being written by the database and
+   * thrown away here, because none of them names a constraint or an index and the
+   * loop above had nothing to match. What reached the desk instead was whichever
+   * SQLSTATE fallback applied — "Some of the values entered are not valid. Check
+   * the highlighted fields." for a 23514 — above a dialog with no field
+   * highlighted and nothing wrong with anything typed in it. The refusals are
+   * correct; only their delivery was broken.
+   */
+  [
+    /early handover access denied/i,
+    'You do not have access to amend this handover. Ask an administrator for billing access in this agency.',
+    'permission',
+  ],
+  [
+    /this is not a valid early handover amendment/i,
+    'This handover cannot be amended. The rental has to still be reserved, and the handover time has to be before the scheduled collection and not in the future.',
+    'validation',
+    'at',
+  ],
+  [
+    /the vehicle is n(?:ot|o longer) available for the revised handover period/i,
+    'The vehicle is not free for the whole revised period. Another rental or a maintenance booking overlaps it. Choose a different handover time.',
+    'conflict',
+    'at',
+  ],
+  [
+    /the assigned vehicle is no longer available for handover/i,
+    'This vehicle is no longer available for handover. Check its status and its maintenance bookings, then request a fresh preview.',
+    'conflict',
+  ],
+  [
+    /this issued invoice lacks supported tax attribution for the amended charges/i,
+    'The issued invoice for this rental has no supported tax attribution for the amended charges. Complete an authorised invoice correction before changing the financial terms.',
+    'conflict',
+  ],
+  [
+    /an early handover requires an explicit schedule and pricing amendment preview/i,
+    'An early handover needs an accepted schedule and pricing preview. Request the preview, review the revised amounts, then confirm.',
+    'conflict',
+  ],
+  [
+    /choose to keep the agreed hire or enter a valid daily rate to reprice/i,
+    'Choose whether to keep the agreed hire price or reprice it, and enter a valid daily rate if you are repricing.',
+    'validation',
+    'dailyRate',
+  ],
+  [
+    /enter a valid daily hire amount within the supported monetary range/i,
+    'That daily hire amount is outside the supported range. Enter a smaller amount.',
+    'validation',
+    'dailyRate',
+  ],
+  [
+    /handover preview expired or access denied\. refresh the amendment/i,
+    'This handover preview has expired or is no longer yours to use. Request a fresh preview and review the amounts again.',
+    'conflict',
+  ],
+  [
+    /rental, availability or financial facts changed after preview\. refresh the amendment/i,
+    'The rental changed after this preview was prepared. Request a fresh preview and review the revised amounts.',
+    'conflict',
+  ],
+  [
+    /confirm a current server extension preview before extending this rental/i,
+    'Extending this rental needs an accepted extension preview. Request the preview, review the revised amounts, then confirm.',
+    'conflict',
+  ],
+  [
+    /extension quote expired or access denied\. refresh the preview/i,
+    'This extension preview has expired or is no longer yours to use. Request a fresh preview and review the amounts again.',
+    'conflict',
+  ],
+  [
+    /rental or financial facts changed after preview\. refresh and confirm the extension again/i,
+    'The rental changed after this extension preview was prepared. Request a fresh preview and review the revised amounts.',
+    'conflict',
+  ],
+  [
+    /the vehicle is n(?:ot|o longer) available for the proposed extension/i,
+    'The vehicle is not free for the proposed extension. Another rental or a maintenance booking overlaps it.',
+    'conflict',
+  ],
+  [
+    /the extended rental must end after the current return time/i,
+    'An extension has to end after the current return time.',
+    'validation',
+    'endsAt',
+  ],
+  [
+    /rental extension access denied/i,
+    'You do not have access to extend this rental. Ask an administrator for billing access in this agency.',
+    'permission',
+  ],
+  [
+    /only a manager with billing access can replace an invoice/i,
+    'Only a manager with billing access can replace an issued invoice.',
+    'permission',
+  ],
+  [
+    /invoice correction access denied/i,
+    'You do not have access to correct this invoice. Ask an administrator for billing access in this agency.',
+    'permission',
+  ],
+  [
+    /replacing an invoice requires a reason/i,
+    'Say why this invoice is being replaced. The reason is kept with the record.',
+    'validation',
+    'reason',
+  ],
+  [
+    /this rental has no issued invoice to replace/i,
+    'There is no issued invoice on this rental to replace.',
+    'conflict',
+  ],
+  [
+    /this replacement preview expired\. refresh and review the current amounts/i,
+    'This replacement preview has expired. Refresh it and review the current amounts before issuing.',
+    'conflict',
+  ],
+  [
+    /rental finances changed after preview\. refresh and review the replacement amounts/i,
+    'The rental finances changed after this preview was prepared. Refresh it and review the replacement amounts.',
+    'conflict',
+  ],
+  [
+    /refresh and confirm the replacement invoice preview before issuing documents/i,
+    'Review and confirm the replacement invoice preview before issuing the documents.',
+    'conflict',
+  ],
+  [
+    /this invoice does not carry the current standalone customer credit/i,
+    'This invoice does not carry the current standalone customer credit. Refresh it before issuing.',
+    'conflict',
+  ],
 ]
 
 /**
@@ -926,6 +1065,79 @@ function fleetLimitRefusal(raw: string): FleetLimitRefusal | null {
   return null
 }
 
+interface DriverCommitmentRefusal {
+  readonly message: string
+  /**
+   * The commitment the server named, so a caller can reach the conflicting
+   * rental instead of asking the desk to go and search for the reference.
+   */
+  readonly detail: Readonly<{
+    driver: string
+    reference: string
+    vehicle: string
+    from?: string
+    to?: string
+  }>
+}
+
+/** One fact out of a database sentence, bounded so a long value cannot flood a dialog. */
+function clipFact(value: string | undefined, max = 120): string {
+  const text = (value ?? '').trim()
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+/**
+ * The driver availability refusal, raised with errcode 23P01 by
+ * `app.validate_rental_driver_commitments`.
+ *
+ * DR-D R4.2. This is the refusal whose usefulness IS its detail. "This conflicts
+ * with an existing record for the same period" — the 23P01 fallback — tells the
+ * desk nothing it can act on, while the driver, the rental reference, the vehicle
+ * and the overlapping dates say exactly which booking to move. The amending
+ * staff member saw an early handover fail with no reason at all because this
+ * sentence was being thrown away on the way to the screen.
+ *
+ * Those facts are already tenant-scoped by the function that raises them: it
+ * filters `rental_drivers` on the amending rental's own organization, so quoting
+ * them back widens no boundary.
+ *
+ * The sentence is still ours, rebuilt from captured groups rather than echoed, so
+ * no unrecognised database text can reach a screen through this path.
+ */
+function driverCommitmentRefusal(raw: string): DriverCommitmentRefusal | null {
+  const overlap =
+    /Driver availability conflict: (.+?) is already assigned on rental (\S+?) from (.+?) to (.+?)\. Vehicle: (.+?)\. Select another driver/i.exec(
+      raw,
+    )
+  if (overlap) {
+    const driver = clipFact(overlap[1])
+    const reference = clipFact(overlap[2], 40)
+    const from = clipFact(overlap[3], 40)
+    const to = clipFact(overlap[4], 40)
+    const vehicle = clipFact(overlap[5])
+    return {
+      message: `${driver} is already driving rental ${reference} (${vehicle}) from ${from} to ${to}, which overlaps this period. Assign a different driver, or choose a handover time that does not overlap.`,
+      detail: { driver, reference, vehicle, from, to },
+    }
+  }
+
+  const custody =
+    /(.+?) is still assigned to checked-out vehicle under rental (\S+?) \((.+?)\)\. Return the previous vehicle/i.exec(
+      raw,
+    )
+  if (custody) {
+    const driver = clipFact(custody[1])
+    const reference = clipFact(custody[2], 40)
+    const vehicle = clipFact(custody[3])
+    return {
+      message: `${driver} still has rental ${reference} (${vehicle}) out with them. Record that return, or assign a different eligible driver, before this handover.`,
+      detail: { driver, reference, vehicle },
+    }
+  }
+
+  return null
+}
+
 /**
  * The plate behind a unique-index collision. Postgres puts the offending key in
  * the error details: Key (organization_id, upper(btrim(...)))=(<org id>, PLATE)
@@ -964,6 +1176,15 @@ export function toAppError(error: unknown): AppError {
   const limit = fleetLimitRefusal(raw)
   if (limit) {
     return new AppError('validation', limit.message, { code, detail: limit.detail, cause: error })
+  }
+
+  const driverConflict = driverCommitmentRefusal(raw)
+  if (driverConflict) {
+    return new AppError('conflict', driverConflict.message, {
+      code,
+      detail: driverConflict.detail,
+      cause: error,
+    })
   }
 
   if (/vehicles_plate_unique_idx/i.test(raw)) {
