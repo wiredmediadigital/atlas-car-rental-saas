@@ -35,6 +35,7 @@ function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEn
     fuel_type: 'diesel',
     transmission: 'manual',
     seats: 5,
+    doors: 5,
     odometer: 42150,
     daily_rate_minor: 35_000,
     currency: 'EUR',

@@ -49,6 +49,39 @@ const FLEET_PRICING_COLUMNS = [
   'included_distance',
 ] as const
 
+/**
+ * Every specification field the staff vehicle form writes back.
+ *
+ * Same second opinion, different half of the row. These are the columns
+ * `vehicleToFormInput` reads off a fleet row and the edit form then saves: a
+ * column the type claims and the view does not return opens the field blank
+ * and writes the blank back on the next save, whatever the save was about.
+ *
+ * `doors` is the one this list was written for. It was on `vehicles` from
+ * 20260813090300 and returned by the public booking RPCs, and absent from this
+ * view until 20261226100000 -- the same shape of gap as the pricing columns
+ * above, caught before a form was built on it rather than after.
+ */
+const FLEET_SPECIFICATION_COLUMNS = [
+  'make',
+  'model',
+  'model_year',
+  'registration_plate',
+  'vin',
+  'color',
+  'category',
+  'fuel_type',
+  'transmission',
+  'seats',
+  'doors',
+  'odometer',
+  'public_booking_enabled',
+  'insurance_expires_on',
+  'inspection_expires_on',
+  'registration_expires_on',
+  'notes',
+] as const
+
 async function columnsOf(view: string): Promise<Set<string>> {
   const rows = await db.sql<{ column_name: string }>(
     `select column_name from information_schema.columns
@@ -136,5 +169,88 @@ describe('the fleet read model carries the pricing the app reads from it', () =>
     expect(row!.pricing_model).toBe('daily_included')
     expect(row!.distance_rate_minor).toBe(195)
     expect(row!.included_distance).toBe(200)
+  })
+})
+
+describe('the fleet read model carries the specification the form writes back', () => {
+  it('returns every specification column the staff form reads', async () => {
+    const columns = await columnsOf('vehicle_fleet')
+    const missing = FLEET_SPECIFICATION_COLUMNS.filter((name) => !columns.has(name))
+
+    // Before 20261226100000 this returned ['doors'] — a column on `vehicles`
+    // since the fleet shipped, printed on the public booking card, and
+    // invisible to every staff screen because this projection skipped it.
+    expect(missing).toEqual([])
+  })
+
+  it('reads a vehicle’s doors back through the view', async () => {
+    /*
+     * THE REGRESSION, stated in SQL. `fetchVehicle` selects from this view and
+     * hands the row to `vehicleToFormInput`. If `doors` is not projected the
+     * field is undefined, the form renders blank, and the next save — about
+     * the colour, about anything — parses the blank to null and overwrites a
+     * real number. UAT-001 was exactly this with `pricing_model`.
+     *
+     * So this writes a vehicle with 3 doors, reads it back the way the form
+     * does, and then performs the save the form would perform: an UPDATE that
+     * names `doors` with the value that came out of the view. The number has
+     * to survive both legs.
+     */
+    const [org] = await db.sql<{ id: string }>(
+      `insert into public.organizations (name, slug, default_currency)
+       values ('Doors Agency','doors-agency','USD') returning id`,
+    )
+    const [vehicle] = await db.sql<{ id: string }>(
+      `insert into public.vehicles
+         (organization_id, make, model, registration_plate, currency, odometer,
+          daily_rate_minor, seats, doors)
+       values ($1,'Renault','Clio','DOORS-1','USD',1000,3000,5,3)
+       returning id`,
+      [org!.id],
+    )
+
+    const [read] = await db.sql<{ doors: number | null; seats: number | null }>(
+      `select doors, seats from public.vehicle_fleet where vehicle_id = $1`,
+      [vehicle!.id],
+    )
+    expect(read!.doors).toBe(3)
+    expect(read!.seats).toBe(5)
+
+    // The round trip: what the view returned is what the form would send back.
+    await db.sql(`update public.vehicles set color = 'Blue', doors = $2 where id = $1`, [
+      vehicle!.id,
+      read!.doors,
+    ])
+
+    const [after] = await db.sql<{ doors: number | null; color: string | null }>(
+      `select doors, color from public.vehicle_fleet where vehicle_id = $1`,
+      [vehicle!.id],
+    )
+    expect(after!.doors).toBe(3)
+    expect(after!.color).toBe('Blue')
+  })
+
+  it('refuses a door count the form is now also bounded by', async () => {
+    /*
+     * `check (doors is null or doors between 1 and 9)` has always been here.
+     * What was missing was a client that said so first: `optionalWholeNumber`
+     * bounded only the ceiling, so 0 reached Postgres and came back as a
+     * constraint string. The schema now refuses it; this records what it would
+     * otherwise have hit.
+     */
+    const [org] = await db.sql<{ id: string }>(
+      `insert into public.organizations (name, slug, default_currency)
+       values ('Doors Check Agency','doors-check-agency','USD') returning id`,
+    )
+
+    await expect(
+      db.sql(
+        `insert into public.vehicles
+           (organization_id, make, model, registration_plate, currency, odometer,
+            daily_rate_minor, doors)
+         values ($1,'Renault','Clio','DOORS-2','USD',1000,3000,0)`,
+        [org!.id],
+      ),
+    ).rejects.toThrow()
   })
 })

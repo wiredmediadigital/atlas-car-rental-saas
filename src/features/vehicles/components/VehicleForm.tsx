@@ -290,6 +290,15 @@ export function VehicleForm({
             <Field label="Seats" error={fieldError('seats')}>
               <Input inputMode="numeric" numeric {...register('seats')} />
             </Field>
+
+            {/*
+              Doors. The column and its public booking card have existed since
+              the fleet shipped; only the staff form could not set it, so an
+              agency's own number came from the importer or from nowhere.
+            */}
+            <Field label="Doors" error={fieldError('doors')}>
+              <Input inputMode="numeric" numeric {...register('doors')} />
+            </Field>
           </div>
         </CardBody>
       </Card>
@@ -518,6 +527,14 @@ export function vehicleToFormInput(vehicle: {
   fuel_type: VehicleFormInput['fuelType']
   transmission: VehicleFormInput['transmission']
   seats: number | null
+  /*
+   * Required, not optional, and deliberately so. An optional key here would
+   * let a row that does not carry `doors` -- the shape `public.vehicle_fleet`
+   * returned before 20261226100000 -- compile, reopen the form blank and save
+   * the blank over a real value. The compiler refusing such a row is the
+   * guard; see `supabase/tests/view-contract.test.ts` for the other half.
+   */
+  doors: number | null
   odometer: number
   daily_rate_minor: number
   pricing_model?: RentalPricingModel | null
@@ -542,6 +559,7 @@ export function vehicleToFormInput(vehicle: {
     fuelType: vehicle.fuel_type,
     transmission: vehicle.transmission,
     seats: vehicle.seats === null ? '' : String(vehicle.seats),
+    doors: vehicle.doors === null ? '' : String(vehicle.doors),
     odometer: String(vehicle.odometer),
     // Editing shows the amount the way it is stored, not a re-formatted string,
     // so saving without touching the field cannot round it.

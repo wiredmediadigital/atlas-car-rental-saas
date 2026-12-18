@@ -535,6 +535,14 @@ type VehicleFleetRow = {
   fuel_type: FuelType | null
   transmission: TransmissionType | null
   seats: number | null
+  /**
+   * Returned by the view from 20261226100000. The column on `vehicles` is far
+   * older; the view simply never projected it, which is why the staff form
+   * could not carry the field. Non-optional on purpose -- see
+   * `supabase/tests/view-contract.test.ts` for why an optional key here is how
+   * a type and a view disagree without the compiler noticing.
+   */
+  doors: number | null
   odometer: number
   daily_rate_minor: number
   pricing_model: RentalPricingModel

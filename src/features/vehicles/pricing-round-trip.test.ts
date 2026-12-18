@@ -40,6 +40,7 @@ const BASE = {
   fuel_type: 'petrol' as const,
   transmission: 'automatic' as const,
   seats: 5,
+  doors: 5,
   odometer: 42_000,
   currency: 'USD',
   public_booking_enabled: false,

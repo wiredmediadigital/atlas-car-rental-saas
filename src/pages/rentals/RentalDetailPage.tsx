@@ -55,6 +55,8 @@ import {
 import { DepositPanel } from '@/features/rentals/components/DepositPanel'
 import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
 import { useTeamMembers } from '@/features/team/queries'
+import { energyLabel } from '@/features/vehicles/energy'
+import { useVehicle } from '@/features/vehicles/queries'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
 import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
 import { distancePosition } from '@/features/rentals/distance-pricing'
@@ -264,6 +266,16 @@ export function RentalDetailPage() {
   const [keepDraft, setKeepDraft] = useState('')
 
   const rental = rentalQuery.data
+  /*
+   * The hired vehicle, for one word on this screen: whether its handover
+   * percentages are fuel or battery. The rental read model does not carry a
+   * fuel type and is not being changed to, so the fleet row is read instead --
+   * the same cached row the fleet screen and the vehicle page already hold.
+   * Absent or still loading reads "Fuel", which is what this screen said
+   * before.
+   */
+  const vehicleQuery = useVehicle(rental?.vehicle_id)
+  const energy = energyLabel(vehicleQuery.data?.fuel_type)
   const rentalCommenced = useRentalCommencement(rental?.status)
   const board = boardQuery.data
   const hasLiveContract = (contractsQuery.data ?? []).some(
@@ -997,7 +1009,7 @@ export function RentalDetailPage() {
                     ? '—'
                     : `${rental.pickup_odometer.toLocaleString(locale)} ${distanceUnit}`}
                 </Detail>
-                <Detail label="Fuel out">
+                <Detail label={`${energy} out`}>
                   {rental.pickup_fuel_percent === null ? '—' : `${rental.pickup_fuel_percent}%`}
                 </Detail>
                 {rental.pickup_condition_notes ? (
@@ -1012,7 +1024,7 @@ export function RentalDetailPage() {
                     ? '—'
                     : `${rental.return_odometer.toLocaleString(locale)} ${distanceUnit}`}
                 </Detail>
-                <Detail label="Fuel in">
+                <Detail label={`${energy} in`}>
                   {rental.return_fuel_percent === null ? '—' : `${rental.return_fuel_percent}%`}
                 </Detail>
                 {rental.return_condition_notes ? (
@@ -1098,6 +1110,7 @@ export function RentalDetailPage() {
           timeZone={timeZone}
           distanceUnit={distanceUnit}
           currentOdometer={handover === 'pickup' ? null : rental.pickup_odometer}
+          fuelType={vehicleQuery.data?.fuel_type ?? null}
           locale={locale}
           currency={rental.currency}
           startsAt={rental.starts_at}
