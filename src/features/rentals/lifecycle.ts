@@ -36,6 +36,25 @@ export const RENTAL_STATUS_LABELS: Readonly<Record<RentalStatus, string>> = {
   cancelled: 'Cancelled',
 }
 
+/**
+ * What is actually true of the vehicle right now.
+ *
+ * `active` covers two different operational situations: the vehicle is out,
+ * and the vehicle is back but the paperwork is not closed. Describing both as
+ * "with the customer" contradicted the returned badge sitting beside it, so
+ * the recorded return decides which sentence is shown. This adds no status and
+ * changes no lifecycle rule.
+ */
+export function describeRentalState(
+  status: RentalStatus,
+  returnedAt: string | null | undefined,
+): string {
+  if (status === 'active' && returnedAt) {
+    return 'Returned. The vehicle is back; the rental is waiting to be completed.'
+  }
+  return RENTAL_STATUS_DESCRIPTIONS[status]
+}
+
 export const RENTAL_STATUS_DESCRIPTIONS: Readonly<Record<RentalStatus, string>> = {
   draft: 'Being put together. The vehicle is not held for these dates yet.',
   reserved: 'Confirmed. The vehicle is held and cannot be booked by anyone else.',

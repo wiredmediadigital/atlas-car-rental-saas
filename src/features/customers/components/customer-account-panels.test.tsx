@@ -18,6 +18,7 @@ import { CustomerRentalsPanel } from './CustomerRentalsPanel'
 const useCustomerFinancialSummary = vi.hoisted(() => vi.fn())
 const useCustomerRentalSummary = vi.hoisted(() => vi.fn())
 const useCustomerLastReturnedAt = vi.hoisted(() => vi.fn())
+const useCustomerActiveRentalReturnedAt = vi.hoisted(() => vi.fn())
 const useCustomerRentals = vi.hoisted(() => vi.fn())
 const useCustomerPayments = vi.hoisted(() => vi.fn())
 const useCustomerAccountBalance = vi.hoisted(() => vi.fn())
@@ -28,6 +29,7 @@ vi.mock('../queries', () => ({
   useCustomerFinancialSummary,
   useCustomerRentalSummary,
   useCustomerLastReturnedAt,
+  useCustomerActiveRentalReturnedAt,
   useCustomerRentals,
   useCustomerPayments,
   useCustomerAccountBalance,
@@ -159,6 +161,7 @@ beforeEach(() => {
   useCustomerAccountBalance.mockReset()
   useRecordCustomerCredit.mockReset()
   useApplyCustomerCredit.mockReset()
+  useCustomerActiveRentalReturnedAt.mockReturnValue({ data: null, isPending: false })
 })
 
 describe('a cancelled booking on the account', () => {
@@ -362,5 +365,49 @@ describe('money held on a customer’s account', () => {
 
     expect(screen.getByRole('button', { name: /use €70\.00/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /use \$25\.00/i })).toBeInTheDocument()
+  })
+})
+
+/*
+ * DR-D R4.3. The rental detail header already said "Vehicle returned · rental
+ * completion pending" while this panel, reading the same rental, said the
+ * customer was renting and promised a due-back date that had already happened.
+ * Both were driven by status alone. The lifecycle is unchanged: a returned
+ * rental is still active until it is completed. Only the sentences change.
+ */
+describe('customer activity after an actual return', () => {
+  const OUT = {
+    ...CUSTOMER,
+    active_rental_id: 'rental-9',
+    active_rental_reference: 'RNT-2026-00038',
+    active_rental_ends_at: '2026-12-23T10:00:00Z',
+  } as CustomerDirectoryEntry
+
+  function renderFor(returnedAt: string | null) {
+    useCustomerRentalSummary.mockReturnValue({ data: { cancelled_count: 0 } })
+    useCustomerLastReturnedAt.mockReturnValue({ data: returnedAt, isPending: false })
+    useCustomerActiveRentalReturnedAt.mockReturnValue({ data: returnedAt, isPending: false })
+    return render(
+      <MemoryRouter>
+        <CustomerActivityPanel customer={OUT} compliance={COMPLIANCE} locale="en" />
+      </MemoryRouter>,
+    )
+  }
+
+  it('says the customer is renting while the vehicle is genuinely out', () => {
+    renderFor(null)
+
+    expect(screen.getByText('Currently').parentElement?.textContent).toContain('Renting')
+    expect(screen.getByText(/due back/i)).toBeInTheDocument()
+  })
+
+  it('stops claiming the vehicle is out once the return is recorded', () => {
+    renderFor('2026-12-17T16:00:00Z')
+
+    expect(screen.getByText('Currently').parentElement?.textContent).toContain('Completion pending')
+    expect(screen.queryByText(/due back/i)).toBeNull()
+    expect(screen.getByText(/returned, completion pending/i)).toBeInTheDocument()
+    // The rental is still listed: completion is still outstanding work.
+    expect(screen.getByText('RNT-2026-00038')).toBeInTheDocument()
   })
 })

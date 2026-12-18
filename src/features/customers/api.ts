@@ -357,6 +357,23 @@ export async function fetchRentalSummary(customerId: string): Promise<CustomerRe
   )
 }
 
+/**
+ * Whether the active rental the directory names has already been returned.
+ *
+ * The directory view orders active rentals so a not-yet-returned one wins, so
+ * a customer who still has a vehicle out keeps reading as renting. This only
+ * answers the question for the rental the view actually picked.
+ */
+export async function fetchCustomerActiveRentalReturnedAt(
+  customerId: string,
+): Promise<string | null> {
+  const { data, error } = await getSupabaseClient().rpc('customer_active_rental_returned_at', {
+    p_customer_id: customerId,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
 export async function fetchCustomerLastReturnedAt(customerId: string): Promise<string | null> {
   const { data, error } = await getSupabaseClient().rpc('customer_last_returned_at', {
     p_customer_id: customerId,

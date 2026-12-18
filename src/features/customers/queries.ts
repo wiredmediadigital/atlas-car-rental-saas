@@ -24,6 +24,7 @@ import {
   fetchCustomerDocuments,
   fetchCustomerPayments,
   fetchCustomerRentals,
+  fetchCustomerActiveRentalReturnedAt,
   fetchCustomerLastReturnedAt,
   fetchCustomerUsage,
   fetchCustomers,
@@ -67,6 +68,8 @@ export const customerKeys = {
     ['organization', organizationId, 'customers', 'rental-list', customerId] as const,
   lastReturned: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'customers', 'last-returned', customerId] as const,
+  activeReturned: (organizationId: string, customerId: string) =>
+    ['organization', organizationId, 'customers', 'active-returned', customerId] as const,
   payments: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'customers', 'payments', customerId] as const,
   accountBalance: (organizationId: string, customerId: string) =>
@@ -174,6 +177,16 @@ export function useCustomerRentals(customerId: string | undefined) {
   return useQuery({
     queryKey: customerKeys.rentalList(organization.id, customerId ?? 'none'),
     queryFn: () => fetchCustomerRentals(customerId!),
+    enabled: Boolean(customerId),
+    retry: false,
+  })
+}
+
+export function useCustomerActiveRentalReturnedAt(customerId: string | undefined) {
+  const organization = useOrganization()
+  return useQuery({
+    queryKey: customerKeys.activeReturned(organization.id, customerId ?? 'none'),
+    queryFn: () => fetchCustomerActiveRentalReturnedAt(customerId!),
     enabled: Boolean(customerId),
     retry: false,
   })

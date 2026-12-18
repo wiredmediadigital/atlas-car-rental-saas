@@ -7,7 +7,10 @@ import { formatMoney } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { RentalLineItem, RentalLineItemWithDeposit } from '@/types/database'
 import { cn } from '@/lib/utils/cn'
-import type { OptionalProductLifecycleFact } from '../optional-product-period'
+import {
+  isOptionalProductCommitted,
+  type OptionalProductLifecycleFact,
+} from '../optional-product-period'
 
 import { describeChargeLine } from '../charge-description'
 import { CHARGE_KIND_LABELS } from '../pricing'
@@ -141,16 +144,19 @@ export function ChargesPanel({
       <ul className="divide-line divide-y">
         {rows.map(({ line, reversal }) => {
           const productFact = optionalProductFacts.find((fact) => fact.line_item_id === line.id)
-          const commenced = productFact?.rental_is_commenced === true || rentalCommenced
+          const handedOver = productFact?.rental_is_commenced === true || rentalCommenced
           const protectionLocked =
             (productFact?.lifecycle_class === 'full_duration_protection' ||
               line.kind === 'insurance') &&
-            commenced
-          const standardCommitted = productFact?.lifecycle_class === 'standard' && commenced
+            handedOver
+          const standardCommitted =
+            productFact !== undefined &&
+            isOptionalProductCommitted(productFact, handedOver) &&
+            productFact.lifecycle_class === 'standard'
           const eligibilityUnknown =
             !isHire(line) && optionalProductFactsState !== 'ready' && !protectionLocked
           const blockedReason = protectionLocked
-            ? 'Vehicle protection cannot be added or removed after the rental has commenced.'
+            ? 'Vehicle protection cannot be added or removed once the vehicle has been handed over.'
             : standardCommitted
               ? 'This product is committed and cannot be removed after service has started.'
               : eligibilityUnknown

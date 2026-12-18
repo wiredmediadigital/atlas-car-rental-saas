@@ -506,13 +506,21 @@ export function HandoverDialog({
                     <span className="text-right tabular-nums">
                       {formatMoney(previewQuote.revised_base_hire_minor, currency, { locale })}
                     </span>
-                    <span>Subtotal before tax</span>
+                    <span>All charges before tax, before</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(previewQuote.original_subtotal_minor, currency, { locale })}
+                      {formatMoney(
+                        previewQuote.original_total_minor - previewQuote.original_tax_minor,
+                        currency,
+                        { locale },
+                      )}
                     </span>
-                    <span>Revised subtotal</span>
+                    <span>All charges before tax, after</span>
                     <span className="text-right tabular-nums">
-                      {formatMoney(previewQuote.revised_subtotal_minor, currency, { locale })}
+                      {formatMoney(
+                        previewQuote.revised_total_minor - previewQuote.revised_tax_minor,
+                        currency,
+                        { locale },
+                      )}
                     </span>
                     <span>Original recorded tax</span>
                     <span className="text-right tabular-nums">

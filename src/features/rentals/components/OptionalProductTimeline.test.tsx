@@ -70,3 +70,29 @@ describe('Optional Product timeline pricing basis', () => {
     expect(await screen.findByText(/3 billable days/i)).toBeInTheDocument()
   })
 })
+
+/*
+ * DR-D R4.3. A per-rental or per-unit charge is not re-timed when the rental
+ * is amended, because it was never priced by duration. Its recorded dates are
+ * therefore the original agreed facts and must stay exactly as they are -- but
+ * calling them the "agreed service period" under a heading about service
+ * periods reads as a claim about current coverage, which after an amendment
+ * they no longer describe. The dates do not move; the label stops overclaiming.
+ */
+describe('optional product service period labels', () => {
+  it('calls a per-day period the agreed service period', async () => {
+    renderTimeline({ ...base, pricing_basis: 'per_day' })
+
+    expect(await screen.findByText(/agreed service period/i)).toBeInTheDocument()
+  })
+
+  it.each(['per_rental', 'per_unit'])(
+    'says a %s period is the one recorded when it was selected',
+    async (basis) => {
+      renderTimeline({ ...base, pricing_basis: basis })
+
+      expect(await screen.findByText(/period recorded when selected/i)).toBeInTheDocument()
+      expect(screen.queryByText(/agreed service period/i)).toBeNull()
+    },
+  )
+})

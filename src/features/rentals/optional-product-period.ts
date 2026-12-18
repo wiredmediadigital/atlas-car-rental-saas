@@ -8,8 +8,32 @@ export interface OptionalProductPricingDescription {
 export interface OptionalProductLifecycleFact {
   line_item_id: string
   lifecycle_class: string
+  /** True once the vehicle has actually been handed over, not merely when the scheduled collection time has passed. */
   rental_is_commenced: boolean
   is_reversed: boolean
+  service_starts_at: string
+}
+
+/**
+ * Whether this product line is closed to ordinary removal.
+ *
+ * This mirrors `app.guard_optional_product_reversal` exactly, and it has to:
+ * the server is the authority, and an interface that disagrees either offers
+ * an action that fails or hides one that would have worked. Before the vehicle
+ * is handed over nothing is committed, whatever the scheduled collection time
+ * says and whatever prospective service start was recorded when the product
+ * was sold. After handover, protection is locked outright and a standard
+ * product is committed once its own frozen service has begun.
+ */
+export function isOptionalProductCommitted(
+  fact: Pick<OptionalProductLifecycleFact, 'lifecycle_class' | 'service_starts_at'>,
+  rentalHandedOver: boolean,
+  now: number = Date.now(),
+): boolean {
+  if (!rentalHandedOver) return false
+  if (fact.lifecycle_class === 'full_duration_protection') return true
+  if (fact.lifecycle_class !== 'standard') return false
+  return Date.parse(fact.service_starts_at) <= now
 }
 
 /** Describe the frozen price basis recorded with this product charge. */

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -536,6 +536,76 @@ describe('early handover preview refusals', () => {
         expect.objectContaining({ enabled: true, issueAgreement: true }),
       ),
     )
+  })
+
+  /*
+   * DR-D R4.3. Base hire and the tax-exclusive charge total are different
+   * amounts, and the preview used to print the first under the name of the
+   * second. On a rental carrying optional products that reads as an invoice
+   * subtotal that is short by the price of every product on the contract.
+   *
+   * The fixture is deliberately built so the two cannot be confused: base hire
+   * is 330.00 while all charges before tax are 500.00, because 671.62 of
+   * charges carry 171.62 of tax.
+   */
+  it('separates base hire from all charges before tax when keeping the agreed price', async () => {
+    const user = userEvent.setup()
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => ({
+      data: input.enabled ? previewFixture('keep-quote') : undefined,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    }))
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
+
+    const preview = await screen.findByLabelText(/Early handover financial preview/i)
+
+    // The agreed hire is held, which is what this path means.
+    expect(within(preview).getByText('Base hire before')).toBeInTheDocument()
+    expect(within(preview).getByText('Base hire after')).toBeInTheDocument()
+    expect(within(preview).getAllByText(/330\.00/)).toHaveLength(2)
+
+    // And the figure that reconciles against an invoice is named for what it
+    // actually contains, and is not the base hire number.
+    expect(within(preview).getByText('All charges before tax, before')).toBeInTheDocument()
+    expect(within(preview).getByText('All charges before tax, after')).toBeInTheDocument()
+    expect(within(preview).getAllByText(/500\.00/).length).toBeGreaterThanOrEqual(2)
+
+    expect(within(preview).queryByText(/^Subtotal before tax$/)).toBeNull()
+    expect(within(preview).queryByText(/^Revised subtotal$/)).toBeNull()
+  })
+
+  it('reports both figures again when the hire is repriced', async () => {
+    const user = userEvent.setup()
+    earlyHandoverPreview.mockImplementation((input: EarlyPreviewInput) => ({
+      data: input.enabled
+        ? {
+            ...previewFixture('reprice-quote'),
+            revised_base_hire_minor: 50_000,
+            revised_total_minor: 71_000,
+            revised_tax_minor: 19_000,
+          }
+        : undefined,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    }))
+    renderDialog()
+
+    await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'reprice')
+    await user.type(screen.getByLabelText(/Revised daily hire rate/), '125')
+
+    const preview = await screen.findByLabelText(/Early handover financial preview/i)
+
+    // Repriced: base hire moves to 500.00 and the charge total before tax to
+    // 520.00, so the two remain visibly distinct rather than collapsing.
+    expect(within(preview).getByText('Base hire after')).toBeInTheDocument()
+    expect(within(preview).getByText('All charges before tax, after')).toBeInTheDocument()
+    expect(within(preview).getAllByText(/520\.00/).length).toBeGreaterThanOrEqual(1)
   })
 })
 

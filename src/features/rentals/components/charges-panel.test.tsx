@@ -98,7 +98,7 @@ describe('ChargesPanel', () => {
     expect(screen.getByText(/corrected by posting a reversal, which a manager does/i)).toBeTruthy()
   })
 
-  it('hides ordinary reversal for commenced protection and explains the lock', () => {
+  it('hides ordinary reversal for protection once the vehicle has gone out', () => {
     const line = charge({ kind: 'insurance', description: 'Vehicle Protection' })
     renderPanel({
       lines: [line],
@@ -108,6 +108,7 @@ describe('ChargesPanel', () => {
           lifecycle_class: 'full_duration_protection',
           rental_is_commenced: true,
           is_reversed: false,
+          service_starts_at: '2026-11-20T10:00:00Z',
         },
       ],
     })
@@ -115,12 +116,12 @@ describe('ChargesPanel', () => {
     expect(screen.queryByRole('button', { name: /reverse vehicle protection/i })).toBeNull()
     expect(
       screen.getByText(
-        /vehicle protection cannot be added or removed after the rental has commenced/i,
+        /vehicle protection cannot be added or removed once the vehicle has been handed over/i,
       ),
     ).toBeInTheDocument()
   })
 
-  it('hides ordinary reversal for a committed standard product', () => {
+  it('hides ordinary reversal for a standard product whose service has begun', () => {
     const line = charge({ description: 'GPS Navigation' })
     renderPanel({
       lines: [line],
@@ -130,6 +131,7 @@ describe('ChargesPanel', () => {
           lifecycle_class: 'standard',
           rental_is_commenced: true,
           is_reversed: false,
+          service_starts_at: '2026-11-20T10:00:00Z',
         },
       ],
     })
@@ -148,6 +150,81 @@ describe('ChargesPanel', () => {
 
     expect(screen.queryByRole('button', { name: /reverse protection/i })).toBeNull()
     expect(screen.getByText(/vehicle protection cannot be added or removed/i)).toBeInTheDocument()
+  })
+
+  /*
+   * DR-D R4.3. The owner's commercial policy, as the desk experiences it.
+   *
+   * Until the vehicle actually goes out, every eligible product comes back off
+   * again -- protection included, on every pricing basis. The old rule locked
+   * the desk out the moment a scheduled collection time slipped past, which on
+   * a historical Reserved rental meant the moment the product was sold. These
+   * prove the interface now offers exactly what the database will accept.
+   */
+  it('still offers protection removal while the vehicle has not gone out', () => {
+    const line = charge({ kind: 'insurance', description: 'Vehicle Protection' })
+    renderPanel({
+      lines: [line],
+      optionalProductFacts: [
+        {
+          line_item_id: line.id,
+          lifecycle_class: 'full_duration_protection',
+          // A historical Reserved rental: the scheduled collection time is long
+          // past and the prospective service start is already behind us, but
+          // nobody has handed the vehicle over.
+          rental_is_commenced: false,
+          is_reversed: false,
+          service_starts_at: '2026-11-20T10:00:00Z',
+        },
+      ],
+    })
+
+    expect(screen.getByRole('button', { name: /reverse vehicle protection/i })).toBeInTheDocument()
+    expect(screen.queryByText(/handed over/i)).toBeNull()
+  })
+
+  it.each([
+    ['per rental', 'Additional Driver'],
+    ['per unit', 'Child Seat'],
+    ['per day', 'GPS Navigation'],
+  ])('still offers removal of a %s product before handover', (_basis, description) => {
+    const line = charge({ description })
+    renderPanel({
+      lines: [line],
+      optionalProductFacts: [
+        {
+          line_item_id: line.id,
+          lifecycle_class: 'standard',
+          rental_is_commenced: false,
+          is_reversed: false,
+          service_starts_at: '2026-11-20T10:00:00Z',
+        },
+      ],
+    })
+
+    expect(
+      screen.getByRole('button', { name: new RegExp('reverse ' + description, 'i') }),
+    ).toBeInTheDocument()
+  })
+
+  it('still offers removal of a prospective product on a rental already out', () => {
+    // Handed over, but this product's own service has not started yet, so the
+    // server would accept the reversal and the interface must not hide it.
+    const line = charge({ description: 'GPS Navigation' })
+    renderPanel({
+      lines: [line],
+      optionalProductFacts: [
+        {
+          line_item_id: line.id,
+          lifecycle_class: 'standard',
+          rental_is_commenced: true,
+          is_reversed: false,
+          service_starts_at: '2099-01-01T10:00:00Z',
+        },
+      ],
+    })
+
+    expect(screen.getByRole('button', { name: /reverse gps navigation/i })).toBeInTheDocument()
   })
 
   it('fails closed while lifecycle facts for a non-hire charge are loading', () => {

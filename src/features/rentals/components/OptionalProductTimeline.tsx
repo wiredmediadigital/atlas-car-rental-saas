@@ -6,7 +6,10 @@ import { formatDateTime } from '@/lib/datetime/format'
 import { useOrganization } from '@/features/workspace/workspace-context'
 
 import { fetchOptionalProductTimeline } from '../api'
-import { describeOptionalProductPricing } from '../optional-product-period'
+import {
+  describeOptionalProductPricing,
+  isOptionalProductCommitted,
+} from '../optional-product-period'
 
 interface TimelineTax {
   display_name: string
@@ -57,9 +60,9 @@ export function OptionalProductTimeline({ rentalId }: { rentalId: string }) {
       {[...grouped.entries()].map(([selectionId, periods]) => {
         const first = periods[0]!
         const protection = first.lifecycle_class === 'full_duration_protection'
-        const serviceStarted = first.rental_is_commenced
-        const locked = protection && serviceStarted
-        const committed = !protection && serviceStarted
+        const handedOver = first.rental_is_commenced
+        const locked = protection && handedOver
+        const committed = !protection && isOptionalProductCommitted(first, handedOver)
         return (
           <div key={selectionId} className="border-line bg-surface-muted rounded-md border p-3">
             <div className="flex items-center gap-2">
@@ -105,7 +108,9 @@ export function OptionalProductTimeline({ rentalId }: { rentalId: string }) {
                       ? 'Reversed charge'
                       : period.is_extension
                         ? 'Additional extension period'
-                        : 'Agreed service period'}
+                        : period.pricing_basis === 'per_day'
+                          ? 'Agreed service period'
+                          : 'Period recorded when selected'}
                     {period.pricing_basis === 'per_day' ? (
                       <span className="text-ink-subtle">
                         · {period.billable_days} billable day

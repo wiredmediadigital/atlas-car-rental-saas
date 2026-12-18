@@ -300,3 +300,47 @@ describe('what the customer paid, and what came from the deposit', () => {
     expect(screen.queryByText(/-€/)).not.toBeInTheDocument()
   })
 })
+
+/*
+ * DR-D R4.3. The strip has a conditional metric list, so its length changes
+ * from rental to rental. Fixed column counts meant that whenever the count
+ * left a remainder of one, the last metric -- always Agency costs -- sat alone
+ * on a row of its own. Auto-placement fills the final row instead. jsdom does
+ * not lay anything out, so what is proved here is that placement is no longer
+ * pinned to a fixed column count and that nothing was dropped from the strip
+ * while changing it.
+ */
+describe('financial summary placement across metric counts', () => {
+  function metricStrip(container: HTMLElement): HTMLElement {
+    const strip = container.querySelector('dl.grid')
+    if (!strip) throw new Error('financial summary strip not found')
+    return strip as HTMLElement
+  }
+
+  it('places metrics by available width rather than a fixed column count', () => {
+    const { container } = renderOverview()
+    const className = metricStrip(container).className
+
+    expect(className).toContain('auto-fit')
+    expect(className).not.toContain('lg:grid-cols-4')
+    expect(className).not.toContain('2xl:grid-cols-5')
+  })
+
+  it.each([
+    ['the shortest strip', { canViewCosts: false, customerObligationCreditMinor: 0 }],
+    ['a strip with agency costs', { canViewCosts: true, customerObligationCreditMinor: 0 }],
+    [
+      'a strip with credits and costs',
+      { canViewCosts: true, customerObligationCreditMinor: 5_000 },
+    ],
+  ])('keeps every conditional metric visible in %s', (_label, over) => {
+    const { container } = renderOverview(over)
+    const strip = metricStrip(container)
+
+    expect(strip.childElementCount).toBeGreaterThanOrEqual(3)
+    expect(screen.getByText('Rental charges')).toBeInTheDocument()
+    if (over.canViewCosts) {
+      expect(screen.getByText('Agency costs')).toBeInTheDocument()
+    }
+  })
+})

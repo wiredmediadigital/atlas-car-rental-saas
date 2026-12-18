@@ -9,7 +9,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { customerDetailPath, paths, vehicleDetailPath } from '@/app/routes/paths'
@@ -68,7 +68,7 @@ import { RentalTabs, isRentalTab, type RentalTab } from '@/features/rentals/comp
 import { SubstituteVehicleDialog } from '@/features/rentals/components/SubstituteVehicleDialog'
 import {
   ACTION_LABELS,
-  RENTAL_STATUS_DESCRIPTIONS,
+  describeRentalState,
   actionState,
   primaryAction,
   type RentalAction,
@@ -112,21 +112,19 @@ import { EMPTY_DEPOSIT_POSITION, refundRoute } from '@/features/rentals/deposits
 import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { useRentalTaxDocumentFacts } from '@/features/taxes/queries'
 
-function useRentalCommencement(status: string | undefined, startsAt: string | undefined) {
-  const [timeReachedStart, setTimeReachedStart] = useState(false)
-
-  useEffect(() => {
-    if (!startsAt) return
-    let timeout: ReturnType<typeof setTimeout>
-    const refresh = () => {
-      setTimeReachedStart(Date.parse(startsAt) <= Date.now())
-      timeout = setTimeout(refresh, 30_000)
-    }
-    timeout = setTimeout(refresh, 0)
-    return () => clearTimeout(timeout)
-  }, [startsAt])
-
-  return status === 'active' || timeReachedStart
+/**
+ * Has the vehicle actually gone out?
+ *
+ * This used to also return true once the scheduled collection time passed,
+ * which is not the same question. A rental whose collection slot came and went
+ * while the car sat on the forecourt has not commenced, and treating it as
+ * though it had locked staff out of ordinary product and insurance changes
+ * they are entitled to make. `status` moves to `active` in the same statement
+ * that records the handover, so it is the fact to read; `picked_up_at` is not,
+ * because historical backfill can leave it null on genuinely active rentals.
+ */
+function useRentalCommencement(status: string | undefined) {
+  return status === 'active'
 }
 
 /**
@@ -261,7 +259,7 @@ export function RentalDetailPage() {
   const [keepDraft, setKeepDraft] = useState('')
 
   const rental = rentalQuery.data
-  const rentalCommenced = useRentalCommencement(rental?.status, rental?.starts_at)
+  const rentalCommenced = useRentalCommencement(rental?.status)
   const board = boardQuery.data
   const hasLiveContract = (contractsQuery.data ?? []).some(
     (contract) => contract.status === 'issued' || contract.status === 'signed',
@@ -518,7 +516,7 @@ export function RentalDetailPage() {
       <PageHeader
         title={rental.reference}
         eyebrow="Rental contract"
-        description={RENTAL_STATUS_DESCRIPTIONS[rental.status]}
+        description={describeRentalState(rental.status, rental.returned_at)}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canUpdate && next ? (

@@ -7,7 +7,11 @@ import type { ComplianceOptions } from '@/lib/compliance/expiry'
 import { formatDate } from '@/lib/datetime/format'
 import type { CustomerDirectoryEntry } from '@/types/database'
 
-import { useCustomerLastReturnedAt, useCustomerRentalSummary } from '../queries'
+import {
+  useCustomerActiveRentalReturnedAt,
+  useCustomerLastReturnedAt,
+  useCustomerRentalSummary,
+} from '../queries'
 
 export interface CustomerActivityPanelProps {
   customer: CustomerDirectoryEntry
@@ -33,6 +37,9 @@ export function CustomerActivityPanel({
   // account at all.
   const rentalSummary = useCustomerRentalSummary(customer.customer_id).data
   const lastReturnedAt = useCustomerLastReturnedAt(customer.customer_id)
+  const activeReturnedAt = useCustomerActiveRentalReturnedAt(customer.customer_id)
+  // Only claim the customer is renting while a vehicle is genuinely out.
+  const vehicleStillOut = Boolean(customer.active_rental_reference) && !activeReturnedAt.data
   const cancelledCount = Number(rentalSummary?.cancelled_count ?? 0)
 
   const hasHistory = customer.rental_count > 0
@@ -86,11 +93,13 @@ export function CustomerActivityPanel({
               <Figure
                 label="Currently"
                 value={
-                  customer.active_rental_reference
+                  vehicleStillOut
                     ? 'Renting'
-                    : customer.upcoming_rental_reference
-                      ? 'Booked'
-                      : 'Idle'
+                    : customer.active_rental_reference
+                      ? 'Completion pending'
+                      : customer.upcoming_rental_reference
+                        ? 'Booked'
+                        : 'Idle'
                 }
               />
             </dl>
@@ -112,11 +121,17 @@ export function CustomerActivityPanel({
                     )}
                     <span className="text-ink-muted">
                       {' '}
-                      · due back{' '}
-                      {formatDate(new Date(customer.active_rental_ends_at), {
-                        locale,
-                        timeZone: compliance.timeZone,
-                      })}
+                      {vehicleStillOut ? (
+                        <>
+                          · due back{' '}
+                          {formatDate(new Date(customer.active_rental_ends_at), {
+                            locale,
+                            timeZone: compliance.timeZone,
+                          })}
+                        </>
+                      ) : (
+                        <>· returned, completion pending</>
+                      )}
                     </span>
                   </p>
                 ) : null}

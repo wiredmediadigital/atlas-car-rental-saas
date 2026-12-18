@@ -3989,6 +3989,10 @@ export interface Database {
         Args: { p_customer_id: string }
         Returns: CustomerRentalSummaryRow[]
       }
+      customer_active_rental_returned_at: {
+        Args: { p_customer_id: string }
+        Returns: string | null
+      }
       customer_last_returned_at: {
         Args: { p_customer_id: string }
         Returns: string | null

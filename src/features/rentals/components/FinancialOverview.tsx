@@ -182,8 +182,8 @@ export function FinancialOverview({
     <>
       <dl
         className={cn(
-          'border-line bg-surface grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg border p-4',
-          'sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5',
+          'border-line bg-surface grid gap-x-4 gap-y-4 rounded-lg border p-4',
+          'grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]',
         )}
       >
         {figures.map((figure) => (
