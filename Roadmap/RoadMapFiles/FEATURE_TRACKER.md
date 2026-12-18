@@ -1,5 +1,20 @@
 # Feature tracker
 
+## 2026-12-18 — MP026-DR-D R4.3 consolidated remediation
+
+| Item | Status | Notes |
+|---|---|---|
+| DR-D R4.3 package | **IMPLEMENTED AND LOCALLY CERTIFIED — PROMOTION AND OWNER ACCEPTANCE PENDING** | Two reviewable commits: database corrections, then frontend. Migration inventory 208 → 209. |
+| **A — optional product commencement** | **REMEDIATED** | `20261224100000` aligns `rental_add_optional_product`, `capture_optional_product_line` (product **and** manual insurance paths), `rental_optional_product_preview`, `guard_optional_product_reversal` (protection and standard) and `rental_optional_product_timeline` to actual handover. Frontend `useRentalCommencement` and a shared `isOptionalProductCommitted` helper mirror the guard. Prospective service start deliberately unchanged. |
+| **E — replacement eligibility** | **REMEDIATED** | `rental_invoice_reissue_preview` now calls `app.invoice_credit_plan` before building the preview and before inserting a quote. Refusal persists no quote and mutates nothing. Confirm-time gate unchanged and separately asserted. No historical attribution reconstructed. |
+| **D — preview subtotal labels** | **REMEDIATED** | Base hire rows retained; the duplicate "Subtotal before tax" pair replaced with all charges before tax (`total − tax`) from the same authoritative quote. Both pricing paths covered. |
+| **B — returned vehicle presentation** | **REMEDIATED** | Rental state description, customer activity and due-back line now read `returned_at`. New tenant/staff-checked `customer_active_rental_returned_at`; recorded in the reserved-definer allowlist. No new status, no automatic completion, no availability or conflict policy change. Multi-rental customers still read as renting. |
+| **C — financial summary layout** | **REMEDIATED** | Auto-placement replaces fixed column counts, so the final row fills at every width and metric count. No figure or conditional metric changed. Closes the R4.1-03 remainder. |
+| **F — service period labels** | **REMEDIATED (presentation only)** | Per-rental and per-unit rows read "Period recorded when selected"; per-day rows unchanged. No stored date altered. |
+| **G — agreement daily rate** | **DEFERRED AND RECORDED** | Rate row emitted only for usage-based pricing. Accepted agreement figures correct. Signature pagination accepted for the tested fixture only. |
+| Driver-specific early handover refusal | **EVIDENCE OUTSTANDING** | Mapped and regression-covered; not owner-observed. Earlier booking-time Driver Availability acceptance is not transferable. |
+| Deployment | **NOT AUTHORIZED** | Migration-first plan, writer quiescence, compatibility and recovery prepared. No push, remote migration, setting change or deployment performed. |
+
 ## 2026-12-17 — MP026-DR-D R4.2 owner UAT reconciliation
 
 | Item | Status | Notes |

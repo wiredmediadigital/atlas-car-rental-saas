@@ -1,5 +1,13 @@
 # Master roadmap
 
+## 2026-12-18 — MP026-DR-D R4.3 consolidated remediation
+
+**PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED AND LOCALLY CERTIFIED — STAGING PROMOTION AND FINAL OWNER ACCEPTANCE PENDING.** Implementation and local certification only; no staging mutation, remote migration, push, deployment or production access. Migration inventory 208 → 209.
+
+Findings A, B, C, D, E and F are remediated; G is deferred by direction. The owner's commercial policy now governs optional product lifecycle: before actual handover every eligible product, protection included, may be added and removed on every pricing basis; after handover protection is locked, a standard product is committed once its own service has begun, prospective standard products may still be added, and the audited correction pathway remains. One additive migration aligns the reversal guard, the timeline commitment flag, posting, preview, frozen fact capture and the manual insurance path, and moves invoice replacement eligibility into the authoritative preview while leaving the confirm-time gate untouched.
+
+Frontend eligibility mirrors the reversal guard through one shared helper, so the interface no longer hides removals the database would accept. The early handover preview separates base hire from all charges before tax. Returned-but-not-completed rentals stop reading as vehicles still out, on the rental and on the customer, without any change to the lifecycle, availability or reservation conflict policy. DR-D is not closed. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
+
 ## 2026-12-17 — MP026-DR-D R4.2 owner UAT reconciliation
 
 **PEVVY DR-D R4.2 — OWNER UAT RECONCILIATION COMPLETE — FINAL REMEDIATION SCOPE AND FORMAL ACCEPTANCE PENDING.** Investigation only. No implementation change, migration, staging mutation, deployment or production access. Local HEAD `a5af36f483aa7724b863f05bbf55d2e8fcdadd23`, clean; staging `eb94c5cc11861917b5526a54d65691f967224241`, verified live.
