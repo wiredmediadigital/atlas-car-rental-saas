@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "integration/master-roadmap, 2026-12-16 MP026-DR-D R4.1 customer return projection, historical Optional Products eligibility, early handover input validation, and focused financial/lifecycle regression coverage.",
+  "_recordedFor": "integration/master-roadmap, 2026-12-17 MP026-DR-D R4.2 early-handover refusal coverage: 21 error-mapping cases for the captured 23P01 driver availability response and the DR-D domain refusal surface, 9 HandoverDialog cases for refused previews and future-dated amendment validation, and 4 driver-availability cases for current-rental exclusion and refused-preview rollback. No test file was added; the file count is unchanged.",
   "files": 276,
-  "tests": 5616,
+  "tests": 5650,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

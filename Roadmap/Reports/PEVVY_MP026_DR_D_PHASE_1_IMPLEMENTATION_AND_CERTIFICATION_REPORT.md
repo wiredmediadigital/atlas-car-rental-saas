@@ -2,7 +2,7 @@
 
 ## 2026-12-17 — R4.2 consolidated remediation (local)
 
-**Current disposition: DR-D R4.2 — CONSOLIDATED REMEDIATION IMPLEMENTED — FULL LOCAL CERTIFICATION OUTSTANDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** This supersedes the R4.1 dispositions below only in respect of R4.1-01 and R4.1-12 and the two newly recorded deficiencies. It does not close DR-D, does not supersede the deployed R4.1 staging record, and authorizes nothing. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred; advisory handover readiness deferred.
+**Current disposition: DR-D R4.2 — CONSOLIDATED REMEDIATION FULLY LOCALLY CERTIFIED — FRONTEND-ONLY STAGING PROMOTION AUTHORIZATION PENDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** This supersedes the R4.1 dispositions below only in respect of R4.1-01 and R4.1-12 and the two newly recorded deficiencies. It does not close DR-D, does not supersede the deployed R4.1 staging record, and authorizes nothing. Production remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred; advisory handover readiness deferred.
 
 ### Confirmed root cause of the failed early-handover acceptance
 
@@ -91,14 +91,29 @@ Two deficiencies are newly recorded and corrected under R4.2:
 
 ### Local certification
 
-- **Targeted regression — PASS.** `src/lib/supabase/errors.test.ts` 60/60 (20 new); `src/features/rentals/components/HandoverDialog.test.tsx` 11/11 (9 new); `supabase/tests/driver-availability.test.ts` 6/6 (4 new), replaying the migration chain on a disposable PostgreSQL instance.
-- **TypeScript — PASS** (`tsc -b --noEmit`).
-- **ESLint — PASS** on the five changed files: 0 errors, 0 warnings. The 14 pre-existing repository warnings were not re-measured.
-- **Changed-file Prettier — PASS.** `git diff --check` — PASS.
-- **Canonical suite — NOT COMPLETED.** The run was started and was stopped by the development environment under system memory pressure before producing a result. This is an environment outcome, not a test failure: no assertion failed and no result was recorded. It must be re-run before any promotion.
-- **NOT RUN:** native PostgreSQL concurrency suite, complete 208-migration replay, canonical inventory guard, repository-wide `format:check`, guarded staging build. **No build artifact was produced and no artifact SHA-256 is claimed.**
+The first canonical attempt was interrupted: the development environment stopped it under system memory pressure before it produced a result. That was an environment outcome, not a test failure, and it is superseded by the completed run below.
 
-**Because the canonical suite did not complete, this candidate is NOT locally certified.** The corrections and their targeted regressions are individually verified; whole-suite certification remains outstanding.
+Certification was re-executed sequentially, one stage at a time, on a machine with 3.7 GB free of 31.9 GB. The repository's own supported `VITEST_MAX_THREADS` override was set to 1 for the canonical run, through the environment only. No configuration file, canonical inventory, test expectation or isolation control was changed to accommodate the constraint, and no unrelated process was terminated.
+
+| Gate | Command | Result |
+|---|---|---|
+| Canonical regression | `VITEST_MAX_THREADS=1 npm run test` | **276/276 files, 5,650/5,650 tests PASS**, 0 failed, 0 skipped. Duration 1,850 s, single worker. |
+| Canonical inventory guard | `node scripts/check-test-files-ran.mjs` | **PASS** — all 276 files ran, report consistent, baseline accounted for. |
+| Native PostgreSQL concurrency | `npm run test:concurrency` | **7/7 files, 52/52 tests PASS**, exit 0. Duration 576 s. Isolated disposable `postgres:17` container; Docker was available, so the localhost-native fallback was not needed and no isolation control was relaxed. |
+| Migration replay | within the concurrency harness and each PGlite suite | **208 of 208 applied in ascending order**, `20260813090000_foundation.sql` through `20261223100000_mp026_dr_d_r4_1_early_handover_rate_quote.sql`, each in its own transaction through `psql`. Zero new migrations, zero modified historical migrations, zero replay failures. |
+| TypeScript | `npm run typecheck` | **PASS** |
+| ESLint, repository-wide | `npm run lint` | **PASS — 0 errors, 14 warnings**, identical to the certified baseline. None is in a changed file; all 14 are the pre-existing `react-refresh/only-export-components` and `react-hooks/incompatible-library` warnings. |
+| Changed-file formatting | `prettier --check` | **PASS** |
+| Git whitespace | `git diff --check` | **PASS** |
+| Guarded staging artifact | `node --env-file=.env.local scripts/build-staging.mjs` | **PASS — 216 files, SHA-256 `0ec677c0a7de8863def295bb9f7c44c3367f04e1a2661d3f82990c93205c757e`.** |
+
+**Inventory reconciliation.** `TEST_INCLUDE` is `src/**`, `supabase/tests/**` and `supabase/functions/tests/**` — 157 + 111 + 8 = 276 files, unchanged, because every new test was appended to an existing file. `concurrency/**` is deliberately outside the canonical glob. The 34 new tests are 21 in `src/lib/supabase/errors.test.ts`, 9 in `src/features/rentals/components/HandoverDialog.test.tsx` and 4 in `supabase/tests/driver-availability.test.ts`; all three files are canonical, so all 34 land in the canonical count. 5,616 + 34 = 5,650, which is what the run reported. `scripts/test-baseline.json` was updated from 5,616 to 5,650 with the file count left at 276; the guard refuses unaccounted growth in either direction and now passes.
+
+**Artifact provenance.** The manifest records `buildMode: staging` and `projectRef: yeklucfthspvejlkffln`. The artifact carries `noindex, nofollow, noarchive` on `index.html` and contains zero references to the production project. The build guard independently rejects a production reference, an `sb_secret_` value or a privileged JWT in any `VITE_` variable, and refuses to run without explicit staging intent. The previous certified artifact `b4958eddbfb97575892bf33a848219e76302bce2cc701bbef8042f38247958cf` is superseded for this candidate; the file count is unchanged at 216. No deployment occurred.
+
+**Correction to an earlier record.** The 2026-12-17 R4.1 post-restoration entry below states that "robots disallows crawling". The certified artifact's `robots.txt` is `User-agent: *` / `Allow: /` — by design, because a `Disallow` would stop a crawler reading the `noindex` directive and could leave the URL indexed anyway. Indexing protection comes from the meta directive, which the build guard verifies. The earlier sentence is inaccurate as a description of the artifact; it is left in place as the historical record rather than rewritten, and this is the correct current fact.
+
+**Residual automated-coverage gap, reported rather than closed.** The early-handover quote's actor binding, fifteen-minute expiry, single-use consumption and concurrent confirmation are verified in the deployed function source — `rental_early_handover_confirm` locks the row `FOR UPDATE`, checks `actor_id`, `consumed_at`, `created_at < clock_timestamp() - interval '15 minutes'`, membership, role, billing and the financial fingerprint before consuming it — but no automated test exercises those four branches directly. The extension quote's fingerprint rejection is tested; the early-handover equivalent is not. Closing this would mean new coverage rather than a regression correction, and would require a further full canonical run, so it is recorded here for a separate decision.
 
 ### Remaining limitations
 
