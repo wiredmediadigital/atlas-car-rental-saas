@@ -1,5 +1,128 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-18 — `mfa-reset` deployed to staging; remote CI CERTIFIED
+
+Two remote changes, both authorized, both recorded here with their evidence.
+
+### `mfa-reset` Edge Function — DEPLOYED to staging
+
+|                    |                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project            | `yeklucfthspvejlkffln` (Pevvy-Staging), confirmed before the command                                                                                |
+| Command            | `npx supabase functions deploy mfa-reset` — that slug alone, no `--no-verify-jwt`, no `config push`                                                 |
+| Result             | `mfa-reset` **v1, ACTIVE, `verify_jwt: true`**                                                                                                      |
+| Function inventory | 10 local, **7 ACTIVE** (was 6), **3 undeployed**: `account-closure`, `account-closure-notice`, `gps-provider`                                       |
+| New secrets        | **None.** It reads only `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, all three already present among the 16 staging secrets |
+| Migration          | **None.** No `db push`; the ledger stays at 210 applied / 0 pending                                                                                 |
+
+**Why this was the first function deployed.** Mandatory TOTP is enforced in the database and
+applied on staging. With no `mfa-reset`, a user who loses their authenticator has no route
+back from inside the product, and an owner cannot reset a member either. It is the highest
+severity of the four undeployed functions and the lowest cost — it needed no new secret and
+no schema change.
+
+### Security preflight — GO WITH CONDITIONS
+
+No authentication bypass, no tenant-isolation break, no privilege-escalation path. Verified
+rather than assumed:
+
+- `verify_jwt = true` is set explicitly for this function in `supabase/config.toml`, and the
+  function does not rely on that alone — it re-derives the caller from the verified session.
+- **Tenant isolation holds at the implementation, not only at the call site.** The real
+  `findMembership` keeps **both** `.eq('organization_id', …)` and `.eq('user_id', …)` filters,
+  and runs twice against the same organization — once for the actor, once for the subject.
+  This was checked directly because no test asserts it: a single dropped filter would be a
+  cross-tenant reset with every unit test still green.
+- The request body supplies only `mode`, `recoveryCode`, `subjectUserId` and
+  `organizationId`. An `aal` or `role` field in the body is ignored — assurance level comes
+  from the verified JWT, role from the database row.
+- Authorise-then-delete ordering holds on both paths.
+- 64/64 existing unit tests pass.
+
+**Live, non-destructive probes after deployment** — no real account was touched:
+`POST` with no `Authorization` → **401**; `POST` with a garbage bearer token → **401**;
+`GET` → **405**. Reachable, and refusing.
+
+### Conditions carried forward, stated plainly
+
+1. **C1 — measure post-reset session behaviour on staging before any production
+   consideration.** The function removes factors but performs **no session revocation**: an
+   access token already minted at `aal2` keeps that claim until it expires. Whether GoTrue
+   re-elevates to `aal2` across a token _refresh_ once the factor is gone could not be settled
+   from this repository — it is GoTrue's internal behaviour. If it does, the exposure window
+   is unbounded rather than one token lifetime, and that would be a **production blocker**
+   requiring re-review. Do not promote to production on an assumption here.
+2. **C2 — failed attempts are not recorded.** `invalid_code`, `not_permitted` and `no_factor`
+   write nothing. Only successes leave a trace, so a grinding campaign and a hostile owner
+   probing their roster are both silent. A follow-up change, not a gate on staging.
+3. **C3 — a reset is not a revocation.** Any interface copy must not imply that resetting a
+   member's factor ends their access. It does not sign them out. Suspension or removal is the
+   mechanism for that.
+4. **C5 — before production, put a platform or WAF rate limit in front of this route.** Not
+   because the codes are grindable, but to bound database CPU amplification.
+5. **C6 — a user who enrolled but never generated recovery codes has none**, so self-service
+   recovery will always refuse for them. That is a recovery-availability gap, not a security
+   one, and it is what pushes people to the owner path.
+
+**On rate limiting, the judgement in full.** There is no application-level rate limiting, and
+a wrong code is not consumed. Both confirmed. Quantified: ten codes per user, each ten
+Crockford base32 characters over an unbiased 32-symbol alphabet — **50 bits**, a search space
+of 32^10, expected guesses around 1.1 x 10^14. The grinder must _already hold the victim's
+session_, because self-mode derives the subject from the verified JWT. The recovery code is
+the second factor in that scenario and 50 bits is not the weak link. The real cost of the gap
+is database CPU amplification and, combined with C2, invisibility. Accepted for staging
+without reservation — the alternative is no recovery at all.
+
+### Remote CI — CERTIFIED
+
+Run `50383902605`, commit `fe27bff`, `workflow_dispatch` with `require_staging_build=true`.
+All 11 jobs green in 3m18s.
+
+| Gate                                             | Result                                                                                          |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Static analysis — TypeScript, lint, formatting   | success                                                                                         |
+| Canonical suite, six shards                      | success                                                                                         |
+| Inventory reconciliation                         | `all 276 test files ran, 5676 tests executed, report consistent, baseline accounted for`        |
+| PostgreSQL concurrency and full migration replay | success — 8/8 files, 69 tests                                                                   |
+| Guarded staging build                            | success — 216 files, SHA-256 `7fc5283b0a4c01ff897baffd4b8f2817033e0be64a93347c21dff4660f0e3bb6` |
+| Certification gate                               | `FILES_ON_DISK: 276`, `FILES_RAN: 276`, `TESTS_EXECUTED: 5676`, `STAGING_SATISFIED: true`       |
+
+Two repository configuration names were set to make the guarded build gate run:
+variable `VITE_SUPABASE_URL` and secret `VITE_SUPABASE_PUBLISHABLE_KEY`, both the approved
+staging values, verified before configuration to be the staging project and a
+`sb_publishable_` browser key rather than a service-role or secret key. No value was printed.
+`VITE_SUPABASE_ANON_KEY`, `PEVVY_STAGING_BUILD_INTENT` and all four database URL names were
+confirmed to remain unset.
+
+**Artifact identity, stated precisely.** The CI artifact hashes to `7fc5283b…`, which is
+**not** the `d788bd6e…` of the artifact deployed to staging. That is expected and is not a
+fault: the CI branch builds from `fe27bff`, which carries the formatting commit, and two of
+those five reformatted files are under `src/` and enter the browser bundle; the CI build also
+runs on Ubuntu with Node 22 against a local Windows build. Two differences at once, so from a
+single run neither can be isolated. What this run establishes is that a clean runner produces
+a valid, guard-passing 216-file staging artifact from `fe27bff`. It does **not** establish
+byte-equality with the deployed artifact, and could not — the sources differ. The deployed
+artifact's identity rests on the local bit-identical reproduction recorded in the promotion
+entry.
+
+Two maintenance notes: the runner now warns that `actions/checkout@v4` and
+`actions/setup-node@v4` target the deprecated Node 20, and those actions remain pinned to
+mutable major tags rather than commit SHAs.
+
+### Disposable PostgreSQL cluster — released
+
+The cluster on port 5444 was verified to belong exclusively to this workstream — its process
+ran with `-D .../scratchpad/pgdata-r43` — then stopped with `pg_ctl … -m fast` and its data
+directory removed (71.9 MB). Port 5444 is free. The user's `postgresql-x64-17` service on
+port 5432 is a different process, was never touched, and is still Running. PrintTap, Docker
+and WSL were not touched.
+
+### Not done, and not authorized
+
+No production access. No `account-closure`, `account-closure-notice` or `gps-provider`
+deployment. No migration applied. No real customer or agency owner MFA factor was reset. The
+synthetic-account acceptance plan for `mfa-reset` is written but has not been executed.
+
 ## 2026-12-18 — DR-D R4.3 staging promotion — APPLIED, DEPLOYED AND VERIFIED
 
 **Current disposition: PEVVY DR-D R4.3 — MIGRATIONS APPLIED TO STAGING AND CERTIFIED CANDIDATE DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT OUTSTANDING — PRODUCTION UNAUTHORIZED.** This supersedes the locally-certified disposition recorded below. DR-D is **not** closed: deployment is not acceptance. Production `ysnumxtzcgzyabrghxwq` was not accessed. No Edge Function was deployed.
