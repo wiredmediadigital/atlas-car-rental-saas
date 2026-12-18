@@ -362,6 +362,29 @@ describe('the contract PDF', () => {
     expect(pdf.byteLength).toBeGreaterThan(2000)
   }, 30_000)
 
+  it('keeps calling the handover reading Fuel, even on an electric car', async () => {
+    /*
+     * An issued agreement is re-rendered from its snapshot every time anybody
+     * asks for the PDF again -- ContractPanel renders first and only uploads
+     * when `pdf_path` is still empty -- so a word changed in this document is a
+     * word changed in every agreement already signed, and the stored
+     * `pdf_sha256` would no longer describe the file the agency hands over.
+     * There is no template-version or issued-presentation mechanism to render
+     * old agreements the old way, and one is not worth building for a noun.
+     * The operational screens say "Battery" where it helps the desk; the legal
+     * document does not. Changing this line means answering that first.
+     */
+    const electric = await render(
+      snapshot({
+        vehicle: { ...snapshot().vehicle, fuel_type: 'electric' },
+      }),
+    )
+    const text = extractText(electric)
+
+    expect(text).toContain('Fuel')
+    expect(text).not.toContain('Battery')
+  }, 30_000)
+
   it('names the file the way an agency would file it', () => {
     expect(contractFileName(snapshot())).toBe('ATL-2028-00042.pdf')
     expect(contractFileName(snapshot({ version: 3 }))).toBe('ATL-2028-00042-v3.pdf')

@@ -10,7 +10,6 @@ import { describeChargeLine } from './charge-description'
 import { describePricing, usageCaveat } from './distance-pricing'
 import { CHARGE_KIND_LABELS, formatTaxRate } from './pricing'
 import { formatTaxRatePpm } from '@/features/taxes/precision'
-import { energyLabel } from '@/features/vehicles/energy'
 import {
   uniqueDocumentTaxRegistrations,
   wrapLongPdfWord,
@@ -215,12 +214,6 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
   const locale = agency.locale || 'en'
   const zone = { locale, timeZone: agency.time_zone || 'UTC' }
   const cash = (minor: number) => formatMoney(minor, pricing.currency, { locale })
-  /*
-   * The handover rows below print a percentage read off the dashboard. The
-   * snapshot already froze the vehicle's fuel type, so the noun comes from the
-   * same frozen record as the figures and needs nothing new stored.
-   */
-  const energy = energyLabel(vehicle.fuel_type)
 
   /*
    * How the hire is priced, stated before the policies.
@@ -537,7 +530,7 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
                     }
                   />
                   <Row
-                    label={energy}
+                    label="Fuel"
                     value={
                       handover.pickup_fuel_percent === null
                         ? '—'
@@ -568,7 +561,7 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
                     }
                   />
                   <Row
-                    label={energy}
+                    label="Fuel"
                     value={
                       handover.return_fuel_percent === null
                         ? '—'
