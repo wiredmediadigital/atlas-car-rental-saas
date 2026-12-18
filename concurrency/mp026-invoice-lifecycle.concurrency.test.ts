@@ -611,16 +611,17 @@ describe('MP-026 credit and Void concurrency', () => {
         [historical!.id],
       ),
     ).rejects.toThrow(/original frozen tax components/i)
-    const [replacementPreview] = await owner.query<{ preview: { quote_id: string } }>(
-      `select public.rental_invoice_reissue_preview($1::uuid) preview`,
+    // DR-D R4.3: the replacement refusal moved forward to the preview, which
+    // now reaches the same planner asserted above. There is no confirmable
+    // quote to obtain, and none is written.
+    await expect(
+      owner.query(`select public.rental_invoice_reissue_preview($1::uuid) preview`, [rentalId]),
+    ).rejects.toThrow(/original frozen tax components/i)
+    const [quotes] = await setup.query<{ count: string }>(
+      `select count(*)::text as count from app.rental_invoice_reissue_quotes where rental_id = $1`,
       [rentalId],
     )
-    await expect(
-      owner.query(
-        `select id from public.rental_invoice_reissue_confirm($1::uuid,'Unsupported historical replacement',gen_random_uuid(),$2::uuid)`,
-        [rentalId, replacementPreview!.preview.quote_id],
-      ),
-    ).rejects.toThrow(/original frozen tax components/i)
+    expect(quotes!.count).toBe('0')
     await owner.end()
 
     const after = await setup.query<{ documents: string; payments: string }>(
