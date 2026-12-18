@@ -122,9 +122,14 @@ import { useRentalTaxDocumentFacts } from '@/features/taxes/queries'
  * they are entitled to make. `status` moves to `active` in the same statement
  * that records the handover, so it is the fact to read; `picked_up_at` is not,
  * because historical backfill can leave it null on genuinely active rentals.
+ *
+ * `completed` counts too, and has to. The question is whether the vehicle ever
+ * went out, not whether it is out right now, and a completed rental is one
+ * that was collected and brought back. Leaving it out would let the interface
+ * offer removals that `app.guard_optional_product_reversal` refuses.
  */
 function useRentalCommencement(status: string | undefined) {
-  return status === 'active'
+  return status === 'active' || status === 'completed'
 }
 
 /**
