@@ -38,6 +38,18 @@ const optionalDate = z
     return !Number.isNaN(parsed.getTime()) && value === parsed.toISOString().slice(0, 10)
   }, 'Enter a valid date, or leave it blank.')
 
+/**
+ * An optional count: blank, or a whole number between 1 and `max`.
+ *
+ * BOTH ends are bounded, and the lower one is not decoration. The columns this
+ * builds values for -- `vehicles.seats` and `vehicles.doors` -- are each
+ * declared `check (... between 1 and n)`. Until this refinement existed the
+ * helper checked only the ceiling, so `0` passed the form, reached Postgres,
+ * and came back as a constraint-violation string nobody at a rental desk can
+ * read -- on a field whose own message should have said so first. `/^\d+$/`
+ * already refuses a sign, so nought is the only value this newly refuses,
+ * which is the point: a vehicle with no seats, or no doors, is not a vehicle.
+ */
 const optionalWholeNumber = (max: number, label: string) =>
   z
     .string()
@@ -45,6 +57,7 @@ const optionalWholeNumber = (max: number, label: string) =>
     .transform((value) => (value === '' ? null : value))
     .nullable()
     .refine((value) => value === null || /^\d+$/.test(value), `${label} must be a whole number.`)
+    .refine((value) => value === null || Number(value) >= 1, `${label} must be at least 1.`)
     .refine((value) => value === null || Number(value) <= max, `${label} looks too large.`)
     .transform((value) => (value === null ? null : Number(value)))
 
@@ -197,6 +210,13 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
           .nullable(),
         transmission: z.enum(['manual', 'automatic']).nullable(),
         seats: optionalWholeNumber(99, 'Seats'),
+        /*
+         * `vehicles.doors` is `check (doors is null or doors between 1 and 9)`,
+         * so 9 is the database's ceiling, not a guess. The public booking card
+         * has printed this number since the column shipped; the staff form is
+         * what was missing.
+         */
+        doors: optionalWholeNumber(9, 'Doors'),
 
         odometer: z
           .string()
@@ -390,6 +410,7 @@ export function emptyVehicleForm(currency: string): VehicleFormInput {
     fuelType: null,
     transmission: null,
     seats: '',
+    doors: '',
     odometer: '0',
     dailyRate: '',
     /*

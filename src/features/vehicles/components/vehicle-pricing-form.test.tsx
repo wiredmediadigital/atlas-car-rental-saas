@@ -56,6 +56,7 @@ const BASE_VEHICLE = {
   fuel_type: 'petrol' as const,
   transmission: 'automatic' as const,
   seats: 5,
+  doors: 5,
   odometer: 42_000,
   daily_rate_minor: 3_000,
   currency: 'USD',

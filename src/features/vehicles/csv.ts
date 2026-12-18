@@ -314,6 +314,17 @@ function buildAdapter(
           fuelType: FUEL_SYNONYMS[fuelCell] ?? null,
           transmission: TRANSMISSION_SYNONYMS[transmissionCell] ?? null,
           seats: read('seats'),
+          /*
+           * Blank, always, and there is no Doors import column to read.
+           * `vehicles_import_batch` does not name `doors` in its column list,
+           * so a value accepted here would be taken from the file, reported as
+           * imported and silently dropped by the database -- worse than not
+           * offering it. The candidate still carries the key because the
+           * schema is the form's and would otherwise reject every row for a
+           * missing field. Offering the column is the follow-up that goes with
+           * teaching the RPC about it.
+           */
+          doors: '',
           odometer: odometerCell === '' ? '0' : odometerCell,
           dailyRate: read('dailyRate') || '0',
           /*

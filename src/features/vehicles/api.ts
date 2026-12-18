@@ -253,6 +253,7 @@ interface VehicleWritePayload {
   fuel_type: FuelType | null
   transmission: TransmissionType | null
   seats: number | null
+  doors: number | null
   odometer: number
   daily_rate_minor: number
   pricing_model: RentalPricingModel
@@ -291,6 +292,14 @@ function toRow(values: VehicleFormValues): VehicleWritePayload {
     fuel_type: values.fuelType,
     transmission: values.transmission,
     seats: values.seats,
+    /*
+     * `importVehicles` sends this same payload to `vehicles_import_batch`,
+     * whose `jsonb_to_recordset` column list does not name `doors`. The extra
+     * key is ignored there rather than refused, so an import still cannot set
+     * doors -- unchanged from today, and recorded as a follow-up rather than
+     * fixed here, because teaching the RPC a new column is its own migration.
+     */
+    doors: values.doors,
     odometer: values.odometer,
     daily_rate_minor: values.dailyRate,
     pricing_model: values.pricingModel,

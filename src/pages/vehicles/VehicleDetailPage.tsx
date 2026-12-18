@@ -380,6 +380,7 @@ export function VehicleDetailPage() {
                 <DetailRow label="Fuel">{formatEnum(vehicle.fuel_type)}</DetailRow>
                 <DetailRow label="Transmission">{formatEnum(vehicle.transmission)}</DetailRow>
                 <DetailRow label="Seats">{vehicle.seats ?? '—'}</DetailRow>
+                <DetailRow label="Doors">{vehicle.doors ?? '—'}</DetailRow>
                 <DetailRow label="Added">
                   {formatDate(new Date(vehicle.created_at), {
                     locale: organization.locale,
