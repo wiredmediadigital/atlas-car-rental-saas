@@ -1,25 +1,77 @@
 # Feature tracker
 
+## 2026-12-18 — DR-D R4.3 promoted to staging; Wave 1 workstreams activated
+
+**DR-D R4.3 is deployed to staging and is NOT accepted.** The two authorized migrations
+`20261224100000` and `20261225100000` were applied to `yeklucfthspvejlkffln`, taking the
+staging ledger to **210 applied, 0 pending, 0 remote-only**, and the certified candidate
+`2bf0ff7` was promoted to the `staging` branch by non-force fast-forward from `eb94c5c`.
+The guarded artifact rebuilt bit-identically at 216 files and SHA-256 `d788bd6e…b44503`.
+Full release evidence is in
+`Roadmap/Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md`.
+
+Targeted owner UAT remains outstanding. Deployment is not acceptance, and no production
+action is authorized. Production `ysnumxtzcgzyabrghxwq` was not accessed.
+
+**Four analysis packages are now recorded as authoritative documents**, replacing the
+situation in which these registers existed only in session transcripts:
+
+| Document                                                                         | What it settles                                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Roadmap/Reports/PEVVY_DR_A_COMMERCIAL_POLICY_DECISION_REGISTER.md`              | Fifteen DR-A questions, eight of them blocking. DR-A implementation remains NOT AUTHORIZED.      |
+| `Roadmap/Reports/PEVVY_WP8_ACCOUNTING_DECISION_REGISTER.md`                      | Twelve WP8 decisions, four of them blocking. WP8 remains GATED.                                  |
+| `Roadmap/Reports/PEVVY_FLEET_GAP_ANALYSIS.md`                                    | The fleet backlog narrowed to two items, with exclusions stated.                                 |
+| `Roadmap/Reports/PEVVY_UNDEPLOYED_EDGE_FUNCTION_SECURITY_AND_PRIVACY_PACKAGE.md` | Ten local Edge Functions, six active, four undeployed — the fourth identified as `gps-provider`. |
+
+**One correction to the Edge Function record.** The fourth undeployed function was
+previously unnamed in this roadmap. It is **`gps-provider`**, confirmed independently by a
+live `supabase functions list` against staging and by three historical documents. The four
+undeployed functions are `account-closure`, `account-closure-notice`, `gps-provider` and
+`mfa-reset`. None was deployed; deploying them is not authorized.
+
+**Two privacy commitments are published but not operative on staging**, because the code
+that would honour them is correct and simply not running: account closure never purges, and
+the twelve-month booking-lead retention never executes. These are missing deployments, not
+implementation defects, and they are recorded in the Edge Function package with the exact
+privacy-policy wording they fail to meet.
+
+**`mfa-reset` is the highest-severity gap.** Mandatory TOTP is enforced in the database and
+applied on staging, and `mfa-reset` is the only route back for a user who loses their
+authenticator. It requires no new secret to deploy.
+
+### Workstream status after this entry
+
+| Workstream                    | Status                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| DR-D R4.3                     | Deployed to staging; owner UAT outstanding; not closed                                                                                          |
+| CI certification architecture | Isolated on `feat/ci-certification-architecture`; remote validation authorized; must not merge to `staging` without release-controller approval |
+| Fleet (two items)             | Implementation package being prepared on an isolated branch; migration identifier `20261226100000` allocated centrally                          |
+| Owner acceptance campaign     | Being consolidated against the 210-migration candidate                                                                                          |
+| DR-A                          | Decision package recorded; implementation NOT AUTHORIZED                                                                                        |
+| WP8                           | Decision package recorded; GATED                                                                                                                |
+| Edge Function deployment      | Four undeployed; deployment NOT AUTHORIZED                                                                                                      |
+| Marketing                     | Untouched and on hold; candidate preserved at `7b75274`                                                                                         |
+
 ## 2026-12-18 — Status reconciliation against verified source
 
 **Documentation correction only.** No code, migration, deployment or acceptance action
 accompanies this entry. Historical sections below are a record and are preserved; where
-they disagree with this one, **this one is current**. The *Evidence* column distinguishes
+they disagree with this one, **this one is current**. The _Evidence_ column distinguishes
 what was **verified** by reading source in this worktree from what is **claimed** by a
 named document.
 
-| Item | Corrected status | Evidence | Supersedes |
-|---|---|---|---|
-| **WP9 — Rental Exceptions** | **BUILT, DEPLOYED TO STAGING 2026-12-04 — OWNER ACCEPTANCE OUTSTANDING** | **Verified:** `supabase/migrations/20261203101000_rental_exception_kinds.sql`, `supabase/migrations/20261203101100_rental_exceptions.sql`. **Claimed:** `PEVVY_MASTER_EXECUTION_STATE.md` (primary checkout, 2026-12-05) — ledger 183/183, last applied `20261205120000`, later than both files. | Every earlier record treating WP9 as not begun, including the "WP9 has not begun" note at `MASTER_ROADMAP.md:402`. |
-| **WP10 — Customer Communications** | **BUILT AND DEPLOYED — OWNER ACCEPTANCE OUTSTANDING — SENDER INERT** | **Verified:** `supabase/migrations/20261203101200_customer_communications.sql`, `20261203101300_deposit_release_message.sql`, `supabase/functions/customer-messages/index.ts`, `src/features/communications/`. **Claimed:** same document records `customer-messages` deployed 2026-12-04 with **no runner secret**, answering 401 to every caller. | Nothing contradicts it; row 551 below ("WP10 public booking catalogue integration — NOT AUTHORIZED") concerns the *catalogue* integration only and remains correct. |
-| **Public booking** | **IMPLEMENTED AND DEPLOYED — NO LIVE END-TO-END SUBMISSION EVER EXECUTED** | **Verified:** `supabase/functions/public-booking/index.ts`, `supabase/migrations/20261113100400_public_booking_request.sql`, `src/features/booking/`. **Claimed, by two independent documents:** `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` §1.8 step 4 and its outstanding-scenarios table, and `PEVVY_MASTER_EXECUTION_STATE.md`. Automated checks ran inside a rolled-back transaction, so no request was submitted and no acknowledgement sent. | Any reading of a green automated check as end-to-end proof. |
-| **WP8 — Fleet Profitability and Reporting** | **GATED. No activation, no authorization.** | **Verified in document:** `MASTER_ROADMAP.md:477` records a 2026-12-06 "WP8 activation"; `MASTER_ROADMAP.md:500` and `:508`, both 2026-12-11, revoke it as historical text that does not authorize execution. | The 2026-12-06 activation text. It is revoked, not qualified. |
-| **DR-C2 jurisdictional document compliance** | **DEFERRED — NOT STARTED** | **Verified:** no implementation in `src/` or `supabase/`. Consistent with row 472 and row 552 below. | — |
-| **Customer analytics** | **PROPOSED BACKLOG — NOT AUTHORIZED** | **Verified:** the word appears nowhere in this tracker or in `MASTER_ROADMAP.md`. Sole source is `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md:441`. | Any treatment of it as scheduled work. |
-| **Production obligations register** | **CARRIED FORWARD — NONE REMEDIATED** | React Router advisories; **four undeployed Edge Functions** (ten deployable locally — **verified** by listing `supabase/functions/`, excluding `_shared` and `tests` — against six reported active on staging, a remote figure **not** re-read here); build-command separation; artifact provenance (Hostinger rebuilds from branch); `noindex` is not access protection; 14 pre-existing ESLint warnings; `scripts/**` outside Prettier. | Nothing; restated because it has not moved since `MASTER_ROADMAP.md:500`. |
-| **Fleet `doors`** | **THE "DOORS IS MISSING" CLAIM IS WRONG** | **Verified:** `doors smallint` exists at `supabase/migrations/20260813090300_fleet.sql:34`; surfaced in `20261113100300_public_booking_reads.sql` and `20261202100500_public_booking_pricing_terms.sql`; consumed in `src/features/booking/api.ts`, `src/features/booking/components/VehicleCard.tsx`, `src/types/database.ts`. **The gap is the staff UI:** `src/features/vehicles/` has zero `doors` references, `VehicleForm.tsx` included. There is no `src/features/fleet/` directory, so a spot-check phrased against that path searched nothing. | `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md` lines 390 and 441. |
-| **"4 of 10 work packages"** | **STALE — DO NOT QUOTE** | Appears at `MASTER_ROADMAP.md` lines 329, 384, 409, 441, 474. It predates the December program that built WP6–WP10. No replacement count is asserted: nothing past WP5 has an owner acceptance record. | All five occurrences. |
-| **Gating artefacts** | **RECOVERED — NOT MISSING** | Both are untracked files at `E:\pevvy-car-rental-saas-main\Roadmap\Reports\MasterCompletionProgram\`, dated 2026-12-05. They are in **no commit on any branch**. `Roadmap/` is entirely untracked on `main`; `integration/master-roadmap` tracks 124 `Roadmap/` files, five under `Reports/MasterCompletionProgram/`, but never these two. | `../Reports/PEVVY_CORE_PRODUCT_EXECUTION_CHECKPOINT_20261209_MP026.md` lines 46 and 131. |
+| Item                                         | Corrected status                                                           | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Supersedes                                                                                                                                                          |
+| -------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **WP9 — Rental Exceptions**                  | **BUILT, DEPLOYED TO STAGING 2026-12-04 — OWNER ACCEPTANCE OUTSTANDING**   | **Verified:** `supabase/migrations/20261203101000_rental_exception_kinds.sql`, `supabase/migrations/20261203101100_rental_exceptions.sql`. **Claimed:** `PEVVY_MASTER_EXECUTION_STATE.md` (primary checkout, 2026-12-05) — ledger 183/183, last applied `20261205120000`, later than both files.                                                                                                                                                                                                                                                        | Every earlier record treating WP9 as not begun, including the "WP9 has not begun" note at `MASTER_ROADMAP.md:402`.                                                  |
+| **WP10 — Customer Communications**           | **BUILT AND DEPLOYED — OWNER ACCEPTANCE OUTSTANDING — SENDER INERT**       | **Verified:** `supabase/migrations/20261203101200_customer_communications.sql`, `20261203101300_deposit_release_message.sql`, `supabase/functions/customer-messages/index.ts`, `src/features/communications/`. **Claimed:** same document records `customer-messages` deployed 2026-12-04 with **no runner secret**, answering 401 to every caller.                                                                                                                                                                                                     | Nothing contradicts it; row 551 below ("WP10 public booking catalogue integration — NOT AUTHORIZED") concerns the _catalogue_ integration only and remains correct. |
+| **Public booking**                           | **IMPLEMENTED AND DEPLOYED — NO LIVE END-TO-END SUBMISSION EVER EXECUTED** | **Verified:** `supabase/functions/public-booking/index.ts`, `supabase/migrations/20261113100400_public_booking_request.sql`, `src/features/booking/`. **Claimed, by two independent documents:** `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` §1.8 step 4 and its outstanding-scenarios table, and `PEVVY_MASTER_EXECUTION_STATE.md`. Automated checks ran inside a rolled-back transaction, so no request was submitted and no acknowledgement sent.                                                                                                        | Any reading of a green automated check as end-to-end proof.                                                                                                         |
+| **WP8 — Fleet Profitability and Reporting**  | **GATED. No activation, no authorization.**                                | **Verified in document:** `MASTER_ROADMAP.md:477` records a 2026-12-06 "WP8 activation"; `MASTER_ROADMAP.md:500` and `:508`, both 2026-12-11, revoke it as historical text that does not authorize execution.                                                                                                                                                                                                                                                                                                                                           | The 2026-12-06 activation text. It is revoked, not qualified.                                                                                                       |
+| **DR-C2 jurisdictional document compliance** | **DEFERRED — NOT STARTED**                                                 | **Verified:** no implementation in `src/` or `supabase/`. Consistent with row 472 and row 552 below.                                                                                                                                                                                                                                                                                                                                                                                                                                                    | —                                                                                                                                                                   |
+| **Customer analytics**                       | **PROPOSED BACKLOG — NOT AUTHORIZED**                                      | **Verified:** the word appears nowhere in this tracker or in `MASTER_ROADMAP.md`. Sole source is `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md:441`.                                                                                                                                                                                                                                                                                                                                                                              | Any treatment of it as scheduled work.                                                                                                                              |
+| **Production obligations register**          | **CARRIED FORWARD — NONE REMEDIATED**                                      | React Router advisories; **four undeployed Edge Functions** (ten deployable locally — **verified** by listing `supabase/functions/`, excluding `_shared` and `tests` — against six reported active on staging, a remote figure **not** re-read here); build-command separation; artifact provenance (Hostinger rebuilds from branch); `noindex` is not access protection; 14 pre-existing ESLint warnings; `scripts/**` outside Prettier.                                                                                                               | Nothing; restated because it has not moved since `MASTER_ROADMAP.md:500`.                                                                                           |
+| **Fleet `doors`**                            | **THE "DOORS IS MISSING" CLAIM IS WRONG**                                  | **Verified:** `doors smallint` exists at `supabase/migrations/20260813090300_fleet.sql:34`; surfaced in `20261113100300_public_booking_reads.sql` and `20261202100500_public_booking_pricing_terms.sql`; consumed in `src/features/booking/api.ts`, `src/features/booking/components/VehicleCard.tsx`, `src/types/database.ts`. **The gap is the staff UI:** `src/features/vehicles/` has zero `doors` references, `VehicleForm.tsx` included. There is no `src/features/fleet/` directory, so a spot-check phrased against that path searched nothing. | `../Reports/PEVVY_POST_MP026_ROADMAP_AND_ARCHITECTURE_ASSESSMENT.md` lines 390 and 441.                                                                             |
+| **"4 of 10 work packages"**                  | **STALE — DO NOT QUOTE**                                                   | Appears at `MASTER_ROADMAP.md` lines 329, 384, 409, 441, 474. It predates the December program that built WP6–WP10. No replacement count is asserted: nothing past WP5 has an owner acceptance record.                                                                                                                                                                                                                                                                                                                                                  | All five occurrences.                                                                                                                                               |
+| **Gating artefacts**                         | **RECOVERED — NOT MISSING**                                                | Both are untracked files at `E:\pevvy-car-rental-saas-main\Roadmap\Reports\MasterCompletionProgram\`, dated 2026-12-05. They are in **no commit on any branch**. `Roadmap/` is entirely untracked on `main`; `integration/master-roadmap` tracks 124 `Roadmap/` files, five under `Reports/MasterCompletionProgram/`, but never these two.                                                                                                                                                                                                              | `../Reports/PEVVY_CORE_PRODUCT_EXECUTION_CHECKPOINT_20261209_MP026.md` lines 46 and 131.                                                                            |
 
 ### Consolidated owner acceptance campaign — proposed, not authorized
 
@@ -33,15 +85,15 @@ complete TOTP enrolment or challenge (recorded as MP-009 and in the "What this p
 not cover" table of `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md`). A passing test suite, an
 HTTP 200, or a staging migration is **not** acceptance.
 
-| Group | Source | Items | Note |
-|---|---|---|---|
-| A — Pricing and distance (WP5A) | Acceptance plan Part 1, §1.1–1.7 | 7 | Retest of UAT-001 to UAT-004 |
-| B — Public booking | Acceptance plan §1.8 | 5 | Contains the **first ever live submission**; use an address you control |
-| C — Invoicing (WP6) | Acceptance plan Part 2 | 3 | Drift notice and credit-and-reissue |
-| D — Payment reconciliation (WP7) | Acceptance plan Part 3 | 5 | Allocation, reversal, outstanding, exports |
-| E — Profitability and incidents (WP8) | Acceptance plan Part 4 | 3 | **Run only if WP8 is ungated** — it is currently GATED |
-| F — Rental exceptions (WP9) | Acceptance plan Part 5 | 2 | No-show, return-reading correction |
-| G — Customer communications (WP10) | Acceptance plan Part 6 | 4 | Message **log** only; the sender is inert |
+| Group                                 | Source                           | Items | Note                                                                    |
+| ------------------------------------- | -------------------------------- | ----- | ----------------------------------------------------------------------- |
+| A — Pricing and distance (WP5A)       | Acceptance plan Part 1, §1.1–1.7 | 7     | Retest of UAT-001 to UAT-004                                            |
+| B — Public booking                    | Acceptance plan §1.8             | 5     | Contains the **first ever live submission**; use an address you control |
+| C — Invoicing (WP6)                   | Acceptance plan Part 2           | 3     | Drift notice and credit-and-reissue                                     |
+| D — Payment reconciliation (WP7)      | Acceptance plan Part 3           | 5     | Allocation, reversal, outstanding, exports                              |
+| E — Profitability and incidents (WP8) | Acceptance plan Part 4           | 3     | **Run only if WP8 is ungated** — it is currently GATED                  |
+| F — Rental exceptions (WP9)           | Acceptance plan Part 5           | 2     | No-show, return-reading correction                                      |
+| G — Customer communications (WP10)    | Acceptance plan Part 6           | 4     | Message **log** only; the sender is inert                               |
 
 The ordered, executable checklist with per-item acceptance evidence is held in the
 recovery report accompanying this entry and in `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md`
@@ -50,171 +102,169 @@ campaign is roughly 90 minutes if nothing is wrong. Record **Pass**, **Fail** (w
 screenshot) or **Blocked** (with what stopped you) and nothing else. A scenario whose
 figure is wrong is a **Fail** even when the screen is otherwise fine.
 
-
 ## 2026-12-18 — MP026-DR-D R4.3 final certification
 
-| Item | Status | Notes |
-|---|---|---|
-| DR-D R4.3 package | **IMPLEMENTED — LOCAL CERTIFICATION INCOMPLETE** | Canonical inventory reaped for low memory at 13 files, 0 failures. Repository lint not re-run. Guarded staging build not run. Migration inventory 209 to 210. |
-| **A — optional product commencement** | **REMEDIATED, THEN CORRECTED** | `20261225100000` closes a regression R4.3 introduced: `status = 'active'` stopped applying once a rental was completed, so protection and commenced services came off a completed rental by ordinary reversal. Handover is now the active and completed states together, in `app.guard_optional_product_reversal` and `rental_optional_product_timeline`, with `useRentalCommencement` following. |
-| Lifecycle verification | **PASS — 17/17 on real PostgreSQL** | Future and historical Reserved on all four bases, active, historical active with no `picked_up_at`, returned awaiting completion, completed, cancelled, and the audited correction. |
-| Customer custody verification | **PASS** | Explicit `search_path`, `is_org_member` plus staff minimum, revoked from `public` and `anon`, in the reserved-definer inventory. Four new database cases, plus the cross-tenant and anon enumerations. A returned vehicle cannot conceal one still out. Reported: `staff` is the lowest role, so the staff minimum denies no member; membership and the `authenticated` grant are the real boundary. |
-| Native PostgreSQL concurrency | **PASS 7/7, 52/52 — INVALIDATED** | Ran before the correction, so it cannot certify this source and must be re-run. Used the harness's sanctioned `PEVVY_PG_TEST_URL` path on native PostgreSQL 17.12 because Docker's daemon is wedged carrying another workstream's deployment. The earlier `0xC0000142` did not recur. |
-| Coverage baseline | 5,671 to **5,676** (+5) | File count unchanged at 276. The lifecycle walk lives in `concurrency/`, outside this inventory. |
-| Deployment | **NOT AUTHORIZED** | No push, remote migration, setting change or deployment performed. |
-
+| Item                                  | Status                                           | Notes                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DR-D R4.3 package                     | **IMPLEMENTED — LOCAL CERTIFICATION INCOMPLETE** | Canonical inventory reaped for low memory at 13 files, 0 failures. Repository lint not re-run. Guarded staging build not run. Migration inventory 209 to 210.                                                                                                                                                                                                                                        |
+| **A — optional product commencement** | **REMEDIATED, THEN CORRECTED**                   | `20261225100000` closes a regression R4.3 introduced: `status = 'active'` stopped applying once a rental was completed, so protection and commenced services came off a completed rental by ordinary reversal. Handover is now the active and completed states together, in `app.guard_optional_product_reversal` and `rental_optional_product_timeline`, with `useRentalCommencement` following.    |
+| Lifecycle verification                | **PASS — 17/17 on real PostgreSQL**              | Future and historical Reserved on all four bases, active, historical active with no `picked_up_at`, returned awaiting completion, completed, cancelled, and the audited correction.                                                                                                                                                                                                                  |
+| Customer custody verification         | **PASS**                                         | Explicit `search_path`, `is_org_member` plus staff minimum, revoked from `public` and `anon`, in the reserved-definer inventory. Four new database cases, plus the cross-tenant and anon enumerations. A returned vehicle cannot conceal one still out. Reported: `staff` is the lowest role, so the staff minimum denies no member; membership and the `authenticated` grant are the real boundary. |
+| Native PostgreSQL concurrency         | **PASS 7/7, 52/52 — INVALIDATED**                | Ran before the correction, so it cannot certify this source and must be re-run. Used the harness's sanctioned `PEVVY_PG_TEST_URL` path on native PostgreSQL 17.12 because Docker's daemon is wedged carrying another workstream's deployment. The earlier `0xC0000142` did not recur.                                                                                                                |
+| Coverage baseline                     | 5,671 to **5,676** (+5)                          | File count unchanged at 276. The lifecycle walk lives in `concurrency/`, outside this inventory.                                                                                                                                                                                                                                                                                                     |
+| Deployment                            | **NOT AUTHORIZED**                               | No push, remote migration, setting change or deployment performed.                                                                                                                                                                                                                                                                                                                                   |
 
 ## 2026-12-18 — MP026-DR-D R4.3 consolidated remediation
 
-| Item | Status | Notes |
-|---|---|---|
-| DR-D R4.3 package | **IMPLEMENTED AND LOCALLY CERTIFIED — PROMOTION AND OWNER ACCEPTANCE PENDING** | Two reviewable commits: database corrections, then frontend. Migration inventory 208 → 209. |
-| **A — optional product commencement** | **REMEDIATED** | `20261224100000` aligns `rental_add_optional_product`, `capture_optional_product_line` (product **and** manual insurance paths), `rental_optional_product_preview`, `guard_optional_product_reversal` (protection and standard) and `rental_optional_product_timeline` to actual handover. Frontend `useRentalCommencement` and a shared `isOptionalProductCommitted` helper mirror the guard. Prospective service start deliberately unchanged. |
-| **E — replacement eligibility** | **REMEDIATED** | `rental_invoice_reissue_preview` now calls `app.invoice_credit_plan` before building the preview and before inserting a quote. Refusal persists no quote and mutates nothing. Confirm-time gate unchanged and separately asserted. No historical attribution reconstructed. |
-| **D — preview subtotal labels** | **REMEDIATED** | Base hire rows retained; the duplicate "Subtotal before tax" pair replaced with all charges before tax (`total − tax`) from the same authoritative quote. Both pricing paths covered. |
-| **B — returned vehicle presentation** | **REMEDIATED** | Rental state description, customer activity and due-back line now read `returned_at`. New tenant/staff-checked `customer_active_rental_returned_at`; recorded in the reserved-definer allowlist. No new status, no automatic completion, no availability or conflict policy change. Multi-rental customers still read as renting. |
-| **C — financial summary layout** | **REMEDIATED** | Auto-placement replaces fixed column counts, so the final row fills at every width and metric count. No figure or conditional metric changed. Closes the R4.1-03 remainder. |
-| **F — service period labels** | **REMEDIATED (presentation only)** | Per-rental and per-unit rows read "Period recorded when selected"; per-day rows unchanged. No stored date altered. |
-| **G — agreement daily rate** | **DEFERRED AND RECORDED** | Rate row emitted only for usage-based pricing. Accepted agreement figures correct. Signature pagination accepted for the tested fixture only. |
-| Driver-specific early handover refusal | **EVIDENCE OUTSTANDING** | Mapped and regression-covered; not owner-observed. Earlier booking-time Driver Availability acceptance is not transferable. |
-| Deployment | **NOT AUTHORIZED** | Migration-first plan, writer quiescence, compatibility and recovery prepared. No push, remote migration, setting change or deployment performed. |
+| Item                                   | Status                                                                         | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DR-D R4.3 package                      | **IMPLEMENTED AND LOCALLY CERTIFIED — PROMOTION AND OWNER ACCEPTANCE PENDING** | Two reviewable commits: database corrections, then frontend. Migration inventory 208 → 209.                                                                                                                                                                                                                                                                                                                                                      |
+| **A — optional product commencement**  | **REMEDIATED**                                                                 | `20261224100000` aligns `rental_add_optional_product`, `capture_optional_product_line` (product **and** manual insurance paths), `rental_optional_product_preview`, `guard_optional_product_reversal` (protection and standard) and `rental_optional_product_timeline` to actual handover. Frontend `useRentalCommencement` and a shared `isOptionalProductCommitted` helper mirror the guard. Prospective service start deliberately unchanged. |
+| **E — replacement eligibility**        | **REMEDIATED**                                                                 | `rental_invoice_reissue_preview` now calls `app.invoice_credit_plan` before building the preview and before inserting a quote. Refusal persists no quote and mutates nothing. Confirm-time gate unchanged and separately asserted. No historical attribution reconstructed.                                                                                                                                                                      |
+| **D — preview subtotal labels**        | **REMEDIATED**                                                                 | Base hire rows retained; the duplicate "Subtotal before tax" pair replaced with all charges before tax (`total − tax`) from the same authoritative quote. Both pricing paths covered.                                                                                                                                                                                                                                                            |
+| **B — returned vehicle presentation**  | **REMEDIATED**                                                                 | Rental state description, customer activity and due-back line now read `returned_at`. New tenant/staff-checked `customer_active_rental_returned_at`; recorded in the reserved-definer allowlist. No new status, no automatic completion, no availability or conflict policy change. Multi-rental customers still read as renting.                                                                                                                |
+| **C — financial summary layout**       | **REMEDIATED**                                                                 | Auto-placement replaces fixed column counts, so the final row fills at every width and metric count. No figure or conditional metric changed. Closes the R4.1-03 remainder.                                                                                                                                                                                                                                                                      |
+| **F — service period labels**          | **REMEDIATED (presentation only)**                                             | Per-rental and per-unit rows read "Period recorded when selected"; per-day rows unchanged. No stored date altered.                                                                                                                                                                                                                                                                                                                               |
+| **G — agreement daily rate**           | **DEFERRED AND RECORDED**                                                      | Rate row emitted only for usage-based pricing. Accepted agreement figures correct. Signature pagination accepted for the tested fixture only.                                                                                                                                                                                                                                                                                                    |
+| Driver-specific early handover refusal | **EVIDENCE OUTSTANDING**                                                       | Mapped and regression-covered; not owner-observed. Earlier booking-time Driver Availability acceptance is not transferable.                                                                                                                                                                                                                                                                                                                      |
+| Deployment                             | **NOT AUTHORIZED**                                                             | Migration-first plan, writer quiescence, compatibility and recovery prepared. No push, remote migration, setting change or deployment performed.                                                                                                                                                                                                                                                                                                 |
 
 ## 2026-12-17 — MP026-DR-D R4.2 owner UAT reconciliation
 
-| Item | Status | Notes |
-|---|---|---|
-| DR-D R4.2 owner UAT | **RECONCILIATION COMPLETE — FINAL REMEDIATION SCOPE AND FORMAL ACCEPTANCE PENDING** | Both pricing paths committed exactly their accepted preview. RNT-2026-00038 $670.73 then $1,040.68; RNT-2026-00039 $956.68 then $1,177.39. |
-| R4.1-01 Early handover | **ACCEPTED** | Keep-price and reprice both exercised end to end, including re-acceptance after a rate change and extension at the negotiated rate. |
-| R4.1-04 / -05 / -06 / -07 / -08 / -10 / -14 | **ACCEPTED** | Adjusted obligation, original tax labels, account-transfer labels, keep-on-account, selected-charge credit, product pricing bases and actual last-returned date all reconciled in UAT. |
-| R4.1-09 | **ACCEPTED (carried)** | Previously accepted; correctly not retested. |
-| R4.1-02 | **ACCEPTED (carried)** | Not exercised this round; no known discrepancy. |
-| R4.1-15 Orphan-signature PDF | **ACCEPTED FOR THIS FIXTURE** | Labels and lines together on page two of the RNT-2026-00039 agreement. No universal pagination correctness claimed. |
-| R4.1-17 Historical Reserved products | **PARTIALLY ACCEPTED** | Add path accepted on RNT-2026-00037. Removal path did not move with it — see observation A. |
-| R4.1-11 Committed product restrictions | **SUPERSEDED BY A** | Restrictions active, but the boundary itself is the defect. |
-| **A — Reserved product commitment** | **CONFIRMED DEFECT (lifecycle)** | `20261221100000` patched `rental_add_optional_product`, `app.capture_optional_product_line` and `rental_optional_product_preview` only. `app.guard_optional_product_reversal()` and `rental_optional_product_timeline` keep `(status='active' or now() >= starts_at)`, so protection is unremovable before handover and the UI asserts commencement. Manager correction pathway still available. |
-| **E — Reissue preview eligibility** | **CONFIRMED DEFECT (sequencing)** | `rental_invoice_reissue_preview` never calls `app.invoice_credit_plan`; attribution fires only at confirm, after a quote row is persisted. Safeguard intact; no incorrect financial outcome reachable. Does not contradict R4.1-17, which describes the Optional Products path. |
-| **D — Preview subtotal labels** | **CONFIRMED DEFECT (financial presentation)** | `rentals.subtotal_minor` is base hire only; products land in `extras_minor`. Labelled "Subtotal before tax". Values correct and not duplicated. Frontend-only fix. |
-| R4.1-03 Financial overview | **PARTIALLY SATISFIED** | Wrapping and tabular figures hold. Fixed `lg:grid-cols-4` against a variable metric count orphans Agency costs when `count mod columns == 1`. Auto-placement is the coherent fix. |
-| R4.1-12 Domain refusals | **PARTIALLY ACCEPTED** | Vehicle availability refusal and future-timestamp field message accepted. Driver-specific early-handover variant mapped and regression-covered but not owner-observed. |
-| **B / F / G** | **PRESENTATION IMPROVEMENT — DEFERRED** | Custody copy on three status-keyed surfaces; service-period label reading as coverage while facts are correctly preserved; agreement omitting the negotiated rate for non-usage-based pricing. |
-| R4.1-16 Advisory readiness | **DEFERRED** | Roadmap-only, by decision. |
-| Remediation scope | **TWO COMMITS PROPOSED — NOT IMPLEMENTED** | One additive migration (A1, A2, E; confirm-side gate retained) plus one frontend-only label fix (D). New regressions required for pre-handover removal, reissue preview eligibility and the subtotal labels. |
+| Item                                        | Status                                                                              | Notes                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DR-D R4.2 owner UAT                         | **RECONCILIATION COMPLETE — FINAL REMEDIATION SCOPE AND FORMAL ACCEPTANCE PENDING** | Both pricing paths committed exactly their accepted preview. RNT-2026-00038 $670.73 then $1,040.68; RNT-2026-00039 $956.68 then $1,177.39.                                                                                                                                                                                                                                                       |
+| R4.1-01 Early handover                      | **ACCEPTED**                                                                        | Keep-price and reprice both exercised end to end, including re-acceptance after a rate change and extension at the negotiated rate.                                                                                                                                                                                                                                                              |
+| R4.1-04 / -05 / -06 / -07 / -08 / -10 / -14 | **ACCEPTED**                                                                        | Adjusted obligation, original tax labels, account-transfer labels, keep-on-account, selected-charge credit, product pricing bases and actual last-returned date all reconciled in UAT.                                                                                                                                                                                                           |
+| R4.1-09                                     | **ACCEPTED (carried)**                                                              | Previously accepted; correctly not retested.                                                                                                                                                                                                                                                                                                                                                     |
+| R4.1-02                                     | **ACCEPTED (carried)**                                                              | Not exercised this round; no known discrepancy.                                                                                                                                                                                                                                                                                                                                                  |
+| R4.1-15 Orphan-signature PDF                | **ACCEPTED FOR THIS FIXTURE**                                                       | Labels and lines together on page two of the RNT-2026-00039 agreement. No universal pagination correctness claimed.                                                                                                                                                                                                                                                                              |
+| R4.1-17 Historical Reserved products        | **PARTIALLY ACCEPTED**                                                              | Add path accepted on RNT-2026-00037. Removal path did not move with it — see observation A.                                                                                                                                                                                                                                                                                                      |
+| R4.1-11 Committed product restrictions      | **SUPERSEDED BY A**                                                                 | Restrictions active, but the boundary itself is the defect.                                                                                                                                                                                                                                                                                                                                      |
+| **A — Reserved product commitment**         | **CONFIRMED DEFECT (lifecycle)**                                                    | `20261221100000` patched `rental_add_optional_product`, `app.capture_optional_product_line` and `rental_optional_product_preview` only. `app.guard_optional_product_reversal()` and `rental_optional_product_timeline` keep `(status='active' or now() >= starts_at)`, so protection is unremovable before handover and the UI asserts commencement. Manager correction pathway still available. |
+| **E — Reissue preview eligibility**         | **CONFIRMED DEFECT (sequencing)**                                                   | `rental_invoice_reissue_preview` never calls `app.invoice_credit_plan`; attribution fires only at confirm, after a quote row is persisted. Safeguard intact; no incorrect financial outcome reachable. Does not contradict R4.1-17, which describes the Optional Products path.                                                                                                                  |
+| **D — Preview subtotal labels**             | **CONFIRMED DEFECT (financial presentation)**                                       | `rentals.subtotal_minor` is base hire only; products land in `extras_minor`. Labelled "Subtotal before tax". Values correct and not duplicated. Frontend-only fix.                                                                                                                                                                                                                               |
+| R4.1-03 Financial overview                  | **PARTIALLY SATISFIED**                                                             | Wrapping and tabular figures hold. Fixed `lg:grid-cols-4` against a variable metric count orphans Agency costs when `count mod columns == 1`. Auto-placement is the coherent fix.                                                                                                                                                                                                                |
+| R4.1-12 Domain refusals                     | **PARTIALLY ACCEPTED**                                                              | Vehicle availability refusal and future-timestamp field message accepted. Driver-specific early-handover variant mapped and regression-covered but not owner-observed.                                                                                                                                                                                                                           |
+| **B / F / G**                               | **PRESENTATION IMPROVEMENT — DEFERRED**                                             | Custody copy on three status-keyed surfaces; service-period label reading as coverage while facts are correctly preserved; agreement omitting the negotiated rate for non-usage-based pricing.                                                                                                                                                                                                   |
+| R4.1-16 Advisory readiness                  | **DEFERRED**                                                                        | Roadmap-only, by decision.                                                                                                                                                                                                                                                                                                                                                                       |
+| Remediation scope                           | **TWO COMMITS PROPOSED — NOT IMPLEMENTED**                                          | One additive migration (A1, A2, E; confirm-side gate retained) plus one frontend-only label fix (D). New regressions required for pre-handover removal, reissue preview eligibility and the subtotal labels.                                                                                                                                                                                     |
 
 ## 2026-12-17 — MP026-DR-D R4.2 frontend-only staging promotion
 
-| Item | Status | Notes |
-|---|---|---|
-| DR-D R4.2 staging release | **STAGING PROMOTED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING** | `61258b3349…` → `eb94c5cc11861917b5526a54d65691f967224241`, non-force fast-forward. Application tree byte-identical to certified commit `f90c924a44c9e2a80613dc86d1cd5797494fa3d6`. |
-| Frontend-only classification | **ESTABLISHED BY DIFF** | Zero changes under `supabase/` outside tests; zero in CI, build scripts, dependencies, vite config or `index.html`. Two files reach the browser. Migration-first isolation procedure correctly not repeated. |
-| Live migration parity | **208 / 0 / 0 / 0** | Verified fresh before and after the push from `supabase migration list --linked`; latest `20261223100000`. |
-| Hosted bundle identity | **SCOPED MATCH — WHOLE-SITE EQUIVALENCE NOT CLAIMED** | Hostinger rebuilds from branch. `errors-DAT7Fx7Z.js` and `env-B5obPimh.js` byte-match the certified artifact; entry, CSS and rental-detail chunks differ in hash with R4.2 content verified by marker. |
-| Early-handover quote security coverage | **COVERED — EARLIER R4.2 GAP CLAIM WITHDRAWN** | Actor binding, expiry and direct fingerprint rejection at `concurrency/mp026-invoice-lifecycle.concurrency.test.ts:1087`; single-use and concurrent confirmation at `:1457`; no quote persisted on a refused rate at `:953`. All executed in the 7/7-file, 52/52-test run. |
-| Future-timestamp tolerance | **DELIBERATE, DOCUMENTED** | Client refuses beyond `now + 60 s`; the window exists for minute precision and clock skew. Inside it the server refuses, the refusal is actionable and field-attributed, no quote row is persisted, and confirmation stays disabled. No server validation bypassed. |
-| Regression inventory | **21 / 9 / 4 = 34** | `errors.test.ts` 21 (the earlier "20" is corrected), `HandoverDialog.test.tsx` 9, `driver-availability.test.ts` 4. Canonical 276 files, 5,650 tests. |
-| R4.1-03, R4.1-15, fresh PDFs | **VISUAL ACCEPTANCE PENDING** | Not claimed resolved. Requires owner inspection on staging. |
-| Storage policy inventory, webhook ledger | **NOT RE-READ THIS RELEASE** | Needs a database credential this session does not hold. Unchanged by construction: no file under `supabase/` outside tests changed. |
+| Item                                     | Status                                                                       | Notes                                                                                                                                                                                                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DR-D R4.2 staging release                | **STAGING PROMOTED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING** | `61258b3349…` → `eb94c5cc11861917b5526a54d65691f967224241`, non-force fast-forward. Application tree byte-identical to certified commit `f90c924a44c9e2a80613dc86d1cd5797494fa3d6`.                                                                                        |
+| Frontend-only classification             | **ESTABLISHED BY DIFF**                                                      | Zero changes under `supabase/` outside tests; zero in CI, build scripts, dependencies, vite config or `index.html`. Two files reach the browser. Migration-first isolation procedure correctly not repeated.                                                               |
+| Live migration parity                    | **208 / 0 / 0 / 0**                                                          | Verified fresh before and after the push from `supabase migration list --linked`; latest `20261223100000`.                                                                                                                                                                 |
+| Hosted bundle identity                   | **SCOPED MATCH — WHOLE-SITE EQUIVALENCE NOT CLAIMED**                        | Hostinger rebuilds from branch. `errors-DAT7Fx7Z.js` and `env-B5obPimh.js` byte-match the certified artifact; entry, CSS and rental-detail chunks differ in hash with R4.2 content verified by marker.                                                                     |
+| Early-handover quote security coverage   | **COVERED — EARLIER R4.2 GAP CLAIM WITHDRAWN**                               | Actor binding, expiry and direct fingerprint rejection at `concurrency/mp026-invoice-lifecycle.concurrency.test.ts:1087`; single-use and concurrent confirmation at `:1457`; no quote persisted on a refused rate at `:953`. All executed in the 7/7-file, 52/52-test run. |
+| Future-timestamp tolerance               | **DELIBERATE, DOCUMENTED**                                                   | Client refuses beyond `now + 60 s`; the window exists for minute precision and clock skew. Inside it the server refuses, the refusal is actionable and field-attributed, no quote row is persisted, and confirmation stays disabled. No server validation bypassed.        |
+| Regression inventory                     | **21 / 9 / 4 = 34**                                                          | `errors.test.ts` 21 (the earlier "20" is corrected), `HandoverDialog.test.tsx` 9, `driver-availability.test.ts` 4. Canonical 276 files, 5,650 tests.                                                                                                                       |
+| R4.1-03, R4.1-15, fresh PDFs             | **VISUAL ACCEPTANCE PENDING**                                                | Not claimed resolved. Requires owner inspection on staging.                                                                                                                                                                                                                |
+| Storage policy inventory, webhook ledger | **NOT RE-READ THIS RELEASE**                                                 | Needs a database credential this session does not hold. Unchanged by construction: no file under `supabase/` outside tests changed.                                                                                                                                        |
 
 ## 2026-12-17 — MP026-DR-D R4.2 consolidated remediation (local)
 
-| Item | Status | Notes |
-|---|---|---|
-| R4.1-01 Early handover | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING** | The observed staging failure was a legitimate SQLSTATE 23P01 driver availability refusal, preserved unchanged. The amendment's own rental identity remains unconfirmed and was not inferred. A successful eligible early-handover UAT is still outstanding. |
-| R4.1-12 Actionable domain errors | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED — OWNER UAT PENDING** | No DR-D domain refusal was mapped in `src/lib/supabase/errors.ts`; all fell through to SQLSTATE fallbacks. Twenty-four mappings added, plus reconstruction of the driver conflict's driver, rental reference, vehicle and overlapping period from authorised server facts. |
-| Future-dated early handover | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED** | Newly recorded. The client never refused a handover time later than now although the server does. Field-level refusal added, scoped to the early-handover amendment, with a clock that re-reads while the dialog is open. |
-| Preview error-state coverage | **CONFIRMED TEST COVERAGE GAP — CLOSED** | Newly recorded. `HandoverDialog.test.tsx` had set `isError: false` in every case, so the refusal path was untested in a suite of 5,616 tests. |
-| Full local certification | **COMPLETE** | Canonical 276/276 files and 5,650/5,650 tests single-worker; inventory guard accounted for at the updated 5,650 baseline (file count unchanged at 276). Native PostgreSQL concurrency 7/7 files and 52/52 tests in an isolated disposable container. Complete ordered 208-migration replay, no new or modified migration. TypeScript, repository-wide ESLint (0 errors, 14 pre-existing warnings), changed-file formatting and whitespace pass. |
-| Guarded staging artifact | **PRODUCED — NOT DEPLOYED** | 216 files, SHA-256 `0ec677c0a7de8863def295bb9f7c44c3367f04e1a2661d3f82990c93205c757e`, manifest project `yeklucfthspvejlkffln`, `noindex, nofollow, noarchive`, zero production references. Supersedes `b4958edd…` for this candidate. |
-| Early-handover quote lifecycle coverage | **RESIDUAL GAP — REPORTED** | Actor binding, 15-minute expiry, single-use consumption and concurrent confirmation are verified in the deployed function source but have no direct automated test. Closing this is new coverage, not a regression correction, and needs a separate decision. |
-| Remote verification | **OUTSTANDING** | `origin/staging` and live migration parity were read from a cached tracking reference last fetched 2026-12-13. Fresh authenticated verification is required before promotion and is not claimed here. |
-| Staging promotion | **NOT AUTHORIZED — NOT PERFORMED** | Frontend-and-test change only; no migration is required. Promotion requires separate owner authorization. |
+| Item                                    | Status                                                              | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4.1-01 Early handover                  | **IMPLEMENTED AND CERTIFIED — OWNER UAT PENDING**                   | The observed staging failure was a legitimate SQLSTATE 23P01 driver availability refusal, preserved unchanged. The amendment's own rental identity remains unconfirmed and was not inferred. A successful eligible early-handover UAT is still outstanding.                                                                                                                                                                                     |
+| R4.1-12 Actionable domain errors        | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED — OWNER UAT PENDING** | No DR-D domain refusal was mapped in `src/lib/supabase/errors.ts`; all fell through to SQLSTATE fallbacks. Twenty-four mappings added, plus reconstruction of the driver conflict's driver, rental reference, vehicle and overlapping period from authorised server facts.                                                                                                                                                                      |
+| Future-dated early handover             | **CONFIRMED IMPLEMENTATION DEFECT — CORRECTED**                     | Newly recorded. The client never refused a handover time later than now although the server does. Field-level refusal added, scoped to the early-handover amendment, with a clock that re-reads while the dialog is open.                                                                                                                                                                                                                       |
+| Preview error-state coverage            | **CONFIRMED TEST COVERAGE GAP — CLOSED**                            | Newly recorded. `HandoverDialog.test.tsx` had set `isError: false` in every case, so the refusal path was untested in a suite of 5,616 tests.                                                                                                                                                                                                                                                                                                   |
+| Full local certification                | **COMPLETE**                                                        | Canonical 276/276 files and 5,650/5,650 tests single-worker; inventory guard accounted for at the updated 5,650 baseline (file count unchanged at 276). Native PostgreSQL concurrency 7/7 files and 52/52 tests in an isolated disposable container. Complete ordered 208-migration replay, no new or modified migration. TypeScript, repository-wide ESLint (0 errors, 14 pre-existing warnings), changed-file formatting and whitespace pass. |
+| Guarded staging artifact                | **PRODUCED — NOT DEPLOYED**                                         | 216 files, SHA-256 `0ec677c0a7de8863def295bb9f7c44c3367f04e1a2661d3f82990c93205c757e`, manifest project `yeklucfthspvejlkffln`, `noindex, nofollow, noarchive`, zero production references. Supersedes `b4958edd…` for this candidate.                                                                                                                                                                                                          |
+| Early-handover quote lifecycle coverage | **RESIDUAL GAP — REPORTED**                                         | Actor binding, 15-minute expiry, single-use consumption and concurrent confirmation are verified in the deployed function source but have no direct automated test. Closing this is new coverage, not a regression correction, and needs a separate decision.                                                                                                                                                                                   |
+| Remote verification                     | **OUTSTANDING**                                                     | `origin/staging` and live migration parity were read from a cached tracking reference last fetched 2026-12-13. Fresh authenticated verification is required before promotion and is not claimed here.                                                                                                                                                                                                                                           |
+| Staging promotion                       | **NOT AUTHORIZED — NOT PERFORMED**                                  | Frontend-and-test change only; no migration is required. Promotion requires separate owner authorization.                                                                                                                                                                                                                                                                                                                                       |
 
 The full R4.1-01 to R4.1-17 audit, the captured staging response and the regression inventory are in the DR-D implementation report. No staging preview or confirmation RPC was invoked, no staging record or configuration changed, nothing was pushed or deployed, and production was not accessed. DR-D is not formally closed.
 
 ## 2026-12-17 — MP026-DR-D R4.1 final operational status
 
-| Work package | Current status | Evidence / next boundary |
-|---|---|---|
-| DR-D R4.1 staging release | **STAGING DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING** | Exact source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; 208 migrations through `20261223100000`, zero pending/divergent/remote-only. Data API restored and read-only verified; Storage RLS and original 30-policy inventory intact; release barriers absent. |
-| Early-handover quote-table security | **REVIEWED — NO UNAUTHORIZED PATH FOUND** | Private `app` table is not PostgREST-exposed (`Accept-Profile: app` returns `PGRST106`), grants no direct table rights to API roles, and is accessed only through actor/tenant/staff/billing-checked security-definer functions. Rental and actor FKs cascade during purge/deletion. RLS-off matches private-schema pattern. |
-| Operational qualifications | **RECORDED** | Backup/recovery and Stripe delivery status are owner-attested; ledger has 6 applied + 2 ignored, no pending/processing/failures. Function invocation logs and Hostinger deployment records unavailable. Entry/style and five relevant chunks return HTTP 200; scoped asset comparison only. |
-| Integrated owner UAT and rendered PDFs | **PENDING — REQUIRED BEFORE FORMAL CLOSURE** | Authenticate to staging and verify changed financial, early-handover, Optional Products and document flows. No DR-D closure implied. |
+| Work package                           | Current status                                                               | Evidence / next boundary                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DR-D R4.1 staging release              | **STAGING DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT PENDING** | Exact source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; 208 migrations through `20261223100000`, zero pending/divergent/remote-only. Data API restored and read-only verified; Storage RLS and original 30-policy inventory intact; release barriers absent.                                                                |
+| Early-handover quote-table security    | **REVIEWED — NO UNAUTHORIZED PATH FOUND**                                    | Private `app` table is not PostgREST-exposed (`Accept-Profile: app` returns `PGRST106`), grants no direct table rights to API roles, and is accessed only through actor/tenant/staff/billing-checked security-definer functions. Rental and actor FKs cascade during purge/deletion. RLS-off matches private-schema pattern. |
+| Operational qualifications             | **RECORDED**                                                                 | Backup/recovery and Stripe delivery status are owner-attested; ledger has 6 applied + 2 ignored, no pending/processing/failures. Function invocation logs and Hostinger deployment records unavailable. Entry/style and five relevant chunks return HTTP 200; scoped asset comparison only.                                  |
+| Integrated owner UAT and rendered PDFs | **PENDING — REQUIRED BEFORE FORMAL CLOSURE**                                 | Authenticate to staging and verify changed financial, early-handover, Optional Products and document flows. No DR-D closure implied.                                                                                                                                                                                         |
 
 This final operational status supersedes the earlier local-only/promotion-required R4.1 row below. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 ## 2026-12-17 — MP026-DR-D R4.1 final local certification
 
-| Work package | Current status | Evidence / next boundary |
-|---|---|---|
-| DR-D R4 staging release | **DEPLOYED AND OPERATIONALLY VERIFIED — OWNER UAT PENDING** | Prior deployed source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; do not conflate with the local R4.1 candidate. |
-| DR-D R4.1 local remediation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — TARGETED OWNER UAT PENDING** | Source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; canonical 276/5,616, native PostgreSQL 7/52, TypeScript, lint, formatting, whitespace and guarded staging build PASS. |
-| Historical Reserved-rental Optional Products | **REMEDIATED LOCALLY** | `20261221100000` permits eligible additions before actual handover, starts new service prospectively for past scheduled starts, and fails safely on unsupported issued-invoice tax allocation. UI consolidates the rental-wide warning. |
-| Customer actual return / current obligation presentation | **REMEDIATED LOCALLY** | `20261222100000` adds actual-return projection and security-invoker obligation view; old scheduled dates and original financial charges remain preserved. |
-| R4.1-01 early-handover repricing | **REMEDIATED LOCALLY** | Explicit keep-agreed or reprice choice; accepted rate bound to authoritative single-use quote; complete original/revised financial settlement preview; exact preview-to-commit rate consistency verified in PostgreSQL and frontend interaction tests. |
-| Authenticated browser / rendered database PDFs | **OWNER-APPROVED STAGING UAT DEFERRAL** | Local Docker/Auth and PDF visual limitations remain; actual integrated browser and rendered-document acceptance are required before closure. |
+| Work package                                             | Current status                                                                                                                | Evidence / next boundary                                                                                                                                                                                                                               |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DR-D R4 staging release                                  | **DEPLOYED AND OPERATIONALLY VERIFIED — OWNER UAT PENDING**                                                                   | Prior deployed source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; do not conflate with the local R4.1 candidate.                                                                                                                                       |
+| DR-D R4.1 local remediation                              | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — TARGETED OWNER UAT PENDING** | Source `61258b3349fbeff4c4f87fcf85f9b7bffe83695e`; canonical 276/5,616, native PostgreSQL 7/52, TypeScript, lint, formatting, whitespace and guarded staging build PASS.                                                                               |
+| Historical Reserved-rental Optional Products             | **REMEDIATED LOCALLY**                                                                                                        | `20261221100000` permits eligible additions before actual handover, starts new service prospectively for past scheduled starts, and fails safely on unsupported issued-invoice tax allocation. UI consolidates the rental-wide warning.                |
+| Customer actual return / current obligation presentation | **REMEDIATED LOCALLY**                                                                                                        | `20261222100000` adds actual-return projection and security-invoker obligation view; old scheduled dates and original financial charges remain preserved.                                                                                              |
+| R4.1-01 early-handover repricing                         | **REMEDIATED LOCALLY**                                                                                                        | Explicit keep-agreed or reprice choice; accepted rate bound to authoritative single-use quote; complete original/revised financial settlement preview; exact preview-to-commit rate consistency verified in PostgreSQL and frontend interaction tests. |
+| Authenticated browser / rendered database PDFs           | **OWNER-APPROVED STAGING UAT DEFERRAL**                                                                                       | Local Docker/Auth and PDF visual limitations remain; actual integrated browser and rendered-document acceptance are required before closure.                                                                                                           |
 
 The detailed R4.1-01 to R4.1-17 register and test/build evidence are in the existing DR-D implementation report. Three local migrations are unapplied relative to the previously verified 205-migration R4 staging baseline; no fresh live parity check was authorized. No shared staging migration, financial mutation, push, deployment or production access occurred. This local status does not replace the R4 deployed-staging record below. Authenticated browser and database-backed PDF visual acceptance remain targeted staging owner UAT. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 ## 2026-12-17 — MP026-DR-D R4 controlled staging release
 
-| Work package | Current status | Evidence / next boundary |
-|---|---|---|
-| MP026-DR-D R4 | **STAGING DEPLOYED AND OPERATIONALLY VERIFIED — INTEGRATED OWNER UAT PENDING** | 205 applied through `20261220100000`, zero pending/divergent/remote-only; exact source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` on `origin/staging`. Data API ON is owner-confirmed and read-only verified; Storage barriers absent and RLS/policy inventory intact. Focused authenticated owner UAT and actual database-backed PDF review remain. |
-| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved; unchanged. |
-| Marketing | **ON HOLD** | No Marketing worktree or release activity. |
-| WP8 | **GATED** | No activation. |
-| DR-A | **DEFERRED** | No implementation. |
-| Production | **UNAUTHORIZED** | No access or deployment. |
+| Work package                  | Current status                                                                 | Evidence / next boundary                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MP026-DR-D R4                 | **STAGING DEPLOYED AND OPERATIONALLY VERIFIED — INTEGRATED OWNER UAT PENDING** | 205 applied through `20261220100000`, zero pending/divergent/remote-only; exact source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea` on `origin/staging`. Data API ON is owner-confirmed and read-only verified; Storage barriers absent and RLS/policy inventory intact. Focused authenticated owner UAT and actual database-backed PDF review remain. |
+| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED**                           | Preserved; unchanged.                                                                                                                                                                                                                                                                                                                                |
+| Marketing                     | **ON HOLD**                                                                    | No Marketing worktree or release activity.                                                                                                                                                                                                                                                                                                           |
+| WP8                           | **GATED**                                                                      | No activation.                                                                                                                                                                                                                                                                                                                                       |
+| DR-A                          | **DEFERRED**                                                                   | No implementation.                                                                                                                                                                                                                                                                                                                                   |
+| Production                    | **UNAUTHORIZED**                                                               | No access or deployment.                                                                                                                                                                                                                                                                                                                             |
 
 The current DR-D release record supersedes the earlier Data API restoration-pending and 2026-12-16 local-only R4 statuses below. The detailed migration checksums, isolation observations and served-asset qualification are in the existing implementation report. DR-D is not formally closed.
 
 ## 2026-12-16 — MP026-DR-D R4 final local certification status
 
-| Feature | Status | Evidence |
-|---|---|---|
-| MP026-DR-D R4 local implementation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; replacement, atomic early handover and frozen optional-product extension after repricing. No shared staging changes. |
-| Canonical / inventory | **PASS** | Final full run and inventory guard: 274/274 files, 5,603/5,603 tests, baseline accounted. Two earlier worker-start retries are superseded by this complete run. |
-| Real PostgreSQL and migration chain | **PASS** | 205/205 disposable migrations; concurrency 7 files / 49 tests, including the sequential early-handover → extension correction. |
-| Static checks and build | **PASS** | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; guarded artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
-| Integrated browser / rendered PDF acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six synthetic snapshot PDFs are text-checked only; authenticated integrated browser and actual DB-backed rendered documents remain required before formal DR-D closure. |
-| Handover/completion readiness | **PROPOSAL ONLY — NOT IMPLEMENTED** | Advisory proposal remains deferred; no new payment, invoice, signature, agreement or deposit gate authorized. |
+| Feature                                      | Status                                                                                                                          | Evidence                                                                                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MP026-DR-D R4 local implementation           | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Source `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; replacement, atomic early handover and frozen optional-product extension after repricing. No shared staging changes.                             |
+| Canonical / inventory                        | **PASS**                                                                                                                        | Final full run and inventory guard: 274/274 files, 5,603/5,603 tests, baseline accounted. Two earlier worker-start retries are superseded by this complete run.                                     |
+| Real PostgreSQL and migration chain          | **PASS**                                                                                                                        | 205/205 disposable migrations; concurrency 7 files / 49 tests, including the sequential early-handover → extension correction.                                                                      |
+| Static checks and build                      | **PASS**                                                                                                                        | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; guarded artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
+| Integrated browser / rendered PDF acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL**                                                                                         | Six synthetic snapshot PDFs are text-checked only; authenticated integrated browser and actual DB-backed rendered documents remain required before formal DR-D closure.                             |
+| Handover/completion readiness                | **PROPOSAL ONLY — NOT IMPLEMENTED**                                                                                             | Advisory proposal remains deferred; no new payment, invoice, signature, agreement or deposit gate authorized.                                                                                       |
 
 Staging source baseline supplied by owner: `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; approved project `yeklucfthspvejlkffln`. Five migrations remain locally pending against the owner-supplied 200-version staging baseline; live staging was not checked. This final row supersedes interim R4 `IN PROGRESS` and `BLOCKED` labels. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized. See the current R4 section of the existing DR-D implementation report.
 
 ## 2026-12-16 — MP026-DR-D R3 historical disposition (superseded)
 
-| Feature | Status | Evidence |
-|---|---|---|
+| Feature                                     | Status                                                        | Evidence                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | MP026-DR-D R3 Optional Products remediation | **BLOCKED — EXACT TECHNICAL REQUIREMENTS REMAIN; LOCAL ONLY** | Source `d814d0d3f95ae6c26dd4c8d0f9f139d8b078b8dc`; credit intent/provenance and adjusted obligation implemented locally; migration `20261217100000_mp026_dr_d_r3_customer_credit_intent.sql` unapplied. Safe concession-preserving invoice replacement, atomic early handover and authoritative extension preview remain incomplete. See R3 section of the existing implementation report. |
-| Standalone customer-credit settlement | **PARTIALLY IMPLEMENTED — REPLACEMENT FAILS CLOSED** | Durable new credit intent; historical credits remain `historical_unknown`; settlement/refund use adjusted obligation; unsupported invoice replacement cannot carry the concession safely. |
-| Early handover amendment | **POLICY APPROVED — IMPLEMENTATION OPEN** | Require committed schedule/pricing/product/availability amendment before handover; no atomic operation or preview yet. |
-| Extension financial preview | **TECHNICAL REMEDIATION OPEN** | Full quote is not yet bound to the server commit operation. |
-| Handover/completion readiness | **PROPOSAL ONLY — NOT IMPLEMENTED** | Advisory checklist only; no new payment, document, signature or deposit gate authorized. |
+| Standalone customer-credit settlement       | **PARTIALLY IMPLEMENTED — REPLACEMENT FAILS CLOSED**          | Durable new credit intent; historical credits remain `historical_unknown`; settlement/refund use adjusted obligation; unsupported invoice replacement cannot carry the concession safely.                                                                                                                                                                                                  |
+| Early handover amendment                    | **POLICY APPROVED — IMPLEMENTATION OPEN**                     | Require committed schedule/pricing/product/availability amendment before handover; no atomic operation or preview yet.                                                                                                                                                                                                                                                                     |
+| Extension financial preview                 | **TECHNICAL REMEDIATION OPEN**                                | Full quote is not yet bound to the server commit operation.                                                                                                                                                                                                                                                                                                                                |
+| Handover/completion readiness               | **PROPOSAL ONLY — NOT IMPLEMENTED**                           | Advisory checklist only; no new payment, document, signature or deposit gate authorized.                                                                                                                                                                                                                                                                                                   |
 
 Verification: focused UI suites 43/43; focused affected database/document suites 141/141; final canonical suite 274/274 files / 5,596/5,596 tests and inventory guard PASS; real PostgreSQL concurrency 7 files / 31 tests; TypeScript PASS; ESLint 0 errors / 14 existing warnings; changed source/test formatting and Git whitespace PASS. The guarded staging build was blocked before compilation because `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` were absent from the executing process. No staging mutation, migration, push or deployment occurred. MP-026 taxation remains accepted; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 ## 2026-12-16 — MP026-DR-D R2 historical disposition
 
-| Feature | Status | Evidence |
-|---|---|---|
+| Feature                                     | Status                                                                            | Evidence                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | MP026-DR-D R2 Optional Products remediation | **BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED; LOCAL ONLY** | Local R2 fixes cover booking keep/reprice sequencing, negotiated-rate preservation, explicit credit scope, lifecycle feedback and frozen pricing-basis timeline labels. Migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is unapplied. Canonical suite 273/5,580; PostgreSQL concurrency 7/31; guarded build 216 files. See existing DR-D implementation/certification report. |
-| R2 credit-note settlement intent | **SUPERSEDED — OWNER POLICY APPROVED IN R3** | R3 distinguishes standalone obligation-reducing customer credit from invoice-replacement credit and charge-ledger correction; safe replacement representation remains technically open. |
-| R2 early handover pricing | **SUPERSEDED — OWNER POLICY APPROVED IN R3; IMPLEMENTATION OPEN** | Early handover requires an explicit schedule/pricing/product amendment before handover; atomic implementation remains open. |
-| R2 authoritative extension preview | **TECHNICAL REMEDIATION OPEN** | Current base preview and server product/tax commit do not share an authoritative quote contract. |
-| Handover/completion readiness | **PROPOSAL ONLY — NOT IMPLEMENTED** | Advisory four-stage checklist; no new payment, document, signature or deposit gate authorized. |
+| R2 credit-note settlement intent            | **SUPERSEDED — OWNER POLICY APPROVED IN R3**                                      | R3 distinguishes standalone obligation-reducing customer credit from invoice-replacement credit and charge-ledger correction; safe replacement representation remains technically open.                                                                                                                                                                                                     |
+| R2 early handover pricing                   | **SUPERSEDED — OWNER POLICY APPROVED IN R3; IMPLEMENTATION OPEN**                 | Early handover requires an explicit schedule/pricing/product amendment before handover; atomic implementation remains open.                                                                                                                                                                                                                                                                 |
+| R2 authoritative extension preview          | **TECHNICAL REMEDIATION OPEN**                                                    | Current base preview and server product/tax commit do not share an authoritative quote contract.                                                                                                                                                                                                                                                                                            |
+| Handover/completion readiness               | **PROPOSAL ONLY — NOT IMPLEMENTED**                                               | Advisory four-stage checklist; no new payment, document, signature or deposit gate authorized.                                                                                                                                                                                                                                                                                              |
 
 This R2 section is historical. R2 superseded the R1 “owner UAT pending” label at its time; the R3 status above is now current. R1 deployed staging state and accepted owner observations are preserved. No R2 or R3 staging changes occurred. Marketing remains ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.
 
 **R2 status when recorded (historical): BLOCKED — OWNER POLICY DECISION OR TECHNICAL REMEDIATION REQUIRED.** Local R2 source `bf44cb1bd90be36b1b907575ca0b50d8114bb1e1`; migration `20261216100000_mp026_dr_d_r2_pricing_sequence.sql` is unapplied. R1 staging source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c` and owner UAT evidence remain preserved. The owner decisions were resolved in R3; current technical blockers are listed above. Production unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Maintenance Management | Corrective integration implemented; migrations applied; live entrypoint published and authenticated acceptance pending | `977e32e`, `20261125120000_maintenance_fleet_status_integration.sql` |
-| Driver availability | Manual acceptance 9/9 PASS; independent concurrency outstanding | Prior staging evidence |
-| Incident Management | Preserved | Staging baseline |
-| Billing | Preserved | Base `112cc994` |
-| Rental Financial Adjustments | **FUNCTIONALLY ACCEPTED — CLOSED** (scenarios 30-35) | `Reports/PEVVY_RENTAL_FINANCIAL_ADJUSTMENTS_IMPLEMENTATION.md` |
-| MP-026 Invoice lifecycle, credit and Void eligibility | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266`; migrations `20261206100300`, `20261206100400` |
-| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | `Reports/PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`; source `ee6653a8175f295a4c236824215049b04b96eb83`; targeted acceptance 8/8 |
+| Feature                                               | Status                                                                                                                 | Evidence                                                                                                                                                      |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Maintenance Management                                | Corrective integration implemented; migrations applied; live entrypoint published and authenticated acceptance pending | `977e32e`, `20261125120000_maintenance_fleet_status_integration.sql`                                                                                          |
+| Driver availability                                   | Manual acceptance 9/9 PASS; independent concurrency outstanding                                                        | Prior staging evidence                                                                                                                                        |
+| Incident Management                                   | Preserved                                                                                                              | Staging baseline                                                                                                                                              |
+| Billing                                               | Preserved                                                                                                              | Base `112cc994`                                                                                                                                               |
+| Rental Financial Adjustments                          | **FUNCTIONALLY ACCEPTED — CLOSED** (scenarios 30-35)                                                                   | `Reports/PEVVY_RENTAL_FINANCIAL_ADJUSTMENTS_IMPLEMENTATION.md`                                                                                                |
+| MP-026 Invoice lifecycle, credit and Void eligibility | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**                                                             | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266`; migrations `20261206100300`, `20261206100400` |
+| MP-026 International Taxation                         | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED**                                                                   | `Reports/PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`; source `ee6653a8175f295a4c236824215049b04b96eb83`; targeted acceptance 8/8 |
 
 Roadmap identifiers P3-05 (maintenance work orders), P3-06 (repair expenses),
 and P3-07 (vehicle downtime) are implemented locally and database-validated;
@@ -223,13 +273,13 @@ existing production-readiness requirements.
 
 ## Post-MP-026 roadmap reconciliation — 2026-12-11
 
-| Requirement | Status | Evidence / placement |
-|---|---|---|
-| MP-026 invoice lifecycle, credit and Void eligibility | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS** | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266` |
-| `MP026-DR-A` Customer Rental Eligibility & Do Not Rent | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Post-MP-026 assessment; WP9 Rental Exceptions or separately authorized Core Product package |
-| `MP026-DR-B` International Tax Configuration & Charge Tax Integration | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Backward-compatible multi-tax foundation; ordinary, cancellation and no-show charges use one shared tax contract |
-| `MP026-DR-C` Financial Document Tax Compliance | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED** | Extend immutable contract/invoice/credit-note snapshots with explicit product and tax components |
-| `MP026-DR-D` Agency Products & Fees Catalogue | **LOCAL IMPLEMENTATION — TECHNICAL CERTIFICATION PARTIAL; STAGING NOT AUTHORIZED** | Phase 1 local catalogue and staff rental integration are in progress; see `../Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md`. The accepted staging baseline and taxation closure are unchanged. |
+| Requirement                                                           | Status                                                                             | Evidence / placement                                                                                                                                                                                                          |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MP-026 invoice lifecycle, credit and Void eligibility                 | **CLOSED / OWNER ACCEPTED WITH DOCUMENTED QUALIFICATIONS**                         | `Reports/PEVVY_MP026_FINAL_CLOSURE_REPORT.md`; accepted staging SHA `22bffd9f0442e710d432e3f114d71da941415266`                                                                                                                |
+| `MP026-DR-A` Customer Rental Eligibility & Do Not Rent                | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED**                              | Post-MP-026 assessment; WP9 Rental Exceptions or separately authorized Core Product package                                                                                                                                   |
+| `MP026-DR-B` International Tax Configuration & Charge Tax Integration | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED**                              | Backward-compatible multi-tax foundation; ordinary, cancellation and no-show charges use one shared tax contract                                                                                                              |
+| `MP026-DR-C` Financial Document Tax Compliance                        | **DEFERRED — ARCHITECTURE ASSESSED, NOT IMPLEMENTED**                              | Extend immutable contract/invoice/credit-note snapshots with explicit product and tax components                                                                                                                              |
+| `MP026-DR-D` Agency Products & Fees Catalogue                         | **LOCAL IMPLEMENTATION — TECHNICAL CERTIFICATION PARTIAL; STAGING NOT AUTHORIZED** | Phase 1 local catalogue and staff rental integration are in progress; see `../Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md`. The accepted staging baseline and taxation closure are unchanged. |
 
 Assessment: `Reports/PEVVY_INTERNATIONAL_TAX_PRODUCTS_AND_FINANCIAL_ARCHITECTURE_ASSESSMENT.md`. The prior independent cancellation/no-show tax-settings proposal is superseded. Marketing remains **ON HOLD**, production **UNAUTHORIZED**, and WP8 **GATED** pending separate owner authorization. These rows do not activate a work package or authorize implementation.
 
@@ -260,30 +310,30 @@ maintenance workflow; incident association remains optional.
 
 ## Maintenance acceptance remediation — 2026-11-26
 
-| Feature | Status | Evidence |
-|---|---|---|
-| Maintenance Management | Acceptance failures remediated in source; staging deployment blocked; owner acceptance not re-run | `ac9f48f`, `20261125130000_maintenance_acceptance_remediation.sql` |
-| Standard rental lifecycle | Availability regression corrected; 14 previously failing tests now pass | `supabase/tests/maintenance-acceptance.test.ts` |
-| Vehicle operational status | No longer editable; restrictions applied and released by named actions | `app.guard_vehicle_status` |
-| Account closure | Extended to maintenance and incident tables and their three private buckets | `supabase/tests/account-closure-purge.test.ts` |
-| Driver availability | Manual acceptance 9/9 preserved; independent concurrency outstanding | Unchanged by this package |
-| Incident Management | Reverse relationship, resolution warning and lifecycle independence completed | `RelatedMaintenance.tsx` |
-| Billing | Preserved; eleven ungated write RPCs reported, not changed | Owner decision outstanding |
-| Rental Financial Adjustments | **ACCEPTED — CLOSED** | Scenarios 30-35 |
+| Feature                      | Status                                                                                            | Evidence                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Maintenance Management       | Acceptance failures remediated in source; staging deployment blocked; owner acceptance not re-run | `ac9f48f`, `20261125130000_maintenance_acceptance_remediation.sql` |
+| Standard rental lifecycle    | Availability regression corrected; 14 previously failing tests now pass                           | `supabase/tests/maintenance-acceptance.test.ts`                    |
+| Vehicle operational status   | No longer editable; restrictions applied and released by named actions                            | `app.guard_vehicle_status`                                         |
+| Account closure              | Extended to maintenance and incident tables and their three private buckets                       | `supabase/tests/account-closure-purge.test.ts`                     |
+| Driver availability          | Manual acceptance 9/9 preserved; independent concurrency outstanding                              | Unchanged by this package                                          |
+| Incident Management          | Reverse relationship, resolution warning and lifecycle independence completed                     | `RelatedMaintenance.tsx`                                           |
+| Billing                      | Preserved; eleven ungated write RPCs reported, not changed                                        | Owner decision outstanding                                         |
+| Rental Financial Adjustments | **ACCEPTED — CLOSED**                                                                             | Scenarios 30-35                                                    |
 
 The owner's acceptance baseline of 11 passed, 11 failed and 4 pending is the
 historical record and is not superseded by any automated result here.
 
 ## Maintenance Management — 2026-11-26
 
-| Field | Value |
-|---|---|
-| Status | Deployed to staging; **awaiting owner manual acceptance** |
-| Staging commit | `caf6cd1452ed1060e010ebdd1f30daf737f364eb` |
-| Migration | `20261125130000_maintenance_acceptance_remediation.sql`, applied |
-| Automated coverage | `supabase/tests/maintenance-acceptance.test.ts`, 22 tests |
-| Acceptance baseline | 11 passed / 11 failed / 4 pending — **unchanged, not re-run** |
-| Production | NO-GO |
+| Field               | Value                                                            |
+| ------------------- | ---------------------------------------------------------------- |
+| Status              | Deployed to staging; **awaiting owner manual acceptance**        |
+| Staging commit      | `caf6cd1452ed1060e010ebdd1f30daf737f364eb`                       |
+| Migration           | `20261125130000_maintenance_acceptance_remediation.sql`, applied |
+| Automated coverage  | `supabase/tests/maintenance-acceptance.test.ts`, 22 tests        |
+| Acceptance baseline | 11 passed / 11 failed / 4 pending — **unchanged, not re-run**    |
+| Production          | NO-GO                                                            |
 
 Related: incident/maintenance integration, vehicle restriction actions
 (`vehicle_take_off_road`, `vehicle_return_to_service`,
@@ -292,162 +342,162 @@ expense links, and the CSV import restriction safeguard.
 
 ## Preventive servicing deployment closure — 2026-11-26
 
-| Area | State | Evidence |
-|---|---|---|
-| Preventive servicing | Correction deployed to staging; **scenario 19 awaiting owner acceptance** | `dd01c82`, `20261126120000_maintenance_service_plan_advancement.sql` applied |
-| Maintenance dashboard | Deployed; downtime tile operational; **scenario 28 awaiting owner acceptance** | `maintenance_fleet_downtime` live, `42501` probe |
-| Fleet CSV export | `Next service` column now reads the authoritative plan; contract unchanged, 33 columns | `src/features/vehicles/export.ts`, 7 new tests |
-| Migration ledger | 141 local / 141 applied / zero drift | `supabase migration list --linked` |
-| Rental Financial Adjustments | **ACCEPTED — CLOSED** | Scenarios 30-35 |
+| Area                         | State                                                                                  | Evidence                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Preventive servicing         | Correction deployed to staging; **scenario 19 awaiting owner acceptance**              | `dd01c82`, `20261126120000_maintenance_service_plan_advancement.sql` applied |
+| Maintenance dashboard        | Deployed; downtime tile operational; **scenario 28 awaiting owner acceptance**         | `maintenance_fleet_downtime` live, `42501` probe                             |
+| Fleet CSV export             | `Next service` column now reads the authoritative plan; contract unchanged, 33 columns | `src/features/vehicles/export.ts`, 7 new tests                               |
+| Migration ledger             | 141 local / 141 applied / zero drift                                                   | `supabase migration list --linked`                                           |
+| Rental Financial Adjustments | **ACCEPTED — CLOSED**                                                                  | Scenarios 30-35                                                              |
 
-| Field | Value |
-|---|---|
-| Status | Deployed to staging; **awaiting owner manual acceptance** |
-| Staging commit | `dd01c82c2e1da56edcb143c9186d9b6f3feae323` |
-| Deployed artifact | `e4c58644…`, 199 files, verified by content |
+| Field               | Value                                                         |
+| ------------------- | ------------------------------------------------------------- |
+| Status              | Deployed to staging; **awaiting owner manual acceptance**     |
+| Staging commit      | `dd01c82c2e1da56edcb143c9186d9b6f3feae323`                    |
+| Deployed artifact   | `e4c58644…`, 199 files, verified by content                   |
 | Acceptance register | 26 passed / 1 failed / 0 untested — **unchanged, not re-run** |
-| Production | NO-GO |
+| Production          | NO-GO                                                         |
 
 The owner's acceptance baseline of 11 passed, 11 failed and 4 pending remains the
 historical record and is not superseded by any automated result here.
 
 ## Maintenance Management — FUNCTIONALLY ACCEPTED, CLOSED (2026-11-26)
 
-| Field | Value |
-|---|---|
-| Status | **FUNCTIONALLY ACCEPTED — CLOSED** |
-| Owner final acceptance | **28 scenarios / 28 passed / 0 failed / 0 pending**, no observations |
-| Last two confirmed | Scenario 19 preventive servicing; scenario 28 dashboard |
-| Accepted staging commit | `131ac9a0fbb8f82787c0a17079d042c7c5bb37d0` |
-| Migrations | through `20261126120000`, 141 applied, zero drift |
-| Scope | **Frozen** — not reopened without an identified regression |
-| Production | **NO-GO** — functional acceptance is not deployment authorization |
+| Field                   | Value                                                                |
+| ----------------------- | -------------------------------------------------------------------- |
+| Status                  | **FUNCTIONALLY ACCEPTED — CLOSED**                                   |
+| Owner final acceptance  | **28 scenarios / 28 passed / 0 failed / 0 pending**, no observations |
+| Last two confirmed      | Scenario 19 preventive servicing; scenario 28 dashboard              |
+| Accepted staging commit | `131ac9a0fbb8f82787c0a17079d042c7c5bb37d0`                           |
+| Migrations              | through `20261126120000`, 141 applied, zero drift                    |
+| Scope                   | **Frozen** — not reopened without an identified regression           |
+| Production              | **NO-GO** — functional acceptance is not deployment authorization    |
 
-| Area | State | Evidence |
-|---|---|---|
-| Authoritative service plan architecture | Accepted | `src/lib/compliance/service.ts`, `maintenance_set_service_plan` |
-| Maintenance Management dashboard | Accepted | scenario 28 PASS |
-| Maintenance expense integration | Accepted | preserved through the servicing work |
-| Fleet availability integration | Accepted | `app.maintenance_restriction_range` |
-| Incident Management dashboard | **Next package** | design reference: the accepted Maintenance dashboard |
-| Rental Financial Adjustments | **ACCEPTED — CLOSED** | Scenarios 30-35 |
+| Area                                    | State                 | Evidence                                                        |
+| --------------------------------------- | --------------------- | --------------------------------------------------------------- |
+| Authoritative service plan architecture | Accepted              | `src/lib/compliance/service.ts`, `maintenance_set_service_plan` |
+| Maintenance Management dashboard        | Accepted              | scenario 28 PASS                                                |
+| Maintenance expense integration         | Accepted              | preserved through the servicing work                            |
+| Fleet availability integration          | Accepted              | `app.maintenance_restriction_range`                             |
+| Incident Management dashboard           | **Next package**      | design reference: the accepted Maintenance dashboard            |
+| Rental Financial Adjustments            | **ACCEPTED — CLOSED** | Scenarios 30-35                                                 |
 
 The owner's interim 11 passed / 11 failed / 4 pending baseline is superseded by this final
 acceptance and is preserved as history in `Handoff/KNOWN_ISSUES_AND_ACCEPTANCE.md`.
 
 ## Incident Management dashboard — 2026-11-26
 
-| Field | Value |
-|---|---|
-| Status | Deployed to staging; **scenario 29 awaiting owner acceptance** |
-| Staging commit | `b163cc63d3375d4e606e152d5a1e48cabb21fb7a` |
-| Deployed artifact | `ff41ee11…`, 199 files, verified by content |
-| Migration | **none** — frontend only |
-| Accepted incident functionality | **not reopened** |
-| Production | NO-GO |
+| Field                           | Value                                                          |
+| ------------------------------- | -------------------------------------------------------------- |
+| Status                          | Deployed to staging; **scenario 29 awaiting owner acceptance** |
+| Staging commit                  | `b163cc63d3375d4e606e152d5a1e48cabb21fb7a`                     |
+| Deployed artifact               | `ff41ee11…`, 199 files, verified by content                    |
+| Migration                       | **none** — frontend only                                       |
+| Accepted incident functionality | **not reopened**                                               |
+| Production                      | NO-GO                                                          |
 
-| Area | State | Evidence |
-|---|---|---|
-| Incident dashboard summary | Six figures, period vs current state distinguished | `src/features/incidents/dashboard.ts` |
-| Incident records table | Eight columns, business identifiers, responsive | `IncidentTable.tsx` |
-| Search and filtering | Reference, vehicle, rental, customer, free text; seven filters; All time | `IncidentToolbar.tsx` |
-| Maintenance integration | Counts per incident, outstanding flagged, lifecycles independent | `fetchIncidentMaintenanceLinks` |
-| Tenant isolation | Proved in both directions for both new reads | `supabase/tests/incident-dashboard.test.ts` |
-| Rental Financial Adjustments | ****ACCEPTED — CLOSED**** | Scenarios 30-35 |
+| Area                         | State                                                                    | Evidence                                    |
+| ---------------------------- | ------------------------------------------------------------------------ | ------------------------------------------- |
+| Incident dashboard summary   | Six figures, period vs current state distinguished                       | `src/features/incidents/dashboard.ts`       |
+| Incident records table       | Eight columns, business identifiers, responsive                          | `IncidentTable.tsx`                         |
+| Search and filtering         | Reference, vehicle, rental, customer, free text; seven filters; All time | `IncidentToolbar.tsx`                       |
+| Maintenance integration      | Counts per incident, outstanding flagged, lifecycles independent         | `fetchIncidentMaintenanceLinks`             |
+| Tenant isolation             | Proved in both directions for both new reads                             | `supabase/tests/incident-dashboard.test.ts` |
+| Rental Financial Adjustments | ****ACCEPTED — CLOSED****                                                | Scenarios 30-35                             |
 
 ## Incident Management — FUNCTIONALLY ACCEPTED, CLOSED (2026-11-26)
 
-| Field | Value |
-|---|---|
-| Status | **FUNCTIONALLY ACCEPTED — CLOSED** |
-| Owner result | **Scenario 29 PASS**, 13/13 verification items, no observations |
-| Accepted staging commit | `b163cc63d3375d4e606e152d5a1e48cabb21fb7a` |
-| Deployed artifact | `ff41ee11…`, 199 files, verified by content |
-| Migration | **none** — frontend only |
-| Scope | **Frozen** — not reopened without an identified regression |
-| Production | **NO-GO** — functional acceptance is not deployment authorization |
+| Field                   | Value                                                             |
+| ----------------------- | ----------------------------------------------------------------- |
+| Status                  | **FUNCTIONALLY ACCEPTED — CLOSED**                                |
+| Owner result            | **Scenario 29 PASS**, 13/13 verification items, no observations   |
+| Accepted staging commit | `b163cc63d3375d4e606e152d5a1e48cabb21fb7a`                        |
+| Deployed artifact       | `ff41ee11…`, 199 files, verified by content                       |
+| Migration               | **none** — frontend only                                          |
+| Scope                   | **Frozen** — not reopened without an identified regression        |
+| Production              | **NO-GO** — functional acceptance is not deployment authorization |
 
-| Area | State |
-|---|---|
-| Maintenance Management | ACCEPTED — CLOSED, 28/28, frozen |
-| Incident Management incl. dashboard | ACCEPTED — CLOSED, scenario 29 at 13/13, frozen |
+| Area                                      | State                                              |
+| ----------------------------------------- | -------------------------------------------------- |
+| Maintenance Management                    | ACCEPTED — CLOSED, 28/28, frozen                   |
+| Incident Management incl. dashboard       | ACCEPTED — CLOSED, scenario 29 at 13/13, frozen    |
 | Driver availability / conflict prevention | Accepted 9/9; independent concurrency still a gate |
-| Rental Financial Adjustments | ****ACCEPTED — CLOSED** (scenarios 30-35)** |
+| Rental Financial Adjustments              | ****ACCEPTED — CLOSED** (scenarios 30-35)**        |
 
 ## Final hardening corrections — 2026-11-27
 
-| Item | State |
-|---|---|
-| Rental return recorded once | **Corrected**, not applied |
-| Return correction workflow | **Does not exist.** Owner decision required |
-| Amendment revision scheme | **Verified, no defect** |
-| Deterministic evidence enforcement | **Covered** |
-| `incident_update` six conditions | **Verified behaviourally** |
-| Maintenance link visible on expense screens | **Corrected**, not applied |
-| Maintenance expense integrity coverage | **Added** — there was none |
-| Hosted read-only preflight | **Performed**, nothing written |
-| Fresh guarded staging build | **Blocked** on the staging publishable key |
-| WP5–WP10 definitions | **Preserved in full** |
-| Work Package 5 | **Not begun** |
+| Item                                        | State                                       |
+| ------------------------------------------- | ------------------------------------------- |
+| Rental return recorded once                 | **Corrected**, not applied                  |
+| Return correction workflow                  | **Does not exist.** Owner decision required |
+| Amendment revision scheme                   | **Verified, no defect**                     |
+| Deterministic evidence enforcement          | **Covered**                                 |
+| `incident_update` six conditions            | **Verified behaviourally**                  |
+| Maintenance link visible on expense screens | **Corrected**, not applied                  |
+| Maintenance expense integrity coverage      | **Added** — there was none                  |
+| Hosted read-only preflight                  | **Performed**, nothing written              |
+| Fresh guarded staging build                 | **Blocked** on the staging publishable key  |
+| WP5–WP10 definitions                        | **Preserved in full**                       |
+| Work Package 5                              | **Not begun**                               |
 
 ## Staging release — 2026-11-28
 
-| Item | State |
-|---|---|
-| Five hardening migrations | **APPLIED to hosted staging**, 148/148, zero drift |
-| Hosted verification | **73 checks passed** |
-| Published commit | `5198e0e` on `origin/staging` |
-| Deployed site | verified as this release, 174 files, no credentials |
-| Owner manual acceptance | **outstanding — six checks** |
-| Work Package 5 | **not begun** |
-| Production | **NO-GO** |
+| Item                      | State                                               |
+| ------------------------- | --------------------------------------------------- |
+| Five hardening migrations | **APPLIED to hosted staging**, 148/148, zero drift  |
+| Hosted verification       | **73 checks passed**                                |
+| Published commit          | `5198e0e` on `origin/staging`                       |
+| Deployed site             | verified as this release, 174 files, no credentials |
+| Owner manual acceptance   | **outstanding — six checks**                        |
+| Work Package 5            | **not begun**                                       |
+| Production                | **NO-GO**                                           |
 
 ## WP5 — Security Deposit Management — 2026-11-28
 
-| Item | State |
-|---|---|
-| Required deposit, agency default | **Already existed** |
-| Deposit collection, full and partial, multiple | **Already existed** |
-| Held balance, authoritative and concurrency-safe | **Already existed** |
-| Refund, with over-refund refused | **Already existed** |
-| **Deposit deduction against a charge** | **Added** |
-| **Gross collected / applied / refunded** | **Added** |
-| **Refund authorization separate from payment** | **Added** |
-| **Derived settlement status (11 states)** | **Added** |
-| **Per-charge deduction ceiling** | **Added** |
-| **Charge-reversal integrity** | **Added** |
-| **Internal transfers excluded from cash reporting** | **Added** |
-| **Agency-level unsettled deposit list** | **Added** |
-| **Deposit panel in the Financials tab** | **Added** |
-| **PaymentDialog `agreed − held` defect** | **Corrected** |
-| Per-charge payment allocation | **WP7, not built** |
-| Accrual revenue recognition for applied deposits | **WP8, not answered** |
-| Hosted application | **Not applied** |
-| Owner acceptance | **Not performed** |
+| Item                                                | State                 |
+| --------------------------------------------------- | --------------------- |
+| Required deposit, agency default                    | **Already existed**   |
+| Deposit collection, full and partial, multiple      | **Already existed**   |
+| Held balance, authoritative and concurrency-safe    | **Already existed**   |
+| Refund, with over-refund refused                    | **Already existed**   |
+| **Deposit deduction against a charge**              | **Added**             |
+| **Gross collected / applied / refunded**            | **Added**             |
+| **Refund authorization separate from payment**      | **Added**             |
+| **Derived settlement status (11 states)**           | **Added**             |
+| **Per-charge deduction ceiling**                    | **Added**             |
+| **Charge-reversal integrity**                       | **Added**             |
+| **Internal transfers excluded from cash reporting** | **Added**             |
+| **Agency-level unsettled deposit list**             | **Added**             |
+| **Deposit panel in the Financials tab**             | **Added**             |
+| **PaymentDialog `agreed − held` defect**            | **Corrected**         |
+| Per-charge payment allocation                       | **WP7, not built**    |
+| Accrual revenue recognition for applied deposits    | **WP8, not answered** |
+| Hosted application                                  | **Not applied**       |
+| Owner acceptance                                    | **Not performed**     |
 
 ## WP5 — deployed to staging — 2026-11-28
 
-| Item | State |
-|---|---|
-| Five migrations | **APPLIED**, 153 / 153, zero drift |
-| Hosted structural verification | **47 of 48** — one finding below |
-| Hosted behavioural verification | **33 of 33**, as real signed-in roles |
-| Published commit | `86542e6` on `origin/staging` |
-| Deployed site verified as this release | **yes**, six markers, 174 files, zero fallbacks |
-| Deployed artifact scan | **clean** — no production reference, no credentials |
-| Unused write grants on `rental_deposit_releases` | **open** — RLS denies writes; needs a `revoke` |
-| Hosted cross-tenant probe | **not run** — RLS hid the other agency; covered locally |
-| Visual / responsive verification | **not performed by anyone** |
-| Owner acceptance | **not performed** |
-| WP6 | not begun |
+| Item                                             | State                                                   |
+| ------------------------------------------------ | ------------------------------------------------------- |
+| Five migrations                                  | **APPLIED**, 153 / 153, zero drift                      |
+| Hosted structural verification                   | **47 of 48** — one finding below                        |
+| Hosted behavioural verification                  | **33 of 33**, as real signed-in roles                   |
+| Published commit                                 | `86542e6` on `origin/staging`                           |
+| Deployed site verified as this release           | **yes**, six markers, 174 files, zero fallbacks         |
+| Deployed artifact scan                           | **clean** — no production reference, no credentials     |
+| Unused write grants on `rental_deposit_releases` | **open** — RLS denies writes; needs a `revoke`          |
+| Hosted cross-tenant probe                        | **not run** — RLS hid the other agency; covered locally |
+| Visual / responsive verification                 | **not performed by anyone**                             |
+| Owner acceptance                                 | **not performed**                                       |
+| WP6                                              | not begun                                               |
 
 ## WP5 — owner acceptance, first pass — 2026-11-28
 
-| Scenario | Result |
-|---|---|
-| 1 — No deposit required | **PASS** |
-| 2 — Deposit collection | **BLOCKED**, remediated, awaiting retest |
-| 3–10 | not tested |
+| Scenario                | Result                                   |
+| ----------------------- | ---------------------------------------- |
+| 1 — No deposit required | **PASS**                                 |
+| 2 — Deposit collection  | **BLOCKED**, remediated, awaiting retest |
+| 3–10                    | not tested                               |
 
 **Defect found by acceptance:** the deposit panel shipped with **no actions wired**, so
 collection, application, authorization, refund recording and cancellation were all
@@ -474,13 +524,13 @@ require their own owner authorization.
 
 ## 2026-12-12 — MP026-DR-B3 International Tax Document Integration
 
-| Requirement | Status | Evidence |
-|---|---|---|
-| Authoritative multi-tax document facts and immutable historical snapshots | IMPLEMENTED AND LOCALLY CERTIFIED | DR-B3 migration, 4/4 database integration tests, invoice/contract PDF assertions |
-| Rental Financials, booking conversion and document presentation | IMPLEMENTED AND LOCALLY CERTIFIED | Component tests, booking conversion and canonical regression suite |
-| Full credit-note historical attribution | IMPLEMENTED AND LOCALLY CERTIFIED | Exact full-credit regression; partial multi-tax credit remains fail-closed |
-| Partial multi-tax credit allocation | BLOCKED BY OWNER DECISION | Requires an approved DR-C allocation policy |
-| Coordinated staging release | BLOCKED / NOT AUTHORIZED | Hosted migration, authenticated staging verification, browser/manual acceptance and owner release authorization remain open |
+| Requirement                                                               | Status                            | Evidence                                                                                                                    |
+| ------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Authoritative multi-tax document facts and immutable historical snapshots | IMPLEMENTED AND LOCALLY CERTIFIED | DR-B3 migration, 4/4 database integration tests, invoice/contract PDF assertions                                            |
+| Rental Financials, booking conversion and document presentation           | IMPLEMENTED AND LOCALLY CERTIFIED | Component tests, booking conversion and canonical regression suite                                                          |
+| Full credit-note historical attribution                                   | IMPLEMENTED AND LOCALLY CERTIFIED | Exact full-credit regression; partial multi-tax credit remains fail-closed                                                  |
+| Partial multi-tax credit allocation                                       | BLOCKED BY OWNER DECISION         | Requires an approved DR-C allocation policy                                                                                 |
+| Coordinated staging release                                               | BLOCKED / NOT AUTHORIZED          | Hosted migration, authenticated staging verification, browser/manual acceptance and owner release authorization remain open |
 
 Source candidate: `5ca78d4`. Local certification evidence is 266/266 test files,
 5,509/5,509 tests, DR-B3 PostgreSQL integration 4/4, DR-B3 real-PostgreSQL
@@ -532,26 +582,26 @@ Six confirmed USD negative-line invoices have 151000 minor units remaining and i
 
 ## DR-C1 final clearance continuation — 2026-12-13
 
-| Gate | Status | Evidence / remaining action |
-|---|---|---|
-| B1/B2/B3/C1 source certification | **PASS locally; retained** | Candidate `b464391448b91ac77fdb64ee7519801af2627109`; 267 regression files / 5,526 tests; 28 PostgreSQL concurrency tests; guarded staging build PASS; six migrations pending. No repeat run. |
-| Targeted financial classification | **PARTIAL / BLOCKED** | Six actual USD negative-line invoices confirmed; two component-tax flags and the other six broad-screen invoices need owner execution of the privacy-tokenized query. No historical records or tax components may be reconstructed. |
-| Historical credit/replacement limits | **QUALIFIED / ENFORCED** | No further credit beyond remaining gross; unattributed prior credits remain blocked absent original evidence; partial signed/zero/discount line allocation requires complete original line/component facts; full/residual correction only where attribution is established. |
-| Synthetic staging recovery | **PROPOSED / OWNER DECISION REQUIRED** | Daily physical backups, no paid PITR, accepted synthetic loss window, Storage exclusion; prior restore validation unverified. Name operator and accept policy. Production recovery is separate. |
-| Temporary staging write isolation | **NOT ACTIVATED / BLOCKED** | Supabase Data API disable is the smallest candidate control after live inventory; verify scheduled/direct writers and Edge Function database failures. Hostinger auto-deployment pause is deployment-only. |
-| Staging deployment | **BLOCKED / NOT AUTHORIZED** | Owner query, recovery decisions, live infrastructure verification, controlled isolation authorization/verification, hosted UAT, and separate deployment authorization remain outstanding. Terminal 2 ON HOLD. |
+| Gate                                 | Status                                 | Evidence / remaining action                                                                                                                                                                                                                                                 |
+| ------------------------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1/B2/B3/C1 source certification     | **PASS locally; retained**             | Candidate `b464391448b91ac77fdb64ee7519801af2627109`; 267 regression files / 5,526 tests; 28 PostgreSQL concurrency tests; guarded staging build PASS; six migrations pending. No repeat run.                                                                               |
+| Targeted financial classification    | **PARTIAL / BLOCKED**                  | Six actual USD negative-line invoices confirmed; two component-tax flags and the other six broad-screen invoices need owner execution of the privacy-tokenized query. No historical records or tax components may be reconstructed.                                         |
+| Historical credit/replacement limits | **QUALIFIED / ENFORCED**               | No further credit beyond remaining gross; unattributed prior credits remain blocked absent original evidence; partial signed/zero/discount line allocation requires complete original line/component facts; full/residual correction only where attribution is established. |
+| Synthetic staging recovery           | **PROPOSED / OWNER DECISION REQUIRED** | Daily physical backups, no paid PITR, accepted synthetic loss window, Storage exclusion; prior restore validation unverified. Name operator and accept policy. Production recovery is separate.                                                                             |
+| Temporary staging write isolation    | **NOT ACTIVATED / BLOCKED**            | Supabase Data API disable is the smallest candidate control after live inventory; verify scheduled/direct writers and Edge Function database failures. Hostinger auto-deployment pause is deployment-only.                                                                  |
+| Staging deployment                   | **BLOCKED / NOT AUTHORIZED**           | Owner query, recovery decisions, live infrastructure verification, controlled isolation authorization/verification, hosted UAT, and separate deployment authorization remain outstanding. Terminal 2 ON HOLD.                                                               |
 
 ## Final owner policy and infrastructure status — 2026-12-13
 
-| Gate | Status | Evidence / remaining action |
-|---|---|---|
-| Targeted 12-invoice financial screening | **COMPLETE; OWNER ACCEPTED WITH QUALIFICATIONS** | Six negative-line invoices and six without negative lines; combined gross 472600, tax 72100, net 400500 minor units; prior credits zero. Two component-tax flags remain unresolved, not reconciled. No repeat broad audit. |
-| Historical credit/replacement restrictions | **OWNER APPROVED FOR SYNTHETIC STAGING** | Preserve issued records and financial facts; refuse unsupported partial allocation; full credit/replacement only with established original attribution; no fabricated/reconstructed tax facts or historical mutation. Include representative refusal in hosted UAT. Not production compliance approval. |
-| Synthetic staging recovery policy | **OWNER APPROVED; LIVE EVIDENCE OPEN** | Daily physical backup, no paid PITR, potential synthetic loss after selected point, Storage objects excluded; prior restore validation unverified. Verify current backup/retention/target and owner operator permissions plus any second approver. Production recovery separate. |
-| Supabase infrastructure inventory | **PARTIAL / BLOCKED** | Project ref verified; six Edge Functions deployed; pg_cron/pg_net and application cron jobs absent. Function source parity, external schedule target, direct/dormant writers and current Data API control state unverified. |
-| Temporary write isolation | **NOT ACTIVATED / NOT YET PROVEN EFFECTIVE** | Data API OFF is the smallest documented database REST/RPC barrier but does not stop Edge Function routes, Auth, Storage, direct PostgreSQL or external effects. Verify/contain all writers and test before later authorized use. |
-| Hostinger deployment controls | **UNVERIFIED** | Dashboard unavailable. Verify staging identity, repo/branch, deployed source, auto-deploy, exact certified artifact promotion, rollback, cache purge and owner permissions. |
-| Staging deployment and hosted UAT | **BLOCKED / NOT AUTHORIZED** | Separate isolation/deployment authorization, current recovery evidence, writer controls, six migrations, schema/security/invariant verification, artifact provenance, synthetic UAT and formal owner acceptance remain. |
+| Gate                                       | Status                                           | Evidence / remaining action                                                                                                                                                                                                                                                                             |
+| ------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Targeted 12-invoice financial screening    | **COMPLETE; OWNER ACCEPTED WITH QUALIFICATIONS** | Six negative-line invoices and six without negative lines; combined gross 472600, tax 72100, net 400500 minor units; prior credits zero. Two component-tax flags remain unresolved, not reconciled. No repeat broad audit.                                                                              |
+| Historical credit/replacement restrictions | **OWNER APPROVED FOR SYNTHETIC STAGING**         | Preserve issued records and financial facts; refuse unsupported partial allocation; full credit/replacement only with established original attribution; no fabricated/reconstructed tax facts or historical mutation. Include representative refusal in hosted UAT. Not production compliance approval. |
+| Synthetic staging recovery policy          | **OWNER APPROVED; LIVE EVIDENCE OPEN**           | Daily physical backup, no paid PITR, potential synthetic loss after selected point, Storage objects excluded; prior restore validation unverified. Verify current backup/retention/target and owner operator permissions plus any second approver. Production recovery separate.                        |
+| Supabase infrastructure inventory          | **PARTIAL / BLOCKED**                            | Project ref verified; six Edge Functions deployed; pg_cron/pg_net and application cron jobs absent. Function source parity, external schedule target, direct/dormant writers and current Data API control state unverified.                                                                             |
+| Temporary write isolation                  | **NOT ACTIVATED / NOT YET PROVEN EFFECTIVE**     | Data API OFF is the smallest documented database REST/RPC barrier but does not stop Edge Function routes, Auth, Storage, direct PostgreSQL or external effects. Verify/contain all writers and test before later authorized use.                                                                        |
+| Hostinger deployment controls              | **UNVERIFIED**                                   | Dashboard unavailable. Verify staging identity, repo/branch, deployed source, auto-deploy, exact certified artifact promotion, rollback, cache purge and owner permissions.                                                                                                                             |
+| Staging deployment and hosted UAT          | **BLOCKED / NOT AUTHORIZED**                     | Separate isolation/deployment authorization, current recovery evidence, writer controls, six migrations, schema/security/invariant verification, artifact provenance, synthetic UAT and formal owner acceptance remain.                                                                                 |
 
 See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPORT.md` for the exact runbook and consolidated owner dashboard checklist. Certified source `b464391448b91ac77fdb64ee7519801af2627109` and retained B1/B2/B3/C1 certification remain unchanged; 267 regression files, 5,526 passing tests, 28 PostgreSQL concurrency tests, guarded staging build PASS, six migrations pending. No application source, hosted control, migration or deployment changed. Terminal 2 ON HOLD; Production UNAUTHORIZED; Marketing ON HOLD; WP8 GATED.
 
@@ -561,13 +611,13 @@ See `../Reports/PEVVY_MP026_DR_C1_FINAL_OWNER_POLICY_AND_STAGING_CLEARANCE_REPOR
 
 ## Controlled taxation staging release result — 2026-12-13
 
-| Gate | Status | Result / remaining action |
-|---|---|---|
-| Temporary isolation | **ACTIVE; CONTROLLED REOPENING PENDING** | Data API OFF; signup restrictions retained; named restrictive Storage INSERT/UPDATE/DELETE policies active. Anonymous REST/Storage and synthetic public-booking probes failed before data/external effects; no active transactions. |
-| Six migrations | **APPLIED / IN PARITY** | Exact approved order applied; linked migration list has zero pending. Targeted schema, grants, RLS and key RPC privileges verified. Historical financial records were not rewritten by migration installation. |
-| Certified source promotion | **PUSHED** | Non-force push from `22bffd9f0442e710d432e3f114d71da941415266` to `b464391448b91ac77fdb64ee7519801af2627109`. `origin/staging` equals certified source SHA. |
-| Hostinger artifact | **SERVING; DEPLOYMENT RECORD CONFIRMATION OPEN** | New 211-file artifact, approved project ref, HTTP 200 and noindex metadata. Owner should confirm the exact successful hPanel deployment SHA is `b464391448b91ac77fdb64ee7519801af2627109`. |
-| Authenticated smoke / owner UAT | **PENDING** | Data API remains OFF. Owner to reopen in a controlled window; retain storage write restrictions through taxation UAT. Complete synthetic manual checklist before acceptance. |
+| Gate                            | Status                                           | Result / remaining action                                                                                                                                                                                                           |
+| ------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Temporary isolation             | **ACTIVE; CONTROLLED REOPENING PENDING**         | Data API OFF; signup restrictions retained; named restrictive Storage INSERT/UPDATE/DELETE policies active. Anonymous REST/Storage and synthetic public-booking probes failed before data/external effects; no active transactions. |
+| Six migrations                  | **APPLIED / IN PARITY**                          | Exact approved order applied; linked migration list has zero pending. Targeted schema, grants, RLS and key RPC privileges verified. Historical financial records were not rewritten by migration installation.                      |
+| Certified source promotion      | **PUSHED**                                       | Non-force push from `22bffd9f0442e710d432e3f114d71da941415266` to `b464391448b91ac77fdb64ee7519801af2627109`. `origin/staging` equals certified source SHA.                                                                         |
+| Hostinger artifact              | **SERVING; DEPLOYMENT RECORD CONFIRMATION OPEN** | New 211-file artifact, approved project ref, HTTP 200 and noindex metadata. Owner should confirm the exact successful hPanel deployment SHA is `b464391448b91ac77fdb64ee7519801af2627109`.                                          |
+| Authenticated smoke / owner UAT | **PENDING**                                      | Data API remains OFF. Owner to reopen in a controlled window; retain storage write restrictions through taxation UAT. Complete synthetic manual checklist before acceptance.                                                        |
 
 Do not remove the temporary Storage policies or restore Auth settings until successful owner UAT. No formal taxation acceptance; Terminal 2 ON HOLD; Production UNAUTHORIZED; Marketing ON HOLD; WP8 GATED.
 
@@ -593,28 +643,28 @@ Tax configuration usability, charge tax defaults, quote tax breakdown, cancellat
 
 ## 2026-12-14 — current post-taxation status and next planned work
 
-| Requirement | Current state | Evidence / next boundary |
-|---|---|---|
-| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Source `ee6653a8175f295a4c236824215049b04b96eb83`; final owner UAT 8/8 PASS; `Reports/PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`. |
-| `MP026-DR-D` Optional Products | **NEXT PLANNED — IMPLEMENTATION NOT AUTHORIZED** | Reuse existing catalogue, charge, tax and rental-document architecture; resolve the owner decisions in the post-MP-026 roadmap assessment before a scoped implementation directive. |
-| `MP026-DR-A` Rental Eligibility / Do Not Rent | **DEFERRED / PROPOSED — NOT IMPLEMENTED** | Separate WP9-aligned assessment/authorization; driving licence compliance is not rental eligibility. |
-| WP8 | **GATED** | Existing reports remain governed by separate financial/reporting authorization. |
-| WP10 public booking catalogue integration | **LATER PHASE / NOT AUTHORIZED** | Existing request/lead flow is preserved; no DR-D Phase 1 public booking integration. |
-| DR-C2 and platform/release obligations | **DEFERRED / SEPARATE GATES** | Track jurisdictional document compliance and platform readiness independently from product feature work. |
+| Requirement                                   | Current state                                        | Evidence / next boundary                                                                                                                                                            |
+| --------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MP-026 International Taxation                 | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Source `ee6653a8175f295a4c236824215049b04b96eb83`; final owner UAT 8/8 PASS; `Reports/PEVVY_MP026_INTERNATIONAL_TAXATION_FINAL_OWNER_UAT_ACCEPTANCE_REPORT.md`.                     |
+| `MP026-DR-D` Optional Products                | **NEXT PLANNED — IMPLEMENTATION NOT AUTHORIZED**     | Reuse existing catalogue, charge, tax and rental-document architecture; resolve the owner decisions in the post-MP-026 roadmap assessment before a scoped implementation directive. |
+| `MP026-DR-A` Rental Eligibility / Do Not Rent | **DEFERRED / PROPOSED — NOT IMPLEMENTED**            | Separate WP9-aligned assessment/authorization; driving licence compliance is not rental eligibility.                                                                                |
+| WP8                                           | **GATED**                                            | Existing reports remain governed by separate financial/reporting authorization.                                                                                                     |
+| WP10 public booking catalogue integration     | **LATER PHASE / NOT AUTHORIZED**                     | Existing request/lead flow is preserved; no DR-D Phase 1 public booking integration.                                                                                                |
+| DR-C2 and platform/release obligations        | **DEFERRED / SEPARATE GATES**                        | Track jurisdictional document compliance and platform readiness independently from product feature work.                                                                            |
 
 Earlier dated status rows remain historical. The December 14 final owner acceptance supersedes previous taxation-pending statuses. Marketing remains ON HOLD; production remains NOT AUTHORIZED.
 
 ## 2026-12-15 — MP026-DR-D Phase 1 R1 status
 
-| Requirement | Current state | Evidence / next boundary |
-|---|---|---|
-| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved at accepted staging source `ee6653a8175f295a4c236824215049b04b96eb83`, final owner matrix 8/8 PASS. |
+| Requirement                          | Current state                                                         | Evidence / next boundary                                                                                                                                                                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MP-026 International Taxation        | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED**                  | Preserved at accepted staging source `ee6653a8175f295a4c236824215049b04b96eb83`, final owner matrix 8/8 PASS.                                                                                                                                       |
 | MP026-DR-D Phase 1 Optional Products | **LOCALLY IMPLEMENTED AND TECHNICALLY CERTIFIED — OWNER UAT PENDING** | Source `b0048d49319c2bb6aea21af6fb7c572e4ff8902c`; 270/270 files, 5,564/5,564 tests; PostgreSQL concurrency 7/31; guarded build PASS. Two migrations pending in the existing report order. No staging authorization or owner acceptance is implied. |
-| DR-D visual inspection | **NOT VERIFIED IN AUTHENTICATED BROWSER** | Authenticated local browser session/screenshots unavailable; owner staging UAT remains required after separate migration-first promotion authorization. |
-| MP026-DR-A | **DEFERRED / NOT IMPLEMENTED** | Separate authorization required. |
-| WP8 | **GATED** | No activation or reporting-semantic changes. |
-| Terminal 2 Marketing | **ON HOLD** | Isolated Marketing worktrees remain untouched. |
-| Production | **NOT AUTHORIZED** | No production access or deployment. |
+| DR-D visual inspection               | **NOT VERIFIED IN AUTHENTICATED BROWSER**                             | Authenticated local browser session/screenshots unavailable; owner staging UAT remains required after separate migration-first promotion authorization.                                                                                             |
+| MP026-DR-A                           | **DEFERRED / NOT IMPLEMENTED**                                        | Separate authorization required.                                                                                                                                                                                                                    |
+| WP8                                  | **GATED**                                                             | No activation or reporting-semantic changes.                                                                                                                                                                                                        |
+| Terminal 2 Marketing                 | **ON HOLD**                                                           | Isolated Marketing worktrees remain untouched.                                                                                                                                                                                                      |
+| Production                           | **NOT AUTHORIZED**                                                    | No production access or deployment.                                                                                                                                                                                                                 |
 
 The R1 status supersedes earlier DR-D PARTIAL verification rows. The accepted MP-026 taxation closeout remains unchanged.
 
@@ -638,13 +688,13 @@ Migration parity is 200 applied, zero pending/divergent through `20261215100000`
 
 ## 2026-12-16 — MP026-DR-D R4 final local certification status
 
-| Requirement | Status | Evidence / boundary |
-|---|---|---|
-| DR-D R4 local remediation | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; concession carry, atomic early handover, and frozen optional-product extension after repricing. |
-| Canonical / inventory | **PASS WITH RUNNER QUALIFICATION** | Baseline 274 files / 5,603 tests. Retained full suite + guard passed; latest revalidation ran 273/274 (5,592), then omitted `help/frontmatter.test.tsx` passed 11/11 separately. `help-search.test.tsx` also passed 15/15 after an earlier worker timeout. Latest aggregate guard accurately reported omission. |
-| Real PostgreSQL | **PASS** | Complete local disposable migration replay 205/205; concurrency 7/7 files / 49/49 tests. |
-| Static / guarded build | **PASS** | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; staging artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
-| Integrated browser / PDF visual acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six adapter-generated synthetic PDFs text-checked, not DB-backed or visually accepted. Authenticated integrated browser and actual DB-backed PDF visual checks remain required for formal closure. |
-| Promotion / formal closeout | **NOT AUTHORIZED / OPEN** | No R4 staging migration, financial mutation, push, deployment or production access. |
+| Requirement                                | Status                                                                                                                          | Evidence / boundary                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DR-D R4 local remediation                  | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; concession carry, atomic early handover, and frozen optional-product extension after repricing.                                                                                                                                                           |
+| Canonical / inventory                      | **PASS WITH RUNNER QUALIFICATION**                                                                                              | Baseline 274 files / 5,603 tests. Retained full suite + guard passed; latest revalidation ran 273/274 (5,592), then omitted `help/frontmatter.test.tsx` passed 11/11 separately. `help-search.test.tsx` also passed 15/15 after an earlier worker timeout. Latest aggregate guard accurately reported omission. |
+| Real PostgreSQL                            | **PASS**                                                                                                                        | Complete local disposable migration replay 205/205; concurrency 7/7 files / 49/49 tests.                                                                                                                                                                                                                        |
+| Static / guarded build                     | **PASS**                                                                                                                        | TypeScript; ESLint 0 errors / 14 existing warnings; changed-file formatting and whitespace; staging artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`.                                                                                                             |
+| Integrated browser / PDF visual acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL**                                                                                         | Six adapter-generated synthetic PDFs text-checked, not DB-backed or visually accepted. Authenticated integrated browser and actual DB-backed PDF visual checks remain required for formal closure.                                                                                                              |
+| Promotion / formal closeout                | **NOT AUTHORIZED / OPEN**                                                                                                       | No R4 staging migration, financial mutation, push, deployment or production access.                                                                                                                                                                                                                             |
 
 This final status supersedes the R4 interim `FINAL CERTIFICATION BLOCKED` row above. Five local migrations remain pending against the owner-supplied 200-version staging baseline; staging was not rechecked. See the current R4 report for exact migration checksums, migration-first compatibility sequencing, six PDF hashes, canonical runner qualification and focused owner re-UAT checklist. MP-026 taxation remains closed; Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized.

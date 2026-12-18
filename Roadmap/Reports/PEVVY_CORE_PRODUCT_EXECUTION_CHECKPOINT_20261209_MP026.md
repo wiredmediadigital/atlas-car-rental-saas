@@ -1,34 +1,169 @@
 # Core Product Execution Checkpoint — MP-026
 
+## 2026-12-18 — DR-D R4.3 staging promotion — APPLIED, DEPLOYED AND VERIFIED
+
+**Current disposition: PEVVY DR-D R4.3 — MIGRATIONS APPLIED TO STAGING AND CERTIFIED CANDIDATE DEPLOYED AND OPERATIONALLY VERIFIED — TARGETED OWNER UAT OUTSTANDING — PRODUCTION UNAUTHORIZED.** This supersedes the locally-certified disposition recorded below. DR-D is **not** closed: deployment is not acceptance. Production `ysnumxtzcgzyabrghxwq` was not accessed. No Edge Function was deployed.
+
+### Release identity
+
+|                                              |                                                                                                                                                                                                                                         |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Certified application source                 | `43d5fcae3986a59fd4e5ca31693f50c07f9b5bad`                                                                                                                                                                                              |
+| Promoted commit                              | `2bf0ff7ada8dae0c64c3419b3ae5bc475594de02`                                                                                                                                                                                              |
+| Application delta above the certified source | **Zero.** `git diff 43d5fca..2bf0ff7` returns exactly one file, `Roadmap/Reports/PEVVY_CORE_PRODUCT_EXECUTION_CHECKPOINT_20261209_MP026.md`. No file outside `Roadmap/` changed, so nothing that enters the bundle or the schema moved. |
+| Previous staging SHA                         | `eb94c5cc11861917b5526a54d65691f967224241`, from a fresh authenticated `git ls-remote` taken immediately before the push, not a cached reference                                                                                        |
+| Push                                         | `eb94c5c..2bf0ff7` — non-force fast-forward to `refs/heads/staging` on `wiredmediadigital/atlas-car-rental-saas`                                                                                                                        |
+| Staging Supabase                             | `yeklucfthspvejlkffln` (Pevvy-Staging), confirmed the exclusively linked project before every remote command                                                                                                                            |
+| Guarded artifact                             | **216 files, SHA-256 `d788bd6e33a38c66c33ff6b0c82268f9aaedd1a298d1934af8f7c3c0d4b44503`** — rebuilt from the promoted commit and **bit-identical** to the certified expectation                                                         |
+
+The artifact reproducing bit-for-bit from a different commit is the evidence that the
+documentation delta is genuinely inert: an identical content hash cannot be produced by a
+tree whose bundled sources differ.
+
+### Preflight, before any remote mutation
+
+| Check                                                                | Result                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Certified source present and an ancestor of the promoted commit      | PASS                                                                                                                                                                                                                                                                                                       |
+| Worktree clean                                                       | PASS                                                                                                                                                                                                                                                                                                       |
+| Remote staging branch identity and fast-forward eligibility          | PASS — `origin/staging` an ancestor of HEAD, 13 commits behind, zero divergent                                                                                                                                                                                                                             |
+| Fresh authenticated remote head, re-read immediately before the push | PASS — stable across two reads, no competing promotion                                                                                                                                                                                                                                                     |
+| Remote migration inventory and parity                                | PASS — **208 applied, 0 pending beyond the two authorized, 0 divergent, 0 remote-only**                                                                                                                                                                                                                    |
+| Pending migrations, exact                                            | `20261224100000_mp026_dr_d_r4_3_product_commitment_and_reissue_eligibility.sql` SHA-256 `0dd0efc70842ab886ba93948a6182b58890d4435e098780d6187d37fd92b7237`; `20261225100000_mp026_dr_d_r4_3_commitment_survives_completion.sql` SHA-256 `f19a4e06db1a309a51e392c73aa150e5b03ef08438354123010eef1d4ef4e6fc` |
+| Dry run                                                              | PASS — exactly those two, in certified order, zero seeds, zero roles                                                                                                                                                                                                                                       |
+| Staging environment identity                                         | PASS — staging URL, `sb_publishable_` key prefix, `VITE_SUPABASE_ANON_KEY` unset, production reference absent. No value printed.                                                                                                                                                                           |
+| Data API pre-state                                                   | PASS — anonymous REST `401`; `Accept-Profile: app` returns `PGRST106`, private schema unexposed                                                                                                                                                                                                            |
+| Auth pre-state                                                       | PASS — `disable_signup: true`, `external.anonymous_users: false`                                                                                                                                                                                                                                           |
+| Exclusive staging slot                                               | PASS — Marketing worktree untouched at `7b7527400fa2ffb461432361181062e29aff4544`                                                                                                                                                                                                                          |
+| Forward recovery readiness                                           | PASS — complete `public` + `app` schema snapshot taken from the live database **before** the push (35,581 lines), so the exact pre-change definition of every replaced function is recoverable                                                                                                             |
+
+### Migration-first compatibility, established rather than assumed
+
+Both migrations were inspected for data-definition surface before application. Between
+them they contain **no ALTER TABLE, no added, dropped or renamed column, no dropped
+table, no dropped function and no type change.** They are four CREATE OR REPLACE FUNCTION
+statements with their matching REVOKE/GRANT pairs.
+
+That matters for the migration-first direction specifically. PostgreSQL refuses to change a
+function's return type through CREATE OR REPLACE, so the fact that these statements apply
+at all is proof that the shape of `rental_optional_product_timeline`,
+`rental_invoice_reissue_preview` and `customer_active_rental_returned_at` is unchanged. The
+previously deployed bundle therefore could not break against the new schema; the only
+behavioural change it can meet is a guard that refuses a removal with a clear message, which
+is a refusal rather than a corruption. The window migration-first exists to close could not
+open here.
+
+### Applied
+
+Both migrations applied in certified order. Final parity: **210 applied, 0 pending,
+0 remote-only, latest `20261225100000`.**
+
+The CLI emitted a warning after both migrations completed — "failed to cache migrations
+catalog ... password authentication failed for user cli_login_postgres". This is the
+post-push pg-delta catalog **caching** step, not the migration. Both migrations reported
+applied, the command exited 0, and the ledger independently confirms 210/0/0. Recorded here
+rather than omitted.
+
+### The correction, verified in the live database
+
+The live definition of `app.guard_optional_product_reversal` was read back from staging:
+
+- both branches now test the active-or-completed state rather than active alone;
+- **zero** occurrences of the stale active-only predicate remain in that function;
+- the cancelled-rental bypass survives verbatim, returning NEW for a cancelled rental;
+- the audited correction bypass survives, keyed on `app.optional_product_correction`;
+- `public.rental_optional_product_timeline` computes `rental_is_commenced` from the
+  active-or-completed state.
+
+This is the defect found during certification — on a completed rental, full-duration
+protection and a commenced standard product could both be removed by ordinary reversal,
+where both were refused before R4.3 — now closed on staging in both the enforcing guard and
+the flag the interface reads.
+
+### Hosted verification
+
+Hostinger rebuilds from the `staging` branch rather than serving the uploaded artifact, so
+**the hosted bundle is an independent rebuild of the same source, not the certified artifact
+file-for-file. Whole-site byte equivalence is not claimed.** What was established:
+
+| Check                                     | Result                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Served entry                              | `index-BxbIW9yr.js` / `index-Bf6oJa-g.css`, changed from the previously deployed `index-CaINhD72.js` / `index-C2-cBl2Q.css`, consistent with a genuine rebuild of new source                                                                                                                                                                                           |
+| **Scoped byte match, optional products**  | `assets/optional-products-D8yQCVeH.js` SHA-256 `7344e951f8b965e0115f75504779a6ac77a4b9285531131e117a322a990d0dea` — **identical** to the certified artifact. This is the chunk carrying the R4.3 optional-product logic.                                                                                                                                               |
+| **Scoped byte match, environment**        | `assets/env-B5obPimh.js` SHA-256 `65c22cbdafced51e0abbfa96494df0f8ef0ff3ca7572bc0d712d4777a5378b5a` — **identical** to the certified artifact, and identical to the value verified at the R4.2 release, so the compiled environment configuration is both certified and unchanged                                                                                      |
+| **Content equivalence, rental detail**    | the served `RentalDetailPage-CiQ5mqmZ.js` and the certified `RentalDetailPage-Cd_f3V4E.js` hash **identically** once import-chunk filenames are masked. This chunk carries `useRentalCommencement`, the frontend half of the completed-rental correction. Its own filename differs only because the chunks it imports were hashed differently by an independent build. |
+| **Content equivalence, customer custody** | the served `queries-CVmIbDKn.js` and the certified `queries-CvFBFxhV.js` hash identically under the same masking, and the served chunk contains `customer_active_rental_returned_at`                                                                                                                                                                                   |
+| Project identity                          | staging reference present once in the served environment chunk; **zero** occurrences of the production reference in the served environment chunk or the served entry                                                                                                                                                                                                   |
+| Indexing                                  | the `noindex, nofollow, noarchive` robots meta directive is present on the served root **and** on a deep route                                                                                                                                                                                                                                                         |
+| SPA fallback                              | `/rentals` returns `200 text/html` and serves the application shell                                                                                                                                                                                                                                                                                                    |
+| Asset availability                        | entry `200 application/x-javascript`, stylesheet `200 text/css`, optional-products chunk `200 application/x-javascript`                                                                                                                                                                                                                                                |
+| Data API after deploy                     | anonymous REST `401`; `Accept-Profile: app` returns `PGRST106` — private schema still unexposed                                                                                                                                                                                                                                                                        |
+| Auth after deploy                         | `disable_signup: true`, `external.anonymous_users: false` — unchanged                                                                                                                                                                                                                                                                                                  |
+| Storage                                   | bucket listing reachable; **zero** buckets disclosed to the unauthenticated role                                                                                                                                                                                                                                                                                       |
+| Migration parity after deploy             | unchanged at **210 / 0 / 0**                                                                                                                                                                                                                                                                                                                                           |
+
+**robots.txt, stated accurately.** The hosted file disallows Googlebot and allows every
+other agent, and it did **not** change across this deployment, so it continues to be
+maintained outside the build rather than taken from the artifact, whose own `robots.txt`
+allows all agents. Crawling is therefore **not** disabled in general — only Googlebot is
+disallowed. Protection against indexing for every other crawler comes from the robots meta
+directive, which is present on both the root and a deep route.
+
+### The release exception, recorded
+
+`npm run format:check` fails on five files, and `npm run verify` is consequently red on its
+formatting gate. Those five files were last touched on 2026-12-06 by WP6A/WP7A/MP-025, fail
+at the pre-work baseline, and were not modified by any DR-D commit. The owner accepted this
+as a narrow release exception **for this exact certified candidate only**. The certified
+application source was deliberately **not** modified to absorb the correction, because doing
+so would have invalidated the artifact identity this release is built on. Remediation is
+assigned to a separate mechanical commit outside the release candidate.
+
+### Not verified in this release
+
+- Hostinger's own deployment records remain inaccessible from this session; the rebuild is
+  evidenced by the changed served asset hashes and the matching chunk content, not by a
+  build log.
+- Backup retention and point-in-time-recovery configuration for the staging project could not
+  be read with the credentials this session holds. Forward recovery rests on the pre-change
+  schema snapshot plus the forward-only migration model, which is sufficient for these two
+  migrations because they only replace function bodies.
+- Writer quiescence was **reasoned, not measured**. Staging has sign-ups disabled and no
+  scheduled job infrastructure (no `pg_cron` in any migration), and CREATE OR REPLACE
+  FUNCTION takes only a brief lock, so the exposure is minimal — but no session inventory
+  was taken and none is claimed.
+- No authenticated application probe was run, no rental or financial record was created or
+  altered, and no owner acceptance is claimed or implied by any of the above.
+
 ## 2026-12-18 — A. DR-D R4.3 final certification — COMPLETE
 
 **Current disposition: PEVVY DR-D R4.3 — FINAL CONSOLIDATED REMEDIATION FULLY LOCALLY CERTIFIED — STAGING PROMOTION AUTHORIZATION PENDING — FORMAL OWNER ACCEPTANCE OUTSTANDING.** This supersedes the incomplete-certification disposition recorded below. Local certification only; no staging mutation, remote migration, Edge Function deployment, push, deployment or production access occurred.
 
 ### Final source identity
 
-| | |
-|---|---|
-| Worktree / branch | `E:\pevvy-master-integration`, `integration/master-roadmap`, clean |
-| Certified source | `43d5fcae3986a59fd4e5ca31693f50c07f9b5bad` |
-| Database correction | `5d37affb3000d2b2e2f17ada81fc1e9a03971931` |
-| Frontend correction | `9581006d8c84f1da427be902244936af100eb5f1` |
-| Migration inventory | **210** |
-| R4.3 migrations | `20261224100000` SHA-256 `0dd0efc70842ab886ba93948a6182b58890d4435e098780d6187d37fd92b7237`; `20261225100000` SHA-256 `f19a4e06db1a309a51e392c73aa150e5b03ef08438354123010eef1d4ef4e6fc` |
-| Staging ancestry | `eb94c5cc…` confirmed an ancestor of the certified source |
+|                     |                                                                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Worktree / branch   | `E:\pevvy-master-integration`, `integration/master-roadmap`, clean                                                                                                                       |
+| Certified source    | `43d5fcae3986a59fd4e5ca31693f50c07f9b5bad`                                                                                                                                               |
+| Database correction | `5d37affb3000d2b2e2f17ada81fc1e9a03971931`                                                                                                                                               |
+| Frontend correction | `9581006d8c84f1da427be902244936af100eb5f1`                                                                                                                                               |
+| Migration inventory | **210**                                                                                                                                                                                  |
+| R4.3 migrations     | `20261224100000` SHA-256 `0dd0efc70842ab886ba93948a6182b58890d4435e098780d6187d37fd92b7237`; `20261225100000` SHA-256 `f19a4e06db1a309a51e392c73aa150e5b03ef08438354123010eef1d4ef4e6fc` |
+| Staging ancestry    | `eb94c5cc…` confirmed an ancestor of the certified source                                                                                                                                |
 
 ### Gate outcomes
 
-| Gate | Result |
-|---|---|
-| **Canonical inventory** | **PASS — 276/276 files, 5,676/5,676 tests.** Six sequential batches of 46 files (969 + 886 + 973 + 1,156 + 846 + 846), 37m50s, exit 0. Aggregate reconciliation: *all 276 test files ran, 5676 tests executed, report consistent, baseline accounted for* |
-| **Repository-wide ESLint** | **PASS — 0 errors**, 14 pre-existing warnings, unchanged |
-| **Native PostgreSQL concurrency** | **PASS — 8/8 files, 69/69 tests**, 548s, exit 0, on the corrected source. Includes the 17-test lifecycle walk |
-| **Guarded staging build** | **PASS — 216 files, SHA-256 `d788bd6e33a38c66c33ff6b0c82268f9aaedd1a298d1934af8f7c3c0d4b44503`** |
-| Migration replay | **210 migrations, replayed twice** — PGlite in the canonical suite, natively through `psql` in the concurrency harness |
-| TypeScript | PASS |
-| Changed-file Prettier, `git diff --check` | PASS |
-| Lifecycle walk | PASS — 17/17 across the full lifecycle matrix |
-| Repository-wide `format:check` | **FAILS — pre-existing, see below** |
+| Gate                                      | Result                                                                                                                                                                                                                                                    |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Canonical inventory**                   | **PASS — 276/276 files, 5,676/5,676 tests.** Six sequential batches of 46 files (969 + 886 + 973 + 1,156 + 846 + 846), 37m50s, exit 0. Aggregate reconciliation: _all 276 test files ran, 5676 tests executed, report consistent, baseline accounted for_ |
+| **Repository-wide ESLint**                | **PASS — 0 errors**, 14 pre-existing warnings, unchanged                                                                                                                                                                                                  |
+| **Native PostgreSQL concurrency**         | **PASS — 8/8 files, 69/69 tests**, 548s, exit 0, on the corrected source. Includes the 17-test lifecycle walk                                                                                                                                             |
+| **Guarded staging build**                 | **PASS — 216 files, SHA-256 `d788bd6e33a38c66c33ff6b0c82268f9aaedd1a298d1934af8f7c3c0d4b44503`**                                                                                                                                                          |
+| Migration replay                          | **210 migrations, replayed twice** — PGlite in the canonical suite, natively through `psql` in the concurrency harness                                                                                                                                    |
+| TypeScript                                | PASS                                                                                                                                                                                                                                                      |
+| Changed-file Prettier, `git diff --check` | PASS                                                                                                                                                                                                                                                      |
+| Lifecycle walk                            | PASS — 17/17 across the full lifecycle matrix                                                                                                                                                                                                             |
+| Repository-wide `format:check`            | **FAILS — pre-existing, see below**                                                                                                                                                                                                                       |
 
 ### Why batching was necessary, and why it is not a weaker standard
 
@@ -58,13 +193,13 @@ Planning and read-only dependency analysis only. No feature implementation is co
 
 Checked rather than assumed, because the authorization asked for exactly that.
 
-| Capability | State | Use in this program |
-|---|---|---|
+| Capability                                      | State                                                                                      | Use in this program                                                     |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
 | Subagents (`Agent` tool, many specialist types) | **Available.** Two read-only planning agents produced the inventory and CI analysis below. | The unit of parallelism. Each runs in its own context and reports back. |
-| Isolated worktrees for agents | **Available** (`isolation: "worktree"`), alongside 22 existing `git worktree` checkouts. | Branch and worktree ownership per role. |
-| Peer-session messaging | **Available.** Two idle peer sessions exist, both other projects. | Not used; out of scope. |
-| Scripted multi-agent workflows | **Present but gated** behind explicit per-invocation owner opt-in. | Not used without a direct instruction. |
-| Agent teams | **NOT enabled.** No teammate roster exists. | The plan must not assume it. |
+| Isolated worktrees for agents                   | **Available** (`isolation: "worktree"`), alongside 22 existing `git worktree` checkouts.   | Branch and worktree ownership per role.                                 |
+| Peer-session messaging                          | **Available.** Two idle peer sessions exist, both other projects.                          | Not used; out of scope.                                                 |
+| Scripted multi-agent workflows                  | **Present but gated** behind explicit per-invocation owner opt-in.                         | Not used without a direct instruction.                                  |
+| Agent teams                                     | **NOT enabled.** No teammate roster exists.                                                | The plan must not assume it.                                            |
 
 So the program is: one orchestrating session, specialist subagents on owned branches, and a human gate at each wave boundary. Nothing here depends on experimental functionality.
 
@@ -77,19 +212,19 @@ Reconciled against the authoritative documents, with later dated sections supers
 - **WP8 is GATED, not active.** The 2026-12-06 "WP8 activation" text was explicitly revoked on 2026-12-11 and every entry since repeats GATED.
 - **Three workstreams were missing from the list:** DR-C2 jurisdictional document compliance, customer analytics, and the platform/release obligations register.
 
-| # | Workstream | Implementation | Deployment | Owner acceptance | Authorization | Parallel-safe? |
-|---|---|---|---|---|---|---|
-| 1 | **DR-D R4.3 optional products lifecycle** | Implemented; local certification incomplete | Staging behind local (208 vs 210 migrations) | Partial — 3 evidence items open | Promotion NOT authorized | **No — exclusive** |
-| 2 | **DR-A customer rental eligibility** | **Not started** (verified absent from source) | — | — | Deferred; needs scope approval | Partial — only after the migration tip is frozen |
-| 3 | **WP8 financial reporting / profitability** | Substantially exists; new work unstarted | Reporting migrations on staging | Not accepted | **GATED** | Yes, read-model work |
-| 4 | **WP6/7/9/10 acceptance campaign** | Built | Staging | **Not accepted — 4 named gaps** | Production prohibited | Yes (owner testing); no for the WP7 screen remainder |
-| 5 | **Deferred document compliance** (DR-C2, finding G, PDF visual acceptance, signature pagination) | Not started / deferred | — | — | Deferred | G and PDF evidence yes; DR-C2 no |
-| 6 | **Fleet and vehicle enhancements** | Proposed backlog | — | — | Not authorized | **Yes — best first candidate** |
-| 7 | **Rental operational policies** | Proposed backlog; extend-only | — | — | Not authorized | Yes if additive; no near handover |
-| 8 | **Public booking catalogue integration** | Deferred | Existing flow deployed | Live submission never executed | NOT authorized | **No** — convergence of DR-A and DR-D |
-| 9 | **Customer analytics** | Proposed backlog | — | — | Not authorized | Yes, read-only |
-| 10 | **Marketing release candidate** | Separate worktree | Historical baseline predates Core staging | — | **ON HOLD** | Yes on files; **no** on the staging target |
-| 11 | **Production readiness register** | Open obligations carried forward | — | — | Production NO-GO | Yes for audit; no for deploy |
+| #   | Workstream                                                                                       | Implementation                                | Deployment                                   | Owner acceptance                | Authorization                  | Parallel-safe?                                       |
+| --- | ------------------------------------------------------------------------------------------------ | --------------------------------------------- | -------------------------------------------- | ------------------------------- | ------------------------------ | ---------------------------------------------------- |
+| 1   | **DR-D R4.3 optional products lifecycle**                                                        | Implemented; local certification incomplete   | Staging behind local (208 vs 210 migrations) | Partial — 3 evidence items open | Promotion NOT authorized       | **No — exclusive**                                   |
+| 2   | **DR-A customer rental eligibility**                                                             | **Not started** (verified absent from source) | —                                            | —                               | Deferred; needs scope approval | Partial — only after the migration tip is frozen     |
+| 3   | **WP8 financial reporting / profitability**                                                      | Substantially exists; new work unstarted      | Reporting migrations on staging              | Not accepted                    | **GATED**                      | Yes, read-model work                                 |
+| 4   | **WP6/7/9/10 acceptance campaign**                                                               | Built                                         | Staging                                      | **Not accepted — 4 named gaps** | Production prohibited          | Yes (owner testing); no for the WP7 screen remainder |
+| 5   | **Deferred document compliance** (DR-C2, finding G, PDF visual acceptance, signature pagination) | Not started / deferred                        | —                                            | —                               | Deferred                       | G and PDF evidence yes; DR-C2 no                     |
+| 6   | **Fleet and vehicle enhancements**                                                               | Proposed backlog                              | —                                            | —                               | Not authorized                 | **Yes — best first candidate**                       |
+| 7   | **Rental operational policies**                                                                  | Proposed backlog; extend-only                 | —                                            | —                               | Not authorized                 | Yes if additive; no near handover                    |
+| 8   | **Public booking catalogue integration**                                                         | Deferred                                      | Existing flow deployed                       | Live submission never executed  | NOT authorized                 | **No** — convergence of DR-A and DR-D                |
+| 9   | **Customer analytics**                                                                           | Proposed backlog                              | —                                            | —                               | Not authorized                 | Yes, read-only                                       |
+| 10  | **Marketing release candidate**                                                                  | Separate worktree                             | Historical baseline predates Core staging    | —                               | **ON HOLD**                    | Yes on files; **no** on the staging target           |
+| 11  | **Production readiness register**                                                                | Open obligations carried forward              | —                                            | —                               | Production NO-GO               | Yes for audit; no for deploy                         |
 
 **Spot-checks I ran myself** rather than accepting: `doors` exists at `20260813090300_fleet.sql:34` but has **zero** references under `src/features/fleet/` — so the documented "doors is missing" is wrong; the real gap is the staff UI. DR-A is genuinely absent from `src/` and `supabase/`. Ten Edge Functions exist locally against six reported active on staging, so **four are undeployed**.
 
@@ -125,22 +260,22 @@ Marketing runs on its own owner's clock throughout, and only claims the staging 
 
 ### B.4 Roles, branches and worktrees
 
-| Role | Owns | Branch | Concurrency |
-|---|---|---|---|
-| **Lead Orchestrator** | Wave gates, migration tip allocation, the three shared files, integration order | `integration/master-roadmap` | Always on |
-| **Core Rental & Eligibility** | DR-D closure, then DR-A | `feat/dr-a-eligibility` | On demand, Wave 2 |
-| **Fleet & Vehicle** | Vehicle attributes, fleet UI | `feat/fleet-attributes` | Wave 1 |
-| **Rental Operations** | Additive scheduling/turnaround only | `feat/rental-ops` | On demand |
-| **Finance & Reporting** | WP8, customer analytics | `feat/wp8-reporting` | Wave 2 |
-| **Marketing & Public Booking** | Existing Marketing candidate; later catalogue integration | existing Marketing worktrees, **untouched** | Separate owner |
-| **Independent QA & Security** | Adversarial review, tenant-isolation and financial-invariant audit | read-only, no branch | Always on |
-| **Integration & Release Control** | Staging slot scheduling, release checklists, deployment verification | `staging` | Always on |
+| Role                              | Owns                                                                            | Branch                                      | Concurrency       |
+| --------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------- | ----------------- |
+| **Lead Orchestrator**             | Wave gates, migration tip allocation, the three shared files, integration order | `integration/master-roadmap`                | Always on         |
+| **Core Rental & Eligibility**     | DR-D closure, then DR-A                                                         | `feat/dr-a-eligibility`                     | On demand, Wave 2 |
+| **Fleet & Vehicle**               | Vehicle attributes, fleet UI                                                    | `feat/fleet-attributes`                     | Wave 1            |
+| **Rental Operations**             | Additive scheduling/turnaround only                                             | `feat/rental-ops`                           | On demand         |
+| **Finance & Reporting**           | WP8, customer analytics                                                         | `feat/wp8-reporting`                        | Wave 2            |
+| **Marketing & Public Booking**    | Existing Marketing candidate; later catalogue integration                       | existing Marketing worktrees, **untouched** | Separate owner    |
+| **Independent QA & Security**     | Adversarial review, tenant-isolation and financial-invariant audit              | read-only, no branch                        | Always on         |
+| **Integration & Release Control** | Staging slot scheduling, release checklists, deployment verification            | `staging`                                   | Always on         |
 
 Each implementing role gets its own `git worktree`, cut from the integration branch at a wave boundary, never from another role's branch.
 
 ### B.5 Shared subsystem boundaries — the real conflict surface
 
-Three files collide between *any* two agents regardless of domain, and they need a protocol rather than good intentions:
+Three files collide between _any_ two agents regardless of domain, and they need a protocol rather than good intentions:
 
 1. **`scripts/test-baseline.json`** — a hard gate that fails on any unaccounted difference in either direction. Two agents adding tests independently both change it and both fail. **Protocol:** only the Lead Orchestrator edits it, at integration time, after counting the merged suite.
 2. **`src/types/database.ts`** — regenerated on every schema change. **Protocol:** regenerated once per integration, by the orchestrator, never hand-merged.
@@ -158,12 +293,12 @@ The recurring memory exhaustion is now a delivery constraint, so this is a progr
 
 **Recommended: option B — local implementation, remote CI certification**, with option A as the fallback while CI is being set up and option D as a complement rather than a substitute.
 
-| Gate | CI feasibility | What it needs |
-|---|---|---|
-| Prettier, ESLint, `tsc` | Works today | Only the trigger widened |
-| Canonical 276 files / 5,676 tests | Feasible **sharded** | A matrix of 4–6 shards in parallel, then a merge job that runs the accounting. `scripts/qa/run-tests-batched.mjs` already does exactly this merge locally; the CI version splits the shards across jobs and keeps the same merge. Raise `timeout-minutes` above 30. |
-| Concurrency suite | **Cleanest win** | A separate job using the harness's existing Docker path with the pinned `postgres:17`. **Zero secrets.** |
-| Guarded staging build | Feasible | Exactly two config values — `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` — and one prohibition: `VITE_SUPABASE_ANON_KEY` must stay unset, since setting it is itself a guard failure. `PEVVY_STAGING_BUILD_INTENT` must **not** be set externally; the build supplies it, and setting it would weaken the guard. |
+| Gate                              | CI feasibility       | What it needs                                                                                                                                                                                                                                                                                                               |
+| --------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Prettier, ESLint, `tsc`           | Works today          | Only the trigger widened                                                                                                                                                                                                                                                                                                    |
+| Canonical 276 files / 5,676 tests | Feasible **sharded** | A matrix of 4–6 shards in parallel, then a merge job that runs the accounting. `scripts/qa/run-tests-batched.mjs` already does exactly this merge locally; the CI version splits the shards across jobs and keeps the same merge. Raise `timeout-minutes` above 30.                                                         |
+| Concurrency suite                 | **Cleanest win**     | A separate job using the harness's existing Docker path with the pinned `postgres:17`. **Zero secrets.**                                                                                                                                                                                                                    |
+| Guarded staging build             | Feasible             | Exactly two config values — `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` — and one prohibition: `VITE_SUPABASE_ANON_KEY` must stay unset, since setting it is itself a guard failure. `PEVVY_STAGING_BUILD_INTENT` must **not** be set externally; the build supplies it, and setting it would weaken the guard. |
 
 Nothing in the certification path touches a hosted project: PGlite is in-process, `pg-target.mjs` hard-refuses both Supabase projects and accepts only localhost, and the staging build never connects — it embeds and then verifies. **Full certification in CI needs no database credentials at all**, which is a strong result and the reason this is the right architecture.
 
@@ -196,7 +331,6 @@ Staging promotion, remote migrations, remote configuration changes, production a
 Completing the two outstanding gates found a regression inside R4.3 rather than confirming it. Moving commitment to `status = 'active'` is right at the near end of a rental's life and is what the owner's policy asked for, but that status is true for exactly one phase, while the expression it replaced stayed true forever once a rental had started. Once a rental was completed, neither branch of the reversal guard fired, so full-duration protection and a commenced standard product could both be removed by ordinary reversal. Both were refused before R4.3. Migration `20261225100000` corrects the reversal guard and the timeline flag, and `useRentalCommencement` follows so the interface cannot offer a removal the database refuses. The handed-over set is provably `{active, completed}`: completed is reachable only from active, and `rental_cancel` accepts only a draft or reservation, so a handed-over rental can never reach the cancellation bypass.
 
 The native concurrency inventory passed 7/7 files and 52/52 tests, but on the pre-fix source, so it is invalidated and must be re-run. The lifecycle walk passed 17/17 on the corrected source. The canonical inventory was reaped for low memory at 13 files with no failures, and the guarded staging build has not run. The blocker is external: 3.59 GB free of 31.92 GB, 49.2 GB committed of 63.1 GB, and `vmmemWSL` alone holding 9.42 GB while Docker's daemon is wedged carrying another workstream's live PrintTap deployment, which was deliberately left untouched.
-
 
 ## 2026-12-18 — DR-D R4.3 consolidated remediation
 
@@ -654,11 +788,13 @@ Live read-only facts show `INV-00039` has complete GST/GST1/VAT attribution and 
 Source candidate `1e2961ada62b9ec714753556e12850c3c693fcb1` remains a descendant of staging source `7c1723975c8f19ef2c2d498331d60686db9375e3`. Read-only linked staging evidence confirms INV-00039 has complete frozen GST/GST1/VAT line and invoice facts; the VAT warning was a false positive from the migrated identity's `legacy` code. No financial path or schema change, migration, hosted mutation, push, or deployment was made. Updated the existing clearance report, this checkpoint, Master Roadmap and Feature Tracker.
 
 Full suite passed 269 files / 5,542 tests with the inventory guard; TypeScript passed; ESLint had 0 errors and 14 existing warnings; changed-file formatting passed. Guarded staging build passed for project `yeklucfthspvejlkffln`, 211 files, SHA-256 `6ec45bdc73afd327cc5bba7ae72eb526676769189839419d9ee0111601d2d160` (non-blocking `VITE_APP_NAME` and large-chunk warnings). Candidate is local only. Separate staging promotion authorization and focused owner UAT are required before formal taxation acceptance. DR-D Optional Products remains next; Terminal 2 ON HOLD; production unauthorized.
+
 ## 2026-12-14 — authorized targeted-remediation promotion; Hostinger stale
 
 Exact source `1e2961ada62b9ec714753556e12850c3c693fcb1` was non-force promoted from expected baseline `7c1723975c8f19ef2c2d498331d60686db9375e3`; live `origin/staging` matches the candidate. Hosted site HTTP 200 retains the approved staging project ref and `noindex, nofollow, noarchive`, but continues to serve `/assets/index-C_mEOSFQ.js`. Candidate artifact entry is `/assets/index-BfU6Cx3o.js`; requesting it currently returns SPA HTML fallback (3,624 bytes), so Hostinger has not demonstrably completed the automatic deployment. No migrations, hosted financial/data mutations or configuration changes occurred. Retained local release certification is unchanged (269 files / 5,542 tests, TypeScript, lint 0 errors/14 existing warnings, changed-file formatting, guarded build SHA-256 `6ec45bdc73afd327cc5bba7ae72eb526676769189839419d9ee0111601d2d160`).
 
 Status is **STAGING BRANCH PROMOTED — HOSTED DEPLOYMENT VERIFICATION BLOCKED**; do not mark deployed or formally accepted. Owner must inspect Hostinger Websites → Manage → Git / Deployments for the staging site, confirm completed source SHA `1e2961ada62b9ec714753556e12850c3c693fcb1`, and provide the deployment record or cause the existing staging branch deployment to complete. Then verify fresh hashed assets and complete the five focused owner checks in the taxation clearance report. The served environment chunk identifies approved project `yeklucfthspvejlkffln`; production project ref was absent. INV-00039/RNT-2026-00025 and stored PDFs remain unchanged. No migration is required. Terminal 2/Marketing ON HOLD; WP8 GATED; production unauthorized; DR-D remains separately gated.
+
 ## 2026-12-14 — invoice summary and registration correction candidate
 
 Read-only staging snapshot for INV-00040 is financially correct: base subtotal 30,000 + frozen extras 10,000, tax 14,893, total 54,893. PDF renderer had omitted `extras_minor` because the legacy subtotal is hire-only. It now displays frozen base plus extras before a separate discount row, and renders untaxed charges as an included disclosure. Frozen tax registrations are deduplicated and moved from financial summaries to agency contact headers for invoices, credits, and agreements; long identifiers wrap. No data, migration, financial posting, settlement or stored PDF changes.

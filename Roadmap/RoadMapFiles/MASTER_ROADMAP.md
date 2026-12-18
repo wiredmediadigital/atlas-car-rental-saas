@@ -1,28 +1,80 @@
 # Master roadmap
 
+## 2026-12-18 — DR-D R4.3 promoted to staging; Wave 1 workstreams activated
+
+**DR-D R4.3 is deployed to staging and is NOT accepted.** The two authorized migrations
+`20261224100000` and `20261225100000` were applied to `yeklucfthspvejlkffln`, taking the
+staging ledger to **210 applied, 0 pending, 0 remote-only**, and the certified candidate
+`2bf0ff7` was promoted to the `staging` branch by non-force fast-forward from `eb94c5c`.
+The guarded artifact rebuilt bit-identically at 216 files and SHA-256 `d788bd6e…b44503`.
+Full release evidence is in
+`Roadmap/Reports/PEVVY_MP026_DR_D_PHASE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT.md`.
+
+Targeted owner UAT remains outstanding. Deployment is not acceptance, and no production
+action is authorized. Production `ysnumxtzcgzyabrghxwq` was not accessed.
+
+**Four analysis packages are now recorded as authoritative documents**, replacing the
+situation in which these registers existed only in session transcripts:
+
+| Document                                                                         | What it settles                                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Roadmap/Reports/PEVVY_DR_A_COMMERCIAL_POLICY_DECISION_REGISTER.md`              | Fifteen DR-A questions, eight of them blocking. DR-A implementation remains NOT AUTHORIZED.      |
+| `Roadmap/Reports/PEVVY_WP8_ACCOUNTING_DECISION_REGISTER.md`                      | Twelve WP8 decisions, four of them blocking. WP8 remains GATED.                                  |
+| `Roadmap/Reports/PEVVY_FLEET_GAP_ANALYSIS.md`                                    | The fleet backlog narrowed to two items, with exclusions stated.                                 |
+| `Roadmap/Reports/PEVVY_UNDEPLOYED_EDGE_FUNCTION_SECURITY_AND_PRIVACY_PACKAGE.md` | Ten local Edge Functions, six active, four undeployed — the fourth identified as `gps-provider`. |
+
+**One correction to the Edge Function record.** The fourth undeployed function was
+previously unnamed in this roadmap. It is **`gps-provider`**, confirmed independently by a
+live `supabase functions list` against staging and by three historical documents. The four
+undeployed functions are `account-closure`, `account-closure-notice`, `gps-provider` and
+`mfa-reset`. None was deployed; deploying them is not authorized.
+
+**Two privacy commitments are published but not operative on staging**, because the code
+that would honour them is correct and simply not running: account closure never purges, and
+the twelve-month booking-lead retention never executes. These are missing deployments, not
+implementation defects, and they are recorded in the Edge Function package with the exact
+privacy-policy wording they fail to meet.
+
+**`mfa-reset` is the highest-severity gap.** Mandatory TOTP is enforced in the database and
+applied on staging, and `mfa-reset` is the only route back for a user who loses their
+authenticator. It requires no new secret to deploy.
+
+### Workstream status after this entry
+
+| Workstream                    | Status                                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| DR-D R4.3                     | Deployed to staging; owner UAT outstanding; not closed                                                                                          |
+| CI certification architecture | Isolated on `feat/ci-certification-architecture`; remote validation authorized; must not merge to `staging` without release-controller approval |
+| Fleet (two items)             | Implementation package being prepared on an isolated branch; migration identifier `20261226100000` allocated centrally                          |
+| Owner acceptance campaign     | Being consolidated against the 210-migration candidate                                                                                          |
+| DR-A                          | Decision package recorded; implementation NOT AUTHORIZED                                                                                        |
+| WP8                           | Decision package recorded; GATED                                                                                                                |
+| Edge Function deployment      | Four undeployed; deployment NOT AUTHORIZED                                                                                                      |
+| Marketing                     | Untouched and on hold; candidate preserved at `7b75274`                                                                                         |
+
 ## 2026-12-18 — Roadmap reconciliation against verified source
 
 **Scope: documentation correction only.** No code, migration, deployment, staging or
 production action accompanies this entry. It corrects statements in the historical
 sections below that no longer describe the repository. Those sections are preserved as a
 record and are not rewritten; where this entry and an earlier section disagree, **this
-entry is current**. Every status below is marked either *verified in source in this
-worktree* or *claimed by a named document*.
+entry is current**. Every status below is marked either _verified in source in this
+worktree_ or _claimed by a named document_.
 
 ### What this supersedes
 
-| Superseded statement | Where it still appears | Corrected position |
-|---|---|---|
-| "Roadmap functional completion: 4 of 10 work packages" | lines 329, 384, 409, 441, 474 of this file | **Stale and must not be quoted.** It predates the December completion program, which built WP6 through WP10. A current count is not asserted here, because no work package past WP5 has an owner acceptance record. |
-| "WP5 closure and **WP8 activation**" (2026-12-06) | the dated section at line 477 | **Revoked.** Lines 500 and 508 of this file, both written 2026-12-11, state that the WP8 activation text is historical and does not authorize execution. **WP8 is GATED** and needs separate owner authorization. There is no ambiguity: no WP8 work is authorized. |
+| Superseded statement                                   | Where it still appears                     | Corrected position                                                                                                                                                                                                                                                  |
+| ------------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Roadmap functional completion: 4 of 10 work packages" | lines 329, 384, 409, 441, 474 of this file | **Stale and must not be quoted.** It predates the December completion program, which built WP6 through WP10. A current count is not asserted here, because no work package past WP5 has an owner acceptance record.                                                 |
+| "WP5 closure and **WP8 activation**" (2026-12-06)      | the dated section at line 477              | **Revoked.** Lines 500 and 508 of this file, both written 2026-12-11, state that the WP8 activation text is historical and does not authorize execution. **WP8 is GATED** and needs separate owner authorization. There is no ambiguity: no WP8 work is authorized. |
 
 ### Built and deployed, not accepted
 
-| Work package | Status | Verified in this worktree | Deployment evidence |
-|---|---|---|---|
-| **WP9 — Rental Exceptions** | **BUILT AND DEPLOYED TO STAGING — OWNER ACCEPTANCE OUTSTANDING** | `supabase/migrations/20261203101000_rental_exception_kinds.sql` and `supabase/migrations/20261203101100_rental_exceptions.sql` both present | Claimed by `PEVVY_MASTER_EXECUTION_STATE.md` (primary checkout, last updated 2026-12-05): hosted ledger 183/183, last applied `20261205120000`, which is later than both WP9 timestamps. Not re-verified against live staging here; this worktree is read-only for this entry. |
-| **WP10 — Customer Communications** | **BUILT AND DEPLOYED — OWNER ACCEPTANCE OUTSTANDING, WITH ONE QUALIFICATION** | `supabase/migrations/20261203101200_customer_communications.sql`, `supabase/migrations/20261203101300_deposit_release_message.sql`, `supabase/functions/customer-messages/index.ts`, `src/features/communications/` | Same ledger. `PEVVY_MASTER_EXECUTION_STATE.md` records `customer-messages` deployed 2026-12-04 **and inert** — no runner secret, so it answers 401 to every caller. WP10 acceptance is therefore a **message-log** exercise, not a delivery exercise. |
-| **Public booking** | **IMPLEMENTED AND DEPLOYED — NO LIVE END-TO-END SUBMISSION HAS EVER BEEN EXECUTED** | `supabase/functions/public-booking/index.ts`, `supabase/migrations/20261113100400_public_booking_request.sql`, `src/features/booking/` | Two independent documents agree the live submission is unexecuted: `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` §1.8 step 4 and its "Outstanding acceptance scenarios" table row 1, and `PEVVY_MASTER_EXECUTION_STATE.md` ("Live public booking submission unexecuted — yes"). The automated verification ran the deployed functions inside a transaction that was rolled back, so no request was submitted and no acknowledgement was sent. |
+| Work package                       | Status                                                                              | Verified in this worktree                                                                                                                                                                                           | Deployment evidence                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **WP9 — Rental Exceptions**        | **BUILT AND DEPLOYED TO STAGING — OWNER ACCEPTANCE OUTSTANDING**                    | `supabase/migrations/20261203101000_rental_exception_kinds.sql` and `supabase/migrations/20261203101100_rental_exceptions.sql` both present                                                                         | Claimed by `PEVVY_MASTER_EXECUTION_STATE.md` (primary checkout, last updated 2026-12-05): hosted ledger 183/183, last applied `20261205120000`, which is later than both WP9 timestamps. Not re-verified against live staging here; this worktree is read-only for this entry.                                                                                                                                                          |
+| **WP10 — Customer Communications** | **BUILT AND DEPLOYED — OWNER ACCEPTANCE OUTSTANDING, WITH ONE QUALIFICATION**       | `supabase/migrations/20261203101200_customer_communications.sql`, `supabase/migrations/20261203101300_deposit_release_message.sql`, `supabase/functions/customer-messages/index.ts`, `src/features/communications/` | Same ledger. `PEVVY_MASTER_EXECUTION_STATE.md` records `customer-messages` deployed 2026-12-04 **and inert** — no runner secret, so it answers 401 to every caller. WP10 acceptance is therefore a **message-log** exercise, not a delivery exercise.                                                                                                                                                                                   |
+| **Public booking**                 | **IMPLEMENTED AND DEPLOYED — NO LIVE END-TO-END SUBMISSION HAS EVER BEEN EXECUTED** | `supabase/functions/public-booking/index.ts`, `supabase/migrations/20261113100400_public_booking_request.sql`, `src/features/booking/`                                                                              | Two independent documents agree the live submission is unexecuted: `PEVVY_OWNER_MANUAL_ACCEPTANCE_PLAN.md` §1.8 step 4 and its "Outstanding acceptance scenarios" table row 1, and `PEVVY_MASTER_EXECUTION_STATE.md` ("Live public booking submission unexecuted — yes"). The automated verification ran the deployed functions inside a transaction that was rolled back, so no request was submitted and no acknowledgement was sent. |
 
 ### Deferred, proposed and gated — unchanged, restated so they are unambiguous
 
@@ -74,13 +126,11 @@ added to it. This supersedes the "two gating artefacts are missing"
 statement in `../Reports/PEVVY_CORE_PRODUCT_EXECUTION_CHECKPOINT_20261209_MP026.md` lines
 46 and 131.
 
-
 ## 2026-12-18 — MP026-DR-D R4.3 final certification
 
 **PEVVY DR-D R4.3 — CONSOLIDATED REMEDIATION IMPLEMENTED; LOCAL CERTIFICATION INCOMPLETE — CANONICAL INVENTORY, REPOSITORY LINT AND GUARDED STAGING BUILD OUTSTANDING.** Supersedes the consolidated remediation entry below. Migration inventory 209 to 210.
 
 Certification found a regression inside R4.3 and corrected it: commitment gated on `status = 'active'` stopped applying once a rental was completed, so protection and commenced services could be removed from a completed rental by ordinary reversal. `20261225100000` makes handover mean the active and completed states together, in the reversal guard and in the timeline flag the interface reads. Existing cancellation settlement semantics, the audited correction bypass, frozen service facts and the addition rules are unchanged. Deployment remains unauthorized; Marketing ON HOLD; WP8 GATED; DR-A deferred.
-
 
 ## 2026-12-18 — MP026-DR-D R4.3 consolidated remediation
 
@@ -525,7 +575,7 @@ accrual question belongs to profitability reporting.
 
 ### Recorded for WP7
 
-Per-charge payment **allocation**. WP5 limits a *deposit* deduction per charge exactly,
+Per-charge payment **allocation**. WP5 limits a _deposit_ deduction per charge exactly,
 because every deduction records which charge it settled, but Pevvy still cannot say how an
 ordinary card payment was allocated. Nothing in WP5 claims otherwise.
 
@@ -751,13 +801,13 @@ Hostinger served the new 211-file artifact with HTTP 200, correct staging projec
 
 MP-026 and International Taxation are **CLOSED / COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** on source `ee6653a8175f295a4c236824215049b04b96eb83`; final targeted owner acceptance is 8/8 PASS. See the final UAT acceptance report and the post-MP-026 architecture handoff. Earlier pre-acceptance blockers in this file are historical and are superseded by the December 14 acceptance record. Production remains **NOT AUTHORIZED**.
 
-| Workstream | Current disposition | Next boundary |
-|---|---|---|
-| `MP026-DR-D` Optional Products | **NEXT PLANNED — ARCHITECTURE RECONCILED — IMPLEMENTATION NOT AUTHORIZED** | Agency-configured active/archive catalogue, with selection through existing new/existing rental paths and the current line/tax ledger. Owner pricing, currency, tax override and lifecycle decisions must be recorded first. |
-| `MP026-DR-A` Customer Rental Eligibility / Do Not Rent | **DEFERRED / PROPOSED — NOT IMPLEMENTED** | Separate WP9-aligned operational package; define statuses, authorities, reasons, duration and all rental-entry enforcement before implementation. |
-| WP8 | **GATED** | No activation or reporting-semantic changes. |
-| WP10 public booking integration | **EXISTING REQUEST FLOW; FUTURE CATALOGUE INTEGRATION DEFERRED** | Separate pricing/tax/eligibility and public quote authorization. |
-| DR-C2 and platform/release obligations | **DEFERRED / SEPARATE GATES** | Keep jurisdictional financial-document, security, backup, dependency, Edge Function, tenant, currency and production-readiness obligations separate from DR-D feature work. |
+| Workstream                                             | Current disposition                                                        | Next boundary                                                                                                                                                                                                                |
+| ------------------------------------------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MP026-DR-D` Optional Products                         | **NEXT PLANNED — ARCHITECTURE RECONCILED — IMPLEMENTATION NOT AUTHORIZED** | Agency-configured active/archive catalogue, with selection through existing new/existing rental paths and the current line/tax ledger. Owner pricing, currency, tax override and lifecycle decisions must be recorded first. |
+| `MP026-DR-A` Customer Rental Eligibility / Do Not Rent | **DEFERRED / PROPOSED — NOT IMPLEMENTED**                                  | Separate WP9-aligned operational package; define statuses, authorities, reasons, duration and all rental-entry enforcement before implementation.                                                                            |
+| WP8                                                    | **GATED**                                                                  | No activation or reporting-semantic changes.                                                                                                                                                                                 |
+| WP10 public booking integration                        | **EXISTING REQUEST FLOW; FUTURE CATALOGUE INTEGRATION DEFERRED**           | Separate pricing/tax/eligibility and public quote authorization.                                                                                                                                                             |
+| DR-C2 and platform/release obligations                 | **DEFERRED / SEPARATE GATES**                                              | Keep jurisdictional financial-document, security, backup, dependency, Edge Function, tenant, currency and production-readiness obligations separate from DR-D feature work.                                                  |
 
 DR-D Phase 1 must reuse the existing Settings → Contract area, charge categories, rental lines, tax snapshot engine, invoices, credits and agreements. Keep optional items unselected by default; selecting one prefills configured description, price basis, quantity rule and taxes and lets the existing server path compute/store the charge. Preserve the manual custom-charge fallback. Do not add a second ledger/workflow, product tax engine, public booking flow, mandatory products, percentages, bundles, stock tracking or dashboard suite. The Post-MP-026 assessment contains the detailed gap matrix, owner decisions, dependencies and test sequence. No implementation is authorized by this roadmap update.
 
@@ -797,18 +847,18 @@ Read-only Storage version and bucket-list requests return HTTP 200; all three te
 
 ## 2026-12-16 — DR-D R4 final local certification status
 
-| Requirement | Current state | Evidence / next boundary |
-|---|---|---|
-| MP-026 International Taxation | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED** | Preserved and unchanged. |
-| MP026-DR-D R4 | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; concession-preserving replacement, server-bound quotes, atomic early handover, and frozen product extension following handover. |
-| Canonical and inventory | **PASS WITH RUNNER QUALIFICATION** | Baseline 274 files / 5,603 tests. Retained full 274/5,603 + guard pass; latest revalidation omitted one worker-start file (273/274, 5,592) and that file passed separately 11/11. A preceding revalidation's omitted file passed separately 15/15. Latest aggregate guard accurately reported the worker omission. |
-| Real PostgreSQL | **PASS** | Complete disposable chain 205/205; concurrency 7/7 files, 49/49 tests. |
-| Build and static checks | **PASS** | TypeScript PASS; ESLint 0 errors / 14 existing warnings; formatting/whitespace PASS; guarded staging artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`. |
-| Integrated browser and database-backed PDF visual acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL** | Six synthetic adapter PDFs inventoried and text-checked; no local authenticated integrated browser or permitted PDF rasterizer. These remain required before formal DR-D closure. |
-| Staging promotion | **NOT AUTHORIZED** | No staging migration, push, deployment, or financial mutation in R4. Five local migrations remain pending against the owner-supplied 200-migration staging baseline; live staging was not checked. |
-| MP026-DR-A | **DEFERRED** | No implementation. |
-| WP8 | **GATED** | No activation. |
-| Terminal 2 Marketing | **ON HOLD** | Isolated Marketing worktrees remain untouched. |
-| Production | **NOT AUTHORIZED** | No production access. |
+| Requirement                                                  | Current state                                                                                                                   | Evidence / next boundary                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| MP-026 International Taxation                                | **COMPLETE — STAGING DEPLOYED — OWNER UAT ACCEPTED**                                                                            | Preserved and unchanged.                                                                                                                                                                                                                                                                                           |
+| MP026-DR-D R4                                                | **LOCAL TECHNICAL CERTIFICATION COMPLETE — CONTROLLED STAGING PROMOTION AUTHORIZATION REQUIRED — INTEGRATED OWNER UAT PENDING** | Candidate `cc82cd343e76a6a7a290aef0970ceadef85bb5ea`; concession-preserving replacement, server-bound quotes, atomic early handover, and frozen product extension following handover.                                                                                                                              |
+| Canonical and inventory                                      | **PASS WITH RUNNER QUALIFICATION**                                                                                              | Baseline 274 files / 5,603 tests. Retained full 274/5,603 + guard pass; latest revalidation omitted one worker-start file (273/274, 5,592) and that file passed separately 11/11. A preceding revalidation's omitted file passed separately 15/15. Latest aggregate guard accurately reported the worker omission. |
+| Real PostgreSQL                                              | **PASS**                                                                                                                        | Complete disposable chain 205/205; concurrency 7/7 files, 49/49 tests.                                                                                                                                                                                                                                             |
+| Build and static checks                                      | **PASS**                                                                                                                        | TypeScript PASS; ESLint 0 errors / 14 existing warnings; formatting/whitespace PASS; guarded staging artifact 216 files, SHA-256 `3bd2d83686cf03b636a6f2a06fee2d6e9e57cc0fcb9c2e7f3e7006556c2992c2`.                                                                                                               |
+| Integrated browser and database-backed PDF visual acceptance | **OWNER-APPROVED STAGING UAT DEFERRAL**                                                                                         | Six synthetic adapter PDFs inventoried and text-checked; no local authenticated integrated browser or permitted PDF rasterizer. These remain required before formal DR-D closure.                                                                                                                                  |
+| Staging promotion                                            | **NOT AUTHORIZED**                                                                                                              | No staging migration, push, deployment, or financial mutation in R4. Five local migrations remain pending against the owner-supplied 200-migration staging baseline; live staging was not checked.                                                                                                                 |
+| MP026-DR-A                                                   | **DEFERRED**                                                                                                                    | No implementation.                                                                                                                                                                                                                                                                                                 |
+| WP8                                                          | **GATED**                                                                                                                       | No activation.                                                                                                                                                                                                                                                                                                     |
+| Terminal 2 Marketing                                         | **ON HOLD**                                                                                                                     | Isolated Marketing worktrees remain untouched.                                                                                                                                                                                                                                                                     |
+| Production                                                   | **NOT AUTHORIZED**                                                                                                              | No production access.                                                                                                                                                                                                                                                                                              |
 
 This status supersedes the prior R4 interim `FINAL CERTIFICATION BLOCKED` label and R3 local blocker summary without changing accepted R1 staging or granting deployment authority. Five local migrations are pending against the owner-supplied 200-version staging baseline; their exact names and SHA-256 checksums are in the DR-D report. The R1 frontend is incompatible with the R4 database state. Any later separately authorized promotion must use the established isolation/recovery procedure and migration-first sequence; frontend rollback is not database rollback. Never rewrite historical financial rows.
