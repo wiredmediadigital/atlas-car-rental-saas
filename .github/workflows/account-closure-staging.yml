@@ -1,0 +1,117 @@
+# The STAGING account-closure runner. It exists so staging can be driven for
+# acceptance testing WITHOUT touching the production scheduler above it.
+#
+# WHY A SECOND FILE AND NOT AN INPUT ON THE FIRST. account-closure.yml is the
+# only scheduler Pevvy has, it runs nightly against production, and it reads
+# exactly one secret name and one variable name. Teaching it a second
+# environment would mean either reusing those names -- so configuring staging
+# silently repoints or breaks the production purge -- or adding a branch to the
+# one job whose failure means real customer data is retained past the date the
+# privacy policy promised to delete it. Neither is worth it. This file shares
+# nothing with it: different workflow, different concurrency group, different
+# secret name, different variable name.
+#
+#   secret   STAGING_ACCOUNT_CLOSURE_RUNNER_SECRET   the value set in staging Supabase
+#   variable STAGING_SUPABASE_FUNCTIONS_URL          https://<staging-ref>.supabase.co/functions/v1
+#
+# Setting either of those CANNOT affect production, because production reads
+# ACCOUNT_CLOSURE_RUNNER_SECRET and SUPABASE_FUNCTIONS_URL and neither name
+# appears in this file.
+#
+# NO SCHEDULE, DELIBERATELY. Destructive scheduled staging processing is not
+# authorized. This runs only when a person dispatches it, and the purge -- the
+# step that actually deletes -- is off unless that person asks for it by name.
+name: Account closure (staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      purge:
+        description: 'Also run the PURGE (deletes staging agencies past their grace period). Leave false to send notices only.'
+        type: boolean
+        default: false
+        required: false
+
+permissions: {}
+
+# Its own group. A staging run and the nightly production run never queue
+# behind one another, and neither can cancel the other.
+concurrency:
+  group: account-closure-staging
+  cancel-in-progress: false
+
+jobs:
+  drain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUNNER_SECRET: ${{ secrets.STAGING_ACCOUNT_CLOSURE_RUNNER_SECRET }}
+      FUNCTIONS_URL: ${{ vars.STAGING_SUPABASE_FUNCTIONS_URL }}
+      PRODUCTION_FUNCTIONS_URL: ${{ vars.SUPABASE_FUNCTIONS_URL }}
+    steps:
+      - name: Require configuration, and refuse to address production
+        id: config
+        run: |
+          if [ -z "$RUNNER_SECRET" ] || [ -z "$FUNCTIONS_URL" ]; then
+            echo "::error::STAGING_ACCOUNT_CLOSURE_RUNNER_SECRET or STAGING_SUPABASE_FUNCTIONS_URL is not set. Nothing was drained."
+            exit 1
+          fi
+
+          # THE GUARD THAT MAKES THIS FILE SAFE TO OWN. A mistyped or
+          # copy-pasted variable is the whole risk: this job holds a runner
+          # secret and calls a destructive endpoint, so if it were ever pointed
+          # at production it would purge real agencies on a tester's click.
+          # Two independent refusals, because one is a typo away from passing.
+          if [ -n "$PRODUCTION_FUNCTIONS_URL" ] && [ "$FUNCTIONS_URL" = "$PRODUCTION_FUNCTIONS_URL" ]; then
+            echo "::error::STAGING_SUPABASE_FUNCTIONS_URL is the same as the production SUPABASE_FUNCTIONS_URL. Refusing to run."
+            exit 1
+          fi
+          case "$FUNCTIONS_URL" in
+            *ysnumxtzcgzyabrghxwq*)
+              echo "::error::STAGING_SUPABASE_FUNCTIONS_URL names the production project. Refusing to run."
+              exit 1
+              ;;
+          esac
+
+      # Notices only, by default. These are emails, not deletions. The operator
+      # address is the same mailbox production uses, so the function marks every
+      # staging message TEST ONLY (CLOSURE_NOTICE_ENVIRONMENT) and strips the
+      # Stripe cancellation instruction -- see _shared/closure-notice.ts.
+      - name: Send owed closure notices
+        if: ${{ steps.config.outcome == 'success' }}
+        run: |
+          status=$(curl --silent --show-error --max-time 120 \
+            -o "$RUNNER_TEMP/notices.json" -w '%{http_code}' \
+            -X POST "$FUNCTIONS_URL/account-closure-notice" \
+            -H "Authorization: Bearer $RUNNER_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{}') || status=000
+          if [ "${status#2}" = "$status" ]; then
+            echo "::error::account-closure-notice answered HTTP $status"
+            cat "$RUNNER_TEMP/notices.json" || true
+            exit 1
+          fi
+          echo "account-closure-notice answered HTTP $status"
+
+      # DELETES DATA. Off unless the dispatcher ticked it. Unlike production,
+      # this does NOT run when the notice step failed: there is no retention
+      # promise riding a staging purge, so there is no reason to delete anyway.
+      - name: Purge agencies whose grace period has ended
+        if: ${{ steps.config.outcome == 'success' && inputs.purge }}
+        run: |
+          status=$(curl --silent --show-error --max-time 540 \
+            -o "$RUNNER_TEMP/purge.json" -w '%{http_code}' \
+            -X POST "$FUNCTIONS_URL/account-closure" \
+            -H "Authorization: Bearer $RUNNER_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{}') || status=000
+          if [ "${status#2}" = "$status" ]; then
+            echo "::error::account-closure answered HTTP $status"
+            cat "$RUNNER_TEMP/purge.json" || true
+            exit 1
+          fi
+          echo "account-closure answered HTTP $status"
+
+      - name: Say what was skipped
+        if: ${{ steps.config.outcome == 'success' && !inputs.purge }}
+        run: echo "Notices sent. The purge was NOT run (dispatch with purge=true to run it)."
