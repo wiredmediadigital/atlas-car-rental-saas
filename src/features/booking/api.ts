@@ -44,6 +44,19 @@ export interface PublicVehicle {
   includedDistance: number
   distanceUnit: string
   isAvailable: boolean
+  /**
+   * What the car is and what is fitted to it, from 20261227100000.
+   *
+   * `equipment` carries stored identifiers; the labels and glyphs come from
+   * `@/features/vehicles/equipment`, which drops anything this build has never
+   * heard of rather than printing `lane_keep_assist_v2` at a visitor. None of
+   * these is priced: equipment is part of the vehicle, and the extras an
+   * agency charges for are optional products that never reach this boundary.
+   */
+  bodyType: string | null
+  drivetrain: string | null
+  luggageCapacity: number | null
+  equipment: string[]
 }
 
 export interface PublicBookingPage {
@@ -107,7 +120,17 @@ function isVehicle(value: unknown): value is PublicVehicle {
     typeof vehicle.distanceUnit === 'string' &&
     typeof vehicle.quotedTotalMinor === 'number' &&
     Number.isFinite(vehicle.quotedTotalMinor) &&
-    typeof vehicle.isAvailable === 'boolean'
+    typeof vehicle.isAvailable === 'boolean' &&
+    nullableString(vehicle.bodyType) &&
+    nullableString(vehicle.drivetrain) &&
+    nullableNumber(vehicle.luggageCapacity) &&
+    /*
+     * Checked as strictly as the rest: a half-read vehicle is refused whole,
+     * and an equipment list that is not an array of strings is a payload this
+     * page cannot read rather than one it renders with holes in.
+     */
+    Array.isArray(vehicle.equipment) &&
+    vehicle.equipment.every(isString)
   )
 }
 

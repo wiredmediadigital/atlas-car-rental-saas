@@ -27,7 +27,10 @@ import { toFieldError } from '@/lib/supabase/errors'
 
 import type { RentalPricingModel } from '@/types/database'
 
+import { EQUIPMENT_GROUPS, normaliseEquipment } from '../equipment'
 import {
+  BODY_TYPE_OPTIONS,
+  DRIVETRAIN_OPTIONS,
   FUEL_TYPE_OPTIONS,
   TRANSMISSION_OPTIONS,
   buildVehicleSchema,
@@ -269,7 +272,22 @@ export function VehicleForm({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Category" error={fieldError('category')} hint="Economy, SUV, Van…">
+            {/*
+              THE HINT, NOT THE COLUMN. `category` is free text and stays free
+              text: it is the agency's own commercial class, it is what their
+              price list is organised by, and it is on the public booking page.
+              What changed is only what the hint SUGGESTS. It used to read
+              "Economy, SUV, Van…", which mixed a rental class with two body
+              shapes and is how one box came to mean two things -- an agency
+              typing "SUV" here had nowhere to say whether that SUV was the
+              four-wheel-drive one. Body type is a structured field now, two
+              boxes along, and the hint stops competing with it.
+            */}
+            <Field
+              label="Category"
+              error={fieldError('category')}
+              hint="Your own class: Economy, Compact, Premium…"
+            >
               <Input {...register('category')} />
             </Field>
 
@@ -299,6 +317,93 @@ export function VehicleForm({
             <Field label="Doors" error={fieldError('doors')}>
               <Input inputMode="numeric" numeric {...register('doors')} />
             </Field>
+
+            {/*
+              Body type, drivetrain and luggage: three structured facts the
+              product could not record before, every one of them optional. A
+              vehicle added years ago opens, edits and saves without any of
+              them, which is the whole reason none is required -- an agency is
+              not going to be stopped from fixing a plate until it has
+              classified four hundred cars.
+
+              "Not recorded" is a real option on both selects rather than a
+              placeholder: choosing it is how somebody takes a value back off a
+              vehicle they had classified wrongly.
+            */}
+            <Field label="Body type" error={fieldError('bodyType')}>
+              <Select
+                options={[{ value: '', label: 'Not recorded' }, ...BODY_TYPE_OPTIONS]}
+                {...register('bodyType', { setValueAs: (value: string) => value || null })}
+              />
+            </Field>
+
+            <Field label="Drivetrain" error={fieldError('drivetrain')}>
+              <Select
+                options={[{ value: '', label: 'Not recorded' }, ...DRIVETRAIN_OPTIONS]}
+                {...register('drivetrain', { setValueAs: (value: string) => value || null })}
+              />
+            </Field>
+
+            <Field
+              label="Luggage capacity"
+              error={fieldError('luggageCapacity')}
+              hint="Number of bags. 0 is a real answer."
+            >
+              <Input inputMode="numeric" numeric suffix="bags" {...register('luggageCapacity')} />
+            </Field>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Equipment & features"
+          description="What is fitted to this vehicle. Tick what it has; leave the rest."
+        />
+        <CardBody>
+          {/*
+            A COMPACT GRID OF CHECKBOXES, grouped the way somebody walking round
+            a car would look for things, and nothing more. There is no price
+            beside any of these and there never will be: equipment is bolted to
+            the vehicle, travels with it, and cannot be declined or returned.
+            The things that ARE charged for -- a satnav handed over at the
+            counter, a child seat -- are optional products, have their own
+            module and their own tax treatment, and are not configured here.
+
+            One fieldset per group with a real <legend>, so a screen reader
+            announces "Comfort and convenience, Heated seats, checkbox" rather
+            than seventeen unrelated checkboxes in a row. Each box is a plain
+            <input type="checkbox"> sharing one field name, which is how
+            react-hook-form collects a set of values rather than a boolean.
+          */}
+          <div className="space-y-5">
+            {EQUIPMENT_GROUPS.map((group) => (
+              <fieldset key={group.key} className="min-w-0">
+                <legend className="text-ink mb-2 text-[0.8125rem] font-medium">
+                  {group.title}
+                </legend>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.features.map((feature) => (
+                    <label
+                      key={feature.value}
+                      className="border-line-strong bg-surface hover:border-ink-subtle flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        value={feature.value}
+                        className="accent-brand-700 size-3.5 shrink-0"
+                        {...register('equipment')}
+                      />
+                      <feature.icon
+                        className="text-ink-subtle size-4 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 text-[0.8125rem] break-words">{feature.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
           </div>
         </CardBody>
       </Card>
@@ -535,6 +640,18 @@ export function vehicleToFormInput(vehicle: {
    * guard; see `supabase/tests/view-contract.test.ts` for the other half.
    */
   doors: number | null
+  /*
+   * Required for the same reason `doors` is, and it is not a style choice: an
+   * optional key here lets a row that does not carry the column compile, open
+   * the field blank, and save the blank over a real value on an edit about
+   * something else. 20261227100000 projects all four from
+   * `public.vehicle_fleet` in the same migration that creates them, and
+   * `supabase/tests/view-contract.test.ts` holds the other half of the guard.
+   */
+  body_type: VehicleFormInput['bodyType']
+  drivetrain: VehicleFormInput['drivetrain']
+  luggage_capacity: number | null
+  vehicle_equipment: readonly string[]
   odometer: number
   daily_rate_minor: number
   pricing_model?: RentalPricingModel | null
@@ -560,6 +677,21 @@ export function vehicleToFormInput(vehicle: {
     transmission: vehicle.transmission,
     seats: vehicle.seats === null ? '' : String(vehicle.seats),
     doors: vehicle.doors === null ? '' : String(vehicle.doors),
+    bodyType: vehicle.body_type,
+    drivetrain: vehicle.drivetrain,
+    /*
+     * `=== null` rather than a falsy test, deliberately. A recorded 0 -- a
+     * roadster that carries nothing -- is a fact somebody entered, and
+     * `vehicle.luggage_capacity ? ... : ''` would quietly turn it back into a
+     * blank meaning "nobody has said" on the next save.
+     */
+    luggageCapacity: vehicle.luggage_capacity === null ? '' : String(vehicle.luggage_capacity),
+    /*
+     * Values this build does not know are dropped rather than carried through
+     * invisibly: a checkbox group can only round-trip what it can render, so
+     * normalising here is the honest version of what the form would do anyway.
+     */
+    equipment: normaliseEquipment(vehicle.vehicle_equipment ?? []),
     odometer: String(vehicle.odometer),
     // Editing shows the amount the way it is stored, not a re-formatted string,
     // so saving without touching the field cannot round it.

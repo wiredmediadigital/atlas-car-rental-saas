@@ -325,6 +325,22 @@ function buildAdapter(
            * teaching the RPC about it.
            */
           doors: '',
+          /*
+           * Body type, drivetrain, luggage and equipment are blank for exactly
+           * the same reason as `doors`, one paragraph up: `vehicles_import_batch`
+           * does not name any of the four in its `jsonb_to_recordset` column
+           * list, so a value read out of a file would be reported as imported
+           * and silently dropped by the database. There are no import columns
+           * for them either, and there will not be until the RPC is taught the
+           * columns -- which is a migration and a separate decision.
+           *
+           * The keys are carried anyway because the schema is the form's and
+           * would reject every row for a missing field.
+           */
+          bodyType: null,
+          drivetrain: null,
+          luggageCapacity: '',
+          equipment: [],
           odometer: odometerCell === '' ? '0' : odometerCell,
           dailyRate: read('dailyRate') || '0',
           /*

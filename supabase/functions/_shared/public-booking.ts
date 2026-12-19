@@ -117,6 +117,16 @@ export interface VehicleRow {
   distance_rate_minor: number
   included_distance: number
   distance_unit: string
+  /*
+   * The four specifications added by 20261227100000. Facts about the car a
+   * renter is choosing between vehicles on -- never about the agency, the
+   * owner, what was paid for it or who has hired it. Nothing here is charged
+   * for: equipment is bolted to the vehicle and travels with it.
+   */
+  body_type: string | null
+  drivetrain: string | null
+  luggage_capacity: number | null
+  vehicle_equipment: string[] | null
 }
 
 export interface BookingDeps {
@@ -447,6 +457,20 @@ export interface PublicVehicle {
   distanceRateMinor: number
   includedDistance: number
   distanceUnit: string
+  /**
+   * What the car is and what is fitted to it.
+   *
+   * `equipment` carries the stored identifiers, not labels: the browser owns
+   * the wording and the glyphs (`src/features/vehicles/equipment.ts`), and an
+   * identifier it has never heard of is dropped from the page rather than
+   * printed raw. NONE OF THESE IS PRICED. Equipment travels with the vehicle;
+   * the chargeable extras an agency hires out are optional products and do not
+   * cross this boundary at all.
+   */
+  bodyType: string | null
+  drivetrain: string | null
+  luggageCapacity: number | null
+  equipment: string[]
 }
 
 /**
@@ -546,6 +570,16 @@ export async function serveBooking(
       distanceRateMinor: Number(vehicle.distance_rate_minor ?? 0),
       includedDistance: Number(vehicle.included_distance ?? 0),
       distanceUnit: vehicle.distance_unit ?? 'km',
+      bodyType: vehicle.body_type ?? null,
+      drivetrain: vehicle.drivetrain ?? null,
+      luggageCapacity: vehicle.luggage_capacity ?? null,
+      /*
+       * `?? []` rather than passing null through: the column is NOT NULL with
+       * a `'{}'` default, so null here only ever means a row shape older than
+       * the migration, and an empty list is what an unrecorded vehicle looks
+       * like on the page either way.
+       */
+      equipment: vehicle.vehicle_equipment ?? [],
     })),
   }
 

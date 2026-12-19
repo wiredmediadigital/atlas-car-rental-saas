@@ -312,6 +312,13 @@ describe('the fleet for a date range', () => {
      * cannot state the price — it would print "$0.00 per day" for a van hired
      * on a starting charge. They are rates the agency publishes, not facts
      * about the vehicle: no reading, no plate, no VIN.
+     *
+     * 20261227100000 added four more: body type, drivetrain, luggage capacity
+     * and the equipment fitted. Each one is a fact a renter is choosing
+     * BETWEEN CARS on, which is the same test `seats` and `doors` passed. None
+     * of them identifies the vehicle, says what the agency paid for it, or
+     * says anything about who has hired it — and none of them carries a price,
+     * because equipment is bolted to the car and is not an optional product.
      */
     await createVehicle(`NAR-${seq}`, { vin: 'VF1234567890', odometer: 91000 })
     const [row] = await fleet()
@@ -337,12 +344,16 @@ describe('the fleet for a date range', () => {
         'distance_rate_minor',
         'included_distance',
         'distance_unit',
+        'body_type',
+        'drivetrain',
+        'luggage_capacity',
+        'vehicle_equipment',
       ].sort(),
     )
   })
 
-  it('still publishes no odometer, plate or VIN after the pricing columns', async () => {
-    // The projection gained columns; it must not have gained facts.
+  it('still publishes no odometer, plate or VIN after the pricing and specification columns', async () => {
+    // The projection gained columns twice over; it must not have gained facts.
     await createVehicle(`PRV-${seq}`, { vin: 'VF9876543210', odometer: 123456 })
     const [row] = await fleet()
     const names = Object.keys(row!)

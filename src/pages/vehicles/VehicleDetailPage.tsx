@@ -45,6 +45,7 @@ import { VehicleIdentityCard } from '@/features/vehicles/components/VehicleIdent
 import { VehicleMaintenanceContext } from '@/features/vehicles/components/VehicleMaintenanceContext'
 import { VehiclePhotos } from '@/features/vehicles/components/VehiclePhotos'
 import { VehicleRentalActivity } from '@/features/vehicles/components/VehicleRentalActivity'
+import { VehicleEquipmentCard } from '@/features/vehicles/components/VehicleEquipmentCard'
 import { VehicleSpecifications } from '@/features/vehicles/components/VehicleSpecifications'
 import { VehicleSummaryMetrics } from '@/features/vehicles/components/VehicleSummaryMetrics'
 import {
@@ -340,6 +341,12 @@ export function VehicleDetailPage() {
               locale={organization.locale}
               timeZone={compliance.timeZone}
             />
+
+            {/* What is fitted to the car, directly under what the car is:
+                the same question asked twice, once about the chassis and once
+                about the dashboard. No seventh tab was added for it — a strip
+                of six already costs six arrow presses to walk. */}
+            <VehicleEquipmentCard equipment={vehicle.vehicle_equipment} />
 
             {/* Where it is now, if a tracker is fitted. Directly beneath the
                 recorded facts because the two odometers sit next to each other

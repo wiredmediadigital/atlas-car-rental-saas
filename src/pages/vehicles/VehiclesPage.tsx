@@ -16,6 +16,13 @@ import { fetchServicePlans } from '@/features/maintenance/api'
 import { exportVehicles, resolveExportServiceDates } from '@/features/vehicles/export'
 import { FleetSummary } from '@/features/vehicles/components/FleetSummary'
 import { FleetToolbar, type FleetFilters } from '@/features/vehicles/components/FleetToolbar'
+import { equipmentLabel, isVehicleEquipment } from '@/features/vehicles/equipment'
+import {
+  bodyTypeLabel,
+  drivetrainLabel,
+  isBodyType,
+  isDrivetrain,
+} from '@/features/vehicles/specifications'
 import { VehicleCardList } from '@/features/vehicles/components/VehicleCardList'
 import {
   VehicleLimitCounter,
@@ -69,6 +76,18 @@ export function VehiclesPage() {
     const sort = searchParams.get('sort') ?? 'newest'
     const compliance = searchParams.get('compliance') ?? 'any'
 
+    /*
+     * The specification filters come out of the URL the way everything else
+     * here does, and each one is VALIDATED on the way out rather than cast. A
+     * hand-edited `?body=spaceship` must leave the page filtering on nothing,
+     * not send a value the enum column will refuse and turn a bookmark into an
+     * error screen.
+     */
+    const body = searchParams.get('body')
+    const drive = searchParams.get('drive')
+    const seats = Number(searchParams.get('seats'))
+    const doors = Number(searchParams.get('doors'))
+
     return {
       search: searchParams.get('q') ?? '',
       sort: isVehicleSort(sort) ? sort : 'newest',
@@ -77,6 +96,11 @@ export function VehiclesPage() {
       compliance: ['any', 'expired', 'unrecorded'].includes(compliance)
         ? (compliance as ComplianceFilter)
         : 'any',
+      bodyType: isBodyType(body) ? body : null,
+      drivetrain: isDrivetrain(drive) ? drive : null,
+      minSeats: Number.isInteger(seats) && seats > 0 ? seats : null,
+      minDoors: Number.isInteger(doors) && doors > 0 ? doors : null,
+      equipment: searchParams.getAll('equip').filter(isVehicleEquipment),
       includeArchived: searchParams.get('archived') === '1',
     }
   }, [searchParams])
@@ -126,6 +150,26 @@ export function VehiclesPage() {
           if (patch.compliance === 'any') params.delete('compliance')
           else params.set('compliance', patch.compliance)
         }
+        if (patch.bodyType !== undefined) {
+          if (patch.bodyType === null) params.delete('body')
+          else params.set('body', patch.bodyType)
+        }
+        if (patch.drivetrain !== undefined) {
+          if (patch.drivetrain === null) params.delete('drive')
+          else params.set('drive', patch.drivetrain)
+        }
+        if (patch.minSeats !== undefined) {
+          if (patch.minSeats === null) params.delete('seats')
+          else params.set('seats', String(patch.minSeats))
+        }
+        if (patch.minDoors !== undefined) {
+          if (patch.minDoors === null) params.delete('doors')
+          else params.set('doors', String(patch.minDoors))
+        }
+        if (patch.equipment !== undefined) {
+          params.delete('equip')
+          for (const feature of patch.equipment) params.append('equip', feature)
+        }
         if (patch.includeArchived !== undefined) {
           if (patch.includeArchived) params.set('archived', '1')
           else params.delete('archived')
@@ -168,6 +212,11 @@ export function VehiclesPage() {
       makes: filters.makes,
       modelYear: filters.modelYear,
       compliance: filters.compliance,
+      bodyType: filters.bodyType,
+      drivetrain: filters.drivetrain,
+      minSeats: filters.minSeats,
+      minDoors: filters.minDoors,
+      equipment: filters.equipment,
       includeArchived: filters.includeArchived,
       sort: filters.sort,
     }),
@@ -183,6 +232,15 @@ export function VehiclesPage() {
     if (filters.makes.length > 0) parts.push(filters.makes.join(', '))
     if (filters.modelYear !== null) parts.push(String(filters.modelYear))
     if (filters.compliance !== 'any') parts.push(`compliance ${filters.compliance}`)
+    if (filters.bodyType !== null) parts.push(bodyTypeLabel(filters.bodyType) ?? filters.bodyType)
+    if (filters.drivetrain !== null) {
+      parts.push(drivetrainLabel(filters.drivetrain) ?? filters.drivetrain)
+    }
+    if (filters.minSeats !== null) parts.push(`${filters.minSeats}+ seats`)
+    if (filters.minDoors !== null) parts.push(`${filters.minDoors}+ doors`)
+    if (filters.equipment.length > 0) {
+      parts.push(filters.equipment.map((feature) => equipmentLabel(feature) ?? feature).join(' + '))
+    }
     parts.push(filters.includeArchived ? 'including archived' : 'excluding archived')
     return `Fleet ${parts.join(', ')}`
   }, [filters, statuses])
@@ -224,6 +282,16 @@ export function VehiclesPage() {
     (filters.makes.length > 0 ? 1 : 0) +
     (filters.modelYear !== null ? 1 : 0) +
     (filters.compliance !== 'any' ? 1 : 0) +
+    (filters.bodyType !== null ? 1 : 0) +
+    (filters.drivetrain !== null ? 1 : 0) +
+    (filters.minSeats !== null ? 1 : 0) +
+    (filters.minDoors !== null ? 1 : 0) +
+    /*
+     * Every ticked feature counts for one. Lumping them into a single "1" for
+     * "equipment" would show a badge reading 1 over a filter that is excluding
+     * most of the fleet on five separate grounds.
+     */
+    filters.equipment.length +
     (filters.includeArchived ? 1 : 0) +
     (statuses.length > 0 ? 1 : 0)
 

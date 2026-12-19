@@ -58,6 +58,47 @@ export const VEHICLE_OPERATIONAL_STATUSES: readonly VehicleOperationalStatus[] =
 export type FuelType =
   'petrol' | 'diesel' | 'hybrid' | 'plug_in_hybrid' | 'electric' | 'lpg' | 'cng' | 'other'
 export type TransmissionType = 'manual' | 'automatic'
+
+/**
+ * The structured body shape of a vehicle: `public.body_type`.
+ *
+ * NOT `vehicles.category`, which is free text an agency uses for its own
+ * commercial class ("Economy", "Premium") and which this never replaces,
+ * populates or is populated from. The two columns answer different questions
+ * and are kept apart on purpose.
+ */
+export type BodyType =
+  'hatchback' | 'saloon' | 'estate' | 'suv' | 'coupe' | 'convertible' | 'mpv' | 'van' | 'pickup'
+
+/** Which wheels are driven: `public.drivetrain`. */
+export type Drivetrain = 'fwd' | 'rwd' | 'awd' | '4wd'
+
+/**
+ * One feature fitted to a vehicle: `public.vehicle_equipment`.
+ *
+ * NOT A CHARGEABLE PRODUCT. Equipment is installed on the car and travels with
+ * it; the things an agency hires out separately -- a portable satnav, a child
+ * seat -- are optional products with prices and live in their own tables.
+ * Labels, grouping and glyphs are in `src/features/vehicles/equipment.ts`.
+ */
+export type VehicleEquipment =
+  | 'air_conditioning'
+  | 'climate_control'
+  | 'heated_seats'
+  | 'keyless_entry'
+  | 'push_button_start'
+  | 'sunroof'
+  | 'bluetooth'
+  | 'apple_carplay'
+  | 'android_auto'
+  | 'usb_charging'
+  | 'built_in_navigation'
+  | 'cruise_control'
+  | 'adaptive_cruise_control'
+  | 'reversing_camera'
+  | 'parking_sensors'
+  | 'blind_spot_monitoring'
+  | 'lane_departure_warning'
 export type CustomerType = 'individual' | 'company'
 export type IdentityDocumentType = 'national_id' | 'passport' | 'residence_permit' | 'other'
 
@@ -382,6 +423,16 @@ type VehicleRow = {
   seats: number | null
   doors: number | null
   category: string | null
+  body_type: BodyType | null
+  drivetrain: Drivetrain | null
+  /** A count of bags. Null is unrecorded; 0 is a vehicle with no boot. */
+  luggage_capacity: number | null
+  /**
+   * What is fitted to this vehicle. Never null -- the column is NOT NULL with
+   * a `'{}'` default -- so an empty array cannot be told apart from "nobody
+   * has recorded any", and no screen presents it as a confirmed absence.
+   */
+  vehicle_equipment: VehicleEquipment[]
   odometer: number
   odometer_updated_at: string | null
   daily_rate_minor: number
@@ -543,6 +594,16 @@ type VehicleFleetRow = {
    * a type and a view disagree without the compiler noticing.
    */
   doors: number | null
+  /**
+   * The four specifications added by 20261227100000, projected by the same
+   * migration that created them. Non-optional for the reason `doors` is: a
+   * key the type claims and the view does not return opens its form field
+   * blank and writes the blank back over a real value on the next save.
+   */
+  body_type: BodyType | null
+  drivetrain: Drivetrain | null
+  luggage_capacity: number | null
+  vehicle_equipment: VehicleEquipment[]
   odometer: number
   daily_rate_minor: number
   pricing_model: RentalPricingModel
@@ -4916,6 +4977,9 @@ export interface Database {
       vehicle_status: VehicleStatus
       fuel_type: FuelType
       transmission_type: TransmissionType
+      body_type: BodyType
+      drivetrain: Drivetrain
+      vehicle_equipment: VehicleEquipment
       customer_type: CustomerType
       identity_document_type: IdentityDocumentType
       customer_document_type: CustomerDocumentType

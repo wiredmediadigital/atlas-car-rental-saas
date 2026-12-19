@@ -9,9 +9,11 @@ import {
   type PublicVehicle,
 } from '@/features/booking/api'
 import { DateWindowPicker } from '@/features/booking/components/DateWindowPicker'
+import { FleetRefine } from '@/features/booking/components/FleetRefine'
 import { RequestForm } from '@/features/booking/components/RequestForm'
 import { VehicleCard } from '@/features/booking/components/VehicleCard'
 import type { BookingWindow } from '@/features/booking/dates'
+import { NO_REFINEMENT, isRefined, refineVehicles } from '@/features/booking/refine'
 
 /**
  * An agency's public booking page.
@@ -63,6 +65,16 @@ export function BookingPage() {
    * blank page to fix it.
    */
   const [windowProblem, setWindowProblem] = useState<string | null>(null)
+
+  /*
+   * How the visitor has narrowed the fleet, if at all. Deliberately NOT in the
+   * URL: the dates are, because a window is what a price is quoted for and is
+   * worth sending to somebody, and these are a glance at a list that is
+   * already on screen. It is also deliberately not reset when the window
+   * changes -- somebody who asked for an estate with a reversing camera and
+   * then moved their dates still wants an estate with a reversing camera.
+   */
+  const [refinement, setRefinement] = useState(NO_REFINEMENT)
 
   useEffect(() => {
     let current = true
@@ -152,6 +164,9 @@ export function BookingPage() {
   // What the server last answered for, which is what the prices on screen are
   // for — not whatever is half-typed into the inputs.
   const served: BookingWindow = { from: new Date(period.from), to: new Date(period.to) }
+  // What is actually on screen once the visitor has narrowed it, which is the
+  // whole published list until they do.
+  const shown = isRefined(refinement) ? refineVehicles(vehicles, refinement) : vehicles
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10">
@@ -218,17 +233,35 @@ export function BookingPage() {
               There are no cars on this page at the moment. Please check back, or call the agency.
             </p>
           ) : (
-            <div
-              className={`grid gap-5 sm:grid-cols-2 lg:grid-cols-3 ${isRefetching ? 'opacity-60' : ''}`}
-            >
-              {vehicles.map((vehicle) => (
-                <VehicleCard
-                  key={vehicle.id}
-                  vehicle={vehicle}
-                  onRequest={agency.acceptsRequests ? onRequest : undefined}
-                />
-              ))}
-            </div>
+            <>
+              <div className="mb-5">
+                <FleetRefine vehicles={vehicles} value={refinement} onChange={setRefinement} />
+              </div>
+
+              {shown.length === 0 ? (
+                /*
+                 * Refined down to nothing. The sentence says what to DO rather
+                 * than how many were hidden: a count of the cars that did not
+                 * match is a count of the fleet, which this page does not
+                 * publish for any reason, including a helpful one.
+                 */
+                <p className="text-ink-muted text-sm">
+                  No cars here match what you are after. Try asking for less, or call the agency.
+                </p>
+              ) : (
+                <div
+                  className={`grid gap-5 sm:grid-cols-2 lg:grid-cols-3 ${isRefetching ? 'opacity-60' : ''}`}
+                >
+                  {shown.map((vehicle) => (
+                    <VehicleCard
+                      key={vehicle.id}
+                      vehicle={vehicle}
+                      onRequest={agency.acceptsRequests ? onRequest : undefined}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </>
       )}

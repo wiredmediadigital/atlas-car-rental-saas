@@ -74,6 +74,16 @@ const FLEET_SPECIFICATION_COLUMNS = [
   'transmission',
   'seats',
   'doors',
+  /*
+   * The four from 20261227100000, added to this list in the same commit that
+   * added the form fields. The whole value of this file is that the list is
+   * written by hand rather than derived from the type that was wrong -- so a
+   * new specification column belongs here the moment the form can write it.
+   */
+  'body_type',
+  'drivetrain',
+  'luggage_capacity',
+  'vehicle_equipment',
   'odometer',
   'public_booking_enabled',
   'insurance_expires_on',

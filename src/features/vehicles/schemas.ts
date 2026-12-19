@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { isWithdrawnPricingModel, termsFromConfiguration } from '@/features/rentals/vehicle-pricing'
 import { isValidCurrencyCode, parseMoneyToMinor } from '@/lib/money/money'
 
+import { EQUIPMENT_VALUES, normaliseEquipment } from './equipment'
 import { isPlausibleVin, modelYearRange, normalisePlate, normaliseVin } from './normalise'
+import { BODY_TYPE_VALUES, DRIVETRAIN_VALUES } from './specifications'
 
 import type { RentalPricingModel } from '@/types/database'
 
@@ -49,15 +51,24 @@ const optionalDate = z
  * read -- on a field whose own message should have said so first. `/^\d+$/`
  * already refuses a sign, so nought is the only value this newly refuses,
  * which is the point: a vehicle with no seats, or no doors, is not a vehicle.
+ *
+ * THE FLOOR IS A PARAMETER because luggage capacity is the field where nought
+ * IS a vehicle. A roadster with no boot carries no bags, the column's check is
+ * `between 0 and 99`, and a helper that hard-coded 1 would have forced the one
+ * honest answer to be entered as a blank meaning "nobody has said". Seats and
+ * doors keep the floor of 1 they were given; nothing about them changes.
  */
-const optionalWholeNumber = (max: number, label: string) =>
+const optionalWholeNumber = (max: number, label: string, min = 1) =>
   z
     .string()
     .trim()
     .transform((value) => (value === '' ? null : value))
     .nullable()
     .refine((value) => value === null || /^\d+$/.test(value), `${label} must be a whole number.`)
-    .refine((value) => value === null || Number(value) >= 1, `${label} must be at least 1.`)
+    .refine(
+      (value) => value === null || Number(value) >= min,
+      min === 0 ? `${label} cannot be negative.` : `${label} must be at least ${min}.`,
+    )
     .refine((value) => value === null || Number(value) <= max, `${label} looks too large.`)
     .transform((value) => (value === null ? null : Number(value)))
 
@@ -89,6 +100,16 @@ export const TRANSMISSION_OPTIONS = [
   { value: 'manual', label: 'Manual' },
   { value: 'automatic', label: 'Automatic' },
 ] as const
+
+/*
+ * Body type, drivetrain and the equipment catalogue are declared in
+ * `./specifications` and `./equipment` -- one definition each, shared with the
+ * vehicle page, the fleet filter and the public booking card -- and re-exported
+ * here so a form keeps reading its options from one import, the way it already
+ * does for fuel and transmission.
+ */
+export { BODY_TYPE_OPTIONS, DRIVETRAIN_OPTIONS } from './specifications'
+export { EQUIPMENT_GROUPS } from './equipment'
 
 /**
  * Builds the schema for one agency.
@@ -217,6 +238,45 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
          * what was missing.
          */
         doors: optionalWholeNumber(9, 'Doors'),
+
+        /*
+         * THE THREE STRUCTURED SPECIFICATIONS, every one of them optional.
+         *
+         * An agency with four hundred vehicles already recorded is not going
+         * to be told it may not correct a typo in a plate until it has gone
+         * back and classified every body shape in the fleet. Null means
+         * unrecorded and stays unrecorded; nothing is defaulted, and nothing is
+         * inferred from the make, the model or the category.
+         *
+         * `bodyType` is NOT `category`. Category is free text above, is the
+         * agency's own commercial class, and keeps its column, its length
+         * limit and its place on the public page exactly as they were.
+         */
+        bodyType: z.enum(BODY_TYPE_VALUES).nullable().default(null),
+        drivetrain: z.enum(DRIVETRAIN_VALUES).nullable().default(null),
+        /*
+         * A count of bags, floored at 0 rather than 1: the column's check is
+         * `between 0 and 99`, and a two-seater that carries nothing is a real
+         * answer somebody should be able to record rather than having to leave
+         * blank and mean "I did not look".
+         */
+        luggageCapacity: optionalWholeNumber(99, 'Luggage capacity', 0),
+
+        /*
+         * WHAT IS FITTED TO THE CAR. Never a price, never a charge, never a
+         * line on an invoice: equipment travels with the vehicle because it
+         * cannot be separated from it. The chargeable things an agency hands
+         * over -- a satnav, a child seat -- are optional products and are not
+         * configured here.
+         *
+         * Defaulted to empty so a CSV import that carries no column for it
+         * still validates, and normalised on the way out so the stored order
+         * is the catalogue's rather than the order somebody ticked boxes in.
+         */
+        equipment: z
+          .array(z.enum(EQUIPMENT_VALUES))
+          .default([])
+          .transform((values) => normaliseEquipment(values)),
 
         odometer: z
           .string()
@@ -411,6 +471,10 @@ export function emptyVehicleForm(currency: string): VehicleFormInput {
     transmission: null,
     seats: '',
     doors: '',
+    bodyType: null,
+    drivetrain: null,
+    luggageCapacity: '',
+    equipment: [],
     odometer: '0',
     dailyRate: '',
     /*

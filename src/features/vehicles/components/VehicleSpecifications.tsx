@@ -16,6 +16,15 @@ import { formatDate } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import type { VehicleFleetEntry } from '@/types/database'
 
+import {
+  BODY_TYPE_ICON,
+  DRIVETRAIN_ICON,
+  LUGGAGE_ICON,
+  bodyTypeLabel,
+  drivetrainLabel,
+  luggageLabel,
+} from '../specifications'
+
 export interface VehicleSpecificationsProps {
   vehicle: VehicleFleetEntry
   distanceUnit: string
@@ -40,11 +49,20 @@ const NOT_RECORDED = 'Not recorded'
  *
  * Nothing here is derived from the make or the model. A specification that was
  * not recorded reads "Not recorded" — a plausible guess about a body style is
- * worse than an admission, because somebody will quote it to a customer.
+ * worse than an admission, because somebody will quote it to a customer. That
+ * applies to the three added by 20261227100000 exactly as it applies to the
+ * five that were already here: BODY TYPE IS NOT READ OFF THE CATEGORY, and a
+ * drivetrain is not read off the body type.
+ *
+ * BODY TYPE AND CATEGORY ARE BOTH SHOWN, because they are different facts. The
+ * category is whatever the agency calls this class on its own price list;
+ * the body type is what the car is. A fleet where both read "SUV" is an agency
+ * that chose to say the same thing twice, not a duplicate this card should be
+ * collapsing on their behalf.
  *
  * Colour and model year are in the identity header above and are not repeated
- * here; equipment, body type, drivetrain and luggage capacity are not recorded
- * anywhere and are not invented.
+ * here. Equipment is a section of its own, in `VehicleEquipmentCard`, because
+ * seventeen possible chips do not belong in a grid sized for one-word facts.
  */
 export function VehicleSpecifications({
   vehicle,
@@ -82,6 +100,29 @@ export function VehicleSpecifications({
       icon: DoorOpen,
       label: 'Doors',
       value: vehicle.doors === null ? NOT_RECORDED : String(vehicle.doors),
+    },
+    {
+      key: 'body-type',
+      icon: BODY_TYPE_ICON,
+      label: 'Body type',
+      value: bodyTypeLabel(vehicle.body_type) ?? NOT_RECORDED,
+    },
+    {
+      key: 'drivetrain',
+      icon: DRIVETRAIN_ICON,
+      label: 'Drivetrain',
+      value: drivetrainLabel(vehicle.drivetrain) ?? NOT_RECORDED,
+    },
+    {
+      /*
+       * `luggageLabel` returns "0 bags" for a recorded nought rather than
+       * folding it into NOT_RECORDED. A vehicle with no boot is a fact worth
+       * printing, and it is the more useful of the two statements.
+       */
+      key: 'luggage',
+      icon: LUGGAGE_ICON,
+      label: 'Luggage',
+      value: luggageLabel(vehicle.luggage_capacity) ?? NOT_RECORDED,
     },
     { key: 'colour', icon: Palette, label: 'Colour', value: vehicle.color ?? NOT_RECORDED },
   ]

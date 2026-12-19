@@ -2,6 +2,8 @@ import { getSupabaseClient } from '@/lib/supabase/client'
 import { AppError, toAppError } from '@/lib/supabase/errors'
 import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import type {
+  BodyType,
+  Drivetrain,
   FleetStatusCountsRow,
   FuelType,
   RentalPricingModel,
@@ -12,6 +14,7 @@ import type {
   VehicleFleetEntry,
   VehicleImage,
   VehicleStatus,
+  VehicleEquipment,
   VehicleUsageRow,
   TransmissionType,
 } from '@/types/database'
@@ -44,6 +47,28 @@ export interface VehicleQuery {
   readonly makes?: readonly string[]
   readonly modelYear?: number | null
   readonly compliance?: ComplianceFilter
+  /** An exact body shape, or absent for any. */
+  readonly bodyType?: BodyType | null
+  readonly drivetrain?: Drivetrain | null
+  /**
+   * A FLOOR, not an exact count, for seats and for doors.
+   *
+   * Somebody at a counter is being asked for a car that six people fit in, not
+   * for a car with exactly six seats: an exact filter would hide the
+   * seven-seater sitting on the forecourt. A vehicle whose count is unrecorded
+   * is excluded while a floor is set, because including it would be a claim
+   * nobody made.
+   */
+  readonly minSeats?: number | null
+  readonly minDoors?: number | null
+  /**
+   * Equipment the vehicle must have ALL of.
+   *
+   * `contains`, not `overlaps`: a request for "air conditioning and an
+   * automatic reversing camera" means both, and a filter that answered with
+   * cars having either would be worse than no filter at all.
+   */
+  readonly equipment?: readonly VehicleEquipment[]
   readonly includeArchived?: boolean
   readonly sort?: VehicleSort
   readonly page?: number
@@ -115,6 +140,35 @@ export async function fetchVehicles(query: VehicleQuery): Promise<VehiclePage> {
 
   if (query.modelYear != null) {
     request = request.eq('model_year', query.modelYear)
+  }
+
+  /*
+   * THE SPECIFICATION FILTERS, every one of them in the database.
+   *
+   * They read off `vehicle_fleet`, which 20261227100000 taught to project the
+   * four new columns. Filtering in the browser instead would work for twenty
+   * vehicles, quietly stop agreeing with the pagination above it, and make the
+   * CSV export disagree with the list it was started from.
+   */
+  if (query.bodyType != null) {
+    request = request.eq('body_type', query.bodyType)
+  }
+
+  if (query.drivetrain != null) {
+    request = request.eq('drivetrain', query.drivetrain)
+  }
+
+  if (query.minSeats != null) {
+    request = request.gte('seats', query.minSeats)
+  }
+
+  if (query.minDoors != null) {
+    request = request.gte('doors', query.minDoors)
+  }
+
+  if (query.equipment && query.equipment.length > 0) {
+    // `cs` -- array contains. Every feature asked for, not any of them.
+    request = request.contains('vehicle_equipment', [...query.equipment])
   }
 
   // Compliance filters are date comparisons the database can do; only the
@@ -254,6 +308,10 @@ interface VehicleWritePayload {
   transmission: TransmissionType | null
   seats: number | null
   doors: number | null
+  body_type: BodyType | null
+  drivetrain: Drivetrain | null
+  luggage_capacity: number | null
+  vehicle_equipment: VehicleEquipment[]
   odometer: number
   daily_rate_minor: number
   pricing_model: RentalPricingModel
@@ -300,6 +358,18 @@ function toRow(values: VehicleFormValues): VehicleWritePayload {
      * fixed here, because teaching the RPC a new column is its own migration.
      */
     doors: values.doors,
+    body_type: values.bodyType,
+    drivetrain: values.drivetrain,
+    luggage_capacity: values.luggageCapacity,
+    /*
+     * Already normalised by the schema: known values only, catalogue order, no
+     * duplicates. Sent on every write, including an import -- the batch RPC's
+     * `jsonb_to_recordset` column list does not name it, so an import still
+     * cannot set equipment and the extra key is ignored rather than refused,
+     * exactly as `doors` is. Teaching that RPC the new columns is its own
+     * migration and its own decision.
+     */
+    vehicle_equipment: values.equipment,
     odometer: values.odometer,
     daily_rate_minor: values.dailyRate,
     pricing_model: values.pricingModel,
