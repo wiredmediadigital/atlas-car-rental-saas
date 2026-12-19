@@ -185,7 +185,21 @@ export const IMPORT_FIELDS = [
     key: 'inspectionExpiresOn',
     label: 'Inspection expiry',
     required: false,
-    aliases: ['inspection expiry', 'inspection', 'technical inspection', 'mot', 'roadworthiness'],
+    /*
+     * 'inspection expires' is the EXPORT's header, and its absence here was a
+     * silent data loss: insurance and registration both carry their exported
+     * spelling, this one did not, so re-importing a fleet export dropped every
+     * inspection date without a word. Aliases are matched exactly, and the one
+     * the product itself writes has to be among them.
+     */
+    aliases: [
+      'inspection expiry',
+      'inspection expires',
+      'inspection',
+      'technical inspection',
+      'mot',
+      'roadworthiness',
+    ],
   },
   {
     key: 'registrationExpiresOn',

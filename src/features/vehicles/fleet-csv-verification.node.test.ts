@@ -564,24 +564,26 @@ describe('the headers an export publishes are headers the importer knows', () =>
     expect(row.values!.registrationExpiresOn).toBe('2028-05-20')
   })
 
-  it('does NOT round-trip the inspection renewal date — an open defect, recorded here', () => {
+  it('round-trips the inspection renewal date, which it used not to', () => {
     /*
-     * OPEN DEFECT, not a decision. The export publishes the column as
-     * `Inspection expires`; the importer's alias list for `inspectionExpiresOn`
-     * holds `inspection expiry`, `inspection`, `technical inspection`, `mot`
-     * and `roadworthiness`, and `guessColumnMapping` matches an alias exactly.
-     * So the column goes unmatched and an exported inspection date is dropped
-     * in silence on the way back in — the one renewal date of the three that
-     * does not survive a round trip.
+     * THE DEFECT THIS CASE WAS WRITTEN FOR, now fixed.
      *
-     * It is recorded rather than fixed because the CSV scope of this
-     * workstream is verification and coverage. This case states the behaviour
-     * as it is today; whoever adds the alias will see it fail and should
-     * replace it with the positive assertion above.
+     * The export publishes the column as `Inspection expires`. The importer's
+     * alias list held `inspection expiry`, `inspection`, `technical
+     * inspection`, `mot` and `roadworthiness` — and `guessColumnMapping`
+     * matches an alias EXACTLY, so the exported spelling matched nothing. The
+     * column went unmapped and an exported inspection date was dropped in
+     * silence: the one renewal date of the three that did not survive a round
+     * trip, while insurance and registration both did.
+     *
+     * `'inspection expires'` is now in that list. The assertion is kept
+     * pointed at the exported header specifically, because the failure was
+     * never about the date parsing — it was about the product not recognising
+     * a header the product itself writes.
      */
     const headers = exportedHeaders()
     expect(headers).toContain('Inspection expires')
-    expect(guessColumnMapping(headers).inspectionExpiresOn).toBeNull()
+    expect(guessColumnMapping(headers).inspectionExpiresOn).not.toBeNull()
 
     const resolved = resolveExportServiceDates([entry()], [], OPTIONS)
     const csv = exportVehicles(CONTEXT, resolved).contents
@@ -589,7 +591,7 @@ describe('the headers an export publishes are headers the importer knows', () =>
     const head = lines.findIndex((line) => line.startsWith('Plate,'))
     const row = importOne(`${lines[head]}\n${lines[head + 1]}\n`)
 
-    expect(row.values!.inspectionExpiresOn).toBeNull()
+    expect(row.values!.inspectionExpiresOn).toBe('2027-01-15')
   })
 
   it('needs its provenance banner removed before the file parses as a table', () => {

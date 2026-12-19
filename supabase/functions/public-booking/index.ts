@@ -105,7 +105,25 @@ function addressOf(request: Request): string {
 }
 
 function depsFor(service: SupabaseClient, request: Request): BookingDeps {
-  const app = () => service.schema('app')
+  /*
+   * THE PUBLIC SCHEMA, not `app`.
+   *
+   * This used to be `service.schema('app')`, and it answered HTTP 503 to every
+   * request on staging -- including a slug that does not exist, which should
+   * have been a 404, because it failed on the first call before any slug was
+   * resolved. PostgREST's reason:
+   *
+   *     PGRST106  Invalid schema: app
+   *     hint:     Only the following schemas are exposed: public
+   *
+   * `app` is private and stays private: 68 of its functions are granted to
+   * `authenticated`, and exposing the schema would make every one of them a
+   * directly callable endpoint. 20261229100000 adds five thin wrappers in
+   * `public` instead -- service_role only, invoker rights, delegating to the
+   * same `app` functions with the same boundary. Nothing here gained any
+   * privilege; it simply calls through a door PostgREST can see.
+   */
+  const app = () => service
 
   const must = <T>(result: { data: T; error: { message: string } | null }): T => {
     if (result.error !== null) throw new Error(result.error.message)

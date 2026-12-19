@@ -573,15 +573,26 @@ describe('the current-or-next contract tile', () => {
   })
 
   it('leaves the count of everything that references the vehicle where it belongs', async () => {
-    // On Rentals, which reads it from the usage query. The tile has no access
-    // to that number and must not imply one.
+    /*
+     * On Rentals, which reads it from the usage query. The tile has no access
+     * to that number and must not imply one.
+     *
+     * This case originally asserted the footer sentence "N contracts reference
+     * this vehicle. The full list is in Contracts…". That sentence is gone,
+     * and rightly so: it sent the reader to another screen for a list that now
+     * sits on this one. What still has to be true is the part that was never
+     * about the wording -- the tile makes no claim about the whole record, and
+     * nothing points elsewhere for the contracts.
+     */
     const user = userEvent.setup()
     renderPage()
 
+    expect(screen.getByText(/No active or upcoming contracts\./)).toBeInTheDocument()
+    expect(screen.queryByText(/contracts reference/)).not.toBeInTheDocument()
+
     await user.click(within(tabStrip()).getByRole('tab', { name: /Rentals/ }))
 
-    expect(screen.getByText(/contracts reference/)).toBeInTheDocument()
-    expect(screen.getByText(/full list is in Contracts/)).toBeInTheDocument()
+    expect(screen.queryByText(/full list is in Contracts/)).not.toBeInTheDocument()
   })
 })
 
