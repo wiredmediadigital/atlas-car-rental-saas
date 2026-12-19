@@ -1,5 +1,161 @@
 # Master roadmap
 
+## 2026-12-19 (later) — Fleet candidate FROZEN; account closure environment isolation certified; TEAM_APP_URL resolved
+
+**The Fleet candidate is frozen at `0361ab2` and nothing from this wave entered it.** Its SHA was
+re-checked after every commit below. Tree `2e42ed966e30ecfa1383d3b9abec816f29f26abe`, 211
+migrations, CI `50457023971`. The migration hash and both DR-D R4.3 blob hashes were re-verified
+against the candidate today rather than carried forward from the previous entry.
+
+### Promotion applies exactly one migration — read, not inferred
+
+`npx supabase migration list --linked` returns all 210 recorded migrations matching local to
+remote, applied tip `20261225100000`. The candidate carries 211. The delta is
+`20261226100000_fleet_vehicle_doors_read_model.sql` and nothing else: a single
+`create or replace view public.vehicle_fleet`, a `comment on view`, and the existing
+`revoke`/`grant` pair. **No table DDL, no data migration, no index build, no backfill.**
+
+The view gains one column at the end, so it is additive for every existing reader: the bundle
+currently served on staging keeps working against the new view, and the new bundle needs it.
+**Migration first, deployment second** — the reverse order gives a window where every fleet list
+request fails. `create or replace view` is not self-reversing, so `pg_get_viewdef` must be
+captured before anything is applied; a rollback is a new, later-dated migration, never an edit.
+
+Noted for whoever promotes: the local `staging` branch is **205 commits behind** `origin/staging`.
+Promote against `origin/staging`.
+
+### Account closure can no longer confuse staging with production
+
+`integration/master-roadmap` is now `08d0adf`, certified by run **`50508775380`**; the isolated
+branch was certified first by **`50508278979`** at `e5b3035`, eleven gates green, **277 files and
+5687 tests** reconciled. The guarded staging build came back **216 files, SHA-256
+`7fc5283b0a4c01ff897baffd4b8f2817033e0be64a93347c21dff4660f0e3bb6`** — byte for byte the bundle
+this lineage already built, which is the expected result and the evidence that none of this work
+enters the frontend.
+
+The environment comes from `CLOSURE_NOTICE_ENVIRONMENT`, a function secret, resolved once in the
+shim and passed down as config. **Never from the request body**: a caller who could name its own
+environment could ask production to send a notice marked TEST ONLY so a real closure is ignored.
+Unset, blank and `production` in any casing all resolve to null, which is the message production
+has always sent; the two accepted closure test files were pinned to `environment: null` so they
+keep asserting production's wording. Anything else is non-production, so **a typo marks a
+deployment as a test environment rather than promoting it to production**.
+
+Off production the subject carries `[<ENV> - TEST ONLY]`, every message leads with a banner
+forbidding customer and subscription operations, and the operator message **replaces** the Stripe
+instruction rather than prefixing it — an operator who skims to the instruction never reads a
+banner.
+
+**Run `50507629301` failed first, and correctly**: the inventory reconciliation refused 277 files
+against 276 recorded, because a test file had been added without accounting for it in
+`scripts/test-baseline.json`. The baseline was updated with the reason and the run repeated. A
+gate that catches the integration controller is a gate that works.
+
+### Scheduler isolation — verified against the actual configuration
+
+`SUPABASE_FUNCTIONS_URL` is **production** (`ysnumxtzcgzyabrghxwq`), `ACCOUNT_CLOSURE_RUNNER_SECRET`
+is production's and runs nightly, and **zero GitHub environments exist**. One name for each, so
+driving staging would have meant reusing them. Safe isolation was possible and is built:
+`.github/workflows/account-closure-staging.yml`, its own concurrency group,
+`STAGING_ACCOUNT_CLOSURE_RUNNER_SECRET` and `STAGING_SUPABASE_FUNCTIONS_URL`. **No schedule**, and
+the purge step is off unless a dispatcher ticks it. It refuses twice before the first call if the
+staging URL equals the production variable or names the production ref. `account-closure.yml` is
+unchanged, byte for byte.
+
+Staging cannot reach production structurally: there is **no hardcoded Supabase URL anywhere in
+`supabase/functions/`**, so every client is built from the platform-injected URL of the project the
+function is deployed in.
+
+### TEAM_APP_URL — RESOLVED, by digest, without reading a secret
+
+Supabase's secret listing returns a SHA-256 of each value. The algorithm was validated by hashing
+`SUPABASE_URL`, whose value was independently known, and matching the digest exactly. Then:
+
+| Secret | Established value | Verdict |
+|---|---|---|
+| `TEAM_APP_URL` | `https://quantum-lavenderblush-buffalo-97.hostingersite.com` | staging, exact |
+| `BILLING_APP_URL` | identical digest, so the same staging origin | staging |
+| `CLOSURE_OPERATOR_EMAIL` | `hello@pevvy.io` | as approved |
+
+No variant of `pevvy.io` matches. **A staging invitation, members email or leads link cannot
+direct anyone into production.** P8 is closed.
+
+`TEAM_APP_URL` has three consumers, not one. `account-closure-notice` and `team-invitations` both
+go through `resolveAppOrigin`; **`public-booking` does not** — it concatenates the raw variable,
+skipping the https-only, no-credentials and no-query checks. Not exploitable today because the
+value is correct; recorded as **P18**, a missing guard rather than a live defect.
+
+Staging's Auth Site URL and redirect allow-list are dashboard settings with no read-only CLI
+command, so they remain an owner dashboard read. `supabase/config.toml` carries
+`site_url = "http://localhost:5173"`, which is the local value and what `config push` would write.
+Nobody should run that against staging.
+
+### Document integrity — the signature model is the larger finding
+
+Inspecting the signature model directly turned up something not in the brief: **the signature never
+reaches the document.** The rendered PDF prints `renter.display_name` from the snapshot into a blank
+ruled box; it does not print `renter_signature_name` and embeds no image. A contract re-rendered
+after signing is indistinguishable from the same contract re-rendered before signing.
+
+Signing is a staff-operated counter form: a typed name, an optional drawn PNG, an optional
+countersigner name, and **a timestamp from the browser clock**. No signer user id, no email, no IP,
+no user agent, no audit row. The UI already says it is not a qualified electronic signature.
+
+`app.guard_contract_immutability()` **silently restores** ten columns rather than raising, and its
+only hard refusal is `signed -> issued`. Every signature column and every `pdf_*` column is freely
+rewritable by any staff member through PostgREST. `agency_signature_path` is **dead** — never
+written, because there is no agency signature pad. `pdf_sha256` is written and never compared.
+Thirteen modules sit on the render path and nothing records which renderer version produced a
+document.
+
+Proposal: **R1** retrieve the original and verify it against the recorded hash, showing a mismatch
+as a mismatch and never silently serving a re-render as the original — **no migration**. **R2**
+make the signature and `pdf_*` columns append-once, after R1, one new migration. No versioning
+subsystem, no fabricated evidence, no change to the historical Fuel label. Invoices and credit
+notes do not share the weakness: recommended ruling **no change, by design**. The null-`pdf_path`
+cohort is still unmeasured and that measurement should precede authorization.
+
+### Two scoping corrections that matter for scheduling
+
+**`HandoverDialog.tsx` is 1,139 lines only on the Fleet lineage.** On `origin/staging` and
+`integration/master-roadmap` it is 790 and already under the ceiling. The decomposition item belongs
+to `integration/fleet-candidate`. Proposed split reaches ~630 lines; `submit` stays whole as a named
+exception; the governing risk is that `acceptedQuoteToken` is withdrawn from **eight** write sites
+and dropping one silently breaks the R4.3 fingerprint guarantee. No test asserts that typing into
+the reading boxes withdraws an accepted quote — only the copy path — so those two tests come first.
+
+**Tab accessibility is worse than previously recorded.** `role="tabpanel"` appears **zero times** in
+the mainline: not one of the five tablists has a panel at all, so `aria-controls` and
+`aria-labelledby` cannot exist either. All five are hand-rolled; there is no tabs primitive and no
+Radix tabs dependency. `VehicleTabs` exists only on the Fleet candidate. Recommended fix is a
+**behaviour-only** shared component, because the five are two visual families, done on the Fleet
+lineage after the merge by promoting `VehicleTabs`.
+
+### Housekeeping
+
+44 screenshots, 6 harness generators and **29 generated scene files** preserved at
+`E:\pevvy-evidence`; the scene files and Vite screenshot config had not been preserved before.
+`E:\pevvy-shots`, `E:\pevvy-shots-before`, `E:\e\pevvy-fleet-details`, `E:\e\pevvy-fleet-readings`
+and `E:\e` removed after confirming by `git merge-base --is-ancestor` that all four commits are
+already in `0361ab2`. Both agent branches kept; only the checkouts are gone.
+
+**A near miss worth recording:** both shots worktrees had `node_modules` as a **directory junction
+pointing at the main checkout's real `node_modules`**. A recursive delete would have followed the
+junction and destroyed the main dependency tree; `git worktree remove` refusing them is what saved
+it. Each junction was deleted as a link, the target confirmed intact, and only then the directories
+removed. Two stale Vite servers from the screenshot harness were stopped by PID after confirming
+each command line named `pevvy-shots`; eight unrelated node processes were identified and left
+running.
+
+### Still gated
+
+Fleet promotion is **NOT AUTHORIZED** and was not performed. Closure function deployment to staging
+is **NOT AUTHORIZED** — the hard blocker on the closure acceptance run. DR-A (eight decisions) and
+WP8 (four) remain gated. `gps-provider` remains undeployed. **No production access occurred.**
+`origin/staging` remains at `2bf0ff7`.
+
+---
+
 ## 2026-12-19 — Consolidated Fleet UI and vehicle lifecycle package CERTIFIED; CI architecture integrated; two new security blockers
 
 **`integration/fleet-candidate` at `0361ab2` is fully certified, locally and remotely.** Remote
