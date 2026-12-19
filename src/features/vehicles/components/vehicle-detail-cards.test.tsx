@@ -336,20 +336,38 @@ describe('the operational summary metrics', () => {
 })
 
 describe('rental activity', () => {
-  it('does not invent a rental history it has no source for', () => {
+  it('says the vehicle is free and points at the history, not at Contracts', () => {
+    render(
+      <MemoryRouter>
+        <VehicleRentalActivity vehicle={NO_RENTAL} locale="en" timeZone="Europe/Paris" />
+      </MemoryRouter>,
+    )
+
+    // The old copy read "No contracts booked" above a sentence saying that N
+    // contracts referenced the vehicle and the list lived elsewhere. Both
+    // halves were true; together they said the record did not exist here.
+    expect(screen.getByText('Not out and nothing reserved')).toBeInTheDocument()
+    expect(screen.queryByText(/full list is in Contracts/)).not.toBeInTheDocument()
+    expect(screen.getByText(/history below/)).toBeInTheDocument()
+  })
+
+  it('opens the contract it is out on from its own number', () => {
     render(
       <MemoryRouter>
         <VehicleRentalActivity
-          vehicle={NO_RENTAL}
-          contractCount={7}
+          vehicle={{
+            ...NO_RENTAL,
+            current_rental_id: 'rental-9',
+            current_rental_reference: 'R-0009',
+            current_rental_ends_at: '2026-07-01T09:00:00Z',
+          }}
           locale="en"
           timeZone="Europe/Paris"
         />
       </MemoryRouter>,
     )
 
-    expect(screen.getByText('No contracts booked')).toBeInTheDocument()
-    expect(screen.getByText(/7/)).toBeInTheDocument()
-    expect(screen.getByText(/full list is in Contracts/)).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Open contract R-0009' })
+    expect(link).toHaveAttribute('href', '/rentals/rental-9')
   })
 })

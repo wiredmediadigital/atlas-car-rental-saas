@@ -38,6 +38,7 @@ import { VehicleCostPanel } from '@/features/expenses/components/VehicleCostPane
 import { VehicleFinancingPanel } from '@/features/financing/components/VehicleFinancingPanel'
 import { VehicleGpsPanel } from '@/features/gps/components/VehicleGpsPanel'
 import { VehicleServicePanel } from '@/features/maintenance/components/VehicleServicePanel'
+import { VehicleRentalHistoryPanel } from '@/features/rentals/components/VehicleRentalHistoryPanel'
 import { VehicleCompliancePanel } from '@/features/vehicles/components/VehicleCompliancePanel'
 import { VehicleDocuments } from '@/features/vehicles/components/VehicleDocuments'
 import { VehicleForm, vehicleToFormInput } from '@/features/vehicles/components/VehicleForm'
@@ -99,6 +100,12 @@ export function VehicleDetailPage() {
   const canEdit = usePermission('vehicles.update')
   const canDelete = usePermission('vehicles.delete')
   const canViewExpenses = usePermission('expenses.view')
+  /*
+   * Reading contracts is its own permission, even though it is `staff` like
+   * `vehicles.view`. The panel reads the rental board; asking the question the
+   * database asks keeps the two in step if either ever moves.
+   */
+  const canViewRentals = usePermission('rentals.view')
   const canViewMaintenance = usePermission('maintenance.view')
   const canCreateMaintenance = usePermission('maintenance.create')
   const canRecordExpense = usePermission('expenses.create')
@@ -384,12 +391,38 @@ export function VehicleDetailPage() {
       </VehicleTabPanel>
 
       <VehicleTabPanel tab="rentals" current={tab}>
-        <VehicleRentalActivity
-          vehicle={vehicle}
-          contractCount={usage?.rentals_count ?? null}
-          locale={organization.locale}
-          timeZone={compliance.timeZone}
-        />
+        {/* Two sections, in the order a desk asks about them: what the car is
+            committed to, then everything it has ever been on. The second used
+            to be a sentence saying how many contracts existed and where to go
+            and look for them. */}
+        <div className="space-y-5">
+          <VehicleRentalActivity
+            vehicle={vehicle}
+            locale={organization.locale}
+            timeZone={compliance.timeZone}
+          />
+
+          {canViewRentals ? (
+            <VehicleRentalHistoryPanel
+              vehicleId={vehicle.vehicle_id}
+              locale={organization.locale}
+              timeZone={compliance.timeZone}
+              /* The tab's own count, so the two cannot disagree. Both are
+                 `rentals.vehicle_id` under the same policies. */
+              totalAccessible={usage?.rentals_count ?? null}
+              currentRentalId={vehicle.current_rental_id}
+              nextRentalId={vehicle.next_rental_id}
+            />
+          ) : (
+            <Card>
+              <CardBody>
+                <p className="text-ink-muted text-[0.8125rem]">
+                  You do not have permission to see this vehicle&rsquo;s contracts.
+                </p>
+              </CardBody>
+            </Card>
+          )}
+        </div>
       </VehicleTabPanel>
 
       <VehicleTabPanel tab="maintenance" current={tab}>
