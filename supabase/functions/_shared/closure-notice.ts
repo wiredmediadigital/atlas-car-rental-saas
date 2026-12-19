@@ -59,6 +59,67 @@ export function resolveNoticeCaller(authorization: string | null, secret: string
   return isAuthorizedRunner(authorization, secret) ? 'runner' : 'user'
 }
 
+/**
+ * The deployment's own name, from deployment configuration.
+ *
+ * PRODUCTION IS THE DEFAULT AND IS UNCHANGED. Unset, blank, or `production` in
+ * any casing all return null, which every message builder below reads as "send
+ * exactly what production has always sent". Production carries no such variable
+ * today, so deploying this changes nothing there.
+ *
+ * ANYTHING ELSE IS NOT PRODUCTION. A typo therefore marks a deployment as a test
+ * environment rather than silently promoting it to production, which is the way
+ * round that fails safe: a production notice wrongly marked TEST ONLY is a
+ * confused operator, a test notice wrongly unmarked is a cancelled subscription
+ * belonging to a real customer.
+ *
+ * The label is squeezed onto one line, folded to upper case and cut short,
+ * because it is pasted into a subject: a newline in a subject is header
+ * injection, and the value is configuration, not a constant.
+ */
+export function resolveEnvironmentLabel(raw: string | undefined): string | null {
+  const cleaned = (raw ?? '')
+    .replace(/[^A-Za-z0-9 _-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24)
+  if (cleaned === '') return null
+  if (cleaned.toLowerCase() === 'production') return null
+  return cleaned.toUpperCase()
+}
+
+/** The subject marker. Production (null) adds nothing at all. */
+function markSubject(subject: string, environment: string | null): string {
+  return environment === null ? subject : `[${environment} — TEST ONLY] ${subject}`
+}
+
+/**
+ * The paragraph that leads every non-production message. It says where the
+ * message came from and forbids the production operations the production
+ * message asks for, because the two messages are otherwise indistinguishable
+ * and the production one is an instruction to cancel a subscription.
+ */
+function environmentBanner(environment: string): EmailDocument['paragraphs'][number] {
+  return [
+    { strong: `${environment} — TEST ONLY.` },
+    ' This message was sent by the ',
+    { strong: environment },
+    ` deployment of ${PRODUCT_NAME}, not by the live service. It concerns test data only.`,
+    ' Do not cancel, refund or alter any customer subscription, and do not delete, restore or',
+    ' contact any real customer account on account of it.',
+  ]
+}
+
+/** The non-production message is the production one behind its banner. */
+function withEnvironment(document: EmailDocument, environment: string | null): EmailDocument {
+  if (environment === null) return document
+  return {
+    ...document,
+    preheader: `${environment} — TEST ONLY. ${document.preheader ?? ''}`.trim(),
+    paragraphs: [environmentBanner(environment), ...document.paragraphs],
+  }
+}
+
 export interface PendingNotice {
   readonly organizationId: string
   readonly organizationName: string
@@ -133,6 +194,17 @@ export interface NoticeConfig {
   readonly operatorAddress: string | undefined
   /** The application's own origin, for the restore link. Null omits the link. */
   readonly appOrigin: URL | null
+  /**
+   * WHICH DEPLOYMENT SENT THIS. Null is production and is the only value that
+   * produces the message exactly as production has always sent it. Any other
+   * value is a non-production deployment and marks every message it sends.
+   *
+   * It comes from `resolveEnvironmentLabel` over a deployment secret, never from
+   * a request: a caller that could name its own environment could ask a staging
+   * deployment to send an unmarked production-looking notice, or, worse, ask
+   * production to send one marked TEST ONLY so a real closure is ignored.
+   */
+  readonly environment: string | null
 }
 
 export interface NoticeReport {
@@ -174,13 +246,17 @@ function oneLine(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
 
-function membersDocument(notice: PendingNotice, origin: URL | null): EmailDocument {
+function membersDocument(
+  notice: PendingNotice,
+  origin: URL | null,
+  environment: string | null,
+): EmailDocument {
   const day = purgeDay(notice.purgeAfter)
   const requester = notice.requestedByName
     ? `${notice.requestedByName} has asked`
     : 'An owner has asked'
 
-  return {
+  const document: EmailDocument = {
     preheader: `${notice.organizationName} will be closed and its data deleted on ${day}.`,
     paragraphs: [
       [`${requester} to close `, { strong: notice.organizationName }, ` on ${PRODUCT_NAME}.`],
@@ -204,27 +280,55 @@ function membersDocument(notice: PendingNotice, origin: URL | null): EmailDocume
       : {}),
     footnotes: [['You are receiving this because you own or administer this agency.']],
   }
+
+  return withEnvironment(document, environment)
 }
 
-function operatorDocument(notice: PendingNotice): EmailDocument {
+function operatorDocument(notice: PendingNotice, environment: string | null): EmailDocument {
   const day = purgeDay(notice.purgeAfter)
-  return {
-    preheader: `${notice.organizationName} has asked to close; purge on ${day}.`,
-    paragraphs: [
-      [{ strong: notice.organizationName }, ' has asked to close its account.'],
-      [
-        'Its data is due to be purged on ',
-        { strong: day },
-        '. The agency has been asked to cancel its own subscription from Manage billing.',
+
+  /*
+   * THE ONLY ACTIONABLE SENTENCE IN THE PRODUCT'S EMAIL, and the reason this
+   * function takes an environment at all. On production it is the backstop that
+   * gets a real subscription cancelled. Off production the same sentence names a
+   * real Stripe dashboard that the test agency does not live in, so following it
+   * cancels some real customer's subscription. The banner alone is not enough:
+   * an operator who skims to the instruction never reads the banner. So the
+   * instruction is REPLACED, not merely prefixed.
+   */
+  const billing: EmailDocument['paragraphs'][number] =
+    environment === null
+      ? [
+          { strong: 'No action is needed now.' },
+          ' If its subscription is still live after that date, cancel it in Stripe so the ',
+          'deletion can proceed: the purge refuses to run while a subscription is live.',
+        ]
+      : [
+          { strong: 'Do not touch Stripe for this.' },
+          ` This agency exists only in ${environment}. There is no customer subscription to `,
+          'cancel, and cancelling anything that looks like a match in the live Stripe ',
+          'dashboard would end a real paying customer’s subscription. No billing action ',
+          'belongs to this message.',
+        ]
+
+  return withEnvironment(
+    {
+      preheader: `${notice.organizationName} has asked to close; purge on ${day}.`,
+      paragraphs: [
+        [{ strong: notice.organizationName }, ' has asked to close its account.'],
+        [
+          'Its data is due to be purged on ',
+          { strong: day },
+          environment === null
+            ? '. The agency has been asked to cancel its own subscription from Manage billing.'
+            : '.',
+        ],
+        billing,
+        [`Agency id: ${notice.organizationId}`],
       ],
-      [
-        { strong: 'No action is needed now.' },
-        ' If its subscription is still live after that date, cancel it in Stripe so the ',
-        'deletion can proceed: the purge refuses to run while a subscription is live.',
-      ],
-      [`Agency id: ${notice.organizationId}`],
-    ],
-  }
+    },
+    environment,
+  )
 }
 
 /**
@@ -235,23 +339,29 @@ function operatorDocument(notice: PendingNotice): EmailDocument {
  * while the agency is open, so the sender re-reads the agency immediately before
  * delivering and sends nothing if it is no longer open (see sendRestoreNotice).
  */
-function restoreOperatorDocument(notice: PendingRestoreNotice): EmailDocument {
-  return {
-    preheader: `${notice.organizationName} has withdrawn its closure request.`,
-    paragraphs: [
-      [{ strong: notice.organizationName }, ' has restored its account.'],
-      [
-        'The closure has been withdrawn and the agency is working again; its data is no ',
-        'longer scheduled for deletion. Disregard any earlier closure notice for this agency.',
+function restoreOperatorDocument(
+  notice: PendingRestoreNotice,
+  environment: string | null,
+): EmailDocument {
+  return withEnvironment(
+    {
+      preheader: `${notice.organizationName} has withdrawn its closure request.`,
+      paragraphs: [
+        [{ strong: notice.organizationName }, ' has restored its account.'],
+        [
+          'The closure has been withdrawn and the agency is working again; its data is no ',
+          'longer scheduled for deletion. Disregard any earlier closure notice for this agency.',
+        ],
+        [
+          { strong: 'If its subscription was already cancelled, it has to be restarted.' },
+          ' Restoring does not bring billing back by itself, and the product never restarts a ',
+          'subscription on its own: this needs a person.',
+        ],
+        [`Agency id: ${notice.organizationId}`],
       ],
-      [
-        { strong: 'If its subscription was already cancelled, it has to be restarted.' },
-        ' Restoring does not bring billing back by itself, and the product never restarts a ',
-        'subscription on its own: this needs a person.',
-      ],
-      [`Agency id: ${notice.organizationId}`],
-    ],
-  }
+    },
+    environment,
+  )
 }
 
 /**
@@ -316,8 +426,11 @@ async function sendMembersNotice(
   config: NoticeConfig,
   send: typeof fetch,
 ): Promise<void> {
-  const document = membersDocument(notice, config.appOrigin)
-  const subject = `${oneLine(notice.organizationName)} has been set to close on ${PRODUCT_NAME}`
+  const document = membersDocument(notice, config.appOrigin, config.environment)
+  const subject = markSubject(
+    `${oneLine(notice.organizationName)} has been set to close on ${PRODUCT_NAME}`,
+    config.environment,
+  )
 
   const outcomes: DeliveryOutcome[] = []
   for (const to of notice.recipients) {
@@ -347,8 +460,17 @@ async function sendOperatorNotice(
     return false
   }
 
-  const subject = `Account closure: ${oneLine(notice.organizationName)} is closing`
-  const outcome = await sendOne(to, subject, operatorDocument(notice), config, send)
+  const subject = markSubject(
+    `Account closure: ${oneLine(notice.organizationName)} is closing`,
+    config.environment,
+  )
+  const outcome = await sendOne(
+    to,
+    subject,
+    operatorDocument(notice, config.environment),
+    config,
+    send,
+  )
   const state = aggregate([outcome])
   if (state === 'failed') {
     // One fixed line per attempt, with no address, agency or provider detail. The
@@ -417,8 +539,17 @@ async function sendRestoreNotice(
     return 'undelivered'
   }
 
-  const subject = `Account closure withdrawn: ${oneLine(notice.organizationName)}`
-  const outcome = await sendOne(to, subject, restoreOperatorDocument(notice), config, send)
+  const subject = markSubject(
+    `Account closure withdrawn: ${oneLine(notice.organizationName)}`,
+    config.environment,
+  )
+  const outcome = await sendOne(
+    to,
+    subject,
+    restoreOperatorDocument(notice, config.environment),
+    config,
+    send,
+  )
   const state = aggregate([outcome])
   if (state === 'failed') {
     console.error('account-closure-notice: restore email to the operator was not accepted')

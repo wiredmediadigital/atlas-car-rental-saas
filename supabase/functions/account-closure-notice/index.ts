@@ -40,6 +40,7 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import {
   sendClosureNotices,
   type NoticeDeps,
+  resolveEnvironmentLabel,
   resolveNoticeCaller,
   type PendingNotice,
   type PendingRestoreNotice,
@@ -165,6 +166,14 @@ Deno.serve(async (request) => {
     },
     operatorAddress: Deno.env.get('CLOSURE_OPERATOR_EMAIL'),
     appOrigin: resolveAppOrigin(Deno.env.get('TEAM_APP_URL')),
+    /*
+     * WHICH DEPLOYMENT THIS IS. A function secret on the project, so it is
+     * whatever was deployed here and cannot be chosen by a caller: the request
+     * body is read further down and is never consulted for this. Absent on
+     * production, where the resolver returns null and every message is byte for
+     * byte the one production has always sent.
+     */
+    environment: resolveEnvironmentLabel(Deno.env.get('CLOSURE_NOTICE_ENVIRONMENT')),
   }
 
   if (caller === 'runner') {

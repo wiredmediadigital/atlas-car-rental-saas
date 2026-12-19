@@ -95,6 +95,10 @@ const config = {
   transport,
   operatorAddress: OPERATOR,
   appOrigin: new URL('https://app.example.test'),
+  // Null is production. These accepted tests therefore keep asserting the
+  // production wording, unchanged, which is the point of the environment work:
+  // production must not move. The staging shape is asserted separately.
+  environment: null,
 }
 
 describe('the restore email to the operator', () => {
