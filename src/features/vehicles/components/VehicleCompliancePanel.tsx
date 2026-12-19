@@ -70,7 +70,7 @@ export function VehicleCompliancePanel({
     <>
       <CardHeader
         title="Compliance"
-        description={`Warnings begin ${compliance.leadDays} days before a renewal date.`}
+        description={`Warnings ${compliance.leadDays} days before renewal.`}
       />
       <CardBody className="p-0">
         <ul className="divide-line divide-y">
@@ -83,7 +83,7 @@ export function VehicleCompliancePanel({
               <li
                 key={row.key}
                 className={cn(
-                  'flex flex-wrap items-center gap-3 border-s-2 px-5 py-3.5',
+                  'flex flex-wrap items-center gap-2.5 border-s-2 px-4 py-2.5',
                   ROW_ACCENT[complianceTone(row.status.state)],
                 )}
               >

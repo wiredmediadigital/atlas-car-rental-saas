@@ -1,0 +1,489 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ToastProvider } from '@/components/ui/toast/ToastProvider'
+import type {
+  VehicleDocument,
+  VehicleFleetEntry,
+  VehicleOperatingSummaryRow,
+} from '@/types/database'
+
+import { VehicleDetailPage } from './VehicleDetailPage'
+
+/*
+ * The page itself is the unit under test; everything it reads is a fixture.
+ * The vehicles-owned cards (identity, metrics, specifications, compliance,
+ * documents, photos, history) render for real, because the questions this file
+ * answers are about what a person sees. The panels belonging to other features
+ * read their own mocked queries, so their calculations run against fixed rows
+ * and a changed figure here would be a changed calculation there.
+ */
+
+interface TestState {
+  vehicle: VehicleFleetEntry
+  documents: VehicleDocument[]
+  operating: VehicleOperatingSummaryRow[]
+  permissions: Set<string> | null
+}
+
+function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEntry {
+  return {
+    vehicle_id: 'vehicle-1',
+    organization_id: 'org-1',
+    make: 'Renault',
+    model: 'Clio',
+    model_year: 2023,
+    registration_plate: '12-A-34567',
+    vin: 'VF1RFA00123456789',
+    color: 'White',
+    category: 'Economy',
+    pricing_model: 'daily',
+    base_charge_minor: 0,
+    distance_rate_minor: 0,
+    included_distance: 0,
+    fuel_type: 'diesel',
+    transmission: 'manual',
+    seats: 5,
+    doors: 5,
+    odometer: 42150,
+    daily_rate_minor: 35_000,
+    currency: 'EUR',
+    insurance_expires_on: '2027-04-30',
+    inspection_expires_on: '2027-01-15',
+    registration_expires_on: '2027-06-30',
+    next_service_on: null,
+    notes: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-02-01T00:00:00Z',
+    archived_at: null,
+    operational_status: 'available',
+    public_booking_enabled: false,
+    current_rental_id: null,
+    current_rental_reference: null,
+    current_customer_id: null,
+    current_rental_ends_at: null,
+    next_rental_id: null,
+    next_rental_reference: null,
+    next_customer_id: null,
+    next_rental_starts_at: null,
+    effective_status: 'available',
+    is_available_now: true,
+    acquisition_method: null,
+    acquired_on: null,
+    acquisition_price_minor: null,
+    acquisition_currency: null,
+    acquisition_supplier: null,
+    acquisition_notes: null,
+    ...overrides,
+  }
+}
+
+const OPERATING: VehicleOperatingSummaryRow = {
+  currency: 'EUR',
+  rental_revenue_minor: 1_234_567,
+  direct_expense_minor: 234_567,
+  vehicle_expense_minor: 200_000,
+  rental_expense_minor: 34_567,
+  operating_contribution_minor: 1_000_000,
+  rental_count: 12,
+  expense_count: 4,
+}
+
+const state = vi.hoisted(
+  () =>
+    ({
+      vehicle: null,
+      documents: [],
+      operating: [],
+      permissions: null,
+    }) as unknown as TestState,
+)
+
+const noMutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })
+
+vi.mock('@/features/vehicles/queries', () => ({
+  vehicleKeys: {
+    documents: (organizationId: string, vehicleId: string) => [
+      'organization',
+      organizationId,
+      'vehicles',
+      'documents',
+      vehicleId,
+    ],
+  },
+  useVehicle: () => ({ data: state.vehicle, isPending: false, isError: false, error: null }),
+  useVehicleUsage: () => ({
+    data: {
+      rentals_count: 12,
+      expenses_count: 4,
+      financing_count: 1,
+      documents_count: state.documents.length,
+      images_count: 0,
+      can_delete: false,
+    },
+  }),
+  useVehicleImages: () => ({ data: [], isPending: false }),
+  useVehiclePhotoUrls: () => new Map<string, string>(),
+  useVehicleDocuments: () => ({ data: state.documents, isPending: false }),
+  useUpdateVehicle: noMutation,
+  useUpdateOdometer: noMutation,
+  useArchiveVehicle: noMutation,
+  useRestoreVehicle: noMutation,
+  useDeleteVehicle: noMutation,
+  useUploadVehiclePhoto: noMutation,
+  useDeleteVehiclePhoto: noMutation,
+  useSetPrimaryPhoto: noMutation,
+  useTakeVehicleOffRoad: noMutation,
+  useReturnVehicleToService: noMutation,
+  useResolveLegacyMaintenance: noMutation,
+}))
+
+vi.mock('@/features/workspace/workspace-context', () => ({
+  useOrganization: () => ({
+    id: 'org-1',
+    name: 'Agency',
+    locale: 'en',
+    time_zone: 'Europe/Paris',
+  }),
+  usePermission: (permission: string) =>
+    state.permissions === null ? true : state.permissions.has(permission),
+}))
+
+vi.mock('@/features/workspace/useOrganizationSettings', () => ({
+  useComplianceOptions: () => ({ timeZone: 'Europe/Paris', leadDays: 30 }),
+  useDistanceUnit: () => 'km',
+}))
+
+// `maintenance/api` builds its Supabase client at module scope, so importing it
+// at all needs a configured environment. Nothing in this file calls it.
+vi.mock('@/features/maintenance/api', () => ({
+  fetchServicePlans: () => Promise.resolve([]),
+  fetchMaintenanceForVehicle: () => Promise.resolve([]),
+}))
+
+vi.mock('@/features/maintenance/queries', () => ({
+  useMaintenanceForVehicle: () => ({ data: [], isPending: false, isError: false }),
+}))
+
+vi.mock('@/features/gps/queries', () => ({
+  useVehicleGps: () => ({ data: null, isPending: false }),
+}))
+
+vi.mock('@/features/expenses/queries', () => ({
+  useVehicleOperatingSummary: () => ({ data: state.operating, isPending: false }),
+  useExpenseList: () => ({ data: { rows: [], total: 0 }, isPending: false }),
+}))
+
+vi.mock('@/features/financing/queries', () => ({
+  useVehicleAgreements: () => ({ data: [], isPending: false }),
+  useVehicleFinancingSummary: () => ({ data: [], isPending: false }),
+}))
+
+function renderPage() {
+  // VehicleDocuments reaches for the real query client to invalidate its own
+  // list after a write. Nothing here writes; it simply needs one to exist.
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+
+  return render(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/vehicles/vehicle-1']}>
+          <VehicleDetailPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+}
+
+function tabStrip() {
+  return screen.getByRole('tablist', { name: 'Vehicle sections' })
+}
+
+beforeEach(() => {
+  state.vehicle = makeVehicle()
+  state.documents = []
+  state.operating = []
+  state.permissions = null
+})
+
+/** §21.24 */
+describe('tab navigation', () => {
+  it('offers the six sections and opens on Overview', () => {
+    renderPage()
+
+    const tabs = within(tabStrip()).getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'Overview',
+      'Rentals12',
+      'Maintenance',
+      'Financials',
+      'Documents & photos',
+      'History',
+    ])
+
+    expect(within(tabStrip()).getByRole('tab', { name: /Overview/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'vehicle-tab-overview')
+  })
+
+  it('names the panel each tab controls, so a screen reader can follow', () => {
+    renderPage()
+
+    const overview = within(tabStrip()).getByRole('tab', { name: /Overview/ })
+    expect(overview).toHaveAttribute('aria-controls', 'vehicle-panel-overview')
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'vehicle-panel-overview')
+  })
+
+  it('switches sections on click, showing one panel at a time', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(screen.getByText('Specifications')).toBeInTheDocument()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(screen.queryByText('Specifications')).toBeNull()
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'vehicle-panel-documents')
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+  })
+
+  it('keeps one stop in the tab order and moves between tabs with the arrow keys', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    const tabs = within(tabStrip()).getAllByRole('tab')
+    expect(tabs[0]).toHaveAttribute('tabindex', '0')
+    expect(tabs[1]).toHaveAttribute('tabindex', '-1')
+
+    tabs[0]!.focus()
+    await user.keyboard('{ArrowRight}')
+
+    expect(within(tabStrip()).getByRole('tab', { name: /Rentals/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'vehicle-panel-rentals')
+
+    await user.keyboard('{End}')
+    expect(within(tabStrip()).getByRole('tab', { name: 'History' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('does not promise a section it cannot fill: History says there is no audit trail', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: 'History' }))
+
+    expect(screen.getByText(/no change-by-change audit trail/)).toBeInTheDocument()
+    expect(screen.getByText('Contracts')).toBeInTheDocument()
+    expect(screen.getByText('Financing plans')).toBeInTheDocument()
+  })
+})
+
+describe('the operational header', () => {
+  it('keeps every contextual action it had', () => {
+    renderPage()
+
+    expect(screen.getByRole('button', { name: 'Maintenance' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take off the road' })).toBeInTheDocument()
+  })
+
+  it('offers Return to service instead once the vehicle is off the road', () => {
+    state.vehicle = makeVehicle({
+      operational_status: 'unavailable',
+      effective_status: 'unavailable',
+      is_available_now: false,
+      off_road_reason: 'Cracked windscreen',
+    })
+    renderPage()
+
+    expect(screen.getByRole('button', { name: 'Return to service' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take off the road' })).toBeNull()
+  })
+
+  it('states availability in words as well as in a badge', () => {
+    renderPage()
+
+    // Colour and a dot are not enough on their own.
+    expect(screen.getByText('Available')).toBeInTheDocument()
+    expect(screen.getByText('Bookable now')).toBeInTheDocument()
+    expect(screen.getByText('12-A-34567')).toBeInTheDocument()
+  })
+})
+
+/** §21.21 */
+describe('compliance and maintenance', () => {
+  it('keeps the three renewal rows and their states on Overview', () => {
+    renderPage()
+
+    expect(screen.getByText('Compliance')).toBeInTheDocument()
+    expect(screen.getByText('Insurance')).toBeInTheDocument()
+    expect(screen.getByText('Technical inspection')).toBeInTheDocument()
+    expect(screen.getByText('Registration and road tax')).toBeInTheDocument()
+    expect(screen.getByText(/Warnings 30 days before renewal/)).toBeInTheDocument()
+  })
+
+  it('keeps the service plan facts and the scheduling action', () => {
+    renderPage()
+
+    expect(screen.getByText('Service and maintenance')).toBeInTheDocument()
+    expect(screen.getByText('Current odometer')).toBeInTheDocument()
+    expect(screen.getByText('Service status')).toBeInTheDocument()
+    expect(screen.getByText('Next service date')).toBeInTheDocument()
+    expect(screen.getByText('Next service mileage')).toBeInTheDocument()
+    expect(screen.getByText('Repeats every (days)')).toBeInTheDocument()
+    expect(screen.getByText('Repeats every (km)')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Schedule maintenance/ })).toHaveAttribute(
+      'href',
+      '/maintenance/new?vehicle=vehicle-1',
+    )
+  })
+
+  it('reaches the maintenance history from the Maintenance section', async () => {
+    const user = userEvent.setup()
+    state.vehicle = makeVehicle({
+      maintenance_id: 'maintenance-7',
+      maintenance_reference: 'M-0007',
+      maintenance_title: 'Brake pads',
+      effective_status: 'maintenance',
+      is_available_now: false,
+    })
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: 'Maintenance' }))
+
+    expect(screen.getByRole('link', { name: /Open maintenance history/ })).toHaveAttribute(
+      'href',
+      '/maintenance?vehicle=vehicle-1',
+    )
+    expect(screen.getByText('In maintenance · M-0007')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View maintenance details' })).toHaveAttribute(
+      'href',
+      '/maintenance/maintenance-7',
+    )
+  })
+})
+
+/** §21.22 */
+describe('financials', () => {
+  it('reports the authoritative figures unchanged, and never calls the contribution a profit', async () => {
+    const user = userEvent.setup()
+    state.operating = [OPERATING]
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: 'Financials' }))
+
+    expect(screen.getByText('Running costs')).toBeInTheDocument()
+    expect(screen.getByText('€12,345.67')).toBeInTheDocument()
+    expect(screen.getByText('€2,345.67')).toBeInTheDocument()
+    expect(screen.getByText('€10,000.00')).toBeInTheDocument()
+
+    expect(screen.getByText('Operating contribution')).toBeInTheDocument()
+    expect(screen.getByText(/A contribution, not a profit/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Profit$/)).toBeNull()
+
+    expect(screen.getByText('12 contracts paid')).toBeInTheDocument()
+    expect(screen.getByText('4 costs recorded')).toBeInTheDocument()
+    expect(screen.getByLabelText('Period')).toBeInTheDocument()
+  })
+
+  it('offers the acquisition and financing functionality in the same section', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: 'Financials' }))
+
+    expect(screen.getByText('Financing')).toBeInTheDocument()
+  })
+})
+
+/** §21.23 */
+describe('documents and photos', () => {
+  it('keeps both sections, with one add action each and no duplicate in the empty state', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(screen.getByText('Documents')).toBeInTheDocument()
+    expect(screen.getByText('Photos')).toBeInTheDocument()
+
+    // The duplicate contextual action the owner flagged: the header button is
+    // the only way in, and the empty state points at it rather than repeating it.
+    expect(screen.getAllByRole('button', { name: 'Add document' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Add photos' })).toHaveLength(1)
+    expect(screen.getByText('No documents recorded')).toBeInTheDocument()
+    expect(screen.getByText('No photos yet')).toBeInTheDocument()
+  })
+
+  it('shows a recorded document with its renewal date and its attachment action', async () => {
+    const user = userEvent.setup()
+    state.documents = [
+      {
+        id: 'doc-1',
+        organization_id: 'org-1',
+        vehicle_id: 'vehicle-1',
+        document_type: 'insurance',
+        document_number: 'POL-99',
+        issuer: 'Allianz',
+        issued_on: '2026-01-01',
+        expires_on: '2027-04-30',
+        notes: null,
+        file_path: null,
+        created_by: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(screen.getByText('POL-99')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Attach/ })).toBeInTheDocument()
+    expect(screen.queryByText('No documents recorded')).toBeNull()
+  })
+
+  it('hides the add actions from a reader who cannot edit', async () => {
+    const user = userEvent.setup()
+    state.permissions = new Set(['maintenance.view', 'expenses.view', 'financing.view'])
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(screen.queryByRole('button', { name: 'Add document' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add photos' })).toBeNull()
+  })
+})
+
+describe('the recorded readings', () => {
+  it('shows the recorded odometer and does not invent a fuel level to fill the tile', () => {
+    renderPage()
+
+    // Scoped: the service card quotes the same reading, which is the point —
+    // one recorded number, shown wherever it is needed, never two.
+    expect(screen.getByText('Last recorded odometer').closest('div')).toHaveTextContent('42,150 km')
+    expect(screen.getByText('Last recorded fuel').closest('div')).toHaveTextContent('Not recorded')
+  })
+
+  it('does not infer a physical location from availability', () => {
+    // The vehicle is available and has no tracker. Tracking says the position
+    // is unknown and says out loud that this is not the same as being on the
+    // lot — the exact inference the owner asked never to be made.
+    renderPage()
+
+    expect(screen.getByText(/different from it being at the depot/)).toBeInTheDocument()
+  })
+})

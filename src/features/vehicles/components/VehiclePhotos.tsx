@@ -126,15 +126,8 @@ export function VehiclePhotos({ vehicleId, canEdit }: VehiclePhotosProps) {
             title="No photos yet"
             description={
               canEdit
-                ? 'Add photographs of this vehicle so staff can identify it at a glance.'
+                ? 'Use Add photos above, so staff can identify this vehicle at a glance.'
                 : 'No photographs have been added for this vehicle.'
-            }
-            action={
-              canEdit ? (
-                <Button size="sm" variant="secondary" onClick={() => inputRef.current?.click()}>
-                  Add photos
-                </Button>
-              ) : undefined
             }
           />
         ) : (
