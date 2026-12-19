@@ -1,4 +1,13 @@
-import { Armchair, CalendarDays, CarFront, Cog, DoorOpen, Fuel, IdCard, Palette } from 'lucide-react'
+import {
+  Armchair,
+  CalendarDays,
+  CarFront,
+  Cog,
+  DoorOpen,
+  Fuel,
+  IdCard,
+  Palette,
+} from 'lucide-react'
 import type { ComponentType } from 'react'
 
 import { Card, CardBody, CardHeader } from '@/components/ui'
@@ -43,35 +52,39 @@ export function VehicleSpecifications({
   locale,
   timeZone,
 }: VehicleSpecificationsProps) {
-  const specs: { key: string; icon: ComponentType<{ className?: string }>; label: string; value: string }[] =
-    [
-      { key: 'category', icon: CarFront, label: 'Category', value: vehicle.category ?? NOT_RECORDED },
-      {
-        key: 'fuel-type',
-        icon: Fuel,
-        label: 'Fuel type',
-        value: formatEnum(vehicle.fuel_type),
-      },
-      {
-        key: 'transmission',
-        icon: Cog,
-        label: 'Transmission',
-        value: formatEnum(vehicle.transmission),
-      },
-      {
-        key: 'seats',
-        icon: Armchair,
-        label: 'Seats',
-        value: vehicle.seats === null ? NOT_RECORDED : String(vehicle.seats),
-      },
-      {
-        key: 'doors',
-        icon: DoorOpen,
-        label: 'Doors',
-        value: vehicle.doors === null ? NOT_RECORDED : String(vehicle.doors),
-      },
-      { key: 'colour', icon: Palette, label: 'Colour', value: vehicle.color ?? NOT_RECORDED },
-    ]
+  const specs: {
+    key: string
+    icon: ComponentType<{ className?: string }>
+    label: string
+    value: string
+  }[] = [
+    { key: 'category', icon: CarFront, label: 'Category', value: vehicle.category ?? NOT_RECORDED },
+    {
+      key: 'fuel-type',
+      icon: Fuel,
+      label: 'Fuel type',
+      value: formatEnum(vehicle.fuel_type),
+    },
+    {
+      key: 'transmission',
+      icon: Cog,
+      label: 'Transmission',
+      value: formatEnum(vehicle.transmission),
+    },
+    {
+      key: 'seats',
+      icon: Armchair,
+      label: 'Seats',
+      value: vehicle.seats === null ? NOT_RECORDED : String(vehicle.seats),
+    },
+    {
+      key: 'doors',
+      icon: DoorOpen,
+      label: 'Doors',
+      value: vehicle.doors === null ? NOT_RECORDED : String(vehicle.doors),
+    },
+    { key: 'colour', icon: Palette, label: 'Colour', value: vehicle.color ?? NOT_RECORDED },
+  ]
 
   const pricingSentence = describePricing(
     {
@@ -114,11 +127,10 @@ export function VehicleSpecifications({
           ))}
         </dl>
 
-        <dl className="border-line grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-3">
-          <Identifier icon={IdCard} label="Registration">
-            <span className="identifier text-ink break-all">{vehicle.registration_plate}</span>
-          </Identifier>
-
+        {/* The registration is not repeated here. It is in the identity header,
+            which stays on screen across every section, so a second copy one
+            card down is exactly the accumulation this page is shedding. */}
+        <dl className="border-line grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-2">
           <Identifier icon={IdCard} label="VIN / chassis">
             {vehicle.vin ? (
               <span className="identifier text-ink break-all">{vehicle.vin}</span>
@@ -139,7 +151,10 @@ export function VehicleSpecifications({
           <p className="text-ink text-[0.8125rem] leading-5 font-medium">
             {PRICING_MODEL_LABELS[vehicle.pricing_model]}
           </p>
-          <p data-numeric="" className="text-ink-muted mt-0.5 text-[0.8125rem] leading-5 break-words">
+          <p
+            data-numeric=""
+            className="text-ink-muted mt-0.5 text-[0.8125rem] leading-5 break-words"
+          >
             {pricingSentence}
           </p>
         </div>

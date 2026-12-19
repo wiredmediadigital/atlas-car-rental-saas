@@ -60,7 +60,16 @@ function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEn
   }
 }
 
-const NO_RENTAL = {
+interface RentalContext {
+  current_rental_id: string | null
+  current_rental_reference: string | null
+  current_rental_ends_at: string | null
+  next_rental_id: string | null
+  next_rental_reference: string | null
+  next_rental_starts_at: string | null
+}
+
+const NO_RENTAL: RentalContext = {
   current_rental_id: null,
   current_rental_reference: null,
   current_rental_ends_at: null,
@@ -76,7 +85,7 @@ function renderMetrics({
 }: {
   readings: VehicleReadings | null
   fuelType?: FuelType | null
-  rental?: typeof NO_RENTAL
+  rental?: RentalContext
 }) {
   return render(
     <MemoryRouter>
@@ -148,9 +157,11 @@ describe('vehicle specifications', () => {
     renderSpecifications()
 
     expect(screen.getByText('VF1RFA00123456789')).toBeInTheDocument()
-    expect(screen.getByText('12-A-34567')).toBeInTheDocument()
-    expect(screen.getByText('Registration')).toBeInTheDocument()
+    expect(screen.getByText('VIN / chassis')).toBeInTheDocument()
     expect(screen.getByText('Added')).toBeInTheDocument()
+    // The registration lives in the identity header, which never leaves the
+    // screen, and is deliberately not repeated one card below it.
+    expect(screen.queryByText('12-A-34567')).toBeNull()
     expect(screen.getByText('Daily rate, unlimited distance')).toBeInTheDocument()
     expect(screen.getByText(/€350\.00\/day/)).toBeInTheDocument()
   })
@@ -261,7 +272,10 @@ describe('the operational summary metrics', () => {
     })
 
     expect(screen.getByText('Out on contract')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'R-0001' })).toHaveAttribute('href', '/rentals/rental-9')
+    expect(screen.getByRole('link', { name: 'R-0001' })).toHaveAttribute(
+      'href',
+      '/rentals/rental-9',
+    )
   })
 
   it('falls back to the next reservation, and says so plainly when there is none', () => {

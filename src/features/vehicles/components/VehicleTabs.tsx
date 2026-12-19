@@ -3,12 +3,7 @@ import { useRef } from 'react'
 import { cn } from '@/lib/utils/cn'
 
 export type VehicleTab =
-  | 'overview'
-  | 'rentals'
-  | 'maintenance'
-  | 'financials'
-  | 'documents'
-  | 'history'
+  'overview' | 'rentals' | 'maintenance' | 'financials' | 'documents' | 'history'
 
 export const VEHICLE_TABS: readonly (readonly [VehicleTab, string])[] = [
   ['overview', 'Overview'],

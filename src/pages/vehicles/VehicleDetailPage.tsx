@@ -485,7 +485,9 @@ export function VehicleDetailPage() {
                 <UsageRow label="Photos" value={usage.images_count} />
               </dl>
             ) : (
-              <p className="text-ink-subtle text-[0.8125rem]">Reference counts are still loading.</p>
+              <p className="text-ink-subtle text-[0.8125rem]">
+                Reference counts are still loading.
+              </p>
             )}
 
             <dl className="border-line grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-2">

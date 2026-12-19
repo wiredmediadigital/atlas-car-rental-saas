@@ -102,7 +102,16 @@ const state = vi.hoisted(
     }) as unknown as TestState,
 )
 
-const noMutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })
+/*
+ * Hoisted with the mock factories that use it: `vi.mock` is lifted above every
+ * ordinary top-level declaration, so a plain const here is still uninitialised
+ * when the factory runs.
+ */
+const noMutation = vi.hoisted(() => () => ({
+  mutate: () => {},
+  mutateAsync: () => Promise.resolve(),
+  isPending: false,
+}))
 
 vi.mock('@/features/vehicles/queries', () => ({
   vehicleKeys: {
@@ -180,6 +189,7 @@ vi.mock('@/features/expenses/queries', () => ({
 vi.mock('@/features/financing/queries', () => ({
   useVehicleAgreements: () => ({ data: [], isPending: false }),
   useVehicleFinancingSummary: () => ({ data: [], isPending: false }),
+  useUpdateAcquisition: noMutation,
 }))
 
 function renderPage() {

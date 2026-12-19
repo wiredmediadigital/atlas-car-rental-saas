@@ -45,12 +45,7 @@ export function VehicleIdentityCard({
     <Card>
       <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
         <div className="border-line bg-surface-inset aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-md border sm:w-36">
-          <VehicleThumbnail
-            url={imageUrl}
-            make={vehicle.make}
-            model={vehicle.model}
-            size="lg"
-          />
+          <VehicleThumbnail url={imageUrl} make={vehicle.make} model={vehicle.model} size="lg" />
         </div>
 
         <div className="min-w-0 flex-1 space-y-3">
@@ -70,7 +65,9 @@ export function VehicleIdentityCard({
             <VehicleStatusBadge status={vehicle.effective_status} />
             {/* Said either way round. A missing "Bookable now" is an absence,
                 and an absence is not something a person reads. */}
-            <Badge tone="neutral">{vehicle.is_available_now ? 'Bookable now' : 'Not bookable'}</Badge>
+            <Badge tone="neutral">
+              {vehicle.is_available_now ? 'Bookable now' : 'Not bookable'}
+            </Badge>
           </div>
 
           <p className="text-ink-muted text-[0.8125rem] leading-5">
