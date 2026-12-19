@@ -1,3 +1,154 @@
+## 2026-12-18 — Staging configured; two preconditions newly met, one new blocker found
+
+Staging Supabase `yeklucfthspvejlkffln` was confirmed the only linked project before every
+remote command, and every command was additionally pinned with an explicit
+`--project-ref yeklucfthspvejlkffln`. Production `ysnumxtzcgzyabrghxwq` was **not contacted**.
+No GitHub secret or variable was touched. No Edge Function was deployed, no migration applied,
+and no scheduled processing activated.
+
+### Configured on staging Supabase today
+
+Both secrets were **absent** before (16 secrets present); there are now 18.
+
+| Name | Verification |
+|---|---|
+| `ACCOUNT_CLOSURE_RUNNER_SECRET` | Generated `openssl rand -hex 32` — **64 characters, 256 bits**, double the enforced `MIN_RUNNER_SECRET_LENGTH = 32`. Applied via `secrets set --env-file` so the value never entered `argv`, never entered the repository and was never echoed. The scratch file was overwritten from `/dev/urandom` and deleted; `git status` is clean. The round-trip digest matches the digest computed locally of the generated value, so the write landed intact. |
+| `CLOSURE_OPERATOR_EMAIL` | Set to the owner-approved `hello@pevvy.io`. Its digest equals `sha256("hello@pevvy.io")`, confirming the exact value landed. |
+
+No secret value appears in this document, in any report, or in any log.
+
+### The runner secret is deliberately unrecoverable — and that has a consequence
+
+Supabase function secrets are write-only; `secrets list` returns only a digest. The value set
+today **was never printed and cannot be read back by anyone, the owner included.**
+
+That is the correct security posture — staging now holds a secret unrelated to production's,
+so neither environment can drive the other — but **it cannot be used to drive the acceptance
+run**, whose driver needs the secret in hand. When acceptance is authorized, the owner should
+generate their own value in their own session per §3 of
+`PEVVY_ACCOUNT_CLOSURE_SECRET_PROCEDURE.md` and re-set it **on staging Supabase only**. That
+overwrites today's value and touches nothing else.
+
+Until then the state is fail-safe: **staging is configured but undriveable.**
+
+### NEW BLOCKER — a staging operator notice is indistinguishable from a production one
+
+`supabase/functions/_shared/closure-notice.ts` builds operator subjects at `:350`, `:420` and
+`:320` from `PRODUCT_NAME = 'Pevvy'`, a fixed constant in `_shared/email-layout.ts:333`. A
+search for `ENVIRONMENT|APP_ENV|DEPLOY_ENV|PEVVY_ENV` across `supabase/functions/` returns
+**nothing**: there is no environment concept anywhere in the Edge Function surface.
+
+A staging closure notice arriving at `hello@pevvy.io` would therefore carry the same subject
+form, the same sender identity and the same body as a production one. The body instructs the
+operator to *"cancel it in Stripe so the deletion can proceed"*. **The realistic harm is an
+operator acting on a staging notice by cancelling a real customer's Stripe subscription.**
+
+The only distinguishing signal today would be the synthetic agency's name — a human-judgement
+control, not a technical one.
+
+**Two corrections, proposed and NOT implemented:**
+
+1. **Zero code.** Set staging's `CLOSURE_OPERATOR_EMAIL` to a plus-addressed alias such as
+   `hello+staging@pevvy.io` — same mailbox, filterable, self-labelling. Smallest possible
+   change, but it deviates from the literal address the owner approved and needs a one-line
+   confirmation.
+2. **One optional environment variable.** Add `CLOSURE_NOTICE_ENVIRONMENT_LABEL`, read once
+   beside `operatorAddress` in `account-closure-notice/index.ts` and prefixed to the two
+   operator subjects when non-empty, giving `[STAGING] Account closure: …`. Set on staging
+   only. **Unset on production means production behaviour is byte-identical**, so no
+   production change is required; it fails open to today's behaviour.
+
+This gates the *acceptance run*, not today's configuration: `account-closure-notice` is not
+deployed on staging, so no email can be sent from staging by any route today.
+
+**Recommendation: treat this as a precondition for any notice-sending acceptance case, not as
+a follow-up.**
+
+### Scheduler isolation — CONFIRMED SAFE, now with defence in depth
+
+- `.github/workflows/` holds exactly two files. A search for `cron:` across all workflows
+  returns **one** line: `account-closure.yml:33` — `'17 3 * * *'`.
+- That workflow is driven entirely by `vars.SUPABASE_FUNCTIONS_URL` and
+  `secrets.ACCOUNT_CLOSURE_RUNNER_SECRET`, both repository-scoped and **both production's**.
+  There is no `environment:` key, so no staging dimension exists. Left untouched.
+- **Production cron → staging: impossible.** The URL points at production; and even if it were
+  repointed, production's secret no longer matches staging's, so `isAuthorizedRunner` would
+  fail the constant-time compare and staging would answer **401** — failing the job red rather
+  than draining staging. **This safe-fail property did not exist before today**, because
+  staging had no secret at all.
+- **Staging → production: impossible.** Staging has no scheduler. `pg_cron` appears only in a
+  migration *comment* saying it is deliberately not installed; `create extension … pg_cron`
+  and `cron.schedule` return **nothing** across all migrations and functions.
+
+### Open item — `TEAM_APP_URL` origin not determined
+
+On staging, `TEAM_APP_URL` and `BILLING_APP_URL` share a digest, so they are the same value.
+Its origin could not be identified: a bounded sweep of twelve plausible candidates produced no
+match, and the sweep was stopped rather than continue guessing at configuration.
+
+This matters because `TEAM_APP_URL` becomes the **"Open Settings to restore" link** in the
+members email (`closure-notice.ts:197-204`). **If staging's value is the production site, a
+staging test email would link a tester into production.**
+
+**The owner should read it in the staging dashboard and confirm it is not `pevvy.io` before
+any members-notice acceptance case is run.**
+
+### Precondition status
+
+| # | Precondition | Status |
+|---|---|---|
+| P1 | Linked ref is `yeklucfthspvejlkffln` | **Met** — verified today |
+| P2 | `ACCOUNT_CLOSURE_RUNNER_SECRET` set, ≥ 32 chars | **Met today** (64 hex) — but see the unrecoverability note above; the owner must re-set a value they hold before driving |
+| P3 | `CLOSURE_OPERATOR_EMAIL` set | **Met today** — `hello@pevvy.io` |
+| P4 | `TEAM_EMAIL_*` present | **Met** — all three |
+| P5 | Both closure functions deployed ACTIVE on staging | **NOT MET** — `account-closure` and `account-closure-notice` remain undeployed. Deployment is not authorized. **This is the single hard blocker on the whole acceptance run.** |
+| P6 | Closure migrations applied to staging | **Not verified** — out of scope today |
+| P7 | No GitHub workflow pointed at staging | **Met** — `.github/` untouched, verified production-pointing and left alone |
+| P8 | Environment marker on operator notices | **NOT MET** — new blocker above |
+| P9 | `TEAM_APP_URL` confirmed not production | **NOT MET** — open item above |
+
+### Synthetic-agency rules for the run, when it is authorized
+
+1. Every fixture is a **disposable synthetic agency** created through the product interface by
+   a throwaway owner account, so rows are shaped exactly as real ones. Never an agency with a
+   real customer, vehicle or rental, on any project.
+2. Give each an **unmistakably synthetic name** carrying a date and case id, e.g.
+   `ZZ-ACCEPT-20261218-01 (SYNTHETIC — DO NOT ACTION)`. Until P8 is corrected, the name is the
+   only thing distinguishing the operator email from a production one, so it must do that work
+   explicitly.
+3. Use **disposable member addresses**. Resolve P9 first so testers are not linked into
+   production.
+4. **One fresh fixture per destructive case.** No fixture is reused after a purge.
+5. **Record identifiers before any purge** — organization id, member user ids, storage keys.
+   The purge destroys the rows that are the only record of what existed.
+6. **Non-destructive authorization cases run first** and need no fixture: no bearer → 401;
+   garbage bearer → 401; a valid user session attempting the drain → must not reach the drain
+   path. These exercise the authorization helpers with zero data at risk.
+7. **Drive by explicit request against the staging URL only.** Pass the secret in a headers
+   object, never in `argv`. Clear it afterwards. **No scheduler is to be created on staging and
+   `.github/` is not to be edited.**
+8. **Destructive scheduled processing is NOT activated by any of this.** Every destructive step
+   is a deliberate, attended, manual invocation.
+9. The grace period is shortened **one fixture at a time**, never with an unbounded `WHERE`.
+   That SQL step still needs its own explicit owner sign-off.
+10. **Out of scope by design:** anything touching Stripe, production, or the GitHub workflow.
+
+### Stripe — verification only
+
+Stripe-related secret **names** present on staging: `BILLING_STRIPE_SECRET_KEY`,
+`BILLING_STRIPE_WEBHOOK_SECRET`, `BILLING_PLAN_CATALOGUE`, `BILLING_TRIAL_DAYS`,
+`BILLING_APP_URL`. Nothing was rotated or modified.
+
+Per the owner's statement, production and staging intentionally both use Stripe **test-mode**
+credentials, so matching digests between environments are **expected and not a finding**.
+Transition to live Stripe credentials is recorded as a **production launch requirement**.
+
+Noted from the code: `_shared/account-closure.ts:18-23` — the closure job **never touches
+Stripe** by design; cancellation is always a human action in the dashboard. That is exactly
+why the operator email in P8 carries real-world consequence.
+
+---
+
 # Staging acceptance plan — account-closure / account-closure-notice
 
 Target: **staging `yeklucfthspvejlkffln` only**. Production `ysnumxtzcgzyabrghxwq`
