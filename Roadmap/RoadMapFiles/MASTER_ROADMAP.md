@@ -1,5 +1,105 @@
 # Master roadmap
 
+## 2026-12-19 (later still) — Fleet promoted to staging; UAT remediation integrated; public booking root cause found
+
+**The combined Fleet package is deployed to staging.** `origin/staging` moved `2bf0ff7 → 89ba78d`
+as a fast-forward, 213 migrations applied, and the new code was confirmed inside the served bundles
+rather than inferred from a green build: `VehicleDetailPage-C39BQRM5.js` carries "No equipment
+recorded" and `VehiclesPage-C6qAJMku.js` carries the import dialog's accepted-values reference. The
+staging-branch CI run reproduced the **same** guarded build hash as the certification run,
+`c30f8ce078e9bd9978c83dbf81b3be6fffc9a4f3dc99877cbeeaeafdd611f7f0`, which is what makes "the thing
+certified is the thing deployed" a measurement rather than an assertion.
+
+Grants were byte-identical either side of the migration and `anon` holds nothing on the affected
+objects — the drop-and-create of `app.public_booking_vehicles` restored its boundary exactly. RLS
+untouched at 144 policies across 75 tables.
+
+### Public booking was never a configuration problem
+
+The owner reported public booking not working. It is not the agency switch (Tenant A has it on,
+with two vehicles opted in — one available, one correctly excluded for maintenance), not routing
+(every path returns the app shell), and not a missing deployment (the function is ACTIVE).
+
+Every request answered **HTTP 503, including a slug that does not exist**, which should have been a
+404. That is the signature of a failure before slug resolution, and PostgREST named it:
+
+    PGRST106  Invalid schema: app
+    hint:     Only the following schemas are exposed: public
+
+The function calls `service.schema('app').rpc(...)` for all five of its database operations. **The
+frontend never calls `.schema('app')` — zero files** — which is exactly why Fleet and Vehicle
+Details work perfectly while booking does not. Three other deployed functions do call it: `billing`
+(12), `billing-webhook` (10) and `mfa-reset` (2). They are broken on staging at the same layer, for
+the same reason.
+
+**The schema was not exposed to fix this, and should not be.** 68 functions in `app` are granted to
+`authenticated` — `assign_invoice_number`, `allocate_rental_assignment_sequence`,
+`complete_rental_assignment` among them. They are internal primitives meant to run inside a guarded
+transaction. Exposing the schema turns every one of them into a directly callable endpoint for any
+signed-in user. `20261229100000` adds five thin wrappers in `public` instead, the pattern
+`public.fleet_status_counts` and `public.vehicles_import_batch` already use. They carry **invoker
+rights, not definer**: `service_role` already holds execute on each `app` function, so the existing
+grants stay the only gate, and the migration refuses to apply unless anon and authenticated can
+execute none of the five.
+
+### Rental history: the tab was showing a quarter of the truth
+
+The Rentals tab read only `current_rental_*` / `next_rental_*` from the fleet read model, so a
+vehicle's history vanished the moment it came back. `EV-DEMO-006` read "No contracts booked" above a
+footer admitting one contract referenced it, without naming it or linking to it.
+
+Two sections now. Current and upcoming keeps its logic untouched; Rental history lists every
+accessible contract against `rentals.vehicle_id` through the existing `rental_board_deposits` view
+and `fetchRentals` — the same predicate the tab badge counts and the Contracts vehicle filter uses,
+so three numbers are one fact. Server-side pagination, deterministic ordering, status/date/search
+filters, and contract numbers that open the existing contract page.
+
+**Limitation recorded rather than hidden:** a contract whose vehicle pointer has moved is listed
+under the vehicle it ended on, not the one it was planned on. Reassignment-aware history needs a
+view or RPC, which is a migration and a separate decision.
+
+### Three findings nobody was looking for
+
+1. **The staging sample would have failed.** `EV-DEMO-001`…`010` already exist on staging, so every
+   plate in the shipped ten-vehicle sample collides. Imported as-is, all ten would be held back by
+   the duplicate guard and it would look like the feature had failed. An `EV-SPEC-###` variant was
+   checked against the data dump and is free.
+2. **The inspection expiry date was being dropped in silence.** The export writes
+   `Inspection expires`; the importer's alias list held every spelling but that one, while insurance
+   and registration both carried theirs. Re-importing a fleet export lost every inspection date
+   without a word. One alias, now added, with the test that pinned the defect flipped to assert the
+   fix.
+3. **"A fleet export imports back without being edited first" was overstated**, and the correction
+   belongs in the record. Every export opens with a BOM and five provenance lines before the header,
+   so `parseCsv` reads the banner as the header row. The certified pricing correction makes the
+   *values* round-trip and the tests prove that by stripping the banner. Handed straight to the
+   import dialog, a raw export still needs those rows deleted. Recorded, not quietly fixed: skipping
+   arbitrary leading lines is a parser heuristic that deserves its own decision.
+
+### The integrated remediation candidate, certified
+
+`integration/fleet-uat-remediation` at **`c64f674`**, certified by remote run **50548833741**,
+eleven gates green. 214 migrations replayed (inventory SHA-256
+`f1c1d5372dceb67e3fd0cc93fc9f5f3727e0b5ea46600d975e7ed3e84cbbc079`); `Reconciled 6 shards: all 299
+test files ran, 6130 tests executed, report consistent, baseline accounted for`; guarded staging
+build 222 files, SHA-256 `9c36d89abf06ad022e46a122a4b080bb3b436410f32dd392f2d4dc086a10a9a9`.
+
+It is NOT frontend-only: it needs migration `20261229100000` **and** a `public-booking` function
+redeploy. The wrappers are inert until the function calls `public.*`, and the function stays broken
+until the wrappers exist, so the two ship together or not at all.
+
+### Still gated
+
+Nothing above is deployed except the Fleet package. The remediation candidate needs one migration
+(`20261229100000`) and a `public-booking` function deploy, neither authorized. No DR-D scenario is
+accepted; A1's pricing criteria are visually confirmed but formal acceptance still waits on the
+owner confirming sign-in and TOTP. Account closure stays independently certified and undeployed, its
+production scheduler isolation intact and `ACCOUNT_CLOSURE_RUNNER_SECRET` untouched. Document
+Integrity, DR-A and WP8 remain gated. Marketing remains on hold, five references preserved. **No
+production access occurred.**
+
+---
+
 ## 2026-12-19 (later) — Fleet candidate FROZEN; account closure environment isolation certified; TEAM_APP_URL resolved
 
 **The Fleet candidate is frozen at `0361ab2` and nothing from this wave entered it.** Its SHA was

@@ -1,5 +1,23 @@
 # Feature tracker
 
+
+## 2026-12-19 — Fleet on staging; UAT remediation certified, not deployed
+
+| Item | Status |
+| --- | --- |
+| Combined Fleet package (Doors, specifications, equipment, CSV) | **DEPLOYED to staging** at `89ba78d` |
+| Vehicle rental history + contract navigation | Implemented, certified at `c64f674`, NOT deployed |
+| Fleet presentation corrections (empty states, documents, tab strip, Record summary) | Implemented, certified, NOT deployed |
+| CSV export round-trip correction | Certified at `c16ed0b`, folded into `c64f674`, NOT deployed |
+| Public booking | Root cause found (PGRST106, `app` not exposed). Wrappers in `20261229100000`, NOT deployed |
+| Inspection-expiry alias data loss | Fixed in `c64f674`, NOT deployed |
+| Account closure environment isolation | Certified, undeployed, five owner configuration items outstanding |
+| DR-D owner acceptance | A1 visual criteria confirmed; formal acceptance awaits owner sign-in + TOTP confirmation |
+| Document Integrity / DR-A / WP8 / Marketing | Gated or on hold, unchanged |
+
+Remediation candidate needs migration `20261229100000` **and** a `public-booking` function deploy.
+Neither authorized. `origin/staging` remains `89ba78d`.
+
 ## 2026-12-19 (later) — Fleet candidate FROZEN; account closure environment isolation certified; TEAM_APP_URL resolved
 
 **The Fleet candidate is frozen at `0361ab2` and nothing from this wave entered it.** Its SHA was
