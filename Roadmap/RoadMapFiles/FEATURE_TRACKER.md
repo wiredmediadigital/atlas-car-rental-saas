@@ -1,5 +1,103 @@
 # Feature tracker
 
+## 2026-12-19 — Consolidated Fleet UI and vehicle lifecycle package CERTIFIED; CI architecture integrated; two new security blockers
+
+**`integration/fleet-candidate` at `0361ab2` is fully certified, locally and remotely.** Remote
+run **`50457023971`**, all eleven gates green, reconciling **"all 284 test files ran, 5818 tests
+executed, report consistent, baseline accounted for."** Guarded staging build: **219 files,
+SHA-256 `634a28cf28fcddb8f427f93b2d173e1891c6d04c96f3fc4551112a1b2192aa32`**.
+
+**It is NOT promoted.** Core retains the staging slot through DR-D owner acceptance, and Fleet
+promotion is separately authorized. `staging` remains at `2bf0ff7`.
+
+### The CI architecture is now in the central lineage
+
+`feat/ci-certification-architecture` merged at `5e4d1d3` on `integration/master-roadmap`
+(certified by run `50444706118`) and propagated to the fleet candidate. **The five-file
+formatting exception is retired, not extended** — the mechanical commit came with the merge, and
+its claim to be mechanical was verified rather than trusted: stripping whitespace and prettier's
+wrap-induced trailing commas, the token stream of each of the five files hashes identically
+before and after. `format:check` exits 0 and the remote static-analysis gate is green.
+
+### Inventory, measured not assumed
+
+|            | Before | Now       |
+| ---------- | ------ | --------- |
+| Test files | 280    | **284**   |
+| Tests      | 5,719  | **5,818** |
+
+Accounted exactly: four new test files (27 + 21 + 20 + 19 = 87 cases) plus `energy.test.ts`
+growing 11 → 23 as the shared presentation helper gained the icon choice and an exhaustive sweep
+of the fuel-type enum (+12). 87 + 12 = 99. Migrations unchanged at **211**, strictly ordered,
+nothing renumbered. **Both DR-D R4.3 migration blobs re-checked by hash after every merge and
+unchanged.** `src/types/database.ts` untouched by either workstream.
+
+### What was built
+
+**Vehicle Details** was restructured from one 2,032px page into a tabbed 1,260px one — a 38%
+reduction in the default view with four operational metrics added above it. Six tabs, a compact
+identity header, an icon-based specification grid carrying **Doors**, and a two-column Overview.
+
+**The authoritative readings module** answers what a desk could not see before: the last recorded
+odometer and Fuel/Battery percentage, each with its own timestamp and provenance. The odometer
+is `public.vehicles.odometer`, maintained in the same transaction as every event that moves a
+car. The percentage is **the most recent RETURN reading, never a pickup** — because
+`rental_swap_vehicle` moves `rentals.vehicle_id` to the replacement while leaving
+`pickup_fuel_percent` holding the reading taken on the vehicle that broke down. Verified in the
+migration, not assumed. **No schema was added.**
+
+**The checkout dialog's misleading defaults are gone.** The percentage box showed a greyed-out
+`100` — which on a screen reads as a value already there — and the odometer box opened pre-filled
+with a historical reading, so the fastest way through was to confirm a number nobody had looked
+at. Both removed. What was last written down is a note; what is true now is typed, or copied
+across deliberately through an action that **will not overwrite something already typed without a
+second, explicit press**.
+
+**The agreement still says Fuel.** Zero occurrences of "Battery" in the template, and the
+regression pin is green.
+
+### Two new security blockers, on account closure
+
+1. **A staging operator notice is indistinguishable from a production one.** Subjects come from a
+   fixed `PRODUCT_NAME` constant; there is no environment concept anywhere in the Edge Function
+   surface. The body tells the operator to cancel a Stripe subscription, so **a tester's notice
+   could cost a real customer their subscription.** Two corrections proposed, neither
+   implemented.
+2. **`TEAM_APP_URL`'s origin on staging could not be determined.** It becomes the "Open Settings
+   to restore" link in the members email; if it is the production site, a staging test links a
+   tester into production.
+
+Both staging secrets were configured on staging Supabase only, verified by digest round-trip and
+never printed. The runner secret is **unrecoverable by design**, so staging is configured but
+undriveable — fail-safe. `account-closure` and `account-closure-notice` remain **undeployed**, the
+single hard blocker on the acceptance run.
+
+### Document Integrity — the weakness is missing retrieval, not missing versioning
+
+An issued agreement is re-rendered from its snapshot on every view, and the stored PDF is **never
+read back by anything**. Three findings beyond the brief: no signed artifact exists as a file
+anywhere (both signature-path columns are write-only); the template-drift surface is ten modules,
+not one file; and the lazy backfill stamps today's render with an issue-time-looking hash.
+Invoices and credit notes do not share this — they store nothing, deliberately. Full assessment
+in `PEVVY_DOCUMENT_INTEGRITY_ASSESSMENT.md`. Not authorized, not implemented.
+
+### Findings recorded rather than fixed
+
+- **`HandoverDialog.tsx` is now 1,139 lines**, over the project's 800-line soft ceiling. Splitting
+  it would refactor the file carrying every DR-D R4.3 safeguard, in the same change as a feature.
+  Bounded follow-up.
+- **Five of the six tablists in this codebase keep no keyboard contract.** Only the new
+  `VehicleTabs` implements arrow-key navigation, `aria-controls`, a `tabpanel` and roving
+  `tabIndex`; the other five declare `role="tab"` and then do nothing when a screen-reader user
+  presses an arrow. Pre-existing. The new component is the model for lifting them.
+
+### Still gated
+
+DR-A (eight decisions) remains **NOT AUTHORIZED**; WP8 (four) remains **GATED**. `gps-provider`
+remains undeployed and deliberately unscheduled. **No production access occurred.**
+
+---
+
 ## 2026-12-18 — Fleet integration candidate certified locally; agreement immutability resolved
 
 ### Agreement immutability — REVERTED, and why
