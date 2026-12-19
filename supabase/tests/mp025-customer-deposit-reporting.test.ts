@@ -279,7 +279,11 @@ describe('customer deposit reporting', () => {
         [rental],
       ),
     )
-    expect(afterFirst[0]).toMatchObject({ held_minor: 15_000, refunded_minor: 5_000, settlement: 'partially_refunded' })
+    expect(afterFirst[0]).toMatchObject({
+      held_minor: 15_000,
+      refunded_minor: 5_000,
+      settlement: 'partially_refunded',
+    })
     expect(await rentalBalances(rental)).toEqual(before)
 
     const [second] = await db.asUser(ownerId, (session) =>
@@ -302,7 +306,11 @@ describe('customer deposit reporting', () => {
       ),
     )
     expect(releases).toHaveLength(2)
-    expect(releases.every((release) => release.settled_at !== null && release.settled_payment_id !== null)).toBe(true)
+    expect(
+      releases.every(
+        (release) => release.settled_at !== null && release.settled_payment_id !== null,
+      ),
+    ).toBe(true)
 
     const [position] = await db.asUser(ownerId, (session) =>
       session.sql<{
@@ -340,8 +348,7 @@ describe('customer deposit reporting', () => {
   it('does not expose the financial summary to anonymous callers', async () => {
     await db.asAnon((session) =>
       session.expectRejection(
-        () =>
-          session.sql(`select * from public.customer_financial_summary($1)`, [customerId]),
+        () => session.sql(`select * from public.customer_financial_summary($1)`, [customerId]),
         /permission denied/i,
       ),
     )

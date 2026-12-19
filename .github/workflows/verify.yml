@@ -1,70 +1,547 @@
-# The check a change has to pass before it can reach main.
+# The check a change has to pass before it can be called certified.
 #
 # WHY THIS EXISTS. A push to main deploys pevvy.io about two minutes later, and
-# until now nothing ran between the two. On 15 November a bot opened a pull
-# request bumping zod and vite, merged its own pull request, and deployed the
-# result to the live site; the first thing that verified those versions was a
-# person running the suite afterwards. zod validates every form, deep link and
-# API payload in this product. The next bump may not be as forgiving.
+# until this workflow existed nothing ran between the two. On 15 November a bot
+# opened a pull request bumping zod and vite, merged its own pull request, and
+# deployed the result to the live site; the first thing that verified those
+# versions was a person running the suite afterwards. zod validates every form,
+# deep link and API payload in this product.
 #
-# WHAT IT RUNS is `npm run verify` broken into its steps, so a failure names
-# itself in the job list rather than having to be read out of a log: formatting,
-# lint, types, the test suite, and the production build.
+# WHAT CHANGED ON 18 DECEMBER, and why each change was not optional:
 #
-# npm ci, NOT npm install, and that difference is the point. `ci` refuses to
-# start when package.json and package-lock.json disagree -- which is exactly the
-# state the bot's patch left the repository in, and which Hostinger's own build
-# silently tolerated by resolving whatever was newest. A build nobody can
+#   1. TRIGGERS. The workflow watched `main` and nothing else, while every
+#      certification run happens on `staging` and on `integration/**`. The one
+#      branch that was covered is the one where a change has already been
+#      accepted. Now all three are watched, on push and on pull request.
+#
+#      Nothing here deploys, and nothing here can. Hostinger deploys by watching
+#      a branch; this workflow never pushes, never writes to the repository, and
+#      the one job that produces a bundle uploads its manifest and throws the
+#      bundle away. Every job declares its own least-privilege `permissions:`,
+#      the workflow default is none at all, and `pull_request_target` -- which
+#      would run fork code with repository secrets -- is deliberately not used.
+#
+#   2. THE TEST STEP. It was `npx vitest run --maxWorkers=2`, which goes around
+#      `scripts/run-tests.mjs` and therefore around
+#      `scripts/check-test-files-ran.mjs`. That check is the repository's answer
+#      to a specific, observed failure: when a vitest worker fails to start, the
+#      file it was assigned never runs and VITEST STILL EXITS 0. It happened
+#      twice in four runs during the WP5A cycle, once taking 25 files out of a
+#      suite that reported every test passing. A green tick that cannot say what
+#      it ran certifies nothing, so the old step certified nothing.
+#
+#      The suite is now sharded across six jobs -- `scripts/qa/ci-test-shard.mjs`
+#      -- and a seventh job adds the shards up and asks the same four questions
+#      of the union, with the same library, in `scripts/qa/ci-reconcile-shards.mjs`.
+#      Six shards exiting 0 is NOT the gate. The gate is the reconciliation.
+#
+#   3. THE BUILD STEP. `npm run build` is `scripts/build-staging.mjs`, which is
+#      env-guarded and fails closed without the staging configuration. It is now
+#      a job of its own that says plainly whether the gate was satisfied, rather
+#      than a red step whose message is about configuration and reads as a build
+#      failure.
+#
+# npm ci, NOT npm install, and that difference is still the point. `ci` refuses
+# to start when package.json and package-lock.json disagree -- which is exactly
+# the state the bot's patch left the repository in, and which Hostinger's own
+# build silently tolerated by resolving whatever was newest. A build nobody can
 # reproduce is a build nobody can roll back.
-#
-# The suite runs with bounded workers. Every database test file starts its own
-# in-memory Postgres (PGlite), and the whole suite at full parallelism has been
-# seen to exhaust the memory on a developer machine. A slower job that finishes
-# is worth more than a fast one that is killed.
 name: Verify
 
 on:
   pull_request:
-    branches: [main]
+    # The base branch, not the head: a change proposed into any of these is
+    # checked before it can be accepted there.
+    branches: [main, staging, 'integration/**']
   push:
-    branches: [main]
+    branches: [main, staging, 'integration/**']
   workflow_dispatch:
+    inputs:
+      require_staging_build:
+        description: 'Fail the run when the staging build configuration is absent, instead of reporting the gate unsatisfied'
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
+# Nothing. Each job asks for what it needs and no more; most need only to read
+# the code they are checking. No job writes to the repository, opens a pull
+# request, publishes a package or touches a deployment.
+permissions: {}
 
 concurrency:
-  # A second push to the same branch makes the first run irrelevant.
-  group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  # A second push to the same branch makes the first run irrelevant -- except on
+  # main, where a run is the record of what was verified before a deployment and
+  # is not something to discard.
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Above the engines floor of 20.19.0, and what vite 8 expects.
+  NODE_VERSION: '22'
+  # Six, the same number scripts/qa/run-tests-batched.mjs uses locally. Well
+  # inside the 20 concurrent jobs a GitHub Free account is entitled to, which
+  # leaves room for the other four jobs here and for the daily closure run.
+  TEST_SHARDS: '6'
+  # vite.config.ts would compute this from the core count. Pinned instead, so a
+  # change in what a GitHub runner is cannot quietly change how much memory
+  # pressure the PGlite files are started under.
+  VITEST_MAX_THREADS: '2'
 
 jobs:
-  verify:
+  # ---------------------------------------------------------------------------
+  # Gate 1: the repository is formatted, lints clean, and type-checks.
+  # ---------------------------------------------------------------------------
+  static_analysis:
+    name: Static analysis
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          # Above the engines floor of 20.19.0, and what vite 8 expects.
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
       - name: Install exactly what the lockfile says
         run: npm ci
 
-      - name: Formatting
+      # Each check runs even after an earlier one failed, so one run names every
+      # static problem instead of one per push. The job still fails.
+      - name: Formatting (prettier, the scope package.json configures)
         run: npm run format:check
 
-      - name: Lint
+      - name: Formatting (workflows and the QA scripts, which that scope misses)
+        if: ${{ !cancelled() }}
+        run: npx prettier --check ".github/workflows/*.yml" "scripts/qa/*.mjs"
+
+      # .gitattributes exists because a Windows checkout with core.autocrlf=true
+      # made format:check fail intermittently on files nobody had touched. This
+      # is the check that says whether it is still working, and it covers the
+      # source files prettier is not pointed at. Markdown is excluded on
+      # purpose: two trailing spaces are a hard line break there.
+      - name: Whitespace (LF endings, no trailing whitespace, no tab indentation)
+        if: ${{ !cancelled() }}
+        run: |
+          scope=( '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.json' '*.css' '*.sql' '*.yml' '*.yaml' '*.html' )
+          fail=0
+          if git grep -n -I -P '\r$' -- "${scope[@]}"; then
+            echo "::error::CRLF line endings found. .gitattributes requires LF in every checkout."
+            fail=1
+          fi
+          if git grep -n -I -P '[ \t]+$' -- "${scope[@]}"; then
+            echo "::error::Trailing whitespace found in source."
+            fail=1
+          fi
+          if git grep -n -I -P '^\t' -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.json' '*.css'; then
+            echo "::error::Tab indentation found. .prettierrc.json sets two spaces."
+            fail=1
+          fi
+          if git grep -n -I -P '\t' -- '*.yml' '*.yaml'; then
+            echo "::error::Tab character found in YAML, where tabs are not legal indentation."
+            fail=1
+          fi
+          exit $fail
+
+      - name: Lint (eslint, repository-wide)
+        if: ${{ !cancelled() }}
         run: npm run lint
 
-      - name: Types
+      - name: Types (tsc -b across all four project references)
+        if: ${{ !cancelled() }}
         run: npm run typecheck
 
-      - name: Tests
-        run: npx vitest run --maxWorkers=2
+  # ---------------------------------------------------------------------------
+  # Gate 2a: the canonical inventory, one shard per job.
+  #
+  # A shard job going green proves nothing on its own and is NOT a gate. It
+  # exists to produce a report for the reconciliation below, which is the gate.
+  # fail-fast is off so that a failure in one shard still leaves the other five
+  # reports to be reconciled -- "shard 4 failed" and "shard 4 failed AND shard 2
+  # silently dropped three files" are different diagnoses.
+  # ---------------------------------------------------------------------------
+  tests:
+    name: Canonical suite (shard ${{ matrix.shard }} of 6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Must agree with TEST_SHARDS above. If it ever does not, the
+        # reconciliation fails naming the shard it was promised and never got.
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install exactly what the lockfile says
+        run: npm ci
+
+      # GITHUB_SHA is the same value in every job of a run, so the six shards
+      # agree on what they tested by construction, and the reconciliation can
+      # refuse a report that came from somewhere else.
+      - name: Run shard ${{ matrix.shard }}
+        run: node scripts/qa/ci-test-shard.mjs --shard=${{ matrix.shard }} --of=${{ env.TEST_SHARDS }}
+
+      # Uploaded even when the shard failed: the reconciliation needs to see the
+      # failure, and a shard that uploads nothing is reported as missing rather
+      # than as smaller.
+      - name: Keep this shard's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-shard-${{ matrix.shard }}
+          path: .vitest-report/ci-shards/
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Gate 2b: THE test gate. Every shard, added up, reconciled against the files
+  # on disk and the recorded baseline.
+  #
+  # `!cancelled()` rather than the default: this must run after a shard FAILED,
+  # because that is when its report matters most. Only a cancelled run skips it.
+  # ---------------------------------------------------------------------------
+  reconcile:
+    name: Canonical inventory reconciliation
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      reconciled: ${{ steps.reconcile.outputs.reconciled }}
+      files_on_disk: ${{ steps.reconcile.outputs.files_on_disk }}
+      files_ran: ${{ steps.reconcile.outputs.files_ran }}
+      tests_executed: ${{ steps.reconcile.outputs.tests_executed }}
+      shards: ${{ steps.reconcile.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # tinyglobby, to glob the same include list vitest was given.
+      - name: Install exactly what the lockfile says
+        run: npm ci
+
+      - name: Collect every shard's report
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-shard-*
+          path: shard-reports
+
+      - name: Reconcile the shards against the canonical inventory
+        id: reconcile
+        run: node scripts/qa/ci-reconcile-shards.mjs --dir=shard-reports --of=${{ env.TEST_SHARDS }}
+
+      - name: Keep the reconciliation record
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-reconciliation
+          path: |
+            shard-reports/reconciliation.json
+            shard-reports/merged.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # Gate 3: real PostgreSQL, real concurrent sessions, every migration replayed.
+  #
+  # The canonical suite runs on PGlite, which is single-connection: a lock test
+  # there can assert that `select ... for update` appears in a function body, but
+  # it can never watch two sessions contend. This job is the one that can.
+  #
+  # It needs NO SECRETS AND NO NETWORK beyond the container registry.
+  # scripts/qa/pg-harness.mjs starts a throwaway `postgres:17` published on
+  # 127.0.0.1 only, and scripts/qa/pg-target.mjs refuses any host that is not
+  # this machine and refuses the staging and production project refs by name.
+  # That guard is itself covered by supabase/tests/qa-pg-target.test.ts in the
+  # canonical suite, so weakening it turns gate 2 red.
+  # ---------------------------------------------------------------------------
+  database:
+    name: PostgreSQL concurrency and full migration replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install exactly what the lockfile says
+        run: npm ci
+
+      # Nothing may point the harness anywhere but at the container it starts
+      # here. This is belt to pg-target.mjs's braces: that refuses a hosted
+      # target, this refuses to even offer one.
+      - name: Refuse any externally supplied database target
+        run: |
+          fail=0
+          for name in PEVVY_PG_TEST_URL DATABASE_URL SUPABASE_DB_URL POSTGRES_URL; do
+            if [ -n "${!name-}" ]; then
+              echo "::error::$name is set in this job. The concurrency harness must start and own its own disposable PostgreSQL."
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Record the migration inventory
+        run: |
+          files=$(git ls-files -- 'supabase/migrations/*.sql')
+          count=$(printf '%s\n' "$files" | grep -c . || true)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::No migrations found. A replay of nothing is not a replay."
+            exit 1
+          fi
+          inventory=$(printf '%s\n' "$files" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+          echo "Migrations to replay: $count (inventory SHA-256 $inventory)"
+          {
+            echo "### Migration inventory"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Migration files | $count |"
+            echo "| Ordered-name SHA-256 | \`$inventory\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Pulled by name from the harness rather than written here again, so the
+      # pinned image has exactly one definition.
+      - name: Pull the pinned PostgreSQL image
+        run: |
+          image=$(node -e "import('./scripts/qa/pg-harness.mjs').then((m) => console.log(m.POSTGRES_IMAGE))")
+          echo "Harness image: $image"
+          docker pull "$image"
+
+      # startWorld() replays every migration in supabase/migrations through psql
+      # inside the container, in order, each in its own transaction, and throws
+      # naming the first file that fails. A replay failure is a job failure.
+      - name: Concurrency certification
+        run: npm run test:concurrency
+
+  # ---------------------------------------------------------------------------
+  # Gate 4: the guarded staging build.
+  #
+  # `npm run build` is scripts/build-staging.mjs, which validates the effective
+  # process environment before vite is allowed to start and then validates the
+  # artifact afterwards. It needs exactly two values and refuses a third:
+  #
+  #   variable VITE_SUPABASE_URL              the approved staging URL, exactly
+  #   secret   VITE_SUPABASE_PUBLISHABLE_KEY  an sb_publishable_... browser key
+  #
+  # VITE_SUPABASE_ANON_KEY MUST NOT BE SET. Setting it is itself a guard failure
+  # (`legacy-key-conflict`), and so is any other VITE_SUPABASE_* name.
+  # PEVVY_STAGING_BUILD_INTENT MUST NOT BE SET either: build-staging.mjs supplies
+  # it, and supplying it from outside would mean the guard's explicit-intent
+  # check could be satisfied by a workflow edit rather than by running the
+  # intended script.
+  #
+  # Neither value is privileged. The publishable key is compiled into the
+  # browser bundle by design; it is held as a secret so GitHub masks it in logs
+  # and so the owner cannot paste a service-role key into a visible field
+  # without noticing. A privileged key would be rejected by the guard anyway.
+  # ---------------------------------------------------------------------------
+  staging_build:
+    name: Guarded staging build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      satisfied: ${{ steps.config.outputs.satisfied }}
+      file_count: ${{ steps.identity.outputs.file_count }}
+      content_sha256: ${{ steps.identity.outputs.content_sha256 }}
+      head_sha: ${{ steps.identity.outputs.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install exactly what the lockfile says
+        run: npm ci
+
+      # Presence only. Neither value is printed, compared in a log line, or
+      # written anywhere. A pull request from a fork gets no secrets, so this is
+      # the expected answer there.
+      - name: Is the staging build configured?
+        id: config
+        env:
+          STAGING_URL: ${{ vars.VITE_SUPABASE_URL }}
+          STAGING_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -n "$STAGING_URL" ] && [ -n "$STAGING_PUBLISHABLE_KEY" ]; then
+            echo "satisfied=true" >> "$GITHUB_OUTPUT"
+            echo "Staging build configuration is present."
+          else
+            echo "satisfied=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The staging build gate is NOT satisfied: the repository variable VITE_SUPABASE_URL, the repository secret VITE_SUPABASE_PUBLISHABLE_KEY, or both, are unset."
+          fi
+
+      # Exactly two variables, set on this step alone. Anything else prefixed
+      # VITE_ would be read by the guard and could only make it fail.
       - name: Build
+        if: ${{ steps.config.outputs.satisfied == 'true' }}
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: npm run build
+
+      - name: Record what was built
+        if: ${{ steps.config.outputs.satisfied == 'true' }}
+        id: identity
+        run: |
+          manifest=dist-staging/staging-build-manifest.json
+          if [ ! -f "$manifest" ]; then
+            echo "::error::The staging build left no manifest, so the artifact has no identity."
+            exit 1
+          fi
+          read_field() { node -p "JSON.parse(require('fs').readFileSync('$manifest','utf8')).$1"; }
+          build_mode=$(read_field buildMode)
+          project_ref=$(read_field projectRef)
+          file_count=$(read_field fileCount)
+          content_sha256=$(read_field contentSha256)
+          expected_ref=$(node -e "import('./scripts/staging-build-guard.mjs').then((m) => console.log(m.STAGING_PROJECT))")
+          head_sha=$(git rev-parse HEAD)
+          if [ "$build_mode" != "staging" ] || [ "$project_ref" != "$expected_ref" ]; then
+            echo "::error::The manifest describes a $build_mode build of $project_ref, not a staging build of $expected_ref."
+            exit 1
+          fi
+          {
+            echo "file_count=$file_count"
+            echo "content_sha256=$content_sha256"
+            echo "head_sha=$head_sha"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Guarded staging build"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Outcome | SATISFIED |"
+            echo "| Source commit | \`$head_sha\` |"
+            echo "| Build mode | $build_mode |"
+            echo "| Project ref | $project_ref |"
+            echo "| Artifact files | $file_count |"
+            echo "| Artifact SHA-256 | \`$content_sha256\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The manifest, not the bundle. Nothing this workflow produces is
+      # something another system could pick up and deploy.
+      - name: Keep the manifest
+        if: ${{ steps.config.outputs.satisfied == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-build-manifest
+          path: dist-staging/staging-build-manifest.json
+          if-no-files-found: error
+          retention-days: 30
+
+      # Not a failure of the build: there was no build. Said plainly, and still
+      # not green-by-implication -- the certification gate reads this output and
+      # reports the run as verified but NOT certified.
+      - name: Say that the gate was not satisfied
+        if: ${{ steps.config.outputs.satisfied != 'true' }}
+        run: |
+          {
+            echo "### Guarded staging build"
+            echo ""
+            echo "**NOT SATISFIED.** No build ran, so nothing was verified about the deployable artifact."
+            echo ""
+            echo "Add the repository variable \`VITE_SUPABASE_URL\` and the repository secret"
+            echo "\`VITE_SUPABASE_PUBLISHABLE_KEY\`. Do NOT add \`VITE_SUPABASE_ANON_KEY\` or"
+            echo "\`PEVVY_STAGING_BUILD_INTENT\`: either one is itself a guard failure."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.require_staging_build }}" = "true" ]; then
+            echo "::error::This run was dispatched with require_staging_build, and the configuration is absent."
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------
+  # The gate to protect the branch with.
+  #
+  # It reads every other job's result explicitly rather than relying on `needs`
+  # to skip it, because the jobs above use `!cancelled()` and a skipped job is
+  # not a passed one. This is the single check that is allowed to mean "this
+  # commit was certified".
+  # ---------------------------------------------------------------------------
+  certified:
+    name: Certification gate
+    needs: [static_analysis, tests, reconcile, database, staging_build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every gate
+        env:
+          STATIC: ${{ needs.static_analysis.result }}
+          TESTS: ${{ needs.tests.result }}
+          RECONCILE: ${{ needs.reconcile.result }}
+          DATABASE: ${{ needs.database.result }}
+          STAGING: ${{ needs.staging_build.result }}
+          STAGING_SATISFIED: ${{ needs.staging_build.outputs.satisfied }}
+          FILES_ON_DISK: ${{ needs.reconcile.outputs.files_on_disk }}
+          FILES_RAN: ${{ needs.reconcile.outputs.files_ran }}
+          TESTS_EXECUTED: ${{ needs.reconcile.outputs.tests_executed }}
+          SHARDS: ${{ needs.reconcile.outputs.shards }}
+          ARTIFACT_FILES: ${{ needs.staging_build.outputs.file_count }}
+          ARTIFACT_SHA256: ${{ needs.staging_build.outputs.content_sha256 }}
+          BUILD_HEAD_SHA: ${{ needs.staging_build.outputs.head_sha }}
+          RUN_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          fail=0
+          for gate in STATIC TESTS RECONCILE DATABASE STAGING; do
+            result="${!gate}"
+            if [ "$result" != "success" ]; then
+              echo "::error::$gate did not pass: $result"
+              fail=1
+            fi
+          done
+
+          state="CERTIFIED"
+          if [ "$fail" -ne 0 ]; then
+            state="NOT CERTIFIED"
+          elif [ "$STAGING_SATISFIED" != "true" ]; then
+            state="VERIFIED, NOT CERTIFIED"
+            echo "::warning::Every gate that could run passed, but the guarded staging build gate was not satisfied, so nothing was verified about the deployable artifact."
+          fi
+
+          {
+            echo "## $state"
+            echo ""
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Run commit | \`$RUN_SHA\` |"
+            echo "| Pull request head | \`${PR_HEAD_SHA:-n/a}\` |"
+            echo "| Build source commit | \`${BUILD_HEAD_SHA:-not built}\` |"
+            echo "| Static analysis | $STATIC |"
+            echo "| Canonical suite shards | $TESTS |"
+            echo "| Inventory reconciliation | $RECONCILE |"
+            echo "| PostgreSQL concurrency and migration replay | $DATABASE |"
+            echo "| Guarded staging build | $STAGING (configured: ${STAGING_SATISFIED:-unknown}) |"
+            echo "| Shards reconciled | ${SHARDS:-n/a} |"
+            echo "| Test files on disk / run | ${FILES_ON_DISK:-n/a} / ${FILES_RAN:-n/a} |"
+            echo "| Tests executed | ${TESTS_EXECUTED:-n/a} |"
+            echo "| Artifact files | ${ARTIFACT_FILES:-not built} |"
+            echo "| Artifact SHA-256 | \`${ARTIFACT_SHA256:-not built}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit $fail
