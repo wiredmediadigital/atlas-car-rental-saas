@@ -14,33 +14,30 @@ export interface VehicleRentalActivityProps {
     next_rental_reference: string | null
     next_rental_starts_at: string | null
   }
-  /** Contracts that reference this vehicle, from the usage count. */
-  contractCount: number | null
   locale: string
   timeZone: string
 }
 
 /**
- * The contracts this vehicle is committed to.
+ * What this vehicle is committed to now and next.
  *
- * Built only from contracts that exist. The fleet view carries exactly two —
- * the one the car is out on and the one it is due on next — and there is no
- * per-vehicle contract list behind it, so this card says what it knows and
- * says plainly that the rest lives in Contracts. Inventing a rental history
- * out of a count would be worse than not having one.
+ * The two facts come from the fleet read model's own availability columns, and
+ * they are left exactly as they were: this card does not decide what "out" or
+ * "reserved" means, it reports what the database already derived.
+ *
+ * What changed is what it says when there is nothing. It used to answer "No
+ * contracts booked" and then add that some number of contracts referenced the
+ * vehicle and that the list was in Contracts — true, unhelpful, and read as a
+ * contradiction. The history now sits directly underneath, so the empty state
+ * points at it instead of apologising for itself.
  */
-export function VehicleRentalActivity({
-  vehicle,
-  contractCount,
-  locale,
-  timeZone,
-}: VehicleRentalActivityProps) {
+export function VehicleRentalActivity({ vehicle, locale, timeZone }: VehicleRentalActivityProps) {
   const hasAny = Boolean(vehicle.current_rental_reference ?? vehicle.next_rental_reference)
 
   return (
     <Card>
       <CardHeader
-        title="Rental activity"
+        title="Current and upcoming"
         description="What this vehicle is committed to right now."
       />
       <CardBody className="space-y-3">
@@ -48,8 +45,8 @@ export function VehicleRentalActivity({
           <EmptyState
             size="sm"
             icon={CalendarClock}
-            title="No contracts booked"
-            description="Nothing is out on this vehicle and nothing is reserved against it."
+            title="Not out and nothing reserved"
+            description="This vehicle is free. Everything it has been booked on, including completed and cancelled contracts, is in the history below."
           />
         ) : (
           <dl className="space-y-3">
@@ -72,16 +69,6 @@ export function VehicleRentalActivity({
             ) : null}
           </dl>
         )}
-
-        {contractCount !== null ? (
-          <p className="border-line text-ink-subtle border-t pt-3 text-[0.75rem] leading-5">
-            <span data-numeric="" className="text-ink font-medium">
-              {contractCount}
-            </span>{' '}
-            {contractCount === 1 ? 'contract references' : 'contracts reference'} this vehicle. The
-            full list is in Contracts; this page shows only the current and next booking.
-          </p>
-        ) : null}
       </CardBody>
     </Card>
   )
@@ -103,7 +90,11 @@ function Entry({
       <dt className="text-ink-subtle text-[0.6875rem] leading-4">{term}</dt>
       <dd className="mt-0.5 min-w-0">
         {rentalId ? (
-          <Link to={rentalDetailPath(rentalId)} className="identifier text-ink hover:underline">
+          <Link
+            to={rentalDetailPath(rentalId)}
+            aria-label={`Open contract ${reference}`}
+            className="identifier text-ink focus-visible:outline-brand-500 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
             {reference}
           </Link>
         ) : (
