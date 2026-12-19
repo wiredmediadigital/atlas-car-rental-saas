@@ -1,5 +1,381 @@
 # Master roadmap
 
+## 2026-12-18 — Fleet integration candidate certified locally; agreement immutability resolved
+
+### Agreement immutability — REVERTED, and why
+
+The owner's ruling was: use an existing immutable-rendering or template-version mechanism if
+one exists; otherwise revert the agreement label change and keep the operational UI
+correction; and do not build a versioning subsystem for a one-word improvement.
+
+**No such mechanism exists, and the investigation found something sharper than its absence.**
+An issued agreement is **re-rendered from its snapshot on every view**. `ContractPanel.generate()`
+renders the PDF first, uploads it only when `pdf_path` is still empty, and hands the user the
+freshly rendered bytes every time. Nothing in `src/` ever reads `pdf_path` back — the only
+references are the `!contract.pdf_path` guard, the write in `storage.ts`, and type declarations.
+
+So a word changed in `contract-document.tsx` changes the wording of every agreement **already
+issued and already signed**, and desynchronises it from the `pdf_sha256` recorded at issue —
+which `storage.ts` documents as the way to answer "is this the document we issued?".
+
+Four candidate mechanisms were examined and all rejected: `rental_contracts.version` is an
+amendment counter; `terms_version` tracks an agency editing its own terms text, so gating on it
+would flip the label arbitrarily per agency; `app.current_terms_version()` is the platform's
+Terms-of-Service date for acceptance tracking; and `ContractSnapshot` freezes facts including
+`vehicle.fuel_type` but carries no template or presentation version field.
+
+**Disposition: reverted.** `contract-document.tsx` is restored to its `2bf0ff7` state. The
+operational UI corrections are kept in full — the handover and return dialog, the rental detail
+inspection rows, and the vehicle doors row. Battery remains for `electric` and
+`plug_in_hybrid` only.
+
+No test asserted the PDF label, so nothing had to be deleted. **One was added** that renders an
+electric vehicle's agreement and asserts the page says Fuel and never Battery, so the next
+attempt at this must answer the immutability question rather than rediscover it.
+
+**A latent issue found and deliberately not fixed:** `pdf_sha256` is recorded at issue and never
+checked against anything, and the download path never serves the stored file, so the checksum
+does not currently answer the question it exists to answer. Serving the stored PDF — with a
+fallback for contracts where `pdf_path` is null — would be the real fix for agreement
+immutability, and would make "new agreements say Battery" achievable later. That is bounded,
+schedulable work, not something to do under a one-word label change.
+
+### The integration candidate
+
+|                 |                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Branch          | `integration/fleet-candidate`, worktree `E:\pevvy-fleet-integration`                                                            |
+| Tip             | `005e8d1`                                                                                                                       |
+| Cut from        | `a5ed4bd` on `integration/master-roadmap`                                                                                       |
+| Merge           | **clean, no conflicts**; 19 files, +866/-3                                                                                      |
+| Feature branch  | `feat/fleet-doors-and-battery-label`, now `d2028a2` after the revert                                                            |
+| Fleet migration | `20261226100000_fleet_vehicle_doors_read_model.sql`, SHA-256 `6cf2d754b517115e4930337667a4ea61cc26b4903d68f05a7dc3e66cb8023e3f` |
+
+### DR-D R4.3 preservation, verified rather than assumed
+
+- The two R4.3 migrations are **byte-identical** to central — git blob hashes compared directly,
+  not inspected by eye. The only migration added is `20261226100000`; ordering
+  `…1224 → …1225 → …1226` is intact and nothing was renumbered.
+- `useRentalCommencement` still returns true for both `active` and `completed`.
+- `20261225100000` is self-asserting: it rewrites the guard and then **fails outright** unless the
+  active-or-completed predicate is present, the stale active-only predicate is absent, and both
+  the cancelled-rental and audited-correction bypasses survive. It is unmodified and replayed
+  green on fresh PostgreSQL.
+- Behavioural evidence from `supabase/tests/optional-products.test.ts` (26/26), which replays
+  every migration — including the completed case, the active case, the timeline, the authorized
+  correction pathway and the cancellation settlement.
+
+### Certification — full canonical standard, locally
+
+| Check                | Result                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Canonical inventory  | **280/280 files ran, 5,719/5,719 tests passed**, 0 failed, 0 pending, 0 todo                                                                                  |
+| Inventory accounting | the repository's own `test-files-ran-lib.mjs` applied to the merged six-shard report — every file ran, none silent, report self-consistent, no baseline drift |
+| TypeScript           | exit 0                                                                                                                                                        |
+| Lint                 | exit 0 — 0 errors, 14 warnings, all pre-existing in kind                                                                                                      |
+| Formatting           | fails on **exactly** the five known pre-existing files and nothing else; run twice with identical results                                                     |
+
+**One re-run, disclosed rather than buried.** The first batched run exited 1 on batch 6 — _not_
+a test failure. Vitest reported `Failed to start forks worker … Timeout waiting for worker to
+respond`, with that shard showing 45 files passing and one file never started. The machine had
+3.7 GB free of 32 GB, and the pressure was not from this workstream. Shard 6 was re-run alone
+with an identical invocation and the same environment: 46 files, 848 tests, all passing. Shards
+1–5 were untouched and green on the first pass. The accounting is over all six reports, using
+the repository's own standard.
+
+### Shared resources, centrally reconciled
+
+- `scripts/test-baseline.json` → **280 files, 5,719 tests**, measured rather than assumed.
+  Arithmetic: 276 + 4 new test files; 5,676 + 39 (four new files) + 3 (`view-contract.test.ts`
+  4 → 7 cases) + 1 (the agreement-immutability guard). Cross-checked independently by globbing
+  `TEST_INCLUDE` against disk, which counts 280. The previously reported "+42" is confirmed as
+  39 + 3; the extra test is the one added during the revert.
+- `src/types/database.ts` — exactly one addition, `doors: number | null` on `VehicleFleetRow`,
+  and nothing else in the file.
+
+### A scope note worth recording
+
+The branch added a `>= 1` floor to the shared `optionalWholeNumber` helper. That is correct for
+`doors`, but it **also newly refuses `0` for `seats`** — a second field's validation changing in
+a doors change. It is defensible, because `vehicles.seats` carries the same `between 1 and n`
+check so `0` previously reached PostgreSQL and returned an unreadable constraint string. It is
+recorded here rather than left to be discovered.
+
+### Remote certification — blocked on a lineage decision, not on the work
+
+`integration/fleet-candidate` carries the **old 70-line `verify.yml`**, because it was cut from
+the integration lineage and the validated certification architecture lives only on
+`feat/ci-certification-architecture`. GitHub runs a workflow from the pushed ref's own files, so
+pushing the candidate would run the old workflow, not the validated one.
+
+Certifying the candidate remotely therefore requires bringing the CI workflow into the
+integration lineage. Cherry-picking only the workflow and its scripts would not work either: the
+five pre-existing formatting failures would turn the static-analysis gate red, so the formatting
+commit must come with it. That is one merge, and it is a release-controller decision rather than
+something to do silently.
+
+The candidate is certified locally to the full canonical standard in the meantime, which is what
+`run-tests-batched.mjs` exists to make possible.
+
+### Not done
+
+Nothing pushed. No migration applied — `20261226100000` exists only as a file. No promotion to
+the staging deployment branch; Core retains that slot through DR-D owner acceptance. No Doors
+CSV import column, because `vehicles_import_batch` would silently discard the values; teaching
+the RPC that column is a bounded follow-up needing its own migration identifier.
+
+## 2026-12-18 — CORRECTION: account closure is live on production, and one prior recommendation is unsafe
+
+This entry corrects two statements made earlier **today** in this same programme. Both
+corrections arise from evidence that was not available when the earlier statements were made,
+and both matter operationally.
+
+### Correction 1 — account closure IS running, on production, daily
+
+**What was said earlier (and is wrong as stated):** that account closure never purges, that
+the twelve-month booking-lead retention never executes, and that two published privacy
+commitments are therefore not operative. That was presented as a finding about the product.
+
+**What is actually true:** those statements are true **of staging only**. Production has been
+running the closure pipeline daily and successfully.
+
+Observed read-only through the GitHub API — production itself was **not** contacted:
+
+| Evidence                                     | Value                                                                                                |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Repository variable `SUPABASE_FUNCTIONS_URL` | `https://ysnumxtzcgzyabrghxwq.supabase.co/functions/v1` — the **production** project, set 2026-11-11 |
+| Workflow `account-closure.yml`               | `state: active`, cron `17 3 * * *`                                                                   |
+| Recent scheduled runs                        | **every one `success`**, daily through 2026-12-18                                                    |
+| Workflow behaviour on failure                | any non-2xx from either function fails the step                                                      |
+
+Because the workflow fails on any non-2xx and has succeeded every day, both
+`account-closure-notice` and `account-closure` **are deployed and answering on production.**
+
+**Epistemic status, stated precisely:** production's function list, versions and secrets were
+**not** read — production is out of bounds for this programme and was not accessed. That the
+functions are deployed there is a strong inference from twenty consecutive green runs against
+the production functions URL, not a direct observation. Whether any production purge has
+actually _executed_ (as opposed to the endpoint merely answering) is also unverified: the
+runner prints its report body only on failure.
+
+**What remains true:** the four functions are undeployed **on staging**, and the staging
+environment therefore does not honour those retention promises. `mfa-reset` has since been
+deployed to staging; `account-closure`, `account-closure-notice` and `gps-provider` have not.
+
+### Correction 2 — do NOT set the GitHub repository secret to a staging value
+
+`Roadmap/Reports/PEVVY_UNDEPLOYED_EDGE_FUNCTION_SECURITY_AND_PRIVACY_PACKAGE.md` recommends,
+at **R7 / OA-3**, setting the GitHub repository secret `ACCOUNT_CLOSURE_RUNNER_SECRET` to the
+same value as the Supabase one. **That recommendation is unsafe as written and is superseded
+by this entry.**
+
+That report recorded the GitHub side as unverified — its own finding **D-9**. It is now
+verified, and the verified state changes the answer: the existing GitHub secret is
+**production's** runner secret, paired with a live production deployment and in daily use.
+Overwriting it with a staging value would make production answer `401` the next morning —
+closures suspended but never purged, operator notices never retried, and the daily run going
+red with no self-healing.
+
+**The existing GitHub value also cannot be reused** for staging, for an independent reason:
+GitHub Actions secrets are write-only. `gh secret list` returns a name and a timestamp, the
+run log masks the value, and there is no read API.
+
+**Corrected procedure.** "Both sides must match" still holds, but **per environment**. A fresh
+secret must be generated and set on **staging Supabase only**. The GitHub repository secret
+must be left exactly as it is. Staging has no scheduler of its own; the recommended way to
+drive it for acceptance is by hand, which changes nothing in GitHub.
+
+### The enforced floor, verified
+
+`MIN_RUNNER_SECRET_LENGTH = 32` characters in `supabase/functions/_shared/account-closure.ts`.
+`isAuthorizedRunner` fails **closed** below it — refusing everyone, including the legitimate
+scheduler. The comparison is constant-time: the loop always runs over the configured secret's
+length, and the length mismatch is XORed into the same accumulator. The header must be exactly
+`Authorization: Bearer <secret>`.
+
+### Configuration set today, and why it carries no publication risk
+
+Two repository configuration names were added today for the CI guarded-build gate: variable
+`VITE_SUPABASE_URL` (staging) and secret `VITE_SUPABASE_PUBLISHABLE_KEY`. The closure workflow
+variable `SUPABASE_FUNCTIONS_URL` still points at production, which is correct and was left
+alone.
+
+A concern was raised that staging-pointed `VITE_` values could cause a production site to be
+published against the staging database. **That cannot happen, for three independent reasons,
+each verified:**
+
+1. **GitHub Actions variables are not visible to Hostinger.** Hostinger builds from the branch
+   using its own environment configuration; it does not read this repository's Actions
+   variables.
+2. **There is no publication path in this repository.** `gh api repos/.../hooks` returns
+   **zero** webhooks and `gh api repos/.../deployments` returns **zero** deployment records,
+   ever. No workflow contains a deploy, publish, rsync, scp or ftp step.
+3. **The build script refuses by construction.** `scripts/staging-build-guard.mjs` requires
+   `VITE_SUPABASE_URL` to equal the approved staging URL **exactly**, or the build fails with
+   `approved-staging-url-required`.
+
+**A related observation, pre-existing and recorded rather than acted upon:** in `package.json`,
+`build` and `build:staging` are the **same command** — both run
+`node scripts/build-staging.mjs`. There is therefore no production build command in the
+repository, and `npm run build` cannot produce a production-wired bundle. `origin/main` has not
+moved since 2026-11-16, so nothing has been published from it in that time. This is noted for
+the owner's attention; it was not changed.
+
+### Further findings worth recording
+
+- **Storage bucket lists match** — the TypeScript list and `app.organization_collect_objects`
+  both cover the same ten buckets. But unlike the table lists, which have a tripwire that
+  raises _before deleting anything_ if they disagree, **the bucket lists have no such
+  tripwire**. A future bucket added in only one place means an agency is reported closed with
+  its files still in Storage, permanently.
+- **The operator notice channel is deliberately uncapped**, unlike the members channel, which
+  stops after three failed attempts. A wrong operator address reddens the run daily, for ever,
+  with no self-healing. This is why the address must be a shared, monitored mailbox.
+- **`booking_leads` is absent from `docs/security/data-retention.md` entirely**, despite being
+  one of only two numeric public retention promises.
+- **The privacy policy says nothing about backups**, while its deletion language is
+  categorical. A point-in-time restore would resurrect rows **without** their Storage objects,
+  since Storage is not in the database backups.
+- **Only `checkout` refuses a closing agency; `change_plan` does not**, and there is no
+  database backstop — the migration says in terms "BILLING IS NOT NARROWED", so the Edge
+  Function is the only thing holding that line.
+- Deployed staging `billing` v5 was downloaded through the supported API and read: it **does**
+  contain the closure checkout refusal. But it is from the billing-remediation lineage, not
+  this worktree, and it imports a module calling `public.billing_report_platform_state_service`
+  — an RPC that is **not in any migration in this branch**. Whether that RPC exists in
+  staging's schema was not determined; if it does not, staging `billing` may be failing
+  end-to-end. This is a reason not to redeploy `billing` from this worktree without a decision.
+
+### Disposition
+
+`account-closure` and `account-closure-notice` remain **undeployed on staging** and are **not**
+authorized for deployment. Destructive scheduled processing has **not** been activated. No
+secret was generated or set. The workflow was neither enabled nor triggered. Production was not
+contacted.
+
+## 2026-12-18 — `mfa-reset` deployed to staging; remote CI CERTIFIED
+
+Two remote changes, both authorized, both recorded here with their evidence.
+
+### `mfa-reset` Edge Function — DEPLOYED to staging
+
+|                    |                                                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project            | `yeklucfthspvejlkffln` (Pevvy-Staging), confirmed before the command                                                                                |
+| Command            | `npx supabase functions deploy mfa-reset` — that slug alone, no `--no-verify-jwt`, no `config push`                                                 |
+| Result             | `mfa-reset` **v1, ACTIVE, `verify_jwt: true`**                                                                                                      |
+| Function inventory | 10 local, **7 ACTIVE** (was 6), **3 undeployed**: `account-closure`, `account-closure-notice`, `gps-provider`                                       |
+| New secrets        | **None.** It reads only `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, all three already present among the 16 staging secrets |
+| Migration          | **None.** No `db push`; the ledger stays at 210 applied / 0 pending                                                                                 |
+
+**Why this was the first function deployed.** Mandatory TOTP is enforced in the database and
+applied on staging. With no `mfa-reset`, a user who loses their authenticator has no route
+back from inside the product, and an owner cannot reset a member either. It is the highest
+severity of the four undeployed functions and the lowest cost — it needed no new secret and
+no schema change.
+
+### Security preflight — GO WITH CONDITIONS
+
+No authentication bypass, no tenant-isolation break, no privilege-escalation path. Verified
+rather than assumed:
+
+- `verify_jwt = true` is set explicitly for this function in `supabase/config.toml`, and the
+  function does not rely on that alone — it re-derives the caller from the verified session.
+- **Tenant isolation holds at the implementation, not only at the call site.** The real
+  `findMembership` keeps **both** `.eq('organization_id', …)` and `.eq('user_id', …)` filters,
+  and runs twice against the same organization — once for the actor, once for the subject.
+  This was checked directly because no test asserts it: a single dropped filter would be a
+  cross-tenant reset with every unit test still green.
+- The request body supplies only `mode`, `recoveryCode`, `subjectUserId` and
+  `organizationId`. An `aal` or `role` field in the body is ignored — assurance level comes
+  from the verified JWT, role from the database row.
+- Authorise-then-delete ordering holds on both paths.
+- 64/64 existing unit tests pass.
+
+**Live, non-destructive probes after deployment** — no real account was touched:
+`POST` with no `Authorization` → **401**; `POST` with a garbage bearer token → **401**;
+`GET` → **405**. Reachable, and refusing.
+
+### Conditions carried forward, stated plainly
+
+1. **C1 — measure post-reset session behaviour on staging before any production
+   consideration.** The function removes factors but performs **no session revocation**: an
+   access token already minted at `aal2` keeps that claim until it expires. Whether GoTrue
+   re-elevates to `aal2` across a token _refresh_ once the factor is gone could not be settled
+   from this repository — it is GoTrue's internal behaviour. If it does, the exposure window
+   is unbounded rather than one token lifetime, and that would be a **production blocker**
+   requiring re-review. Do not promote to production on an assumption here.
+2. **C2 — failed attempts are not recorded.** `invalid_code`, `not_permitted` and `no_factor`
+   write nothing. Only successes leave a trace, so a grinding campaign and a hostile owner
+   probing their roster are both silent. A follow-up change, not a gate on staging.
+3. **C3 — a reset is not a revocation.** Any interface copy must not imply that resetting a
+   member's factor ends their access. It does not sign them out. Suspension or removal is the
+   mechanism for that.
+4. **C5 — before production, put a platform or WAF rate limit in front of this route.** Not
+   because the codes are grindable, but to bound database CPU amplification.
+5. **C6 — a user who enrolled but never generated recovery codes has none**, so self-service
+   recovery will always refuse for them. That is a recovery-availability gap, not a security
+   one, and it is what pushes people to the owner path.
+
+**On rate limiting, the judgement in full.** There is no application-level rate limiting, and
+a wrong code is not consumed. Both confirmed. Quantified: ten codes per user, each ten
+Crockford base32 characters over an unbiased 32-symbol alphabet — **50 bits**, a search space
+of 32^10, expected guesses around 1.1 x 10^14. The grinder must _already hold the victim's
+session_, because self-mode derives the subject from the verified JWT. The recovery code is
+the second factor in that scenario and 50 bits is not the weak link. The real cost of the gap
+is database CPU amplification and, combined with C2, invisibility. Accepted for staging
+without reservation — the alternative is no recovery at all.
+
+### Remote CI — CERTIFIED
+
+Run `50383902605`, commit `fe27bff`, `workflow_dispatch` with `require_staging_build=true`.
+All 11 jobs green in 3m18s.
+
+| Gate                                             | Result                                                                                          |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Static analysis — TypeScript, lint, formatting   | success                                                                                         |
+| Canonical suite, six shards                      | success                                                                                         |
+| Inventory reconciliation                         | `all 276 test files ran, 5676 tests executed, report consistent, baseline accounted for`        |
+| PostgreSQL concurrency and full migration replay | success — 8/8 files, 69 tests                                                                   |
+| Guarded staging build                            | success — 216 files, SHA-256 `7fc5283b0a4c01ff897baffd4b8f2817033e0be64a93347c21dff4660f0e3bb6` |
+| Certification gate                               | `FILES_ON_DISK: 276`, `FILES_RAN: 276`, `TESTS_EXECUTED: 5676`, `STAGING_SATISFIED: true`       |
+
+Two repository configuration names were set to make the guarded build gate run:
+variable `VITE_SUPABASE_URL` and secret `VITE_SUPABASE_PUBLISHABLE_KEY`, both the approved
+staging values, verified before configuration to be the staging project and a
+`sb_publishable_` browser key rather than a service-role or secret key. No value was printed.
+`VITE_SUPABASE_ANON_KEY`, `PEVVY_STAGING_BUILD_INTENT` and all four database URL names were
+confirmed to remain unset.
+
+**Artifact identity, stated precisely.** The CI artifact hashes to `7fc5283b…`, which is
+**not** the `d788bd6e…` of the artifact deployed to staging. That is expected and is not a
+fault: the CI branch builds from `fe27bff`, which carries the formatting commit, and two of
+those five reformatted files are under `src/` and enter the browser bundle; the CI build also
+runs on Ubuntu with Node 22 against a local Windows build. Two differences at once, so from a
+single run neither can be isolated. What this run establishes is that a clean runner produces
+a valid, guard-passing 216-file staging artifact from `fe27bff`. It does **not** establish
+byte-equality with the deployed artifact, and could not — the sources differ. The deployed
+artifact's identity rests on the local bit-identical reproduction recorded in the promotion
+entry.
+
+Two maintenance notes: the runner now warns that `actions/checkout@v4` and
+`actions/setup-node@v4` target the deprecated Node 20, and those actions remain pinned to
+mutable major tags rather than commit SHAs.
+
+### Disposable PostgreSQL cluster — released
+
+The cluster on port 5444 was verified to belong exclusively to this workstream — its process
+ran with `-D .../scratchpad/pgdata-r43` — then stopped with `pg_ctl … -m fast` and its data
+directory removed (71.9 MB). Port 5444 is free. The user's `postgresql-x64-17` service on
+port 5432 is a different process, was never touched, and is still Running. PrintTap, Docker
+and WSL were not touched.
+
+### Not done, and not authorized
+
+No production access. No `account-closure`, `account-closure-notice` or `gps-provider`
+deployment. No migration applied. No real customer or agency owner MFA factor was reset. The
+synthetic-account acceptance plan for `mfa-reset` is written but has not been executed.
+
 ## 2026-12-18 — DR-D R4.3 promoted to staging; Wave 1 workstreams activated
 
 **DR-D R4.3 is deployed to staging and is NOT accepted.** The two authorized migrations
@@ -39,22 +415,29 @@ privacy-policy wording they fail to meet.
 applied on staging, and `mfa-reset` is the only route back for a user who loses their
 authenticator. It requires no new secret to deploy.
 
-### Wave 1 branch register (none pushed except the CI branch)
+### Wave 1 branch register
 
-| Branch                               | Worktree                      | Head      | State                                                                                              |
-| ------------------------------------ | ----------------------------- | --------- | -------------------------------------------------------------------------------------------------- |
-| `integration/master-roadmap`         | `E:\pevvy-master-integration` | `fcdf0ea` | Release record; **not pushed** — deployed staging tip stays the verified `2bf0ff7`                 |
-| `feat/ci-certification-architecture` | `E:\pevvy-ci-infrastructure`  | `fe27bff` | **Pushed**; two green remote runs; must not merge to `staging` without release-controller approval |
-| `feat/fleet-doors-and-battery-label` | `E:\pevvy-fleet-doors`        | `2beaedd` | Implementation package complete, unpushed, unapplied                                               |
-| `docs/owner-acceptance-campaign`     | `E:\pevvy-acceptance`         | `2a3709c` | 40-item campaign, unpushed                                                                         |
-| `integration/marketing-m1-4a-r1-5`   | Marketing worktree            | `7b75274` | Untouched, preserved                                                                               |
+Head values are as at the end of 2026-12-18. Only the CI branch has been pushed.
+
+| Branch                               | Worktree                      | Head          | State                                                                                                                  |
+| ------------------------------------ | ----------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `integration/master-roadmap`         | `E:\pevvy-master-integration` | see `git log` | Central record and shared-resource owner. **Not pushed** — the deployed staging tip stays the verified `2bf0ff7`       |
+| `integration/fleet-candidate`        | `E:\pevvy-fleet-integration`  | `005e8d1`     | Fleet merged onto the central lineage; **certified locally** at 280 files / 5,719 tests; unpushed, migration unapplied |
+| `feat/fleet-doors-and-battery-label` | `E:\pevvy-fleet-doors`        | `d2028a2`     | Source branch for the candidate; agreement PDF label reverted                                                          |
+| `feat/ci-certification-architecture` | `E:\pevvy-ci-infrastructure`  | `fe27bff`     | **Pushed.** Remote run `50383902605` is **CERTIFIED**. Must not merge to `staging` without release-controller approval |
+| `docs/owner-acceptance-campaign`     | `E:\pevvy-acceptance`         | `0142a37`     | 40-item campaign plus the DR-D A–E owner sequence; unpushed                                                            |
+| `integration/marketing-m1-4a-r1-5`   | Marketing worktree            | `7b75274`     | Untouched and preserved                                                                                                |
+
+The central branch head is deliberately not pinned in this table: it advances with every record
+entry, and a pinned value here goes stale the moment the next one lands.
 
 **Shared-resource change requests awaiting the central owner:**
 
-- `scripts/test-baseline.json` — the fleet branch adds 4 test files and 42 tests
-  (276 → **280** files, 5,676 → **5,718** tests). **Deliberately not applied yet:** updating
-  it before the fleet branch merges would make the canonical suite fail on this branch,
-  because it would expect 280 files that do not exist here.
+- `scripts/test-baseline.json` — **resolved on the fleet candidate**: measured at
+  **280 files, 5,719 tests** (not the 5,718 first reported — the agreement-immutability guard
+  added during the revert accounts for the difference). It remains at 276 / 5,676 on the central
+  branch, correctly: raising it there before the candidate merges would make the canonical suite
+  fail on files that do not exist on that branch.
 - `src/types/database.ts` — the fleet branch adds a single non-optional `doors: number | null`
   to `VehicleFleetRow`. Non-optional on purpose: an optional key is how the type and the view
   disagreed undetected in UAT-001.

@@ -1,5 +1,129 @@
 # Feature tracker
 
+## 2026-12-18 — Fleet integration candidate certified locally; agreement immutability resolved
+
+### Agreement immutability — REVERTED, and why
+
+The owner's ruling was: use an existing immutable-rendering or template-version mechanism if
+one exists; otherwise revert the agreement label change and keep the operational UI
+correction; and do not build a versioning subsystem for a one-word improvement.
+
+**No such mechanism exists, and the investigation found something sharper than its absence.**
+An issued agreement is **re-rendered from its snapshot on every view**. `ContractPanel.generate()`
+renders the PDF first, uploads it only when `pdf_path` is still empty, and hands the user the
+freshly rendered bytes every time. Nothing in `src/` ever reads `pdf_path` back — the only
+references are the `!contract.pdf_path` guard, the write in `storage.ts`, and type declarations.
+
+So a word changed in `contract-document.tsx` changes the wording of every agreement **already
+issued and already signed**, and desynchronises it from the `pdf_sha256` recorded at issue —
+which `storage.ts` documents as the way to answer "is this the document we issued?".
+
+Four candidate mechanisms were examined and all rejected: `rental_contracts.version` is an
+amendment counter; `terms_version` tracks an agency editing its own terms text, so gating on it
+would flip the label arbitrarily per agency; `app.current_terms_version()` is the platform's
+Terms-of-Service date for acceptance tracking; and `ContractSnapshot` freezes facts including
+`vehicle.fuel_type` but carries no template or presentation version field.
+
+**Disposition: reverted.** `contract-document.tsx` is restored to its `2bf0ff7` state. The
+operational UI corrections are kept in full — the handover and return dialog, the rental detail
+inspection rows, and the vehicle doors row. Battery remains for `electric` and
+`plug_in_hybrid` only.
+
+No test asserted the PDF label, so nothing had to be deleted. **One was added** that renders an
+electric vehicle's agreement and asserts the page says Fuel and never Battery, so the next
+attempt at this must answer the immutability question rather than rediscover it.
+
+**A latent issue found and deliberately not fixed:** `pdf_sha256` is recorded at issue and never
+checked against anything, and the download path never serves the stored file, so the checksum
+does not currently answer the question it exists to answer. Serving the stored PDF — with a
+fallback for contracts where `pdf_path` is null — would be the real fix for agreement
+immutability, and would make "new agreements say Battery" achievable later. That is bounded,
+schedulable work, not something to do under a one-word label change.
+
+### The integration candidate
+
+|                 |                                                                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Branch          | `integration/fleet-candidate`, worktree `E:\pevvy-fleet-integration`                                                            |
+| Tip             | `005e8d1`                                                                                                                       |
+| Cut from        | `a5ed4bd` on `integration/master-roadmap`                                                                                       |
+| Merge           | **clean, no conflicts**; 19 files, +866/-3                                                                                      |
+| Feature branch  | `feat/fleet-doors-and-battery-label`, now `d2028a2` after the revert                                                            |
+| Fleet migration | `20261226100000_fleet_vehicle_doors_read_model.sql`, SHA-256 `6cf2d754b517115e4930337667a4ea61cc26b4903d68f05a7dc3e66cb8023e3f` |
+
+### DR-D R4.3 preservation, verified rather than assumed
+
+- The two R4.3 migrations are **byte-identical** to central — git blob hashes compared directly,
+  not inspected by eye. The only migration added is `20261226100000`; ordering
+  `…1224 → …1225 → …1226` is intact and nothing was renumbered.
+- `useRentalCommencement` still returns true for both `active` and `completed`.
+- `20261225100000` is self-asserting: it rewrites the guard and then **fails outright** unless the
+  active-or-completed predicate is present, the stale active-only predicate is absent, and both
+  the cancelled-rental and audited-correction bypasses survive. It is unmodified and replayed
+  green on fresh PostgreSQL.
+- Behavioural evidence from `supabase/tests/optional-products.test.ts` (26/26), which replays
+  every migration — including the completed case, the active case, the timeline, the authorized
+  correction pathway and the cancellation settlement.
+
+### Certification — full canonical standard, locally
+
+| Check                | Result                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Canonical inventory  | **280/280 files ran, 5,719/5,719 tests passed**, 0 failed, 0 pending, 0 todo                                                                                  |
+| Inventory accounting | the repository's own `test-files-ran-lib.mjs` applied to the merged six-shard report — every file ran, none silent, report self-consistent, no baseline drift |
+| TypeScript           | exit 0                                                                                                                                                        |
+| Lint                 | exit 0 — 0 errors, 14 warnings, all pre-existing in kind                                                                                                      |
+| Formatting           | fails on **exactly** the five known pre-existing files and nothing else; run twice with identical results                                                     |
+
+**One re-run, disclosed rather than buried.** The first batched run exited 1 on batch 6 — _not_
+a test failure. Vitest reported `Failed to start forks worker … Timeout waiting for worker to
+respond`, with that shard showing 45 files passing and one file never started. The machine had
+3.7 GB free of 32 GB, and the pressure was not from this workstream. Shard 6 was re-run alone
+with an identical invocation and the same environment: 46 files, 848 tests, all passing. Shards
+1–5 were untouched and green on the first pass. The accounting is over all six reports, using
+the repository's own standard.
+
+### Shared resources, centrally reconciled
+
+- `scripts/test-baseline.json` → **280 files, 5,719 tests**, measured rather than assumed.
+  Arithmetic: 276 + 4 new test files; 5,676 + 39 (four new files) + 3 (`view-contract.test.ts`
+  4 → 7 cases) + 1 (the agreement-immutability guard). Cross-checked independently by globbing
+  `TEST_INCLUDE` against disk, which counts 280. The previously reported "+42" is confirmed as
+  39 + 3; the extra test is the one added during the revert.
+- `src/types/database.ts` — exactly one addition, `doors: number | null` on `VehicleFleetRow`,
+  and nothing else in the file.
+
+### A scope note worth recording
+
+The branch added a `>= 1` floor to the shared `optionalWholeNumber` helper. That is correct for
+`doors`, but it **also newly refuses `0` for `seats`** — a second field's validation changing in
+a doors change. It is defensible, because `vehicles.seats` carries the same `between 1 and n`
+check so `0` previously reached PostgreSQL and returned an unreadable constraint string. It is
+recorded here rather than left to be discovered.
+
+### Remote certification — blocked on a lineage decision, not on the work
+
+`integration/fleet-candidate` carries the **old 70-line `verify.yml`**, because it was cut from
+the integration lineage and the validated certification architecture lives only on
+`feat/ci-certification-architecture`. GitHub runs a workflow from the pushed ref's own files, so
+pushing the candidate would run the old workflow, not the validated one.
+
+Certifying the candidate remotely therefore requires bringing the CI workflow into the
+integration lineage. Cherry-picking only the workflow and its scripts would not work either: the
+five pre-existing formatting failures would turn the static-analysis gate red, so the formatting
+commit must come with it. That is one merge, and it is a release-controller decision rather than
+something to do silently.
+
+The candidate is certified locally to the full canonical standard in the meantime, which is what
+`run-tests-batched.mjs` exists to make possible.
+
+### Not done
+
+Nothing pushed. No migration applied — `20261226100000` exists only as a file. No promotion to
+the staging deployment branch; Core retains that slot through DR-D owner acceptance. No Doors
+CSV import column, because `vehicles_import_batch` would silently discard the values; teaching
+the RPC that column is a bounded follow-up needing its own migration identifier.
+
 ## 2026-12-18 — DR-D R4.3 promoted to staging; Wave 1 workstreams activated
 
 **DR-D R4.3 is deployed to staging and is NOT accepted.** The two authorized migrations
