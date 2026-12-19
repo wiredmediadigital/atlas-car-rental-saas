@@ -198,15 +198,8 @@ export function VehicleDocuments({
             title="No documents recorded"
             description={
               canEdit
-                ? 'Record a renewal date now and attach the certificate whenever you have it.'
+                ? 'Use Add document above to record a renewal date now; the certificate can be attached whenever you have it.'
                 : 'No documents have been recorded for this vehicle.'
-            }
-            action={
-              canEdit ? (
-                <Button size="sm" variant="secondary" onClick={() => setIsAdding(true)}>
-                  Add document
-                </Button>
-              ) : undefined
             }
           />
         ) : (

@@ -3,19 +3,19 @@ import {
   ArrowLeft,
   Archive as ArchiveIcon,
   Gauge,
+  History,
   MoreHorizontal,
   Pencil,
   Trash2,
   Wrench,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
-import { paths, rentalDetailPath } from '@/app/routes/paths'
+import { paths } from '@/app/routes/paths'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import {
   Alert,
-  Badge,
   Button,
   Card,
   CardBody,
@@ -41,13 +41,21 @@ import { VehicleServicePanel } from '@/features/maintenance/components/VehicleSe
 import { VehicleCompliancePanel } from '@/features/vehicles/components/VehicleCompliancePanel'
 import { VehicleDocuments } from '@/features/vehicles/components/VehicleDocuments'
 import { VehicleForm, vehicleToFormInput } from '@/features/vehicles/components/VehicleForm'
+import { VehicleIdentityCard } from '@/features/vehicles/components/VehicleIdentityCard'
+import { VehicleMaintenanceContext } from '@/features/vehicles/components/VehicleMaintenanceContext'
 import { VehiclePhotos } from '@/features/vehicles/components/VehiclePhotos'
+import { VehicleRentalActivity } from '@/features/vehicles/components/VehicleRentalActivity'
+import { VehicleSpecifications } from '@/features/vehicles/components/VehicleSpecifications'
 import {
-  VehicleStatusBadge,
-  vehicleStatusHint,
-} from '@/features/vehicles/components/VehicleStatusBadge'
-import { VehicleRestrictions } from '@/features/vehicles/components/VehicleRestrictions'
-import { VehicleThumbnail } from '@/features/vehicles/components/VehicleThumbnail'
+  VehicleSummaryMetrics,
+  type VehicleReadings,
+} from '@/features/vehicles/components/VehicleSummaryMetrics'
+import {
+  VehicleTabPanel,
+  VehicleTabs,
+  isVehicleTab,
+  type VehicleTab,
+} from '@/features/vehicles/components/VehicleTabs'
 import {
   useArchiveVehicle,
   useDeleteVehicle,
@@ -63,16 +71,23 @@ import { type VehicleFormValues } from '@/features/vehicles/schemas'
 import { useComplianceOptions, useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { formatDate, formatDateTime } from '@/lib/datetime/format'
-import { formatMoney } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
+import type { VehicleFleetEntry } from '@/types/database'
 
 /**
- * Everything about one vehicle.
+ * Everything about one vehicle, in six sections rather than one column.
  *
- * Ordered by how often it is needed: what state the car is in and what it is
- * doing sit at the top, then its facts, then paperwork. Editing happens in a
- * dialog rather than on a separate page so the surrounding context does not
- * disappear while a plate is corrected.
+ * What is always on screen is what a desk needs to decide anything: which car
+ * this is, what state it is in, and the four operational numbers. Everything
+ * else — contracts, maintenance, money, paperwork, references — is a tab, so
+ * the page is the length of one task instead of the length of every task.
+ *
+ * The current tab lives in `?tab=`, so a section can be linked to. An unknown
+ * or absent value falls back to Overview, which is what every existing deep
+ * link to this page gets.
+ *
+ * Editing still happens in a dialog rather than on a separate page, so the
+ * surrounding context does not disappear while a plate is corrected.
  */
 export function VehicleDetailPage() {
   const { vehicleId } = useParams<{ vehicleId: string }>()
@@ -81,6 +96,7 @@ export function VehicleDetailPage() {
   const distanceUnit = useDistanceUnit()
   const navigate = useNavigate()
   const toast = useToast()
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const canEdit = usePermission('vehicles.update')
   const canDelete = usePermission('vehicles.delete')
@@ -117,14 +133,30 @@ export function VehicleDetailPage() {
   const restore = useRestoreVehicle(vehicleId ?? '')
   const remove = useDeleteVehicle(vehicleId ?? '')
 
+  const tabParam = searchParams.get('tab')
+  const tab: VehicleTab = isVehicleTab(tabParam) ? tabParam : 'overview'
+  const changeTab = (next: VehicleTab) => {
+    setSearchParams(
+      (params) => {
+        const copy = new URLSearchParams(params)
+        if (next === 'overview') copy.delete('tab')
+        else copy.set('tab', next)
+        return copy
+      },
+      { replace: true },
+    )
+  }
+
   if (vehicleQuery.isPending) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <Skeleton className="h-4 w-24" />
         <Skeleton className="h-8 w-72" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <Skeleton className="h-64 w-full" />
-          <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <div className="grid gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-20 w-full" />
+          ))}
         </div>
       </div>
     )
@@ -157,6 +189,7 @@ export function VehicleDetailPage() {
   const isArchived = vehicle.archived_at !== null
   const primaryPhoto = (imagesQuery.data ?? []).find((image) => image.is_primary)
   const primaryUrl = primaryPhoto ? photoUrls.get(primaryPhoto.id) : undefined
+  const readings = readingsForVehicle(vehicle)
 
   const handleUpdate = (values: VehicleFormValues) => {
     setError(null)
@@ -172,7 +205,7 @@ export function VehicleDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <BackLink />
 
       {error ? <Alert tone="critical">{error}</Alert> : null}
@@ -212,13 +245,6 @@ export function VehicleDetailPage() {
       <PageHeader
         eyebrow="Fleet"
         title={`${vehicle.make} ${vehicle.model}`}
-        description={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="identifier text-ink">{vehicle.registration_plate}</span>
-            {vehicle.model_year ? <span>· {vehicle.model_year}</span> : null}
-            {vehicle.color ? <span>· {vehicle.color}</span> : null}
-          </span>
-        }
         actions={
           canEdit || canViewMaintenance ? (
             <div className="flex items-center gap-2">
@@ -273,145 +299,119 @@ export function VehicleDetailPage() {
         }
       />
 
-      {/* min-w-0 on both columns: a grid item defaults to min-width:auto, so a
-          single wide descendant stretches the track past the viewport. */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-6">
-          {/* Header: photo, state, and what it is doing now */}
-          <Card>
-            <div className="flex flex-col gap-5 p-5 sm:flex-row">
-              <div className="sm:w-64">
-                <div className="border-line bg-surface-inset aspect-[4/3] overflow-hidden rounded-md border">
-                  <VehicleThumbnail
-                    url={primaryUrl}
-                    make={vehicle.make}
-                    model={vehicle.model}
-                    size="lg"
-                  />
-                </div>
-              </div>
+      <VehicleIdentityCard
+        vehicle={vehicle}
+        imageUrl={primaryUrl}
+        isArchived={isArchived}
+        canManageRestrictions={canEdit}
+        locale={organization.locale}
+        timeZone={compliance.timeZone}
+      />
 
-              <div className="min-w-0 flex-1 space-y-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <VehicleStatusBadge status={vehicle.effective_status} />
-                  {vehicle.is_available_now ? <Badge tone="neutral">Bookable now</Badge> : null}
-                </div>
+      <VehicleSummaryMetrics
+        readings={readings}
+        fuelType={vehicle.fuel_type}
+        distanceUnit={distanceUnit}
+        dailyRateMinor={vehicle.daily_rate_minor}
+        currency={vehicle.currency}
+        rental={vehicle}
+        locale={organization.locale}
+        timeZone={compliance.timeZone}
+      />
 
-                <p className="text-ink-muted text-[0.8125rem] leading-5">
-                  {vehicleStatusHint(vehicle.effective_status)}
-                </p>
+      <VehicleTabs
+        tab={tab}
+        onChange={changeTab}
+        counts={{ rentals: usage?.rentals_count, documents: usage?.documents_count }}
+      />
 
-                <RentalContext
-                  vehicle={vehicle}
-                  locale={organization.locale}
-                  timeZone={compliance.timeZone}
-                />
+      <VehicleTabPanel tab="overview" current={tab}>
+        {/* min-w-0 on both columns: a grid item defaults to min-width:auto, so a
+            single wide descendant stretches the track past the viewport. */}
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-5">
+            <VehicleSpecifications
+              vehicle={vehicle}
+              distanceUnit={distanceUnit}
+              locale={organization.locale}
+              timeZone={compliance.timeZone}
+            />
 
-                {vehicle.maintenance_id && vehicle.maintenance_reference ? (
-                  <div className="border-line rounded-md border bg-surface-muted p-3 text-sm">
-                    <p className="font-medium">In maintenance · {vehicle.maintenance_reference}</p>
-                    <p className="text-ink-muted mt-1">
-                      {vehicle.maintenance_title ?? 'Active maintenance'}
-                      {vehicle.maintenance_overdue ? ' · Overdue' : ''}
-                    </p>
-                    <Link
-                      className="text-brand-700 mt-2 inline-block hover:underline"
-                      to={`${paths.maintenance}/${vehicle.maintenance_id}`}
-                    >
-                      View maintenance details
-                    </Link>
-                  </div>
-                ) : vehicle.upcoming_maintenance_reference && vehicle.upcoming_maintenance_start ? (
-                  <div className="border-line rounded-md border p-3 text-sm">
-                    <p className="font-medium">
-                      Upcoming maintenance · {vehicle.upcoming_maintenance_reference}
-                    </p>
-                    <p className="text-ink-muted mt-1">
-                      Starts{' '}
-                      {formatDate(new Date(vehicle.upcoming_maintenance_start), {
-                        locale: organization.locale,
-                        timeZone: compliance.timeZone,
-                      })}
-                    </p>
-                    <Link
-                      className="text-brand-700 mt-2 inline-block hover:underline"
-                      to={`${paths.maintenance}/${vehicle.upcoming_maintenance_id}`}
-                    >
-                      View scheduled maintenance
-                    </Link>
-                  </div>
-                ) : null}
+            {/* Where it is now, if a tracker is fitted. Directly beneath the
+                recorded facts because the two odometers sit next to each other
+                on purpose: one is what the device reports, the other is what a
+                person wrote down, and tracking never overwrites the second. */}
+            <VehicleGpsPanel
+              vehicleId={vehicle.vehicle_id}
+              locale={organization.locale}
+              timeZone={compliance.timeZone}
+            />
+          </div>
 
-                {!isArchived ? (
-                  <VehicleRestrictions
-                    vehicleId={vehicle.vehicle_id}
-                    operationalStatus={vehicle.operational_status}
-                    offRoadReason={vehicle.off_road_reason ?? null}
-                    offRoadAt={vehicle.off_road_at ?? null}
-                    legacyMaintenanceRestriction={vehicle.legacy_maintenance_restriction ?? false}
-                    maintenanceId={vehicle.maintenance_id ?? null}
-                    maintenanceReference={vehicle.maintenance_reference ?? null}
-                    canManage={canEdit}
-                    locale={organization.locale}
-                    timeZone={compliance.timeZone}
-                  />
-                ) : null}
-              </div>
-            </div>
-          </Card>
+          <div className="min-w-0 space-y-5">
+            <Card>
+              <VehicleCompliancePanel
+                vehicle={vehicle}
+                compliance={compliance}
+                locale={organization.locale}
+              />
+            </Card>
 
-          <Card>
-            <CardHeader title="Details" />
-            <CardBody className="p-0">
-              <dl className="divide-line grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x">
-                <DetailRow label="Odometer">
-                  {new Intl.NumberFormat(organization.locale).format(vehicle.odometer)}{' '}
-                  {distanceUnit}
-                </DetailRow>
-                <DetailRow label="Daily rate">
-                  {formatMoney(vehicle.daily_rate_minor, vehicle.currency, {
-                    locale: organization.locale,
-                  })}
-                </DetailRow>
-                <DetailRow label="VIN / chassis">
-                  {vehicle.vin ? <span className="identifier">{vehicle.vin}</span> : '—'}
-                </DetailRow>
-                <DetailRow label="Category">{vehicle.category ?? '—'}</DetailRow>
-                <DetailRow label="Fuel">{formatEnum(vehicle.fuel_type)}</DetailRow>
-                <DetailRow label="Transmission">{formatEnum(vehicle.transmission)}</DetailRow>
-                <DetailRow label="Seats">{vehicle.seats ?? '—'}</DetailRow>
-                <DetailRow label="Doors">{vehicle.doors ?? '—'}</DetailRow>
-                <DetailRow label="Added">
-                  {formatDate(new Date(vehicle.created_at), {
-                    locale: organization.locale,
-                    timeZone: compliance.timeZone,
-                  })}
-                </DetailRow>
-              </dl>
+            {canViewMaintenance ? (
+              <VehicleServicePanel
+                vehicleId={vehicle.vehicle_id}
+                odometer={vehicle.odometer ?? null}
+                legacyNextServiceOn={vehicle.next_service_on ?? null}
+                distanceUnit={distanceUnit}
+                locale={organization.locale}
+                canSchedule={canCreateMaintenance && !isArchived}
+                serviceOptions={compliance}
+              />
+            ) : null}
+          </div>
+        </div>
+      </VehicleTabPanel>
 
-              {vehicle.notes ? (
-                <div className="border-line border-t px-5 py-4">
-                  <p className="eyebrow mb-1.5">Notes</p>
-                  <p className="text-ink-muted text-[0.8125rem] leading-6 whitespace-pre-line">
-                    {vehicle.notes}
-                  </p>
-                </div>
-              ) : null}
-            </CardBody>
-          </Card>
+      <VehicleTabPanel tab="rentals" current={tab}>
+        <VehicleRentalActivity
+          vehicle={vehicle}
+          contractCount={usage?.rentals_count ?? null}
+          locale={organization.locale}
+          timeZone={compliance.timeZone}
+        />
+      </VehicleTabPanel>
 
-          {/* Where it is now, if a tracker is fitted. Directly beneath the
-              recorded facts because the two odometers sit next to each other on
-              purpose: one is what the device reports, the other is what a person
-              wrote down, and tracking never overwrites the second. */}
-          <VehicleGpsPanel
+      <VehicleTabPanel tab="maintenance" current={tab}>
+        {canViewMaintenance ? (
+          <VehicleMaintenanceContext
             vehicleId={vehicle.vehicle_id}
+            maintenanceId={vehicle.maintenance_id ?? null}
+            maintenanceReference={vehicle.maintenance_reference ?? null}
+            maintenanceTitle={vehicle.maintenance_title ?? null}
+            maintenanceOverdue={vehicle.maintenance_overdue ?? false}
+            upcomingMaintenanceId={vehicle.upcoming_maintenance_id ?? null}
+            upcomingMaintenanceReference={vehicle.upcoming_maintenance_reference ?? null}
+            upcomingMaintenanceStart={vehicle.upcoming_maintenance_start ?? null}
+            canSchedule={canCreateMaintenance && !isArchived}
             locale={organization.locale}
             timeZone={compliance.timeZone}
           />
+        ) : (
+          <Card>
+            <CardBody>
+              <p className="text-ink-muted text-[0.8125rem]">
+                You do not have permission to see this vehicle&rsquo;s maintenance.
+              </p>
+            </CardBody>
+          </Card>
+        )}
+      </VehicleTabPanel>
 
-          {/* Economics. Placed under the facts rather than beside the photo:
-              it is the question an owner asks second, not first. */}
+      <VehicleTabPanel tab="financials" current={tab}>
+        <div className="space-y-5">
+          {/* Economics first: what the car earns and costs to run is the
+              operating question, and what is owed on it is a separate one.
+              Merging them would produce a number that is neither. */}
           {canViewExpenses ? (
             <VehicleCostPanel
               vehicleId={vehicle.vehicle_id}
@@ -421,10 +421,6 @@ export function VehicleDetailPage() {
             />
           ) : null}
 
-          {/* Financing sits below the running costs on purpose: what the car
-              earns and costs to run is the operating question, and what is owed
-              on it is a separate one. Merging them would produce a number that
-              is neither. */}
           {canViewFinancing ? (
             <VehicleFinancingPanel
               vehicleId={vehicle.vehicle_id}
@@ -443,32 +439,20 @@ export function VehicleDetailPage() {
             />
           ) : null}
 
-          <Card>
-            <VehiclePhotos vehicleId={vehicle.vehicle_id} canEdit={canEdit && !isArchived} />
-          </Card>
-        </div>
-
-        <div className="min-w-0 space-y-6">
-          <Card>
-            <VehicleCompliancePanel
-              vehicle={vehicle}
-              compliance={compliance}
-              locale={organization.locale}
-            />
-          </Card>
-
-          {canViewMaintenance ? (
-            <VehicleServicePanel
-              vehicleId={vehicle.vehicle_id}
-              odometer={vehicle.odometer ?? null}
-              legacyNextServiceOn={vehicle.next_service_on ?? null}
-              distanceUnit={distanceUnit}
-              locale={organization.locale}
-              canSchedule={canCreateMaintenance && !isArchived}
-              serviceOptions={compliance}
-            />
+          {!canViewExpenses && !canViewFinancing ? (
+            <Card>
+              <CardBody>
+                <p className="text-ink-muted text-[0.8125rem]">
+                  You do not have permission to see this vehicle&rsquo;s financial records.
+                </p>
+              </CardBody>
+            </Card>
           ) : null}
+        </div>
+      </VehicleTabPanel>
 
+      <VehicleTabPanel tab="documents" current={tab}>
+        <div className="space-y-5">
           <Card>
             <VehicleDocuments
               organizationId={organization.id}
@@ -479,20 +463,68 @@ export function VehicleDetailPage() {
             />
           </Card>
 
-          {usage ? (
-            <Card>
-              <CardHeader title="History" description="What this vehicle is referenced by." />
-              <CardBody className="p-0">
-                <dl className="divide-line divide-y">
-                  <UsageRow label="Contracts" value={usage.rentals_count} />
-                  <UsageRow label="Expenses" value={usage.expenses_count} />
-                  <UsageRow label="Financing plans" value={usage.financing_count} />
-                </dl>
-              </CardBody>
-            </Card>
-          ) : null}
+          <Card>
+            <VehiclePhotos vehicleId={vehicle.vehicle_id} canEdit={canEdit && !isArchived} />
+          </Card>
         </div>
-      </div>
+      </VehicleTabPanel>
+
+      <VehicleTabPanel tab="history" current={tab}>
+        <Card>
+          <CardHeader
+            title="History"
+            description="What this vehicle is referenced by, and when its record changed."
+          />
+          <CardBody className="space-y-4">
+            {usage ? (
+              <dl className="divide-line divide-y">
+                <UsageRow label="Contracts" value={usage.rentals_count} />
+                <UsageRow label="Expenses" value={usage.expenses_count} />
+                <UsageRow label="Financing plans" value={usage.financing_count} />
+                <UsageRow label="Documents" value={usage.documents_count} />
+                <UsageRow label="Photos" value={usage.images_count} />
+              </dl>
+            ) : (
+              <p className="text-ink-subtle text-[0.8125rem]">
+                Reference counts are still loading.
+              </p>
+            )}
+
+            <dl className="border-line grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-2">
+              <div>
+                <dt className="text-ink-subtle text-[0.6875rem] leading-4">Added</dt>
+                <dd data-numeric="" className="text-ink text-[0.8125rem]">
+                  {formatDateTime(new Date(vehicle.created_at), {
+                    locale: organization.locale,
+                    timeZone: compliance.timeZone,
+                  })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-subtle text-[0.6875rem] leading-4">Last changed</dt>
+                <dd data-numeric="" className="text-ink text-[0.8125rem]">
+                  {formatDateTime(new Date(vehicle.updated_at), {
+                    locale: organization.locale,
+                    timeZone: compliance.timeZone,
+                  })}
+                </dd>
+              </div>
+            </dl>
+
+            {/* Said out loud rather than filled with a plausible-looking list.
+                There is no per-vehicle audit trail behind this page: the fleet
+                view carries two timestamps and a set of counts, and a timeline
+                assembled from those would be fiction. */}
+            <p className="border-line text-ink-subtle flex items-start gap-2 border-t pt-3 text-[0.75rem] leading-5">
+              <History className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                There is no change-by-change audit trail for a vehicle. These are the records that
+                reference it and the two timestamps its own row carries.
+              </span>
+            </p>
+          </CardBody>
+        </Card>
+      </VehicleTabPanel>
 
       {/* Edit */}
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
@@ -587,6 +619,31 @@ export function VehicleDetailPage() {
   )
 }
 
+/**
+ * The readings the page can honestly show today.
+ *
+ * INTEGRATION POINT. The authoritative per-vehicle readings access — the one
+ * that knows when a reading was taken and where it came from — is owned by the
+ * vehicle-readings workstream and is not in this tree. When it lands, replace
+ * the body of this function with a call to it; the shape it must return is
+ * `VehicleReadings` and nothing else on this page changes.
+ *
+ * Until then: `vehicles.odometer` is a genuine hand-recorded reading and is
+ * shown, because the page has always shown it and servicing is decided against
+ * it. The energy percentage is NOT on the vehicle — the only percentages the
+ * schema holds are a rental's handover readings — so it is null, and the tile
+ * says "Not recorded". It is not inferred, averaged or carried over from a
+ * contract, and no column is added to make a tile look finished.
+ */
+function readingsForVehicle(vehicle: VehicleFleetEntry): VehicleReadings {
+  return {
+    odometer: vehicle.odometer ?? null,
+    energyPercent: null,
+    recordedAt: null,
+    source: null,
+  }
+}
+
 function BackLink() {
   return (
     <Link
@@ -599,101 +656,14 @@ function BackLink() {
   )
 }
 
-function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="px-5 py-3">
-      <dt className="eyebrow">{label}</dt>
-      <dd data-numeric="" className="text-ink mt-1 text-[0.8125rem]">
-        {children}
-      </dd>
-    </div>
-  )
-}
-
 function UsageRow({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex items-center justify-between px-5 py-2.5">
+    <div className="flex items-center justify-between py-2">
       <dt className="text-ink-muted text-[0.8125rem]">{label}</dt>
       <dd data-numeric="" className="text-ink text-[0.8125rem] font-medium">
         {value}
       </dd>
     </div>
-  )
-}
-
-function formatEnum(value: string | null): string {
-  if (!value) return '—'
-  return value.replace(/_/g, ' ').replace(/^./, (character) => character.toUpperCase())
-}
-
-/** Contract context, built only from contracts that exist. */
-function RentalContext({
-  vehicle,
-  locale,
-  timeZone,
-}: {
-  vehicle: {
-    current_rental_id: string | null
-    current_rental_reference: string | null
-    current_rental_ends_at: string | null
-    next_rental_id: string | null
-    next_rental_reference: string | null
-    next_rental_starts_at: string | null
-  }
-  locale: string
-  timeZone: string
-}) {
-  if (!vehicle.current_rental_reference && !vehicle.next_rental_reference) {
-    return (
-      <p className="text-ink-subtle text-[0.8125rem]">No contracts booked against this vehicle.</p>
-    )
-  }
-
-  return (
-    <dl className="border-line space-y-2 rounded-md border p-3">
-      {vehicle.current_rental_reference && vehicle.current_rental_ends_at ? (
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <dt className="text-ink-subtle text-[0.75rem]">Out on</dt>
-          <dd className="text-[0.75rem]">
-            {vehicle.current_rental_id ? (
-              <Link
-                to={rentalDetailPath(vehicle.current_rental_id)}
-                className="identifier text-ink hover:underline"
-              >
-                {vehicle.current_rental_reference}
-              </Link>
-            ) : (
-              <span className="identifier text-ink">{vehicle.current_rental_reference}</span>
-            )}
-          </dd>
-          <dd className="text-ink-muted text-[0.75rem]">
-            due back{' '}
-            {formatDateTime(new Date(vehicle.current_rental_ends_at), { locale, timeZone })}
-          </dd>
-        </div>
-      ) : null}
-
-      {vehicle.next_rental_reference && vehicle.next_rental_starts_at ? (
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <dt className="text-ink-subtle text-[0.75rem]">Next booking</dt>
-          <dd className="text-[0.75rem]">
-            {vehicle.next_rental_id ? (
-              <Link
-                to={rentalDetailPath(vehicle.next_rental_id)}
-                className="identifier text-ink hover:underline"
-              >
-                {vehicle.next_rental_reference}
-              </Link>
-            ) : (
-              <span className="identifier text-ink">{vehicle.next_rental_reference}</span>
-            )}
-          </dd>
-          <dd className="text-ink-muted text-[0.75rem]">
-            from {formatDateTime(new Date(vehicle.next_rental_starts_at), { locale, timeZone })}
-          </dd>
-        </div>
-      ) : null}
-    </dl>
   )
 }
 
