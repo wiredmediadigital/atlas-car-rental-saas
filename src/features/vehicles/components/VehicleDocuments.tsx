@@ -62,12 +62,31 @@ export interface VehicleDocumentsProps {
 }
 
 /**
- * Paperwork attached to a vehicle.
+ * Paperwork recorded against a vehicle.
+ *
+ * THREE DIFFERENT FACTS, and this card holds only the second and the third.
+ *
+ *   A COMPLIANCE RENEWAL DATE lives on the vehicle's own row —
+ *   `insurance_expires_on`, `inspection_expires_on`,
+ *   `registration_expires_on`. It is typed into Edit vehicle or arrives by
+ *   import, and the Compliance panel on Overview is what shows it.
+ *
+ *   A DOCUMENT RECORD is a row in `vehicle_documents`: a type, a reference, an
+ *   issuer and its own expiry. Nothing creates one from a renewal date, and
+ *   nothing should: two rows that look like the same certificate are two
+ *   sources of truth for one fact.
+ *
+ *   A SUPPORTING FILE is the scan attached to a document record. Optional, and
+ *   commonly missing — agencies record a renewal long before anybody scans the
+ *   certificate — so a document with no file is a normal document and says so
+ *   rather than looking incomplete.
+ *
+ * That is why this card can be empty on a vehicle whose Overview shows three
+ * renewal dates. The wording below has to make that readable instead of
+ * leaving somebody to conclude that the dates upstairs were imagined.
  *
  * Expiry is evaluated with the same shared rule the compliance panel uses, so a
  * document marked "Expiring soon" here and there means the identical thing.
- * Files are optional: agencies commonly record a renewal date long before the
- * certificate itself is scanned.
  */
 export function VehicleDocuments({
   organizationId,
@@ -163,7 +182,7 @@ export function VehicleDocuments({
     <>
       <CardHeader
         title="Documents"
-        description="Insurance, registration, inspection and anything else this vehicle carries."
+        description="Insurance, registration, inspection and anything else this vehicle carries. The renewal dates under Compliance are held on the vehicle record itself and are not documents."
         actions={
           canEdit ? (
             <Button
@@ -195,11 +214,18 @@ export function VehicleDocuments({
           <EmptyState
             size="sm"
             icon={FileText}
-            title="No documents recorded"
+            /*
+             * "No supporting documents", never "no documents" and never "no
+             * insurance": a vehicle whose Overview shows three renewal dates
+             * lands here, and the old wording read as a contradiction of the
+             * panel one tab away. The renewal dates are on the vehicle record;
+             * what is missing is a document row and its certificate.
+             */
+            title="No supporting documents recorded"
             description={
               canEdit
-                ? 'Use Add document above to record a renewal date now; the certificate can be attached whenever you have it.'
-                : 'No documents have been recorded for this vehicle.'
+                ? 'Any renewal dates under Compliance are kept on the vehicle record and are unaffected. Use Add document above to record a document here; its certificate can be attached whenever you have it.'
+                : 'Any renewal dates under Compliance are kept on the vehicle record. No document has been recorded here.'
             }
           />
         ) : (
@@ -226,6 +252,11 @@ export function VehicleDocuments({
                         ? `${describeCompliance(status)} · ${formatDate(expiry, { locale, timeZone: compliance.timeZone })}`
                         : COMPLIANCE_LABELS.unrecorded}
                       {document.issuer ? ` · ${document.issuer}` : ''}
+                      {/* The record and the scan are two different facts. A
+                          reader who cannot attach saw nothing at all here, and
+                          could not tell a documented certificate from a
+                          recorded intention. */}
+                      {document.file_path ? '' : ' · No file attached'}
                     </p>
                   </div>
 

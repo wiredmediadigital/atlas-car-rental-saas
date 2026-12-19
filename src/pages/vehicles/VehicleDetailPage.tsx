@@ -482,8 +482,10 @@ export function VehicleDetailPage() {
 
       <VehicleTabPanel tab="history" current={tab}>
         <Card>
+          {/* Titled for what it holds. See VEHICLE_TABS for why this stopped
+              being called History while the `?tab=history` link kept working. */}
           <CardHeader
-            title="History"
+            title="Record summary"
             description="What this vehicle is referenced by, and when its record changed."
           />
           <CardBody className="space-y-4">

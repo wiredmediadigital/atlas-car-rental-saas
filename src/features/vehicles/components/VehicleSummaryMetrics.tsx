@@ -182,13 +182,24 @@ function RentalMetric({
     )
   }
 
+  /*
+   * The caption says only what this tile knows, which is about now and next.
+   *
+   * It used to read "No contract references this vehicle" — a claim about the
+   * WHOLE record, and false for any car that has ever been hired out. The two
+   * rental columns this tile reads carry the ACTIVE contract and the next
+   * RESERVED one, and both are empty the moment a hire is returned; a vehicle
+   * with forty completed contracts behind it lands here exactly like one that
+   * has never left the lot. How many contracts reference the vehicle is a
+   * different fact, read from the usage query and stated on the Rentals tab.
+   */
   return (
     <Metric
       icon={CalendarClock}
       label="Current or next contract"
       value="None booked"
       isRecorded={false}
-      caption="No contract references this vehicle."
+      caption="No active or upcoming contracts."
     />
   )
 }

@@ -8,6 +8,7 @@ import { ToastProvider } from '@/components/ui'
 import { toAppError } from '@/lib/supabase/errors'
 
 import { importVehicles } from '../api'
+import { buildImportTemplate } from '../csv'
 import type * as VehicleQueries from '../queries'
 import { vehicleKeys } from '../queries'
 
@@ -158,6 +159,60 @@ describe('VehicleImportDialog', () => {
 
     await waitFor(() => expect(importVehicles).toHaveBeenCalledTimes(1))
     expect(vi.mocked(importVehicles).mock.calls[0]![1]).toHaveLength(2)
+  })
+
+  // The template is the first thing an operator without a file reaches for.
+  // Fails if the button stops producing one, or names it something else.
+  it('hands over the import template as a file, named for what it is', async () => {
+    const created: Blob[] = []
+    const createObjectURL = vi.fn((blob: Blob) => {
+      created.push(blob)
+      return 'blob:template'
+    })
+    const original = globalThis.URL.createObjectURL
+    const originalRevoke = globalThis.URL.revokeObjectURL
+    globalThis.URL.createObjectURL = createObjectURL
+    globalThis.URL.revokeObjectURL = vi.fn()
+
+    const downloads: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push(this.download)
+    })
+
+    try {
+      const { user } = renderDialog()
+      await user.click(screen.getByRole('button', { name: 'Download template' }))
+
+      expect(downloads).toEqual(['fleet-import-template.csv'])
+      expect(created).toHaveLength(1)
+      // The file the button produced is the template the importer accepts, not
+      // a second hand-written column list that can drift from it.
+      await expect(created[0]!.text()).resolves.toBe(buildImportTemplate())
+    } finally {
+      click.mockRestore()
+      globalThis.URL.createObjectURL = original
+      globalThis.URL.revokeObjectURL = originalRevoke
+    }
+  })
+
+  // The preview's own tally. Fails if the three figures are collapsed into one
+  // or counted against the wrong set: an operator decides whether to go ahead
+  // from this line.
+  it('previews how many rows are ready, wrong and repeated before anything is sent', async () => {
+    vi.mocked(importVehicles).mockClear()
+    const { user } = renderDialog()
+    const file = ['Fiat,500,imp 001,30,100', 'Seat,Ibiza,IMP-003,not a price,10'].reduce(
+      (text, line) => `${text}\n${line}`,
+      CSV,
+    )
+    await upload(user, file)
+
+    expect(await screen.findByText(/2 ready/)).toBeInTheDocument()
+    expect(screen.getByText(/1 with errors/)).toBeInTheDocument()
+    expect(screen.getByText(/1 duplicates/)).toBeInTheDocument()
+    expect(screen.getByText('Same plate as row 2')).toBeInTheDocument()
   })
 
   // Pins the disabled Import button: if `disabled={importable.length === 0}` goes,

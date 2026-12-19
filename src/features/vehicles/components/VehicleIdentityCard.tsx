@@ -44,30 +44,41 @@ export function VehicleIdentityCard({
   return (
     <Card>
       <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
-        <div className="border-line bg-surface-inset aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-md border sm:w-36">
+        {/* One size at every width. The thumbnail grew to 144px on a desktop
+            and took the card's minimum height up with it, for a photograph most
+            fleets have not uploaded yet. 112px still recognises a car. */}
+        <div className="border-line bg-surface-inset aspect-[4/3] w-28 shrink-0 overflow-hidden rounded-md border">
           <VehicleThumbnail url={imageUrl} make={vehicle.make} model={vehicle.model} size="lg" />
         </div>
 
-        <div className="min-w-0 flex-1 space-y-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <span className="identifier text-ink break-all">{vehicle.registration_plate}</span>
-            {vehicle.model_year !== null ? (
-              <span data-numeric="" className="text-ink-muted text-[0.8125rem]">
-                {vehicle.model_year}
-              </span>
-            ) : null}
-            {vehicle.color ? (
-              <span className="text-ink-muted text-[0.8125rem]">{vehicle.color}</span>
-            ) : null}
-          </div>
+        <div className="min-w-0 flex-1 space-y-2.5">
+          {/* The identity facts and the state badges share one row instead of
+              stacking into two. Both are short: stacked, they spent a line
+              each and left the right-hand half of a wide card empty; on one
+              row the line reaches the card's edge and the block loses a row of
+              height. They still wrap apart on a phone, where there is no spare
+              width to put them in. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="identifier text-ink break-all">{vehicle.registration_plate}</span>
+              {vehicle.model_year !== null ? (
+                <span data-numeric="" className="text-ink-muted text-[0.8125rem]">
+                  {vehicle.model_year}
+                </span>
+              ) : null}
+              {vehicle.color ? (
+                <span className="text-ink-muted text-[0.8125rem]">{vehicle.color}</span>
+              ) : null}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <VehicleStatusBadge status={vehicle.effective_status} />
-            {/* Said either way round. A missing "Bookable now" is an absence,
-                and an absence is not something a person reads. */}
-            <Badge tone="neutral">
-              {vehicle.is_available_now ? 'Bookable now' : 'Not bookable'}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <VehicleStatusBadge status={vehicle.effective_status} />
+              {/* Said either way round. A missing "Bookable now" is an absence,
+                  and an absence is not something a person reads. */}
+              <Badge tone="neutral">
+                {vehicle.is_available_now ? 'Bookable now' : 'Not bookable'}
+              </Badge>
+            </div>
           </div>
 
           <p className="text-ink-muted text-[0.8125rem] leading-5">

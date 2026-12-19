@@ -207,7 +207,7 @@ vi.mock('@/features/financing/queries', () => ({
   useUpdateAcquisition: noMutation,
 }))
 
-function renderPage() {
+function renderPage(entry = '/vehicles/vehicle-1') {
   // VehicleDocuments reaches for the real query client to invalidate its own
   // list after a write. Nothing here writes; it simply needs one to exist.
   const client = new QueryClient({
@@ -217,7 +217,7 @@ function renderPage() {
   return render(
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <MemoryRouter initialEntries={['/vehicles/vehicle-1']}>
+        <MemoryRouter initialEntries={[entry]}>
           <VehicleDetailPage />
         </MemoryRouter>
       </ToastProvider>
@@ -249,7 +249,7 @@ describe('tab navigation', () => {
       'Maintenance',
       'Financials',
       'Documents & photos',
-      'History',
+      'Record summary',
     ])
 
     expect(within(tabStrip()).getByRole('tab', { name: /Overview/ })).toHaveAttribute(
@@ -298,17 +298,17 @@ describe('tab navigation', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'vehicle-panel-rentals')
 
     await user.keyboard('{End}')
-    expect(within(tabStrip()).getByRole('tab', { name: 'History' })).toHaveAttribute(
+    expect(within(tabStrip()).getByRole('tab', { name: 'Record summary' })).toHaveAttribute(
       'aria-selected',
       'true',
     )
   })
 
-  it('does not promise a section it cannot fill: History says there is no audit trail', async () => {
+  it('does not promise a section it cannot fill: Record summary says there is no audit trail', async () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(within(tabStrip()).getByRole('tab', { name: 'History' }))
+    await user.click(within(tabStrip()).getByRole('tab', { name: 'Record summary' }))
 
     expect(screen.getByText(/no change-by-change audit trail/)).toBeInTheDocument()
     expect(screen.getByText('Contracts')).toBeInTheDocument()
@@ -450,7 +450,7 @@ describe('documents and photos', () => {
     // the only way in, and the empty state points at it rather than repeating it.
     expect(screen.getAllByRole('button', { name: 'Add document' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: 'Add photos' })).toHaveLength(1)
-    expect(screen.getByText('No documents recorded')).toBeInTheDocument()
+    expect(screen.getByText('No supporting documents recorded')).toBeInTheDocument()
     expect(screen.getByText('No photos yet')).toBeInTheDocument()
   })
 
@@ -479,7 +479,7 @@ describe('documents and photos', () => {
 
     expect(screen.getByText('POL-99')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Attach/ })).toBeInTheDocument()
-    expect(screen.queryByText('No documents recorded')).toBeNull()
+    expect(screen.queryByText('No supporting documents recorded')).toBeNull()
   })
 
   it('hides the add actions from a reader who cannot edit', async () => {
@@ -538,5 +538,156 @@ describe('the recorded readings', () => {
     renderPage()
 
     expect(screen.getByText(/different from it being at the depot/)).toBeInTheDocument()
+  })
+})
+
+describe('the current-or-next contract tile', () => {
+  it('does not claim a vehicle with twelve contracts behind it is referenced by none', () => {
+    /*
+     * THE DEFECT. The tile reads two columns of the fleet view — the ACTIVE
+     * contract and the next RESERVED one — and both empty the moment a hire is
+     * returned. It captioned that "No contract references this vehicle", which
+     * is a claim about the whole record and false for every car that has ever
+     * been hired out. This fixture's usage query answers twelve contracts.
+     */
+    renderPage()
+
+    const tile = screen.getByText('Current or next contract').closest('div')!
+    expect(tile).toHaveTextContent('None booked')
+    expect(tile).toHaveTextContent('No active or upcoming contracts.')
+    expect(screen.queryByText(/No contract references this vehicle/)).toBeNull()
+  })
+
+  it('still names the contract a vehicle is out on', () => {
+    state.vehicle = makeVehicle({
+      current_rental_id: 'rental-9',
+      current_rental_reference: 'R-0001',
+      current_rental_ends_at: '2026-07-02T09:00:00Z',
+      effective_status: 'rented',
+      is_available_now: false,
+    })
+    renderPage()
+
+    expect(screen.getByText('Out on contract')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'R-0001' })).toBeInTheDocument()
+  })
+
+  it('leaves the count of everything that references the vehicle where it belongs', async () => {
+    // On Rentals, which reads it from the usage query. The tile has no access
+    // to that number and must not imply one.
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Rentals/ }))
+
+    expect(screen.getByText(/contracts reference/)).toBeInTheDocument()
+    expect(screen.getByText(/full list is in Contracts/)).toBeInTheDocument()
+  })
+})
+
+describe('a renewal date and a document are different records', () => {
+  it('shows three renewal dates on Overview and no supporting documents on Documents', async () => {
+    /*
+     * THE DEFECT, exactly as reported: Overview carries insurance, inspection
+     * and registration renewal dates from the vehicle's own row, while the
+     * Documents tab said "No documents recorded" — which read as a
+     * contradiction of the panel one tab away. The renewal dates are not
+     * documents, and the empty state now says which of the three things is
+     * missing.
+     */
+    const user = userEvent.setup()
+    renderPage()
+
+    expect(screen.getByText('Compliance')).toBeInTheDocument()
+    expect(screen.getByText('Insurance')).toBeInTheDocument()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(screen.getByText('No supporting documents recorded')).toBeInTheDocument()
+    expect(
+      screen.getByText(/renewal dates under Compliance are kept on the vehicle record/),
+    ).toBeInTheDocument()
+  })
+
+  it('says in the card header that the renewal dates are not documents', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(
+      screen.getByText(/held on the vehicle record itself and are not documents/),
+    ).toBeInTheDocument()
+  })
+
+  it('creates no document record from a renewal date', async () => {
+    // The vehicle fixture carries all three renewal dates. If any of them were
+    // ever turned into a row here, the list would replace the empty state and
+    // the agency would have two sources of truth for one certificate.
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    expect(screen.getByText('No supporting documents recorded')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).toBeNull()
+  })
+
+  it('distinguishes a recorded document from an uploaded certificate', async () => {
+    const user = userEvent.setup()
+    state.documents = [
+      {
+        id: 'doc-1',
+        organization_id: 'org-1',
+        vehicle_id: 'vehicle-1',
+        document_type: 'insurance',
+        document_number: 'POL-99',
+        issuer: 'Allianz',
+        issued_on: '2026-01-01',
+        expires_on: '2027-04-30',
+        notes: null,
+        file_path: null,
+        created_by: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+    renderPage()
+
+    await user.click(within(tabStrip()).getByRole('tab', { name: /Documents & photos/ }))
+
+    // The record exists; the certificate behind it does not, and a reader who
+    // cannot attach one could previously not tell.
+    expect(screen.getByText('POL-99')).toBeInTheDocument()
+    expect(screen.getByText(/No file attached/)).toBeInTheDocument()
+  })
+})
+
+describe('the Record summary section', () => {
+  it('opens from a link already written to ?tab=history', () => {
+    // The label changed. Every deep link that exists did not.
+    renderPage('/vehicles/vehicle-1?tab=history')
+
+    expect(within(tabStrip()).getByRole('tab', { name: 'Record summary' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'vehicle-panel-history')
+  })
+
+  it('keeps the counts, the timestamps and the explanation of what it is not', () => {
+    renderPage('/vehicles/vehicle-1?tab=history')
+
+    // Scoped to the panel: the strip above carries the same two words.
+    const panel = within(screen.getByRole('tabpanel'))
+    expect(panel.getByText('Record summary')).toBeInTheDocument()
+    expect(screen.getByText('Contracts')).toBeInTheDocument()
+    expect(screen.getByText('Expenses')).toBeInTheDocument()
+    expect(screen.getByText('Financing plans')).toBeInTheDocument()
+    expect(screen.getByText('Documents')).toBeInTheDocument()
+    expect(screen.getByText('Photos')).toBeInTheDocument()
+    expect(screen.getByText('Added')).toBeInTheDocument()
+    expect(screen.getByText('Last changed')).toBeInTheDocument()
+    expect(screen.getByText(/no change-by-change audit trail/)).toBeInTheDocument()
   })
 })
