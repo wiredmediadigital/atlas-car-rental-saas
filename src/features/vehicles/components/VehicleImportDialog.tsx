@@ -15,6 +15,7 @@ import {
   type ParsedCsv,
   buildImportTemplate,
   guessColumnMapping,
+  IMPORT_VALUE_REFERENCE,
   isImportable,
   parseCsv,
   validateImportRows,
@@ -263,6 +264,44 @@ function ImportDialogContent({ open, onOpenChange }: VehicleImportDialogProps) {
               Make, model and registration plate are required. Everything else is optional. Rented
               and reserved cannot be imported — a vehicle's occupancy comes from its contracts.
             </p>
+
+            {/*
+              The accepted words for the three columns that take a fixed
+              vocabulary. Folded away by default: it is seventeen features plus
+              two shorter lists, which is reference material somebody opens
+              once while building a file and never wants to scroll past again.
+
+              A plain <details> rather than a component: it is open and closed
+              by the browser, is keyboard operable and screen-reader announced
+              without a line of JavaScript, and needs no state in a dialog that
+              already has four steps' worth.
+            */}
+            <details className="border-line rounded-lg border px-3 py-2">
+              <summary className="text-ink-muted cursor-pointer text-[0.75rem] leading-5 font-medium">
+                Accepted values for Body type, Drivetrain and Equipment
+              </summary>
+              <div className="mt-3 space-y-3">
+                {IMPORT_VALUE_REFERENCE.map((group) => (
+                  <div key={group.column}>
+                    <p className="text-ink text-[0.75rem] font-medium">{group.column}</p>
+                    <p className="text-ink-subtle text-[0.6875rem] leading-4">{group.hint}</p>
+                    <ul className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                      {group.values.map((value) => (
+                        <li key={value.identifier} className="text-ink-subtle text-[0.6875rem]">
+                          <code className="text-ink-muted">{value.identifier}</code>{' '}
+                          <span className="text-ink-subtle">({value.label})</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+                <p className="text-ink-subtle text-[0.6875rem] leading-4">
+                  Doors and Luggage capacity are whole numbers. Leave a cell blank for anything you
+                  have not recorded — a blank is never filled in for you. Luggage capacity 0 means a
+                  vehicle that carries no bags, which is not the same as leaving it blank.
+                </p>
+              </div>
+            </details>
           </div>
         ) : null}
 

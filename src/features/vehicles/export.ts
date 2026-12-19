@@ -14,6 +14,8 @@ import {
 } from '@/lib/export/csv-export'
 import type { VehicleFleetEntry } from '@/types/database'
 
+import { EQUIPMENT_CSV_DELIMITER } from './csv'
+
 /**
  * Taking the fleet out of the product.
  *
@@ -156,6 +158,20 @@ const HEADERS = [
   'Starting charge',
   'Distance rate',
   'Included distance',
+  /*
+   * The five specification columns, appended for the same reason as the
+   * pricing ones above and named EXACTLY as the importer names them, because
+   * these five are the ones a round trip has to survive: export a fleet, open
+   * it, change a cell, import it back, and every specification must come home
+   * unchanged. `guessColumnMapping` matches on the header text, so a rename
+   * here silently breaks that round trip while leaving both files looking
+   * perfectly correct.
+   */
+  'Doors',
+  'Body type',
+  'Drivetrain',
+  'Luggage capacity',
+  'Equipment',
 ] as const
 
 export function buildVehiclesCsv(
@@ -209,6 +225,20 @@ export function exportVehicles(
     csvMoney(row.base_charge_minor, row.currency),
     csvMoney(row.distance_rate_minor, row.currency),
     row.included_distance === 0 ? '' : String(row.included_distance),
+    /*
+     * CANONICAL IDENTIFIERS, not labels. The importer accepts both, but only
+     * the identifier is unambiguous and only the identifier round-trips
+     * through a locale that would otherwise translate "Saloon". The three
+     * scalars publish a blank for null, which is what the importer reads back
+     * as unrecorded -- and `luggage_capacity` 0 is deliberately NOT blanked,
+     * because zero bags is a fact about the car and blank is the absence of
+     * one.
+     */
+    row.doors === null ? '' : csvNumber(row.doors),
+    csvText(row.body_type),
+    csvText(row.drivetrain),
+    row.luggage_capacity === null ? '' : csvNumber(row.luggage_capacity),
+    row.vehicle_equipment.join(EQUIPMENT_CSV_DELIMITER),
   ])
 
   return buildExportFile(context, 'vehicles', 'Fleet', HEADERS, body)

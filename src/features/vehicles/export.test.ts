@@ -25,6 +25,22 @@ function entry(over: Partial<VehicleFleetEntry> = {}): VehicleFleetEntry {
     fuel_type: 'diesel',
     transmission: 'manual',
     seats: 5,
+    /*
+     * All five, because the fleet view returns all five.
+     *
+     * OMITTING ONE DOES NOT FAIL THE TYPECHECK. This helper spreads
+     * `Partial<VehicleFleetEntry>` over the literal, and `tsc -b` was clean
+     * with all five of these absent right up until the line was written. What
+     * it produced instead was `undefined` in the exported file -- `doors` was
+     * silently exporting as such, and only `vehicle_equipment` threw, because
+     * it is the one the export calls `.join` on. A fixture here is load-
+     * bearing in a way the compiler will not defend.
+     */
+    doors: 5,
+    body_type: 'hatchback',
+    drivetrain: 'fwd',
+    luggage_capacity: 2,
+    vehicle_equipment: ['air_conditioning', 'bluetooth'],
     odometer: 42_000,
     daily_rate_minor: 35000,
     currency: 'MAD',
@@ -192,7 +208,8 @@ describe('the Next service column', () => {
 
     expect(columns).toContain('Next service')
     expect(columns.indexOf('Next service')).toBe(columns.indexOf('Registration expires') + 1)
-    expect(columns).toHaveLength(37)
+    // 37 before the five specification columns were appended.
+    expect(columns).toHaveLength(42)
   })
 
   it('left every column that already existed exactly where it was', () => {
@@ -240,11 +257,26 @@ describe('the Next service column', () => {
       'Created',
       'Archived',
     ])
+    /*
+     * The specification columns were appended AFTER the four pricing ones, for
+     * the same reason and with the same consequence: the first thirty-three
+     * positions above are frozen, and so are these four, so a spreadsheet
+     * built on any earlier export keeps addressing the same columns.
+     *
+     * The five names are also the importer's field labels, exactly. That is
+     * what makes export-edit-import a round trip rather than a re-mapping
+     * exercise, and `fleet-csv-specifications.test.ts` holds it to that.
+     */
     expect(columns.slice(33)).toEqual([
       'Pricing model',
       'Starting charge',
       'Distance rate',
       'Included distance',
+      'Doors',
+      'Body type',
+      'Drivetrain',
+      'Luggage capacity',
+      'Equipment',
     ])
   })
 

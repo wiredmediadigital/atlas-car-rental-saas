@@ -184,11 +184,34 @@ describe('CSV column mapping', () => {
     expect(mapping.make).toBe(0)
     expect(mapping.model).toBe(1)
     expect(mapping.registrationPlate).toBe(2)
-    // Nineteen columns, not twenty: Pricing model is gone with the five-model
-    // architecture, and Starting charge is recognised for refusal rather than
-    // offered as an example.
-    expect(mapping.notes).toBe(18)
+    /*
+     * Twenty-four columns. Nineteen until the five specification columns were
+     * added after Seats, which moved Notes from 18 to 23 -- harmless, because
+     * a column is matched by its header name and never by its position, and
+     * this test exists to prove the template the product generates is one the
+     * product can read back.
+     *
+     * Pricing model is still gone with the five-model architecture, and
+     * Starting charge is still recognised for refusal rather than offered as
+     * an example.
+     */
+    expect(mapping.doors).toBe(14)
+    expect(mapping.bodyType).toBe(15)
+    expect(mapping.drivetrain).toBe(16)
+    expect(mapping.luggageCapacity).toBe(17)
+    expect(mapping.equipment).toBe(18)
+    expect(mapping.notes).toBe(23)
     expect(mapping.baseCharge).toBeNull()
+  })
+
+  it('never reads a Category column as a Body type', () => {
+    // The two are different questions -- the agency's commercial class, and
+    // the shape of the car -- and a file with one Category column must not
+    // have it understood as both.
+    const mapping = guessColumnMapping(['Make', 'Model', 'Category', 'Segment', 'Class'])
+
+    expect(mapping.category).not.toBeNull()
+    expect(mapping.bodyType).toBeNull()
   })
 
   it('recognises the names other systems use', () => {

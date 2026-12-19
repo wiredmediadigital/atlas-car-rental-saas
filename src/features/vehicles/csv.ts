@@ -10,8 +10,12 @@ import type {
 } from '@/lib/import/validate'
 import { issuesFromZod, validateImportRows as validateRows } from '@/lib/import/validate'
 
+import type { VehicleEquipment } from '@/types/database'
+
+import { EQUIPMENT_FEATURES } from './equipment'
 import { plateComparisonKey } from './normalise'
 import { buildVehicleSchema, type VehicleFormValues } from './schemas'
+import { BODY_TYPE_OPTIONS, DRIVETRAIN_OPTIONS, type SpecificationOption } from './specifications'
 
 /**
  * Vehicle CSV import: the field list and the entity-specific glue.
@@ -120,6 +124,51 @@ export const IMPORT_FIELDS = [
     aliases: ['transmission', 'gearbox'],
   },
   { key: 'seats', label: 'Seats', required: false, aliases: ['seats', 'passengers'] },
+  /*
+   * THE FIVE SPECIFICATION COLUMNS, offered only now that
+   * `vehicles_import_batch` names them (20261228100000). Until that migration
+   * a value read here would have been taken from the file, reported as
+   * imported and silently dropped by the database, which is why these columns
+   * were deliberately absent rather than accepted and discarded.
+   *
+   * Inserted here rather than appended to the end because a column is matched
+   * BY ITS HEADER NAME and never by its position -- `guessColumnMapping` reads
+   * the header row. A file written against any earlier template is therefore
+   * completely unaffected by where these sit, and the generated template reads
+   * in the order somebody would actually fill it in.
+   */
+  { key: 'doors', label: 'Doors', required: false, aliases: ['doors', 'door count'] },
+  {
+    key: 'bodyType',
+    label: 'Body type',
+    required: false,
+    /*
+     * DELIBERATELY NOT aliased to 'category', 'segment' or 'class'. Those
+     * three belong to the Category column, which holds the agency's own
+     * commercial class. A file with one Category column must not have it read
+     * into two different fields, which is the whole reason these are separate
+     * columns in the first place.
+     */
+    aliases: ['body type', 'body', 'body style', 'bodywork'],
+  },
+  {
+    key: 'drivetrain',
+    label: 'Drivetrain',
+    required: false,
+    aliases: ['drivetrain', 'drive train', 'drive', 'drive type', 'driven wheels'],
+  },
+  {
+    key: 'luggageCapacity',
+    label: 'Luggage capacity',
+    required: false,
+    aliases: ['luggage capacity', 'luggage', 'bags', 'suitcases', 'boot capacity'],
+  },
+  {
+    key: 'equipment',
+    label: 'Equipment',
+    required: false,
+    aliases: ['equipment', 'features', 'options', 'fitted equipment', 'equipment and features'],
+  },
   {
     key: 'status',
     label: 'Status',
@@ -208,6 +257,164 @@ const TRANSMISSION_SYNONYMS: Record<string, string> = {
   at: 'automatic',
 }
 
+/**
+ * How several pieces of equipment share one cell.
+ *
+ * A semicolon, because the field separator is a comma and a comma-separated
+ * list inside a cell forces every such cell to be quoted -- which spreadsheets
+ * do correctly and humans editing a file by hand frequently do not. A
+ * semicolon needs no quoting, survives a round trip through Excel, Numbers and
+ * Sheets untouched, and cannot be confused with the delimiter.
+ *
+ * Quoted cells still work: the parser is RFC 4180, so
+ * `"bluetooth;sunroof"` and `bluetooth;sunroof` are the same list, and a cell
+ * containing a real comma is handled by quoting exactly as it always was.
+ */
+export const EQUIPMENT_CSV_DELIMITER = ';'
+
+/** Lower-cased, whitespace-collapsed: how every cell below is compared. */
+function normaliseCell(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/**
+ * Canonical identifier first, then the label somebody sees on screen, then the
+ * few extra words real fleet spreadsheets use.
+ *
+ * Built from the shared definition rather than written out, so that adding a
+ * body type, a drivetrain or a feature to the catalogue teaches the importer
+ * about it in the same commit instead of leaving a column that silently
+ * rejects the new value.
+ */
+function buildValueLookup<T extends string>(
+  options: readonly SpecificationOption<T>[],
+  extra: Readonly<Record<string, T>>,
+): ReadonlyMap<string, T> {
+  const lookup = new Map<string, T>()
+  for (const option of options) {
+    lookup.set(option.value, option.value)
+    lookup.set(normaliseCell(option.label), option.value)
+  }
+  for (const [word, value] of Object.entries(extra)) lookup.set(word, value)
+  return lookup
+}
+
+const BODY_TYPE_LOOKUP = buildValueLookup(BODY_TYPE_OPTIONS, {
+  // 'coupé' carries an accent in the label; nobody types it into a spreadsheet.
+  coupe: 'coupe',
+  sedan: 'saloon',
+  berline: 'saloon',
+  wagon: 'estate',
+  'station wagon': 'estate',
+  touring: 'estate',
+  '4x4': 'suv',
+  crossover: 'suv',
+  minivan: 'mpv',
+  'people carrier': 'mpv',
+  'panel van': 'van',
+  truck: 'pickup',
+  'pick up': 'pickup',
+  'pick-up': 'pickup',
+  cabriolet: 'convertible',
+})
+
+const DRIVETRAIN_LOOKUP = buildValueLookup(DRIVETRAIN_OPTIONS, {
+  'front wheel drive': 'fwd',
+  'rear wheel drive': 'rwd',
+  'all wheel drive': 'awd',
+  'four wheel drive': '4wd',
+  '4x4': '4wd',
+  '2wd': 'fwd',
+})
+
+const EQUIPMENT_LOOKUP: ReadonlyMap<string, VehicleEquipment> = (() => {
+  const lookup = new Map<string, VehicleEquipment>()
+  for (const feature of EQUIPMENT_FEATURES) {
+    lookup.set(feature.value, feature.value)
+    lookup.set(normaliseCell(feature.label), feature.value)
+  }
+  const extra: Readonly<Record<string, VehicleEquipment>> = {
+    'air con': 'air_conditioning',
+    aircon: 'air_conditioning',
+    ac: 'air_conditioning',
+    'a/c': 'air_conditioning',
+    'dual zone climate': 'climate_control',
+    'seat heating': 'heated_seats',
+    keyless: 'keyless_entry',
+    'start stop button': 'push_button_start',
+    'engine start button': 'push_button_start',
+    'panoramic roof': 'sunroof',
+    'glass roof': 'sunroof',
+    carplay: 'apple_carplay',
+    'android auto.': 'android_auto',
+    usb: 'usb_charging',
+    'usb port': 'usb_charging',
+    'sat nav': 'built_in_navigation',
+    satnav: 'built_in_navigation',
+    navigation: 'built_in_navigation',
+    gps: 'built_in_navigation',
+    cruise: 'cruise_control',
+    acc: 'adaptive_cruise_control',
+    'reverse camera': 'reversing_camera',
+    'rear camera': 'reversing_camera',
+    'backup camera': 'reversing_camera',
+    'parking sensor': 'parking_sensors',
+    'park sensors': 'parking_sensors',
+    'blind spot': 'blind_spot_monitoring',
+    'blind spot monitor': 'blind_spot_monitoring',
+    'lane assist': 'lane_departure_warning',
+    'lane keeping': 'lane_departure_warning',
+  }
+  for (const [word, value] of Object.entries(extra)) lookup.set(word, value)
+  return lookup
+})()
+
+/**
+ * Read one Equipment cell.
+ *
+ * Every token is reported on rather than the first failure, because somebody
+ * fixing a spreadsheet wants the whole list of what is wrong with a row, and
+ * because a row that fails is a row nobody imports -- there is no cost to
+ * saying everything.
+ *
+ * A duplicate is an ISSUE, not something to quietly collapse: a cell reading
+ * `bluetooth;bluetooth` means somebody's export or merge went wrong, and
+ * silently accepting it hides that. Unrecognised identifiers are refused for
+ * the obvious reason -- the alternative is dropping a feature the agency
+ * believes it recorded.
+ */
+function readEquipmentCell(cell: string): {
+  readonly values: VehicleEquipment[]
+  readonly issues: readonly string[]
+} {
+  const trimmed = cell.trim()
+  if (trimmed === '') return { values: [], issues: [] }
+
+  const issues: string[] = []
+  const chosen: VehicleEquipment[] = []
+  const seen = new Set<VehicleEquipment>()
+
+  for (const raw of trimmed.split(EQUIPMENT_CSV_DELIMITER)) {
+    const token = normaliseCell(raw)
+    // A trailing delimiter, or `a;;b`. Not worth an error on its own.
+    if (token === '') continue
+
+    const value = EQUIPMENT_LOOKUP.get(token)
+    if (value === undefined) {
+      issues.push(`"${raw.trim()}" is not a piece of equipment we recognise.`)
+      continue
+    }
+    if (seen.has(value)) {
+      issues.push(`"${raw.trim()}" is listed more than once.`)
+      continue
+    }
+    seen.add(value)
+    chosen.push(value)
+  }
+
+  return { values: chosen, issues }
+}
+
 export function guessColumnMapping(headers: readonly string[]): ColumnMapping<ImportFieldKey> {
   return guessMapping(IMPORT_FIELDS, headers)
 }
@@ -269,6 +476,35 @@ function buildAdapter(
         })
       }
 
+      /*
+       * THE SPECIFICATIONS. A blank cell is not an error and never becomes a
+       * value: it means the agency has not recorded this, and the column is
+       * nullable precisely so that it can say so. Nothing is guessed from the
+       * make, the model or the category.
+       */
+      const bodyTypeCell = normaliseCell(read('bodyType'))
+      const drivetrainCell = normaliseCell(read('drivetrain'))
+
+      const bodyType = bodyTypeCell === '' ? null : (BODY_TYPE_LOOKUP.get(bodyTypeCell) ?? null)
+      if (bodyTypeCell !== '' && bodyType === null) {
+        issues.push({
+          field: 'bodyType',
+          message: `"${read('bodyType').trim()}" is not a body type we recognise.`,
+        })
+      }
+
+      const drivetrain =
+        drivetrainCell === '' ? null : (DRIVETRAIN_LOOKUP.get(drivetrainCell) ?? null)
+      if (drivetrainCell !== '' && drivetrain === null) {
+        issues.push({
+          field: 'drivetrain',
+          message: `"${read('drivetrain').trim()}" is not a drivetrain we recognise.`,
+        })
+      }
+
+      const equipment = readEquipmentCell(read('equipment'))
+      for (const message of equipment.issues) issues.push({ field: 'equipment', message })
+
       for (const key of [
         'insuranceExpiresOn',
         'inspectionExpiresOn',
@@ -315,32 +551,29 @@ function buildAdapter(
           transmission: TRANSMISSION_SYNONYMS[transmissionCell] ?? null,
           seats: read('seats'),
           /*
-           * Blank, always, and there is no Doors import column to read.
-           * `vehicles_import_batch` does not name `doors` in its column list,
-           * so a value accepted here would be taken from the file, reported as
-           * imported and silently dropped by the database -- worse than not
-           * offering it. The candidate still carries the key because the
-           * schema is the form's and would otherwise reject every row for a
-           * missing field. Offering the column is the follow-up that goes with
-           * teaching the RPC about it.
-           */
-          doors: '',
-          /*
-           * Body type, drivetrain, luggage and equipment are blank for exactly
-           * the same reason as `doors`, one paragraph up: `vehicles_import_batch`
-           * does not name any of the four in its `jsonb_to_recordset` column
-           * list, so a value read out of a file would be reported as imported
-           * and silently dropped by the database. There are no import columns
-           * for them either, and there will not be until the RPC is taught the
-           * columns -- which is a migration and a separate decision.
+           * All five now travel, because 20261228100000 taught
+           * `vehicles_import_batch` to name them. The migration carries an
+           * assertion that it still does, so the column list and this
+           * candidate cannot drift apart again without the migration refusing
+           * to apply.
            *
-           * The keys are carried anyway because the schema is the form's and
-           * would reject every row for a missing field.
+           * Doors and luggage capacity are handed over as the strings the file
+           * gave, less whitespace and thousands separators: the FORM's schema
+           * validates them, so `4.5`, `-1`, `ten` and `99999` are refused with
+           * the same words and the same bounds whether somebody typed them
+           * into the form or into a spreadsheet. A blank one stays blank and
+           * means unrecorded.
+           *
+           * ZERO LUGGAGE IS NOT BLANK. `0` is a real answer -- a two-seater
+           * with no boot -- and the schema's floor for this field is 0 rather
+           * than 1 for exactly that reason. It must survive the round trip as
+           * 0 and never be collapsed into "nobody said".
            */
-          bodyType: null,
-          drivetrain: null,
-          luggageCapacity: '',
-          equipment: [],
+          doors: read('doors').replace(/[\s,]/g, ''),
+          bodyType,
+          drivetrain,
+          luggageCapacity: read('luggageCapacity').replace(/[\s,]/g, ''),
+          equipment: equipment.values,
           odometer: odometerCell === '' ? '0' : odometerCell,
           dailyRate: read('dailyRate') || '0',
           /*
@@ -422,6 +655,22 @@ export function buildImportTemplate(): string {
         'Diesel',
         'Manual',
         '5',
+        /*
+         * The five specification columns, filled in so the template shows what
+         * a real value looks like -- CANONICAL IDENTIFIERS, which is what the
+         * export writes and therefore what a round trip produces. The labels
+         * are accepted too, but an example is an instruction and the identifier
+         * is the form that cannot be ambiguous.
+         *
+         * Every one of them is optional. A file that deletes these five columns
+         * outright, or leaves them blank, imports exactly as it did before they
+         * existed, with each specification left unrecorded.
+         */
+        '5',
+        'hatchback',
+        'fwd',
+        '2',
+        'air_conditioning;bluetooth;reversing_camera',
         'Available',
         '2027-04-30',
         '2027-01-15',
@@ -431,5 +680,57 @@ export function buildImportTemplate(): string {
     ],
   )
 }
+
+/** One accepted value, as the file should spell it and as a person reads it. */
+export interface ImportValueReferenceEntry {
+  readonly identifier: string
+  readonly label: string
+}
+
+export interface ImportValueReferenceGroup {
+  readonly column: string
+  readonly hint: string
+  readonly values: readonly ImportValueReferenceEntry[]
+}
+
+/**
+ * What may go in the three columns that accept a fixed vocabulary.
+ *
+ * Shown in the import dialog rather than left to the template, because a
+ * template is a file somebody opens in a spreadsheet and a list of seventeen
+ * accepted words does not belong in a data row. Derived from the same
+ * definitions the form and the database use, so it cannot drift from what is
+ * actually accepted.
+ *
+ * The identifier is given first because that is what the export writes and
+ * what a round trip reproduces; the label is accepted as well, and is shown so
+ * that somebody scanning the list recognises the feature.
+ */
+export const IMPORT_VALUE_REFERENCE: readonly ImportValueReferenceGroup[] = [
+  {
+    column: 'Body type',
+    hint: 'One value. Leave blank if you have not recorded it.',
+    values: BODY_TYPE_OPTIONS.map((option) => ({
+      identifier: option.value,
+      label: option.label,
+    })),
+  },
+  {
+    column: 'Drivetrain',
+    hint: 'One value. Leave blank if you have not recorded it.',
+    values: DRIVETRAIN_OPTIONS.map((option) => ({
+      identifier: option.value,
+      label: option.label,
+    })),
+  },
+  {
+    column: 'Equipment',
+    hint: `Several values in one cell, separated by a semicolon (${EQUIPMENT_CSV_DELIMITER}). Leave blank for a vehicle whose equipment you have not recorded.`,
+    values: EQUIPMENT_FEATURES.map((feature) => ({
+      identifier: feature.value,
+      label: feature.label,
+    })),
+  },
+]
 
 export type VehicleImportRow = ImportRow<VehicleFormValues>
