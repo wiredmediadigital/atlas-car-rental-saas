@@ -438,35 +438,18 @@ describe('export and import are the same file', () => {
   }
 
   /**
-   * Drop named columns from a one-row file.
+   * An exported row, straight back into the importer.
    *
-   * Needed because of a PRE-EXISTING limitation that has nothing to do with
-   * the specifications: the export writes `Starting charge` and `Distance
-   * rate` as `0.00` for a daily-priced vehicle, and the importer refuses any
-   * non-blank value in either -- starting-charge pricing is withdrawn, and a
-   * distance rate of nought is not a rate. So a fleet export has never been
-   * re-importable as it stands, for reasons that predate this work. The test
-   * below pins that behaviour; this helper does what the importer's own error
-   * message tells an operator to do, so that the SPECIFICATION round trip can
-   * be tested on its own.
+   * No column is stripped on the way. That used not to be possible: the
+   * exporter published `Starting charge` and `Distance rate` as `0.00`, which
+   * the importer refuses -- the first because that pricing model is withdrawn,
+   * the second because nought is not a rate -- so every exported daily-priced
+   * vehicle came back with two errors that had nothing to do with the vehicle.
+   * The exporter now writes blank where it means nothing, and these tests hold
+   * it to a genuine round trip.
    */
-  function without(csv: string, drop: readonly string[]): string {
-    const [headerLine, rowLine] = csv.split('\n')
-    const headers = parseCsv(`${headerLine}\n`).headers
-    const cells = parseCsv(csv).rows[0]!
-    const keep = headers.map((_, index) => index).filter((i) => !drop.includes(headers[i]!))
-    const quote = (value: string) =>
-      /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
-    void rowLine
-    return (
-      `${keep.map((i) => quote(headers[i]!)).join(',')}\n` +
-      `${keep.map((i) => quote(cells[i] ?? '')).join(',')}\n`
-    )
-  }
-
-  /** An exported row an operator has made importable, pricing columns removed. */
   function reimportable(row: VehicleFleetEntry): string {
-    return without(dataOf(exported(row)), ['Starting charge', 'Distance rate'])
+    return dataOf(exported(row))
   }
 
   it('reads back every specification it wrote', () => {
@@ -515,30 +498,63 @@ describe('export and import are the same file', () => {
     expect(row.values!.luggageCapacity).toBe(0)
   })
 
-  it('is still refused as exported, for a pricing reason that predates all this', () => {
+  it('imports straight back as exported, with nothing stripped', () => {
     /*
-     * A PRE-EXISTING LIMITATION, pinned here rather than left to be discovered.
-     *
-     * The export writes `Starting charge` and `Distance rate` as `0.00` for a
-     * daily-priced vehicle. The importer refuses a non-blank starting charge
-     * outright -- that pricing model is withdrawn -- and reads a non-blank
-     * distance rate as "distance is charged", which `0.00` then fails. So an
-     * untouched fleet export has never been re-importable, and that is true
-     * with or without the specification columns.
-     *
-     * It is NOT fixed here: changing how the importer reads pricing is out of
-     * scope and expressly off limits. This test exists so that the limitation
-     * is visible, is attributed to pricing rather than to the specifications,
-     * and fails loudly the day somebody does fix it.
+     * THE CORRECTION ITSELF. Until the exporter stopped publishing `0.00`,
+     * this file came back with two errors about pricing columns the operator
+     * never filled in. Nothing about the importer changed to make this pass:
+     * the exporter now writes blank where it means nothing.
      */
     const row = importOne(dataOf(exported(entry())))
 
+    expect(row.issues).toEqual([])
+    expect(isImportable(row)).toBe(true)
+  })
+
+  it('round-trips an unlimited-distance vehicle as unlimited', () => {
+    const row = importOne(reimportable(entry({ distance_rate_minor: 0, included_distance: 0 })))
+
+    expect(row.issues).toEqual([])
+    expect(row.values!.unlimitedDistance).toBe(true)
+    expect(row.values!.dailyRate).toBe(35_000)
+  })
+
+  it('round-trips a vehicle with an included daily distance', () => {
+    const row = importOne(reimportable(entry({ distance_rate_minor: 150, included_distance: 200 })))
+
+    expect(row.issues).toEqual([])
+    expect(row.values!.unlimitedDistance).toBe(false)
+    expect(row.values!.includedPerDay).toBe(200)
+    expect(row.values!.excessRate).toBe(150)
+  })
+
+  it('round-trips a vehicle charged for every kilometre', () => {
+    // No allowance at all: every unit is billed from the first one.
+    const row = importOne(reimportable(entry({ distance_rate_minor: 190, included_distance: 0 })))
+
+    expect(row.issues).toEqual([])
+    expect(row.values!.unlimitedDistance).toBe(false)
+    expect(row.values!.excessRate).toBe(190)
+    expect(row.values!.includedPerDay).toBe(0)
+  })
+
+  it('still refuses a vehicle that genuinely carries a withdrawn starting charge', () => {
+    /*
+     * The correction must not become a way to smuggle the withdrawn pricing
+     * model back in. A real starting charge is still published, and still
+     * refused on the way in -- dropping the figure silently would understate
+     * what the hire costs.
+     */
+    const row = importOne(reimportable(entry({ base_charge_minor: 5_000 })))
+
     expect(isImportable(row)).toBe(false)
     expect(row.issues.map((issue) => issue.field)).toContain('baseCharge')
-    // And none of the objections is about a specification column.
-    expect(row.issues.map((issue) => issue.field)).not.toContain('bodyType')
-    expect(row.issues.map((issue) => issue.field)).not.toContain('equipment')
-    expect(row.issues.map((issue) => issue.field)).not.toContain('doors')
+  })
+
+  it('keeps the currency it exported', () => {
+    const row = importOne(reimportable(entry()))
+
+    expect(row.values!.currency).toBe('EUR')
   })
 
   it('writes identifiers the importer accepts, not translated labels', () => {

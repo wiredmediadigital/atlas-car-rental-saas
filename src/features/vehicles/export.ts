@@ -222,8 +222,30 @@ export function exportVehicles(
     csvInstant(row.created_at),
     csvInstant(row.archived_at),
     PRICING_MODEL_LABELS[row.pricing_model],
-    csvMoney(row.base_charge_minor, row.currency),
-    csvMoney(row.distance_rate_minor, row.currency),
+    /*
+     * NOUGHT IS WRITTEN AS BLANK, and that is what makes an export importable.
+     *
+     * Both columns used to publish `0.00`, and the importer reads neither as
+     * "nothing here": a non-blank Starting charge is refused outright, because
+     * that pricing model is withdrawn, and a non-blank Distance rate means
+     * "distance is charged", which `0.00` then fails as a rate. So every
+     * exported daily-priced vehicle -- which is almost all of them -- came back
+     * with two errors that had nothing to do with the vehicle. A fleet export
+     * has never been re-importable.
+     *
+     * Blank is not a loss of information. `base_charge_minor` 0 means the
+     * vehicle has no starting charge, and `distance_rate_minor` 0 means
+     * distance is unlimited; blank is exactly how the importer spells both.
+     * A vehicle that genuinely still carries a starting charge keeps publishing
+     * it and is still refused on the way back in, which is correct: the model
+     * is withdrawn and silently dropping the figure would understate the hire.
+     *
+     * The import side is unchanged. Nothing here loosens validation to accept
+     * data that was invalid; the exporter stopped emitting a value where it
+     * meant to say nothing.
+     */
+    row.base_charge_minor === 0 ? '' : csvMoney(row.base_charge_minor, row.currency),
+    row.distance_rate_minor === 0 ? '' : csvMoney(row.distance_rate_minor, row.currency),
     row.included_distance === 0 ? '' : String(row.included_distance),
     /*
      * CANONICAL IDENTIFIERS, not labels. The importer accepts both, but only
