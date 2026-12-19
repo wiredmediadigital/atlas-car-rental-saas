@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { FuelType } from '@/types/database'
 
-import { energyLabel, isBatteryPowered } from './energy'
+import { energyIcon, energyIconName, energyLabel, isBatteryPowered } from './energy'
 
 /**
  * Which vehicles read "Battery".
@@ -59,5 +59,56 @@ describe('what a handover percentage is a reading of', () => {
     // loading is not either. Both keep the wording every screen had before.
     expect(energyLabel(fuelType)).toBe('Fuel')
     expect(isBatteryPowered(fuelType)).toBe(false)
+  })
+})
+
+describe('the glyph that goes with the word', () => {
+  it.each<[FuelType, 'battery' | 'fuel']>([
+    ['electric', 'battery'],
+    ['plug_in_hybrid', 'battery'],
+    ['petrol', 'fuel'],
+    ['diesel', 'fuel'],
+    // A plain hybrid has no socket, so it keeps the pump -- the same decision
+    // the label makes, made once and not twice.
+    ['hybrid', 'fuel'],
+    ['lpg', 'fuel'],
+    ['cng', 'fuel'],
+    ['other', 'fuel'],
+  ])('gives a %s vehicle the %s icon', (fuelType, expected) => {
+    expect(energyIconName(fuelType)).toBe(expected)
+  })
+
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+  ])('falls back to the fuel pump when the fuel type is %s', (_name, fuelType) => {
+    // An unrecorded fuel type is not evidence of a battery, in the glyph any
+    // more than in the word.
+    expect(energyIconName(fuelType)).toBe('fuel')
+    expect(energyLabel(fuelType)).toBe('Fuel')
+  })
+
+  it('never offers a charging glyph, because nothing records charging', () => {
+    /*
+     * There is no charging column, no connector state and no telemetry behind
+     * this percentage. A bolt on every electric car would assert a state
+     * nobody observed. If a charging state is ever recorded, this is where the
+     * third icon goes -- and this test is what has to change to allow it.
+     */
+    for (const fuelType of EVERY_FUEL_TYPE) {
+      expect(['battery', 'fuel']).toContain(energyIconName(fuelType))
+      expect(energyIcon(fuelType).displayName ?? '').not.toMatch(/charging/i)
+    }
+  })
+
+  it('agrees with the label on every fuel type', () => {
+    // One vehicle, one decision. A battery glyph beside the word "Fuel" is the
+    // failure this pairing exists to make impossible.
+    for (const fuelType of EVERY_FUEL_TYPE) {
+      expect(energyIconName(fuelType)).toBe(
+        energyLabel(fuelType) === 'Battery' ? 'battery' : 'fuel',
+      )
+      expect(energyIcon(fuelType)).toBe(energyIcon(fuelType))
+    }
   })
 })

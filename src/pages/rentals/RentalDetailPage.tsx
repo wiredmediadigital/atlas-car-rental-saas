@@ -2,11 +2,13 @@ import {
   ArrowLeft,
   CalendarClock,
   Check,
+  Gauge,
   MoreHorizontal,
   Repeat,
   Trash2,
   UserRound,
   XCircle,
+  type LucideIcon,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -55,8 +57,8 @@ import {
 import { DepositPanel } from '@/features/rentals/components/DepositPanel'
 import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
 import { useTeamMembers } from '@/features/team/queries'
-import { energyLabel } from '@/features/vehicles/energy'
-import { useVehicle } from '@/features/vehicles/queries'
+import { energyIcon, energyLabel } from '@/features/vehicles/energy'
+import { useVehicle, useVehicleReadings } from '@/features/vehicles/queries'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
 import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
 import { distancePosition } from '@/features/rentals/distance-pricing'
@@ -276,6 +278,14 @@ export function RentalDetailPage() {
    */
   const vehicleQuery = useVehicle(rental?.vehicle_id)
   const energy = energyLabel(vehicleQuery.data?.fuel_type)
+  const EnergyIcon = energyIcon(vehicleQuery.data?.fuel_type)
+  /*
+   * The last readings recorded against the hired vehicle, so the handover and
+   * return dialogs can show the desk what it is starting from. Reference only:
+   * see `features/vehicles/readings.ts`. Keyed by vehicle, so a substitution or
+   * a swap re-reads rather than carrying the previous car's numbers across.
+   */
+  const readingsQuery = useVehicleReadings(rental?.vehicle_id)
   const rentalCommenced = useRentalCommencement(rental?.status)
   const board = boardQuery.data
   const hasLiveContract = (contractsQuery.data ?? []).some(
@@ -1004,12 +1014,12 @@ export function RentalDetailPage() {
                 <Detail label="Collected">
                   {rental.picked_up_at ? when(rental.picked_up_at) : 'Not yet'}
                 </Detail>
-                <Detail label="Odometer out">
+                <Detail label="Odometer out" icon={Gauge}>
                   {rental.pickup_odometer === null
                     ? '—'
                     : `${rental.pickup_odometer.toLocaleString(locale)} ${distanceUnit}`}
                 </Detail>
-                <Detail label={`${energy} out`}>
+                <Detail label={`${energy} out`} icon={EnergyIcon}>
                   {rental.pickup_fuel_percent === null ? '—' : `${rental.pickup_fuel_percent}%`}
                 </Detail>
                 {rental.pickup_condition_notes ? (
@@ -1019,12 +1029,12 @@ export function RentalDetailPage() {
                 <Detail label="Returned">
                   {rental.returned_at ? when(rental.returned_at) : 'Not yet'}
                 </Detail>
-                <Detail label="Odometer in">
+                <Detail label="Odometer in" icon={Gauge}>
                   {rental.return_odometer === null
                     ? '—'
                     : `${rental.return_odometer.toLocaleString(locale)} ${distanceUnit}`}
                 </Detail>
-                <Detail label={`${energy} in`}>
+                <Detail label={`${energy} in`} icon={EnergyIcon}>
                   {rental.return_fuel_percent === null ? '—' : `${rental.return_fuel_percent}%`}
                 </Detail>
                 {rental.return_condition_notes ? (
@@ -1032,7 +1042,7 @@ export function RentalDetailPage() {
                 ) : null}
 
                 {rental.pickup_odometer !== null && rental.return_odometer !== null ? (
-                  <Detail label="Distance covered">
+                  <Detail label="Distance covered" icon={Gauge}>
                     {(rental.return_odometer - rental.pickup_odometer).toLocaleString(locale)}{' '}
                     {distanceUnit}
                   </Detail>
@@ -1111,6 +1121,13 @@ export function RentalDetailPage() {
           distanceUnit={distanceUnit}
           currentOdometer={handover === 'pickup' ? null : rental.pickup_odometer}
           fuelType={vehicleQuery.data?.fuel_type ?? null}
+          vehicleId={rental.vehicle_id}
+          readings={readingsQuery.data ?? null}
+          readingsPending={readingsQuery.isPending}
+          readingsUnavailable={readingsQuery.isError}
+          checkoutOdometer={rental.pickup_odometer}
+          checkoutEnergyPercent={rental.pickup_fuel_percent}
+          checkoutRecordedAt={rental.picked_up_at}
           locale={locale}
           currency={rental.currency}
           startsAt={rental.starts_at}
@@ -1303,10 +1320,22 @@ export function RentalDetailPage() {
   )
 }
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function Detail({
+  label,
+  icon: Icon,
+  children,
+}: {
+  label: string
+  /** Decorative. The label is always rendered beside it. */
+  icon?: LucideIcon
+  children: React.ReactNode
+}) {
   return (
     <div>
-      <dt className="text-ink-subtle text-[0.75rem]">{label}</dt>
+      <dt className="text-ink-subtle inline-flex items-center gap-1.5 text-[0.75rem]">
+        {Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
+        {label}
+      </dt>
       <dd className="text-ink mt-0.5 text-[0.8125rem]">{children}</dd>
     </div>
   )
