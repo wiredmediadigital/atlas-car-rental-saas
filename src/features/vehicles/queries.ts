@@ -34,6 +34,7 @@ import {
   updateVehicle,
 } from './api'
 import { vehicleLimitCopy, type VehicleLimitStatus } from './limit'
+import { fetchVehicleReadings } from './readings'
 import { PHOTO_BUCKET, signMediaUrls, uploadVehiclePhoto, deleteVehiclePhoto } from './media'
 import type { VehicleFormValues } from './schemas'
 
@@ -56,6 +57,8 @@ export const vehicleKeys = {
     ['organization', organizationId, 'vehicles', 'detail', vehicleId] as const,
   usage: (organizationId: string, vehicleId: string) =>
     ['organization', organizationId, 'vehicles', 'usage', vehicleId] as const,
+  readings: (organizationId: string, vehicleId: string) =>
+    ['organization', organizationId, 'vehicles', 'readings', vehicleId] as const,
   images: (organizationId: string, vehicleId: string) =>
     ['organization', organizationId, 'vehicles', 'images', vehicleId] as const,
   documents: (organizationId: string, vehicleId: string) =>
@@ -163,6 +166,30 @@ export function useVehicleUsage(vehicleId: string | undefined) {
     queryKey: vehicleKeys.usage(organization.id, vehicleId ?? 'none'),
     queryFn: () => fetchVehicleUsage(vehicleId!),
     enabled: Boolean(vehicleId),
+    retry: false,
+  })
+}
+
+/**
+ * The last readings actually recorded against a vehicle.
+ *
+ * Read on the screens that are about to ask somebody for a new one -- the
+ * handover and return dialogs, and the vehicle's own page -- so the desk can
+ * see what it is starting from. See `readings.ts` for which source is
+ * authoritative and why a pickup percentage is not one.
+ *
+ * Short-lived on purpose. A reading goes stale the moment a colleague records a
+ * handover on the same car, and every lifecycle mutation already invalidates
+ * the whole `vehicles` subtree, which this key sits inside.
+ */
+export function useVehicleReadings(vehicleId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: vehicleKeys.readings(organization.id, vehicleId ?? 'none'),
+    queryFn: () => fetchVehicleReadings(organization.id, vehicleId!),
+    enabled: Boolean(vehicleId),
+    staleTime: 15_000,
     retry: false,
   })
 }

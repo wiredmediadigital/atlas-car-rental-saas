@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Gauge } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   Alert,
@@ -11,7 +12,12 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
-import { energyLabel } from '@/features/vehicles/energy'
+import { energyIcon, energyLabel } from '@/features/vehicles/energy'
+import {
+  describeReadingSource,
+  hasReading,
+  type VehicleReadings,
+} from '@/features/vehicles/readings'
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '@/lib/datetime/timezone'
 import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
@@ -25,6 +31,7 @@ import {
 } from '../queries'
 import { handoverSchema } from '../schemas'
 
+import { ReadingsReference, type ReadingsReferenceEntry } from './ReadingsReference'
 import { ReturnReconciliation } from './ReturnReconciliation'
 
 /**
@@ -70,6 +77,30 @@ export interface HandoverDialogProps {
    * but one word.
    */
   fuelType?: FuelType | null
+  /**
+   * The last readings actually recorded against the vehicle.
+   *
+   * REFERENCE ONLY. Nothing here is ever submitted on its own: the desk either
+   * types the reading it has just taken, or copies these across deliberately
+   * and can then edit what was copied. See `features/vehicles/readings.ts` for
+   * which source is authoritative and why a previous rental's PICKUP
+   * percentage is not one.
+   */
+  readings?: VehicleReadings | null
+  /** True while those readings are still being fetched. */
+  readingsPending?: boolean
+  /** True when they could not be read at all, so the desk is told to look. */
+  readingsUnavailable?: boolean
+  /** The vehicle this dialog opened against, so a change underneath is noticed. */
+  vehicleId?: string | null
+  /**
+   * Return phase: the readings actually taken when the customer collected the
+   * vehicle. This is the contractual baseline and is never replaced by a later
+   * reading taken by anybody else.
+   */
+  checkoutOdometer?: number | null
+  checkoutEnergyPercent?: number | null
+  checkoutRecordedAt?: string | null
   /** For the money the return settles. The agency's, not the browser's. */
   locale: string
   currency: string
@@ -96,6 +127,13 @@ export function HandoverDialog({
   distanceUnit,
   currentOdometer,
   fuelType = null,
+  readings = null,
+  readingsPending = false,
+  readingsUnavailable = false,
+  vehicleId = null,
+  checkoutOdometer = null,
+  checkoutEnergyPercent = null,
+  checkoutRecordedAt = null,
   locale,
   currency,
   startsAt,
@@ -106,8 +144,22 @@ export function HandoverDialog({
   const checkIn = useCheckInRental(rentalId)
   const mutation = phase === 'pickup' ? checkOut : checkIn
 
-  const [odometer, setOdometer] = useState(currentOdometer === null ? '' : String(currentOdometer))
+  /*
+   * BOTH READING BOXES START EMPTY, AND THAT IS THE POINT.
+   *
+   * The odometer used to open pre-filled with the last reading on file, which
+   * meant the quickest way through this dialog was to confirm a number nobody
+   * had looked at -- recording last week's mileage as today's handover, or the
+   * collection reading as the return. A historical reading reaches these boxes
+   * only when somebody presses "Use last recorded readings", and can then be
+   * edited before it is saved.
+   */
+  const [odometer, setOdometer] = useState('')
   const [fuelPercent, setFuelPercent] = useState('')
+  /** Set when copying the last readings would discard something already typed. */
+  const [copyConflict, setCopyConflict] = useState(false)
+  const [vehicleChanged, setVehicleChanged] = useState(false)
+  const openedVehicleId = useRef<string | null | undefined>(undefined)
   const [notes, setNotes] = useState('')
   const [at, setAt] = useState(() => toDateTimeLocalValue(new Date(), timeZone))
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -128,8 +180,32 @@ export function HandoverDialog({
     return () => clearInterval(timer)
   }, [open, phase])
 
+  /*
+   * The vehicle can move under an open dialog -- another desk swaps it, or the
+   * rental is substituted. Readings, the odometer floor and any accepted
+   * early-handover quote all describe the vehicle this was opened against, so
+   * the change is said out loud and the quote stops counting as accepted.
+   */
+  useEffect(() => {
+    if (!open) {
+      openedVehicleId.current = undefined
+      setVehicleChanged(false)
+      return
+    }
+    if (openedVehicleId.current === undefined) {
+      openedVehicleId.current = vehicleId ?? null
+      return
+    }
+    if ((vehicleId ?? null) !== openedVehicleId.current) {
+      setVehicleChanged(true)
+      setAcceptedQuoteToken(null)
+    }
+  }, [open, vehicleId])
+
   const changeOpen = (nextOpen: boolean) => {
     if (!nextOpen) {
+      setCopyConflict(false)
+      setVehicleChanged(false)
       setRepriceEarlyHandover(null)
       setDailyRateInput('')
       setIssueAgreement(false)
@@ -174,6 +250,131 @@ export function HandoverDialog({
     handoverInstant.getTime() > now + EARLY_HANDOVER_FUTURE_TOLERANCE_MS,
   )
   const fuelNumber = /^\d+$/.test(fuelPercent.trim()) ? Number(fuelPercent.trim()) : null
+
+  const energyWord = energyLabel(fuelType)
+  const EnergyIcon = energyIcon(fuelType)
+
+  /*
+   * The reading the server will measure this one against.
+   *
+   * At hand-over that is the vehicle's own recorded mileage, which
+   * `rental_check_out` refuses to go below. At return it is the reading taken
+   * when the customer collected the vehicle, which `rental_check_in` refuses to
+   * go below -- NOT a later maintenance or inspection reading, which would
+   * silently move the contractual baseline.
+   */
+  const baselineOdometer = phase === 'return' ? (checkoutOdometer ?? currentOdometer) : null
+  const previousOdometer =
+    phase === 'pickup' ? (readings?.odometer.value ?? currentOdometer) : baselineOdometer
+  const odometerBelowPrevious =
+    odometerNumber !== null && previousOdometer !== null && odometerNumber < previousOdometer
+  const odometerBelowMessage =
+    previousOdometer === null
+      ? null
+      : phase === 'pickup'
+        ? `This is below the vehicle's last recorded mileage of ${previousOdometer.toLocaleString(locale)} ${distanceUnit}. Check the reading, or correct the vehicle's odometer first.`
+        : `A return reading cannot be below the ${previousOdometer.toLocaleString(locale)} ${distanceUnit} recorded when the vehicle was handed over.`
+
+  /*
+   * A percentage can legitimately go up or down between handovers -- a tank is
+   * filled, a battery is charged, a car is driven. Nothing here compares it
+   * against the previous reading; only the shape of what was typed is checked.
+   */
+  const fuelTrimmed = fuelPercent.trim()
+  const fuelShapeInvalid =
+    fuelTrimmed !== '' && (!/^\d+$/.test(fuelTrimmed) || Number(fuelTrimmed) > 100)
+
+  const referenceOdometer: ReadingsReferenceEntry = {
+    value: readings?.odometer.value ?? null,
+    recordedAt: readings?.odometer.recordedAt ?? null,
+    sourceLabel: describeReadingSource(readings?.odometer.source ?? null),
+  }
+  const referenceEnergy: ReadingsReferenceEntry = {
+    value: readings?.energyPercent.value ?? null,
+    recordedAt: readings?.energyPercent.recordedAt ?? null,
+    sourceLabel: describeReadingSource(readings?.energyPercent.source ?? null),
+  }
+  const checkoutReferenceOdometer: ReadingsReferenceEntry = {
+    value: baselineOdometer,
+    recordedAt: checkoutRecordedAt,
+    sourceLabel: null,
+  }
+  const checkoutReferenceEnergy: ReadingsReferenceEntry = {
+    value: checkoutEnergyPercent,
+    recordedAt: checkoutRecordedAt,
+    sourceLabel: null,
+  }
+  /*
+   * At return the latest readings are shown only when they say something the
+   * check-out baseline does not. Printing the same two numbers twice invites
+   * somebody to treat the later one as the baseline, which it is not.
+   */
+  const latestDiffersFromCheckout =
+    (referenceOdometer.value !== null && referenceOdometer.value !== baselineOdometer) ||
+    (referenceEnergy.value !== null && referenceEnergy.value !== checkoutEnergyPercent)
+
+  /*
+   * Copying is offered where there is something to copy, and only at
+   * hand-over: a return reading is read off the vehicle that has just come
+   * back, and a button that fills it in from history would be a way of not
+   * looking.
+   */
+  const canCopyReadings =
+    phase === 'pickup' &&
+    Boolean(readings) &&
+    (hasReading(readings?.odometer) || hasReading(readings?.energyPercent))
+
+  /** Only the readings that exist. An absent one is left for somebody to take. */
+  const copyableReadings = (): { odometer?: string; fuelPercent?: string } => {
+    const next: { odometer?: string; fuelPercent?: string } = {}
+    if (readings && hasReading(readings.odometer)) next.odometer = String(readings.odometer.value)
+    if (readings && hasReading(readings.energyPercent)) {
+      next.fuelPercent = String(readings.energyPercent.value)
+    }
+    return next
+  }
+
+  const copyWouldOverwrite = (): boolean => {
+    const next = copyableReadings()
+    if (next.odometer !== undefined && odometer.trim() !== '' && odometer !== next.odometer) {
+      return true
+    }
+    if (
+      next.fuelPercent !== undefined &&
+      fuelPercent.trim() !== '' &&
+      fuelPercent !== next.fuelPercent
+    ) {
+      return true
+    }
+    return false
+  }
+
+  const applyLastRecorded = () => {
+    const next = copyableReadings()
+    if (next.odometer !== undefined) {
+      setOdometer(next.odometer)
+      clearFieldError('odometer')
+    }
+    if (next.fuelPercent !== undefined) {
+      setFuelPercent(next.fuelPercent)
+      clearFieldError('fuelPercent')
+    }
+    /*
+     * Copied readings are readings. They go into the early-handover quote the
+     * same way typed ones do, so an accepted quote built on the old numbers
+     * stops being accepted exactly as it would if somebody had typed them.
+     */
+    setAcceptedQuoteToken(null)
+    setCopyConflict(false)
+  }
+
+  const requestLastRecorded = () => {
+    if (copyWouldOverwrite()) {
+      setCopyConflict(true)
+      return
+    }
+    applyLastRecorded()
+  }
   const parsedDailyRate = parseMoneyToMinor(dailyRateInput, currency)
   const acceptedDailyRateMinor =
     repriceEarlyHandover === true &&
@@ -236,6 +437,22 @@ export function HandoverDialog({
     const instant = fromDateTimeLocalValue(parsed.data.at, timeZone)
     if (!instant) {
       setErrors({ at: 'Choose a valid date and time.' })
+      return
+    }
+
+    /*
+     * The same refusals the database makes, said before the round trip. They
+     * are not a replacement for it: `rental_check_out` and `rental_check_in`
+     * still enforce both, inside the transaction that records the handover.
+     */
+    if (previousOdometer !== null && parsed.data.odometer < previousOdometer) {
+      setErrors({ odometer: odometerBelowMessage! })
+      return
+    }
+    if (vehicleChanged) {
+      setErrors({
+        at: 'The vehicle on this rental changed while this was open. Close and reopen it.',
+      })
       return
     }
 
@@ -303,14 +520,17 @@ export function HandoverDialog({
               onClick={() => void submit()}
               isLoading={mutation.isPending}
               disabled={
-                phase === 'pickup' &&
-                isEarlyHandover &&
-                (repriceEarlyHandover === null ||
-                  earlyHandoverInFuture ||
-                  previewRefused ||
-                  !previewQuote?.quote_id ||
-                  earlyPreview.isFetching ||
-                  acceptedQuoteToken !== quoteAcceptanceToken)
+                vehicleChanged ||
+                odometerBelowPrevious ||
+                fuelShapeInvalid ||
+                (phase === 'pickup' &&
+                  isEarlyHandover &&
+                  (repriceEarlyHandover === null ||
+                    earlyHandoverInFuture ||
+                    previewRefused ||
+                    !previewQuote?.quote_id ||
+                    earlyPreview.isFetching ||
+                    acceptedQuoteToken !== quoteAcceptanceToken))
               }
             >
               {phase === 'pickup' ? 'Hand over' : 'Record return'}
@@ -337,14 +557,105 @@ export function HandoverDialog({
             />
           </Field>
 
+          {vehicleChanged ? (
+            <Alert tone="critical" title="The vehicle on this rental changed">
+              This rental is no longer on the vehicle the dialog opened against. Close and reopen it
+              so the readings, the mileage check and any amendment describe the vehicle in front of
+              you.
+            </Alert>
+          ) : null}
+
+          {readingsPending ? (
+            <p className="text-ink-subtle text-[0.75rem]" role="status" aria-live="polite">
+              Looking up the last recorded readings…
+            </p>
+          ) : null}
+
+          {readingsUnavailable ? (
+            <Alert tone="caution" title="Previous readings are unavailable">
+              The last recorded readings for this vehicle could not be loaded. Read the odometer and{' '}
+              {energyWord.toLowerCase()} from the vehicle itself and record them below.
+            </Alert>
+          ) : null}
+
+          {phase === 'return' ? (
+            <ReadingsReference
+              title="At check-out"
+              description="What was recorded when the customer collected the vehicle. The return is measured against these."
+              odometer={checkoutReferenceOdometer}
+              energy={checkoutReferenceEnergy}
+              energyLabel={energyWord}
+              energyIcon={EnergyIcon}
+              distanceUnit={distanceUnit}
+              locale={locale}
+              timeZone={timeZone}
+            />
+          ) : null}
+
+          {phase === 'pickup' || latestDiffersFromCheckout ? (
+            <ReadingsReference
+              title={phase === 'pickup' ? 'Last recorded readings' : 'Latest recorded readings'}
+              description={
+                phase === 'pickup'
+                  ? 'For reference. Record what the vehicle shows now in the boxes below.'
+                  : 'Recorded on this vehicle since it went out. Shown for information; the check-out readings above stay the baseline.'
+              }
+              odometer={referenceOdometer}
+              energy={referenceEnergy}
+              energyLabel={energyWord}
+              energyIcon={EnergyIcon}
+              distanceUnit={distanceUnit}
+              locale={locale}
+              timeZone={timeZone}
+            >
+              {canCopyReadings ? (
+                copyConflict ? (
+                  <div className="space-y-1.5" role="alert">
+                    <p className="text-ink text-[0.75rem]">
+                      Using the last recorded readings would replace what you have already typed.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={applyLastRecorded}
+                      >
+                        Replace what I typed
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setCopyConflict(false)}
+                      >
+                        Keep what I typed
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button type="button" size="sm" variant="secondary" onClick={requestLastRecorded}>
+                    Use last recorded readings
+                  </Button>
+                )
+              ) : null}
+            </ReadingsReference>
+          ) : null}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
-              label={`Odometer (${distanceUnit})`}
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <Gauge className="size-4 shrink-0" aria-hidden="true" />
+                  {`Odometer (${distanceUnit})`}
+                </span>
+              }
               required
-              {...(errors.odometer ? { error: errors.odometer } : {})}
-              {...(currentOdometer !== null
-                ? { hint: `Last recorded: ${currentOdometer.toLocaleString()} ${distanceUnit}` }
-                : {})}
+              {...(errors.odometer
+                ? { error: errors.odometer }
+                : odometerBelowPrevious && odometerBelowMessage
+                  ? { error: odometerBelowMessage }
+                  : {})}
             >
               <Input
                 value={odometer}
@@ -352,6 +663,7 @@ export function HandoverDialog({
                 onChange={(event) => {
                   setOdometer(event.target.value)
                   clearFieldError('odometer')
+                  setAcceptedQuoteToken(null)
                 }}
               />
             </Field>
@@ -359,19 +671,33 @@ export function HandoverDialog({
             {/*
               "Fuel (%)" on an electric car asks the desk to translate what the
               dashboard in front of them shows. The column, the number and the
-              units are the same either way; only the noun follows the vehicle.
+              units are the same either way; only the noun and its glyph follow
+              the vehicle -- and never a charging glyph, which nothing records.
+
+              NO PLACEHOLDER. This box used to show a greyed-out "100", which on
+              a screen reads as a value already there. An unrecorded percentage
+              is not a full tank; it is unrecorded, and it is saved as null.
             */}
             <Field
-              label={`${energyLabel(fuelType)} (%)`}
-              {...(errors.fuelPercent ? { error: errors.fuelPercent } : {})}
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <EnergyIcon className="size-4 shrink-0" aria-hidden="true" />
+                  {`${energyWord} (%)`}
+                </span>
+              }
+              {...(errors.fuelPercent
+                ? { error: errors.fuelPercent }
+                : fuelShapeInvalid
+                  ? { error: 'Enter a whole percentage between 0 and 100, or leave it empty.' }
+                  : {})}
             >
               <Input
                 value={fuelPercent}
                 inputMode="numeric"
-                placeholder="100"
                 onChange={(event) => {
                   setFuelPercent(event.target.value)
                   clearFieldError('fuelPercent')
+                  setAcceptedQuoteToken(null)
                 }}
               />
             </Field>

@@ -1,3 +1,5 @@
+import { Battery, Fuel, type LucideIcon } from 'lucide-react'
+
 import type { FuelType } from '@/types/database'
 
 /**
@@ -38,4 +40,38 @@ export function isBatteryPowered(fuelType: FuelType | null | undefined): boolean
  */
 export function energyLabel(fuelType: FuelType | null | undefined): 'Battery' | 'Fuel' {
   return isBatteryPowered(fuelType) ? 'Battery' : 'Fuel'
+}
+
+// -----------------------------------------------------------------------------
+// The glyph beside the word
+// -----------------------------------------------------------------------------
+
+/**
+ * The icon that goes with the label.
+ *
+ * It lives here, beside `energyLabel`, so a screen cannot end up showing a
+ * battery glyph next to the word "Fuel". One vehicle, one decision, one import.
+ *
+ * NO CHARGING ICON IS EVER RETURNED. `BatteryCharging` means a vehicle is
+ * plugged in and taking charge right now. Nothing in this schema records that:
+ * there is no charging column, no connector state and no telemetry feed behind
+ * this percentage, so an electric car sitting on a forecourt would wear a
+ * charging bolt for no reason other than its fuel type. A charging glyph may be
+ * introduced only where an actual charging state is known, and today there is
+ * nowhere that is true.
+ *
+ * The icon is decorative in every current caller: the word "Fuel" or "Battery"
+ * is always rendered beside it, so the glyph is never the only thing carrying
+ * the meaning.
+ */
+export type EnergyIconName = 'battery' | 'fuel'
+
+/** The icon's name, as a plain string a test can assert without rendering. */
+export function energyIconName(fuelType: FuelType | null | undefined): EnergyIconName {
+  return isBatteryPowered(fuelType) ? 'battery' : 'fuel'
+}
+
+/** The Lucide component for this vehicle's handover reading. */
+export function energyIcon(fuelType: FuelType | null | undefined): LucideIcon {
+  return isBatteryPowered(fuelType) ? Battery : Fuel
 }
