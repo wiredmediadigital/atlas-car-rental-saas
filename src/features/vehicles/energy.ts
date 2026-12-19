@@ -1,4 +1,4 @@
-import { Battery, Fuel, type LucideIcon } from 'lucide-react'
+import { BatteryMedium, Fuel, type LucideIcon } from 'lucide-react'
 
 import type { FuelType } from '@/types/database'
 
@@ -73,5 +73,5 @@ export function energyIconName(fuelType: FuelType | null | undefined): EnergyIco
 
 /** The Lucide component for this vehicle's handover reading. */
 export function energyIcon(fuelType: FuelType | null | undefined): LucideIcon {
-  return isBatteryPowered(fuelType) ? Battery : Fuel
+  return isBatteryPowered(fuelType) ? BatteryMedium : Fuel
 }

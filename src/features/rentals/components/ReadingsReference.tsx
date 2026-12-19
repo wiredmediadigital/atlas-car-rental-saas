@@ -28,7 +28,7 @@ export interface ReadingsReferenceProps {
   readonly energy: ReadingsReferenceEntry
   /** "Fuel" or "Battery", chosen once from the vehicle by `energyLabel`. */
   readonly energyLabel: string
-  /** The matching glyph, chosen by `energyIcon`. Decorative; the word is beside it. */
+  /** The matching glyph, chosen by `isBatteryPowered`. Decorative; the word is beside it. */
   readonly energyIcon: LucideIcon
   readonly distanceUnit: 'km' | 'mi'
   readonly locale: string
@@ -82,7 +82,7 @@ function Line({
           className={absent ? 'text-ink-subtle text-[0.8125rem]' : 'text-ink text-[0.8125rem]'}
           data-numeric={absent ? undefined : ''}
         >
-          {absent ? 'Not recorded' : format(reading.value!)}
+          {absent ? 'Not recorded' : format(reading.value)}
         </span>
         {!absent && provenance ? (
           <span className="text-ink-subtle block text-[0.6875rem]">{provenance}</span>

@@ -46,10 +46,7 @@ import { VehicleMaintenanceContext } from '@/features/vehicles/components/Vehicl
 import { VehiclePhotos } from '@/features/vehicles/components/VehiclePhotos'
 import { VehicleRentalActivity } from '@/features/vehicles/components/VehicleRentalActivity'
 import { VehicleSpecifications } from '@/features/vehicles/components/VehicleSpecifications'
-import {
-  VehicleSummaryMetrics,
-  type VehicleReadings,
-} from '@/features/vehicles/components/VehicleSummaryMetrics'
+import { VehicleSummaryMetrics } from '@/features/vehicles/components/VehicleSummaryMetrics'
 import {
   VehicleTabPanel,
   VehicleTabs,
@@ -65,6 +62,7 @@ import {
   useVehicle,
   useVehicleImages,
   useVehiclePhotoUrls,
+  useVehicleReadings,
   useVehicleUsage,
 } from '@/features/vehicles/queries'
 import { type VehicleFormValues } from '@/features/vehicles/schemas'
@@ -72,7 +70,6 @@ import { useComplianceOptions, useDistanceUnit } from '@/features/workspace/useO
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { formatDate, formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
-import type { VehicleFleetEntry } from '@/types/database'
 
 /**
  * Everything about one vehicle, in six sections rather than one column.
@@ -125,6 +122,13 @@ export function VehicleDetailPage() {
   const vehicleQuery = useVehicle(vehicleId)
   const usageQuery = useVehicleUsage(vehicleId)
   const imagesQuery = useVehicleImages(vehicleId)
+  /*
+   * The authoritative last-recorded readings. The odometer comes from the
+   * vehicle's own record; the percentage from the last recorded RETURN, never a
+   * pickup, because a swap moves the rental's vehicle pointer and would
+   * otherwise show one car's tank on another car's screen.
+   */
+  const readingsQuery = useVehicleReadings(vehicleId)
   const photoUrls = useVehiclePhotoUrls(imagesQuery.data ?? [])
 
   const update = useUpdateVehicle(vehicleId ?? '')
@@ -189,7 +193,7 @@ export function VehicleDetailPage() {
   const isArchived = vehicle.archived_at !== null
   const primaryPhoto = (imagesQuery.data ?? []).find((image) => image.is_primary)
   const primaryUrl = primaryPhoto ? photoUrls.get(primaryPhoto.id) : undefined
-  const readings = readingsForVehicle(vehicle)
+  const readings = readingsQuery.data ?? null
 
   const handleUpdate = (values: VehicleFormValues) => {
     setError(null)
@@ -617,31 +621,6 @@ export function VehicleDetailPage() {
       </ConfirmDialog>
     </div>
   )
-}
-
-/**
- * The readings the page can honestly show today.
- *
- * INTEGRATION POINT. The authoritative per-vehicle readings access — the one
- * that knows when a reading was taken and where it came from — is owned by the
- * vehicle-readings workstream and is not in this tree. When it lands, replace
- * the body of this function with a call to it; the shape it must return is
- * `VehicleReadings` and nothing else on this page changes.
- *
- * Until then: `vehicles.odometer` is a genuine hand-recorded reading and is
- * shown, because the page has always shown it and servicing is decided against
- * it. The energy percentage is NOT on the vehicle — the only percentages the
- * schema holds are a rental's handover readings — so it is null, and the tile
- * says "Not recorded". It is not inferred, averaged or carried over from a
- * contract, and no column is added to make a tile look finished.
- */
-function readingsForVehicle(vehicle: VehicleFleetEntry): VehicleReadings {
-  return {
-    odometer: vehicle.odometer ?? null,
-    energyPercent: null,
-    recordedAt: null,
-    source: null,
-  }
 }
 
 function BackLink() {

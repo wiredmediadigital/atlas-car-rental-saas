@@ -2,11 +2,46 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 
+import type { ReadingSource, VehicleReadings } from '@/features/vehicles/readings'
 import type { FuelType, VehicleFleetEntry } from '@/types/database'
 
 import { VehicleRentalActivity } from './VehicleRentalActivity'
 import { VehicleSpecifications } from './VehicleSpecifications'
-import { VehicleSummaryMetrics, type VehicleReadings } from './VehicleSummaryMetrics'
+import { VehicleSummaryMetrics } from './VehicleSummaryMetrics'
+
+/** The flat pair a display test cares about, before it is wrapped. */
+interface FlatReadings {
+  odometer: number | null
+  energyPercent: number | null
+  recordedAt?: string | null
+  source?: ReadingSource | null
+}
+
+/**
+ * The authoritative readings shape, built from that flat pair.
+ *
+ * Each reading carries its own timestamp and provenance, because the odometer
+ * and the percentage come from different sources at different moments. A test
+ * about what the tile prints should not have to spell that out six times, so
+ * the wrapping happens here and the cases below stay readable.
+ *
+ * A null value takes a null timestamp and a null source with it: an absent
+ * reading was never taken anywhere, and saying otherwise would be the exact
+ * fabrication these tests exist to refuse.
+ */
+function readingsOf(flat: FlatReadings): VehicleReadings {
+  const wrap = (value: number | null) => ({
+    value,
+    recordedAt: value === null ? null : (flat.recordedAt ?? null),
+    source: value === null ? null : (flat.source ?? null),
+  })
+  return {
+    vehicleId: 'vehicle-1',
+    organizationId: 'org-1',
+    odometer: wrap(flat.odometer),
+    energyPercent: wrap(flat.energyPercent),
+  }
+}
 
 function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEntry {
   return {
@@ -83,14 +118,14 @@ function renderMetrics({
   fuelType = 'diesel',
   rental = NO_RENTAL,
 }: {
-  readings: VehicleReadings | null
+  readings: FlatReadings | null
   fuelType?: FuelType | null
   rental?: RentalContext
 }) {
   return render(
     <MemoryRouter>
       <VehicleSummaryMetrics
-        readings={readings}
+        readings={readings === null ? null : readingsOf(readings)}
         fuelType={fuelType}
         distanceUnit="km"
         dailyRateMinor={35_000}

@@ -35,7 +35,7 @@ const { checkIn, checkOut, mutateAsync, preview } = vi.hoisted(() => ({
   checkIn: vi.fn<() => Mutation>(),
   checkOut: vi.fn<() => Mutation>(),
   mutateAsync: vi.fn<(input: CheckoutInput) => Promise<void>>(),
-  preview: vi.fn(),
+  preview: vi.fn<(input: PreviewInput) => unknown>(),
 }))
 
 vi.mock('../queries', () => ({

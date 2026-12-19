@@ -99,7 +99,7 @@ export function describeReadingSource(source: ReadingSource | null): string | nu
       return "the vehicle's fleet record"
     case 'rental_return':
       return 'the last recorded return'
-    default:
+    case null:
       return null
   }
 }

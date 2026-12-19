@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ToastProvider } from '@/components/ui/toast/ToastProvider'
+import type { VehicleReadings } from '@/features/vehicles/readings'
 import type {
   VehicleDocument,
   VehicleFleetEntry,
@@ -27,6 +28,14 @@ interface TestState {
   documents: VehicleDocument[]
   operating: VehicleOperatingSummaryRow[]
   permissions: Set<string> | null
+  /**
+   * What the authoritative readings query answers.
+   *
+   * Null is the honest default: a vehicle these fixtures have given no reading
+   * has not had one taken, and the tiles must say "Not recorded" rather than
+   * reach for the fleet row's odometer and present it as a recorded reading.
+   */
+  readings: VehicleReadings | null
 }
 
 function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEntry {
@@ -99,6 +108,7 @@ const state = vi.hoisted(
       documents: [],
       operating: [],
       permissions: null,
+      readings: null,
     }) as unknown as TestState,
 )
 
@@ -137,6 +147,7 @@ vi.mock('@/features/vehicles/queries', () => ({
   useVehicleImages: () => ({ data: [], isPending: false }),
   useVehiclePhotoUrls: () => new Map<string, string>(),
   useVehicleDocuments: () => ({ data: state.documents, isPending: false }),
+  useVehicleReadings: () => ({ data: state.readings, isPending: false, isError: false }),
   useUpdateVehicle: noMutation,
   useUpdateOdometer: noMutation,
   useArchiveVehicle: noMutation,
@@ -219,6 +230,7 @@ beforeEach(() => {
   state.documents = []
   state.operating = []
   state.permissions = null
+  state.readings = null
 })
 
 /** §21.24 */
@@ -480,12 +492,39 @@ describe('documents and photos', () => {
 
 describe('the recorded readings', () => {
   it('shows the recorded odometer and does not invent a fuel level to fill the tile', () => {
+    /*
+     * The odometer is answered; the percentage is not. That is the real shape
+     * of this vehicle's data — `vehicles.odometer` is maintained on every
+     * handover, while a percentage exists only once a rental has been returned
+     * — and the tile must show the one and refuse to guess the other.
+     */
+    state.readings = {
+      vehicleId: 'vehicle-1',
+      organizationId: 'org-1',
+      odometer: { value: 42_150, recordedAt: null, source: 'vehicle_record' },
+      energyPercent: { value: null, recordedAt: null, source: null },
+    }
     renderPage()
 
     // Scoped: the service card quotes the same reading, which is the point —
     // one recorded number, shown wherever it is needed, never two.
     expect(screen.getByText('Last recorded odometer').closest('div')).toHaveTextContent('42,150 km')
     expect(screen.getByText('Last recorded fuel').closest('div')).toHaveTextContent('Not recorded')
+  })
+
+  it('says "Not recorded" when no reading has been taken, rather than quoting the fleet row', () => {
+    /*
+     * The regression this guards: the tile once read `vehicles.odometer`
+     * directly. A vehicle whose readings query answers nothing must say so —
+     * the fleet row carrying a number is not the same fact as somebody having
+     * recorded a reading.
+     */
+    state.readings = null
+    renderPage()
+
+    expect(screen.getByText('Last recorded odometer').closest('div')).toHaveTextContent(
+      'Not recorded',
+    )
   })
 
   it('does not infer a physical location from availability', () => {

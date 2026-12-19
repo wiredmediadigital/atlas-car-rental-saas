@@ -4,35 +4,30 @@ import { Link } from 'react-router-dom'
 
 import { rentalDetailPath } from '@/app/routes/paths'
 import { energyLabel, isBatteryPowered } from '@/features/vehicles/energy'
+import {
+  describeReadingSource,
+  type VehicleReading,
+  type VehicleReadings,
+} from '@/features/vehicles/readings'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import type { FuelType } from '@/types/database'
 
-/**
- * The last readings somebody wrote down for this vehicle.
+/*
+ * The readings come from `@/features/vehicles/readings`, which owns the
+ * authoritative access. This file renders them and does not query.
  *
- * Narrow on purpose, and every field nullable: the authoritative access to
- * these rows is owned elsewhere, and this file must not grow a query of its
- * own. Until that module lands, the page supplies what the fleet view already
- * carries and leaves the rest null, which renders as "Not recorded".
+ * Each reading carries its OWN timestamp and provenance, and that is not
+ * incidental: the odometer comes from the vehicle's own record and the
+ * percentage comes from the last recorded return. They are two different facts,
+ * taken at two different moments, and one shared caption would misdescribe at
+ * least one of them.
  *
  * NOTHING HERE IS TELEMETRY. A tracker's odometer is a different number from a
  * different source and is shown, labelled as the tracker's, on the tracking
  * card. These are hand-recorded readings.
  */
-export interface VehicleReadings {
-  /** The distance on the clock at the last recorded reading. */
-  odometer: number | null
-  /**
-   * Tank or battery, as a whole percentage. Zero is a reading, not an absence —
-   * an empty tank is exactly the thing a desk needs to see before a handover.
-   */
-  energyPercent: number | null
-  /** When the reading was taken, ISO. Null when nothing records the moment. */
-  recordedAt: string | null
-  /** Where the reading came from, in words. Null when nothing records it. */
-  source: string | null
-}
+export type { VehicleReadings }
 
 export interface VehicleSummaryMetricsProps {
   readings: VehicleReadings | null
@@ -74,12 +69,26 @@ export function VehicleSummaryMetrics({
 }: VehicleSummaryMetricsProps) {
   const number = new Intl.NumberFormat(locale)
 
-  const odometer = readings?.odometer ?? null
-  const energyPercent = readings?.energyPercent ?? null
-  const recordedAt = readings?.recordedAt ?? null
-  const recordedCaption = recordedAt
-    ? `Recorded ${formatDateTime(new Date(recordedAt), { locale, timeZone })}`
-    : (readings?.source ?? 'Recorded by your team, not by a tracker')
+  const odometer = readings?.odometer.value ?? null
+  const energyPercent = readings?.energyPercent.value ?? null
+
+  /**
+   * One reading's own caption — when it was taken and where it came from.
+   *
+   * Per reading, never shared. A vehicle whose mileage has not moved since it
+   * was added has an odometer with no timestamp, while its percentage may carry
+   * one from a return last week; captioning both with either would be wrong.
+   */
+  const captionFor = (reading: VehicleReading<number> | undefined): string => {
+    const when = reading?.recordedAt
+      ? `Recorded ${formatDateTime(new Date(reading.recordedAt), { locale, timeZone })}`
+      : null
+    const whence = describeReadingSource(reading?.source ?? null)
+    if (when && whence) return `${when}, from ${whence}`
+    if (when) return when
+    if (whence) return `From ${whence}`
+    return 'Recorded by your team, not by a tracker'
+  }
 
   const label = energyLabel(fuelType)
   const EnergyIcon = isBatteryPowered(fuelType) ? BatteryMedium : Fuel
@@ -91,7 +100,9 @@ export function VehicleSummaryMetrics({
         label="Last recorded odometer"
         value={odometer === null ? NOT_RECORDED : `${number.format(odometer)} ${distanceUnit}`}
         isRecorded={odometer !== null}
-        caption={odometer === null ? 'No reading has been entered.' : recordedCaption}
+        caption={
+          odometer === null ? 'No reading has been entered.' : captionFor(readings?.odometer)
+        }
       />
 
       <Metric
@@ -103,7 +114,7 @@ export function VehicleSummaryMetrics({
         caption={
           energyPercent === null
             ? `No ${label.toLowerCase()} level has been recorded.`
-            : recordedCaption
+            : captionFor(readings?.energyPercent)
         }
       />
 

@@ -1,4 +1,4 @@
-import { Gauge } from 'lucide-react'
+import { BatteryMedium, Fuel, Gauge } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import {
@@ -12,7 +12,7 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui'
-import { energyIcon, energyLabel } from '@/features/vehicles/energy'
+import { energyLabel, isBatteryPowered } from '@/features/vehicles/energy'
 import {
   describeReadingSource,
   hasReading,
@@ -188,8 +188,12 @@ export function HandoverDialog({
    */
   useEffect(() => {
     if (!open) {
+      /*
+       * Only the ref is cleared here. `changeOpen` already resets
+       * `vehicleChanged` on the way out, and setting it a second time from an
+       * effect is both redundant and a cascading render the compiler refuses.
+       */
       openedVehicleId.current = undefined
-      setVehicleChanged(false)
       return
     }
     if (openedVehicleId.current === undefined) {
@@ -252,7 +256,7 @@ export function HandoverDialog({
   const fuelNumber = /^\d+$/.test(fuelPercent.trim()) ? Number(fuelPercent.trim()) : null
 
   const energyWord = energyLabel(fuelType)
-  const EnergyIcon = energyIcon(fuelType)
+  const EnergyIcon = isBatteryPowered(fuelType) ? BatteryMedium : Fuel
 
   /*
    * The reading the server will measure this one against.
