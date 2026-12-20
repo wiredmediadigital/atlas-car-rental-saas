@@ -1,5 +1,78 @@
 # Master roadmap
 
+## 2026-12-19 (certified, undeployed) — Invoice number allocation hardening
+
+`integration/invoice-hardening` at **`2c4def5666582f2edd61794f0aa58e9091ddb796`**, certified by remote
+run **50575306232**, eleven gates green, `require_staging_build=true`.
+
+| Field | Value | vs `6f9299d` |
+| --- | --- | --- |
+| Migrations | 216 · inventory `9d7e924c2bb0deaee12bfc54cfe78a4cef15f49e2a06348b2663c150625f6d20` | +1, hash changed as it must |
+| Test inventory | 303 files · 6,219 tests | +1 file, +21 cases |
+| Guarded build | 222 files · `f281a748b0c0a9b00e61fbb8ae9723493d8985382d1c11d3fee136184a79faf3` | **byte-identical** — a database-only change |
+
+**Not deployed, and deliberately not covered by the `6f9299d` authorization.** It returns as a
+separate candidate.
+
+### The obvious fix was wrong, and that is the finding
+
+The instruction given to the workstream was to *prefer* revoking `execute` from `authenticated`, on
+the reasoning that if every caller were `SECURITY DEFINER` the revoke would remove the surface and
+change nothing. **That reasoning was mine and it was wrong.** All three legitimate callers —
+`public.rental_invoice_issue`, `public.rental_credit_note_issue` and `public.rental_credit_allocate` —
+are **SECURITY INVOKER**, verified against the deployed schema rather than taken from the migration's
+own comment saying so. EXECUTE is therefore checked against the signed-in role, and the revoke would
+have broken every invoice issue, every credit note and every credit allocation in the product.
+
+So the boundary went inside the function instead, as its first statement:
+
+    if current_setting('role', true) = 'authenticated'
+       and (not app.has_min_role(p_organization_id, 'staff'::public.org_role)
+            or not app.billing_may_write(p_organization_id)) then
+      raise exception 'You cannot issue a document for this agency.' using errcode = '42501';
+    end if;
+
+That guard is the house convention — **five existing migrations already use it** — and it scopes the
+check to the browser-facing role, leaving `service_role`, `postgres`, triggers and definer frames
+byte for byte unchanged. `staff` is the lowest rank in `public.org_role`, so it is the weakest
+predicate that still ties `p_organization_id` to the caller's membership, which was the entire defect.
+Signature, owner, volatility, `SECURITY DEFINER`, empty `search_path`, both counter branches, the
+P0002 on a missing settings row and the grants are all unchanged.
+
+The migration ends with a block that refuses to apply unless the boundary holds **and** each of the
+three callers is still not `SECURITY DEFINER` — pinning the premise the grant rests on, so a future
+change to a caller cannot silently invalidate it.
+
+### The twenty-one cases
+
+The ones that carry the weight assert cross-tenant invocation refused on **both** the invoice and
+credit-note counters **with the counter asserted unmoved** — testing the defect itself rather than a
+proxy for it. Also covered: authorized issuance; refusal for an aal1 session, a billing-restricted
+agency and `anon` at the grant; legitimate internal invocation including the `SECURITY DEFINER`
+`rental_invoice_reissue_confirm` path; concurrent issuance; rollback on both a successful issue and a
+refusal; a draft taking no number, a void keeping its number, an idempotent retry burning none; and
+the numbering invariants per agency. The definer property and the `authenticated`/`anon` privileges
+are read directly from `pg_proc`.
+
+### Left alone deliberately
+
+`public.rental_credit_allocate` is granted to `authenticated, service_role`, but
+`app.assign_invoice_number` is granted to `authenticated` only — so a `service_role` call would
+already fail at the nested EXECUTE, before and after this change. Pre-existing. Widening a grant as a
+side effect of a security fix would be exactly the wrong move, so it is recorded for decision rather
+than quietly changed.
+
+### Not verified
+
+No real-PostgreSQL concurrency run was made for this change specifically; PGlite has one connection,
+so genuine two-session contention is unreachable there. The locking statement is byte-identical to
+before, so contention behaviour cannot have changed, and the repository's own
+`supabase/tests/concurrency/invoice-numbering.concurrency.test.ts` covers it against real PostgreSQL
+in the dedicated CI job, which passed.
+
+---
+
+
 ## 2026-12-19 (planning) — Account closure integration and two-phase MFA recovery proposals
 
 Both are **planning only**. Neither is implemented, and neither is authorized for implementation.
