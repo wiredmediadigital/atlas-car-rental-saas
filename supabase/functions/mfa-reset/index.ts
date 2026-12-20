@@ -61,7 +61,23 @@ function failure(category: string, message: string, status: number): Response {
 }
 
 function outcomeResponse(outcome: ResetOutcome): Response {
-  if (outcome.ok) return json({ ok: true, factorsRemoved: outcome.factorsRemoved })
+  if (outcome.ok) {
+    /*
+     * A reset that happened without leaving a trail is the one thing here an
+     * operator can only learn from somewhere other than the database, because
+     * the row that would have told them is the row that is missing. The
+     * response itself is unchanged: the factors are gone either way, and the
+     * user's next step is to enrol a new authenticator regardless.
+     */
+    if (!outcome.auditRecorded) {
+      console.error(
+        'mfa-reset: factors removed but the security event could not be written; ' +
+          'the audit trail for this reset is incomplete. factors_removed=' +
+          String(outcome.factorsRemoved),
+      )
+    }
+    return json({ ok: true, factorsRemoved: outcome.factorsRemoved })
+  }
   return json({ ok: false, reason: outcome.reason }, STATUS_BY_REASON[outcome.reason])
 }
 

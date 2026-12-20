@@ -73,7 +73,18 @@ export interface ResetDeps {
 }
 
 export type ResetOutcome =
-  | { readonly ok: true; readonly factorsRemoved: number }
+  | {
+      readonly ok: true
+      readonly factorsRemoved: number
+      /**
+       * False when every factor was removed but the security event could not be
+       * written. The reset still happened — this says the trail of it did not,
+       * so the entrypoint can log that and an operator can go looking. It is
+       * deliberately not returned to the browser: the user's position is the
+       * same either way, and the gap is an operational fact, not theirs.
+       */
+      readonly auditRecorded: boolean
+    }
   | { readonly ok: false; readonly reason: 'invalid_code' | 'not_permitted' | 'no_factor' }
 
 /**
@@ -95,12 +106,46 @@ export function normaliseRecoveryCode(raw: string): string {
     .replace(/[IL]/g, '1')
 }
 
+/**
+ * Delete every factor, then leave a trace. What `removed` and `auditRecorded`
+ * mean apart is the whole point of this function.
+ *
+ * THE DEFECT THIS FIXES. `await record(removed)` used to sit here unguarded. A
+ * deletion that fully succeeded and a recording that then failed threw out of
+ * here, the entrypoint caught it, and the caller was told "The reset could not
+ * be completed." The factors were already gone. So the one destructive act in
+ * this module was reported as not having happened, and no `security_events` row
+ * existed to say otherwise — in the owner path, every agency the subject works
+ * in silently failed to learn that its member's protection had been removed.
+ *
+ * WHY NOT FAIL CLOSED INSTEAD. There is nothing to close. The factors are
+ * deleted through the GoTrue admin API before this line is reached and cannot be
+ * put back, so "report failure" does not undo anything — it only misdescribes
+ * what happened and sends the user to retry something that already succeeded.
+ *
+ * WHY NOT RECORD FIRST. Recording before deleting trades a missing row for a
+ * false one: an event asserting factors were removed when the deletion may still
+ * fail. For an audit trail of a destructive act, claiming something happened
+ * that did not is worse than this module's existing, documented acceptance that
+ * a trace can go missing. Making the trail atomic with the deletion is not
+ * possible here — there is no transaction spanning GoTrue and Postgres — and a
+ * two-phase pending/settled record changes what agency owners see, which is a
+ * decision for the owner and not a plumbing fix.
+ *
+ * SO: the order is unchanged, and only the misreporting is corrected. A failed
+ * recording no longer rewrites the outcome; it is returned as `auditRecorded:
+ * false` so the entrypoint can log it loudly. This is the same ruling the
+ * partial-failure branch below already made, applied to the path that was
+ * missing it — the module header's "a failure to record that trace never
+ * replaces the error that stopped the reset", read the right way round when
+ * there is no error that stopped the reset.
+ */
 async function removeAllFactors(
   deps: ResetDeps,
   userId: string,
   factorIds: readonly string[],
   record: (removed: number) => Promise<void>,
-): Promise<number> {
+): Promise<{ removed: number; auditRecorded: boolean }> {
   let removed = 0
   try {
     for (const factorId of factorIds) {
@@ -111,7 +156,8 @@ async function removeAllFactors(
     // Part of the reset happened: leave a trace of what did, then let the caller
     // see the failure. The trace is best-effort — a second failure while writing
     // it must not become the error that is reported, because the one that
-    // stopped the reset is the one worth seeing.
+    // stopped the reset is the one worth seeing. Here the deletion itself failed,
+    // so reporting failure is the truth and this branch is unchanged.
     if (removed > 0) {
       try {
         await record(removed)
@@ -121,8 +167,15 @@ async function removeAllFactors(
     }
     throw error
   }
-  await record(removed)
-  return removed
+
+  try {
+    await record(removed)
+  } catch {
+    // Every factor is gone. The caller is told so, and the entrypoint logs that
+    // the trail is missing for this reset.
+    return { removed, auditRecorded: false }
+  }
+  return { removed, auditRecorded: true }
 }
 
 /** The user resets their own factor with a recovery code. */
@@ -143,16 +196,20 @@ export async function resetOwnFactor(
     return { ok: false, reason: 'invalid_code' }
   }
 
-  const factorsRemoved = await removeAllFactors(deps, input.userId, factorIds, (removed) =>
-    deps.recordSecurityEvent({
-      eventType: 'factor_removed',
-      subjectUserId: input.userId,
-      actorUserId: input.userId,
-      organizationId: null,
-      detail: { actor_user_id: input.userId, method: 'recovery_code', factors_removed: removed },
-    }),
+  const { removed, auditRecorded } = await removeAllFactors(
+    deps,
+    input.userId,
+    factorIds,
+    (count) =>
+      deps.recordSecurityEvent({
+        eventType: 'factor_removed',
+        subjectUserId: input.userId,
+        actorUserId: input.userId,
+        organizationId: null,
+        detail: { actor_user_id: input.userId, method: 'recovery_code', factors_removed: count },
+      }),
   )
-  return { ok: true, factorsRemoved }
+  return { ok: true, factorsRemoved: removed, auditRecorded }
 }
 
 /** An active owner resets the factor of an active member of the same agency. */
@@ -193,11 +250,19 @@ export async function resetMemberFactor(
     ]),
   ]
 
-  const factorsRemoved = await removeAllFactors(
+  const { removed, auditRecorded } = await removeAllFactors(
     deps,
     input.subjectUserId,
     factorIds,
-    async (removed) => {
+    async (count) => {
+      /*
+       * One row per agency, and the loop is deliberately not made
+       * fault-tolerant per agency: if the second write fails, the first has
+       * landed and `auditRecorded` is false, which says the trail is
+       * incomplete. Partially-written is the honest description, and an
+       * operator who sees the log can reconcile. Swallowing per row would
+       * report a complete trail that is not there.
+       */
       for (const organizationId of organizationIds) {
         await deps.recordSecurityEvent({
           eventType: 'factor_reset_by_owner',
@@ -206,10 +271,10 @@ export async function resetMemberFactor(
           organizationId,
           // The same detail in every row. It names no other organization: an
           // agency sees that its member was reset, not where else they work.
-          detail: { actor_user_id: input.actorUserId, factors_removed: removed },
+          detail: { actor_user_id: input.actorUserId, factors_removed: count },
         })
       }
     },
   )
-  return { ok: true, factorsRemoved }
+  return { ok: true, factorsRemoved: removed, auditRecorded }
 }

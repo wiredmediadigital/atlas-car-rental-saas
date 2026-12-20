@@ -36,6 +36,17 @@ interface WorldOptions {
   deleteFailsAfter?: number
   /** Makes recordSecurityEvent throw, to prove it never masks another failure. */
   recordFails?: boolean
+  /**
+   * Makes recordSecurityEvent throw only once it has accepted this many events.
+   * The owner path writes one row per agency, so this is how a half-written
+   * trail — the case `auditRecorded` exists to describe — is produced.
+   */
+  recordFailsAfter?: number
+  /**
+   * Spends the valid code on first use, so a second attempt with the same code
+   * is refused the way `app.mfa_consume_recovery_code` refuses it.
+   */
+  singleUseCode?: boolean
 }
 
 function world(options: WorldOptions) {
@@ -45,11 +56,17 @@ function world(options: WorldOptions) {
   const events: SecurityEventInput[] = []
   const codesSeen: string[] = []
   const deleted: string[] = []
+  const spentCodes = new Set<string>()
 
   const deps: ResetDeps = {
     consumeRecoveryCode: (_userId, code) => {
       codesSeen.push(code)
-      return Promise.resolve(code === VALID_CODE)
+      if (code !== VALID_CODE) return Promise.resolve(false)
+      if (options.singleUseCode === true) {
+        if (spentCodes.has(code)) return Promise.resolve(false)
+        spentCodes.add(code)
+      }
+      return Promise.resolve(true)
     },
     findMembership: (organizationId, userId) => {
       const row = (options.members ?? []).find(
@@ -76,6 +93,9 @@ function world(options: WorldOptions) {
       return Promise.resolve()
     },
     recordSecurityEvent: (event) => {
+      if (options.recordFailsAfter !== undefined && events.length >= options.recordFailsAfter) {
+        return Promise.reject(new Error('record_security_event_failed'))
+      }
       events.push(event)
       return options.recordFails
         ? Promise.reject(new Error('record_security_event_failed'))
@@ -109,7 +129,7 @@ describe('resetOwnFactor', () => {
     const w = world({})
     const outcome = await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
 
-    expect(outcome).toEqual({ ok: true, factorsRemoved: 2 })
+    expect(outcome).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: true })
     expect(w.factors.get(SUBJECT)).toEqual([])
     expect(w.events).toEqual([
       {
@@ -186,7 +206,7 @@ describe('resetMemberFactor', () => {
     const w = world({ members: [member(ACTOR, 'owner'), member(SUBJECT, 'staff')] })
     const outcome = await resetMemberFactor(w.deps, input)
 
-    expect(outcome).toEqual({ ok: true, factorsRemoved: 2 })
+    expect(outcome).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: true })
     expect(w.factors.get(SUBJECT)).toEqual([])
     expect(w.events).toEqual([
       {
@@ -269,7 +289,11 @@ describe('resetMemberFactor across the subject’s other agencies', () => {
   it('records one event per agency the subject is active in, each with that agency’s id', async () => {
     const w = world({ members: [member(ACTOR, 'owner'), member(SUBJECT, 'staff'), elsewhere] })
 
-    expect(await resetMemberFactor(w.deps, input)).toEqual({ ok: true, factorsRemoved: 2 })
+    expect(await resetMemberFactor(w.deps, input)).toEqual({
+      ok: true,
+      factorsRemoved: 2,
+      auditRecorded: true,
+    })
     expect(w.events.map((event) => event.organizationId)).toEqual([ORG, OTHER_ORG])
     expect(w.events.every((event) => event.eventType === 'factor_reset_by_owner')).toBe(true)
     expect(w.events.every((event) => event.subjectUserId === SUBJECT)).toBe(true)
@@ -363,5 +387,211 @@ describe('a reset that fails part-way', () => {
         detail: { actor_user_id: SUBJECT, method: 'recovery_code', factors_removed: 1 },
       },
     ])
+  })
+})
+
+/*
+ * THE DEFECT: a reset that happened, reported as one that did not.
+ *
+ * `removeAllFactors` deletes every factor through the GoTrue admin API and then
+ * writes the security event. That write used to be unguarded, so a deletion
+ * that fully succeeded followed by a failed write threw out of the module, the
+ * entrypoint caught it, and the caller was told "The reset could not be
+ * completed." The factors were already gone, and no row said so.
+ *
+ * Until the `public` wrappers exist this was not an edge case: the recording
+ * call addressed the unexposed `app` schema, so EVERY reset took this path.
+ *
+ * The outcome now carries `auditRecorded`. These cases pin both halves: the
+ * reset is reported truthfully, AND a missing trail is not passed off as a
+ * complete one.
+ */
+describe('a reset whose security event cannot be written', () => {
+  const owner = member(ACTOR, 'owner')
+  const subject = member(SUBJECT, 'staff')
+
+  it('reports the reset that actually happened instead of a failure', async () => {
+    const w = world({ recordFails: true })
+
+    const outcome = await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+
+    expect(outcome).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: false })
+  })
+
+  it('confirms the trail was written when the record succeeds', async () => {
+    const w = world({})
+
+    const outcome = await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+
+    expect(outcome).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: true })
+    expect(w.events).toHaveLength(1)
+  })
+
+  it('leaves the account in the state a successful reset leaves it in', async () => {
+    /*
+     * The point of the correction. The factors are gone either way — the
+     * deletion is not undone and cannot be. What changes is that the user is
+     * told so, and is sent to enrol a new authenticator instead of retrying
+     * something that already worked.
+     */
+    const w = world({ recordFails: true })
+
+    await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+
+    expect(w.factors.get(SUBJECT)).toEqual([])
+    expect(w.deleted).toEqual(['f1', 'f2'])
+  })
+
+  it('does the same on the owner path', async () => {
+    const w = world({ members: [owner, subject], recordFails: true })
+
+    const outcome = await resetMemberFactor(w.deps, {
+      actorUserId: ACTOR,
+      subjectUserId: SUBJECT,
+      organizationId: ORG,
+    })
+
+    expect(outcome).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: false })
+    expect(w.factors.get(SUBJECT)).toEqual([])
+  })
+
+  it('calls a half-written trail incomplete, not complete', async () => {
+    /*
+     * Two agencies, so two rows. The first lands and the second fails.
+     * Reporting `auditRecorded: true` here would describe a trail that is only
+     * half there.
+     */
+    const w = world({
+      members: [
+        owner,
+        subject,
+        { organizationId: OTHER_ORG, userId: SUBJECT, role: 'staff', status: 'active' },
+      ],
+      recordFailsAfter: 1,
+    })
+
+    const outcome = await resetMemberFactor(w.deps, {
+      actorUserId: ACTOR,
+      subjectUserId: SUBJECT,
+      organizationId: ORG,
+    })
+
+    expect(outcome).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: false })
+    expect(w.events).toHaveLength(1)
+    expect(w.events[0]!.organizationId).toBe(ORG)
+  })
+
+  it('still reports a delete failure as a failure, not as an unaudited success', async () => {
+    /*
+     * The branch that was always right stays right: when the DELETION fails the
+     * reset genuinely did not complete and the caller must see that. A
+     * recording failure on top of it must not become the reported error, and
+     * must not be laundered into `ok: true`.
+     */
+    const w = world({ deleteFailsAfter: 1, recordFails: true })
+
+    await expect(
+      resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE }),
+    ).rejects.toThrow('delete_factor_failed')
+  })
+
+  it('refuses an unauthorised reset without deleting or recording anything', async () => {
+    // The ordering property the module was built on is untouched by this change.
+    const w = world({ members: [member(ACTOR, 'manager'), subject], recordFails: true })
+
+    const outcome = await resetMemberFactor(w.deps, {
+      actorUserId: ACTOR,
+      subjectUserId: SUBJECT,
+      organizationId: ORG,
+    })
+
+    expect(outcome).toEqual({ ok: false, reason: 'not_permitted' })
+    expect(w.deleted).toEqual([])
+    expect(w.events).toEqual([])
+    expect(w.factors.get(SUBJECT)).toEqual(['f1', 'f2'])
+  })
+})
+
+describe('a reset asked for twice', () => {
+  it('spends the code once, so a second attempt with it is refused', async () => {
+    const w = world({ singleUseCode: true, factors: { [SUBJECT]: ['f1'] } })
+
+    const first = await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+    expect(first).toEqual({ ok: true, factorsRemoved: 1, auditRecorded: true })
+
+    // A new factor, as the user would enrol after the reset.
+    w.factors.set(SUBJECT, ['f2'])
+
+    const second = await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+    expect(second).toEqual({ ok: false, reason: 'invalid_code' })
+    expect(w.factors.get(SUBJECT)).toEqual(['f2'])
+  })
+
+  it('reports nothing to remove, without spending a code, when the reset already ran', async () => {
+    const w = world({ singleUseCode: true, factors: { [SUBJECT]: ['f1'] } })
+
+    await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+    const again = await resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE })
+
+    expect(again).toEqual({ ok: false, reason: 'no_factor' })
+    // One code seen: the second attempt was refused before reaching the code.
+    expect(w.codesSeen).toEqual([VALID_CODE])
+  })
+
+  it('lets an owner reset a member twice only if the member enrolled again', async () => {
+    const w = world({ members: [member(ACTOR, 'owner'), member(SUBJECT, 'staff')] })
+    const ask = () =>
+      resetMemberFactor(w.deps, {
+        actorUserId: ACTOR,
+        subjectUserId: SUBJECT,
+        organizationId: ORG,
+      })
+
+    expect(await ask()).toEqual({ ok: true, factorsRemoved: 2, auditRecorded: true })
+    expect(await ask()).toEqual({ ok: false, reason: 'no_factor' })
+  })
+})
+
+describe('two resets racing each other', () => {
+  it('lets exactly one of two concurrent recovery-code resets through', async () => {
+    /*
+     * `app.mfa_consume_recovery_code` spends one matching unused code in a
+     * single statement, so the race is settled in the database, not here. The
+     * fake spends it the same way. What this pins is that the loser is refused
+     * rather than allowed to delete a second time.
+     */
+    const w = world({ singleUseCode: true, factors: { [SUBJECT]: ['f1', 'f2'] } })
+
+    const [a, b] = await Promise.all([
+      resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE }),
+      resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE }),
+    ])
+
+    const succeeded = [a, b].filter((o) => o.ok)
+    const refused = [a, b].filter((o) => !o.ok)
+    expect(succeeded).toHaveLength(1)
+    expect(refused).toEqual([{ ok: false, reason: 'invalid_code' }])
+    expect(w.factors.get(SUBJECT)).toEqual([])
+  })
+
+  it('does not delete the same factor twice when an owner and the user reset at once', async () => {
+    const w = world({
+      members: [member(ACTOR, 'owner'), member(SUBJECT, 'staff')],
+      singleUseCode: true,
+      factors: { [SUBJECT]: ['f1'] },
+    })
+
+    await Promise.all([
+      resetOwnFactor(w.deps, { userId: SUBJECT, recoveryCode: VALID_CODE }),
+      resetMemberFactor(w.deps, {
+        actorUserId: ACTOR,
+        subjectUserId: SUBJECT,
+        organizationId: ORG,
+      }),
+    ])
+
+    // Whoever got there first removed it; the other found it already gone.
+    expect(w.deleted).toEqual(['f1'])
+    expect(w.factors.get(SUBJECT)).toEqual([])
   })
 })
