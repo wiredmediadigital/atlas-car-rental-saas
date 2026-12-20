@@ -1,5 +1,109 @@
 # Master roadmap
 
+## 2026-12-19 (evening) — Fleet UAT remediation promoted to staging; public booking works; Edge Function audit opened
+
+**The remediation is deployed and the P0 is fixed.** `origin/staging` moved `89ba78d → c64f674` as a
+fast-forward. All three components of a coordinated release were applied in dependency order and
+each was verified rather than inferred.
+
+### The migration
+
+`20261229100000_public_booking_public_wrappers` was the only pending migration, confirmed against the
+remote inventory before application (213 applied and matched, one pending) and again by `--dry-run`.
+It is **purely additive**: the pre-application capture contains zero objects named
+`public.public_booking_*`, so nothing was replaced and recovery is an exact inverse (drop five
+functions). The grant ledger either side of the migration is the strongest evidence here —
+**1266 grant lines before, 1276 after, ten added, none removed**:
+
+    GRANT ALL ON FUNCTION "public"."public_booking_*" TO "service_role";   (x5)
+    REVOKE ALL ON FUNCTION "public"."public_booking_*" FROM PUBLIC;        (x5)
+
+`anon` and `authenticated` gained nothing anywhere in the database. Each wrapper was verified
+individually: invoker rights (none is `prosecdef`), `search_path` pinned to `''`, owner `postgres`,
+`service_role` only. The five `app` originals are untouched and remain `REVOKE ALL FROM PUBLIC` /
+`GRANT ALL TO service_role`.
+
+One runtime risk the test suite could not see was checked before deployment: an invoker-rights
+wrapper calling `app.*` needs `service_role` to hold USAGE on the `app` schema, which
+`has_function_privilege` does not test. `20260821100500` grants it. Without that the wrappers would
+have deployed green and booking would still have been broken.
+
+### Public booking, measured
+
+The failure the owner reported is gone, and the proof is the request that should never have failed:
+
+    GET ?slug=definitely-not-an-agency-xyz   ->  HTTP 404   (was 503)
+
+A 503 for a slug that does not exist was the signature of failing before slug resolution. It now
+resolves. The enabled agency returns HTTP 200 with four vehicles; `pevvy-qa-tenant-b`, which has the
+switch off, returns 404 — indistinguishable from an unknown agency, as designed.
+
+**Opt-in is enforced and measurable:** Tenant A owns **30** vehicles, **4** are opted in, and exactly
+those four are returned. One of them (`DEMO-019`) is in maintenance and comes back
+`isAvailable: false`. The payload carries twenty-four customer-facing fields and **no registration
+plate, VIN, odometer, acquisition figure, financing, note, maintenance record or customer data**.
+
+Browser-verified anonymously on the Hostinger-served app: direct navigation, refresh, the equipment
+filter strip, body type and drivetrain on every card, the per-kilometre pricing model rendered in
+full, and no console errors.
+
+### The frontend is the certified artifact
+
+`VehicleDetailPage-BcD8LpoK.js` served from Hostinger contains "Record summary", "No active or
+upcoming contracts", "No supporting documents recorded" and "Rental history". The staging-branch CI
+run reproduced the **same** guarded build hash as certification,
+`9c36d89abf06ad022e46a122a4b080bb3b436410f32dd392f2d4dc086a10a9a9` over 222 files, with the same 214
+migrations and the same 299 files / 6,130 tests. Certified and deployed are the same bytes.
+
+### Rental history fixtures, from the real data
+
+Both UAT vehicles have **only completed contracts and nothing active or upcoming** — exactly the case
+the old tab reported as "No contracts booked":
+
+| Vehicle | Contracts |
+|---|---|
+| `DEMO-009` Mazda Mazda3 (Tenant A) | `RNT-2026-00002`, `RNT-2026-00011` — both completed |
+| `EV-DEMO-006` Volkswagen ID.4 | `RNT-2026-00041` — completed |
+
+A second vehicle also plated `DEMO-009` exists in Tenant B with no contracts. The UAT fixture is the
+Tenant A one.
+
+### The audit found more than the grep did
+
+The starting evidence was 24 `.schema('app')` occurrences across three functions. The real count is
+**35 across five**: `account-closure` (7) and `account-closure-notice` (4) were missed because
+`account-closure/index.ts:73` binds the helper once as `const app = () => service.schema('app')` and
+a grep for the call shape never sees the six uses.
+
+Two findings were re-verified by hand rather than taken on trust:
+
+1. **`billing` `reconcile` reports success while doing nothing.** Line ~679 destructures only
+   `data` from `billing_apply_subscription`; the error is discarded. The action returns HTTP 200
+   `{ok:true, state:'reconciled', applied:0}`. An operator reconciling a stuck subscription is told
+   it worked. Wrappers alone would not fix this — the discarded error is a separate defect.
+2. **`mfa-reset` member path fails open, destructively.** `removeAllFactors` deletes every factor
+   through the GoTrue admin API and only *then* calls `record(removed)`, outside the catch. Recording
+   goes through `.schema('app')` and throws, so the factors are gone, the caller is told the reset
+   failed, and **no `security_events` row is written**. The audit trail of an MFA removal is lost.
+
+Stripe webhook signature verification is **unaffected** — it runs on the raw body before any client
+exists. Event idempotency is broken but **fails closed**: `claimEvent` is the first store call, so no
+event is ever falsely deduplicated or double-applied; every webhook simply fails and retries.
+
+Three local functions are **not deployed** at all: `account-closure`, `account-closure-notice`,
+`gps-provider`.
+
+### Still gated
+
+The Edge Function remediation (migration `20261230100000`) and the CSV provenance round-trip are
+implemented on separate branches and certified independently. **No follow-on staging promotion is
+authorized.** No DR-D scenario is accepted; A1 still waits on the owner confirming sign-in and TOTP.
+Account closure stays separately gated with `ACCOUNT_CLOSURE_RUNNER_SECRET` untouched. Document
+Integrity, DR-A and WP8 remain gated; Marketing on hold. **No production access occurred.**
+
+---
+
+
 ## 2026-12-19 (later still) — Fleet promoted to staging; UAT remediation integrated; public booking root cause found
 
 **The combined Fleet package is deployed to staging.** `origin/staging` moved `2bf0ff7 → 89ba78d`

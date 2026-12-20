@@ -1,5 +1,37 @@
 # Feature tracker
 
+## 2026-12-19 (evening) — Fleet UAT remediation DEPLOYED to staging; public booking fixed
+
+| Item | Status |
+| --- | --- |
+| Fleet UAT remediation package | **DEPLOYED to staging** at `c64f674` (was `89ba78d`) |
+| Migration `20261229100000` (public booking wrappers) | **APPLIED** to `yeklucfthspvejlkffln`; additive, 10 grants added, 0 removed |
+| Edge Function `public-booking` | **DEPLOYED**, v3, from certified source `c64f674` |
+| Frontend (Hostinger) | **SERVED**; staging CI reproduced build hash `9c36d89a…` (222 files) |
+| Public booking — nonexistent slug | **FIXED**: HTTP 404 (was 503 / PGRST106) |
+| Public booking — enabled agency | **WORKS**: HTTP 200, 4 of 30 vehicles, opt-in enforced |
+| Public booking — disabled agency | Correct: 404, indistinguishable from unknown |
+| Public booking — private data exposure | **NONE**: no plate, VIN, odometer, acquisition, notes |
+| Public booking — browser verified (anonymous) | **PASS**: direct navigation, refresh, filters, pricing, no console errors |
+| Complete vehicle rental history | Deployed; fixtures confirmed in staging data |
+| Clickable contract numbers / contract navigation | Deployed (`rentalDetailPath`, existing contract page) |
+| Search, filtering, server-side pagination | Deployed |
+| Empty state "No active or upcoming contracts" | Deployed, confirmed in served bundle |
+| "No supporting documents recorded" | Deployed, confirmed in served bundle |
+| Tab overflow / identity header / "Record summary" | Deployed, confirmed in served bundle |
+| CSV pricing compatibility + `Inspection expires` alias | Deployed |
+| Booking request submission (POST) end to end | **NOT TESTED** — awaiting an approved test email address |
+| Fleet browser verification (authenticated) | **NOT DONE** — no staging sign-in available to the agent |
+| EV-SPEC sample import | **NOT RUN** — needs an authenticated session; sample verified collision-free |
+| Edge Function integrity audit | **COMPLETE**: 35 `.schema('app')` sites across 5 functions |
+| `billing` / `billing-webhook` / `mfa-reset` | **BROKEN on staging**; remediation implemented, NOT deployed |
+| `account-closure`, `account-closure-notice`, `gps-provider` | Defective in code but **NOT DEPLOYED** to staging |
+| Migration `20261230100000` (Edge Function wrappers) | Implemented on a separate branch; **NOT APPLIED** |
+| CSV provenance round-trip | Implemented on a separate branch; **NOT DEPLOYED** |
+| DR-D A1 formal acceptance | **BLOCKED** on owner confirming sign-in and TOTP |
+| Production | **NO ACCESS**. Unchanged. |
+
+
 
 ## 2026-12-19 — Fleet on staging; UAT remediation certified, not deployed
 
