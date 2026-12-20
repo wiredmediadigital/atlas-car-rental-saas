@@ -86,18 +86,30 @@ function toRestoreNotice(row: any): PendingRestoreNotice {
   }
 }
 
-/** `organizationId` null drains every agency with an owed notice (the scheduled run). */
+/**
+ * `organizationId` null drains every agency with an owed notice (the scheduled run).
+ *
+ * THROUGH `public`, NOT `app`. All four calls here read
+ * `service.schema('app')`, and PostgREST exposes only `public` (PGRST106
+ * Invalid schema: app), so every one of them failed: `listPending` threw
+ * "pending lookup failed" before any message was composed, the user path
+ * answered 500 and the scheduled drain went red every day without sending a
+ * closure or restore notice. 20261230100000 adds service_role-only
+ * invoker-rights wrappers in `public` delegating to the same `app` functions.
+ * `closure_notices_pending` returns owner and administrator addresses, so it is
+ * granted to service_role alone there exactly as it is here.
+ */
 function buildDeps(service: SupabaseClient, organizationId: string | null): NoticeDeps {
   return {
     listPending: async (onlyOrganizationId) => {
-      const { data, error } = await service.schema('app').rpc('closure_notices_pending', {
+      const { data, error } = await service.rpc('closure_notices_pending', {
         p_organization_id: onlyOrganizationId ?? organizationId,
       })
       if (error) throw new Error('pending lookup failed')
       return (data ?? []).map(toNotice)
     },
     record: async (notice, update) => {
-      const { error } = await service.schema('app').rpc('closure_notice_record', {
+      const { error } = await service.rpc('closure_notice_record', {
         p_organization_id: notice.organizationId,
         p_members_state: update.members ?? null,
         p_operator_state: update.operator ?? null,
@@ -111,14 +123,14 @@ function buildDeps(service: SupabaseClient, organizationId: string | null): Noti
     // A restored agency has closure_requested_at null, so closure_notices_pending
     // can never list it: the restore notices have their own finder.
     listRestorePending: async (onlyOrganizationId) => {
-      const { data, error } = await service.schema('app').rpc('closure_restore_notices_pending', {
+      const { data, error } = await service.rpc('closure_restore_notices_pending', {
         p_organization_id: onlyOrganizationId ?? organizationId,
       })
       if (error) throw new Error('restore pending lookup failed')
       return (data ?? []).map(toRestoreNotice)
     },
     recordRestore: async (notice, update) => {
-      const { error } = await service.schema('app').rpc('closure_restore_notice_record', {
+      const { error } = await service.rpc('closure_restore_notice_record', {
         p_organization_id: notice.organizationId,
         p_state: update.state,
         p_detail: update.detail,

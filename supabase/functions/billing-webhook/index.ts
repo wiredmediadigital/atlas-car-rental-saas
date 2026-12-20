@@ -60,11 +60,22 @@ function serviceClient(url: string, key: string): SupabaseClient {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
 }
 
-/** The store the processing module writes through, bound to real RPCs. */
+/**
+ * The store the processing module writes through, bound to real RPCs.
+ *
+ * THROUGH `public`, NOT `app`. Every call here read `service.schema('app')`,
+ * and PostgREST exposes only `public` (PGRST106 Invalid schema: app), so every
+ * one of them failed. Because this store is written to fail closed, that meant
+ * no signed Stripe event could be claimed, applied or finished: each was
+ * answered 500 and retried by Stripe for three days. 20261230100000 adds
+ * service_role-only invoker-rights wrappers in `public` delegating to the same
+ * `app` functions. `app` stays private; nothing here gained a privilege, and
+ * every `if (error) throw` below is unchanged.
+ */
 function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore {
   return {
     async claimEvent({ id, type, createdAt, objectId }) {
-      const { data, error } = await service.schema('app').rpc('billing_claim_webhook_event', {
+      const { data, error } = await service.rpc('billing_claim_webhook_event', {
         p_stripe_event_id: id,
         p_event_type: type,
         p_event_created_at: createdAt,
@@ -76,7 +87,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
     },
 
     async finishEvent({ id, result, organizationId }) {
-      const { error } = await service.schema('app').rpc('billing_finish_webhook_event', {
+      const { error } = await service.rpc('billing_finish_webhook_event', {
         p_stripe_event_id: id,
         p_result: result,
         p_organization_id: organizationId,
@@ -91,7 +102,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
     },
 
     async failEvent({ id, failureCategory }) {
-      const { error } = await service.schema('app').rpc('billing_fail_webhook_event', {
+      const { error } = await service.rpc('billing_fail_webhook_event', {
         p_stripe_event_id: id,
         p_failure_category: failureCategory,
       })
@@ -116,7 +127,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
       if (!subscription.ok) return 'unknown_customer'
       const value = subscription.value
 
-      const { data, error } = await service.schema('app').rpc('billing_apply_subscription', {
+      const { data, error } = await service.rpc('billing_apply_subscription', {
         p_stripe_subscription_id: value.stripeSubscriptionId,
         p_stripe_customer_id: value.stripeCustomerId,
         p_mode: value.mode,
@@ -144,7 +155,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
     },
 
     async applyInvoice(input) {
-      const { data, error } = await service.schema('app').rpc('billing_apply_invoice', {
+      const { data, error } = await service.rpc('billing_apply_invoice', {
         p_stripe_customer_id: input.customerId,
         p_stripe_subscription_id: input.subscriptionId,
         p_invoice_id: input.invoiceId,
@@ -175,16 +186,12 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
       await checkFleetAgainstTier(
         {
           async vehicleLimit(id) {
-            const { data, error } = await service
-              .schema('app')
-              .rpc('vehicle_limit_of', { p_organization_id: id })
+            const { data, error } = await service.rpc('vehicle_limit_of', { p_organization_id: id })
             if (error) throw new Error('limit unreadable')
             return typeof data === 'number' ? data : null
           },
           async vehicleCount(id) {
-            const { data, error } = await service
-              .schema('app')
-              .rpc('vehicle_count_of', { p_organization_id: id })
+            const { data, error } = await service.rpc('vehicle_count_of', { p_organization_id: id })
             if (error || typeof data !== 'number') throw new Error('count unreadable')
             return data
           },
@@ -200,7 +207,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
             return (data?.[0]?.summary as string | undefined) ?? null
           },
           async note(id, summary) {
-            const { error } = await service.schema('app').rpc('billing_note_event', {
+            const { error } = await service.rpc('billing_note_event', {
               p_organization_id: id,
               p_kind: 'subscription_updated',
               p_summary: summary,
@@ -226,7 +233,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
           ? 'The free trial is ending and the subscription will begin billing.'
           : `The free trial ends on ${day} and the subscription will begin billing.`
 
-      const { error } = await service.schema('app').rpc('billing_note_event', {
+      const { error } = await service.rpc('billing_note_event', {
         p_organization_id: organizationId,
         p_kind: 'trial_ending',
         p_summary: summary,
@@ -247,7 +254,7 @@ function makeStore(service: SupabaseClient, stripe: StripeClient): WebhookStore 
        * customer stayed live in the projection forever, and Stripe was told the
        * event had been handled.
        */
-      const { error } = await service.schema('app').rpc('billing_mark_customer_deleted', {
+      const { error } = await service.rpc('billing_mark_customer_deleted', {
         p_stripe_customer_id: customerId,
       })
       if (error) throw new Error('apply_failed')

@@ -70,7 +70,27 @@ function toOrganization(row: any): OrganizationRow {
 }
 
 function buildDeps(service: SupabaseClient, deadline: number): ClosureDeps {
-  const app = () => service.schema('app')
+  /*
+   * THE PUBLIC SCHEMA, not `app`.
+   *
+   * This was `service.schema('app')`, and PostgREST exposes only `public`:
+   *
+   *     PGRST106  Invalid schema: app
+   *     hint:     Only the following schemas are exposed: public
+   *
+   * so all six database functions the runner calls failed, and every scheduled
+   * run aborted on the first of them — `hasLiveSubscription`, via `must` — with
+   * "the run aborted before it finished". No agency was ever purged.
+   *
+   * `app` is private and stays private: 68 of its functions are granted to
+   * `authenticated`, and exposing the schema would make every one of them a
+   * directly callable endpoint — including `organization_purge_data`.
+   * 20261230100000 adds thin wrappers in `public` instead: service_role only,
+   * invoker rights, delegating to the same `app` functions with the same
+   * boundary. The helper is kept, and now returns the client unchanged, so
+   * every call site below still reads as a call into the privileged set.
+   */
+  const app = () => service
   return {
     listClosingOrganizations: async () =>
       (
