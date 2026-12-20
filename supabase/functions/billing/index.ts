@@ -29,6 +29,20 @@
  *
  * NOTHING HERE LOGS A KEY, A SIGNATURE, A CHECKOUT URL, A CUSTOMER IDENTIFIER
  * OR A REQUEST BODY.
+ *
+ * THE DATABASE CALLS GO THROUGH `public`, NOT `app`. Every one of them used to
+ * read `service.schema('app').rpc(...)`, and PostgREST exposes only `public`:
+ *
+ *     PGRST106  Invalid schema: app
+ *     hint:     Only the following schemas are exposed: public
+ *
+ * so every one of them failed, exactly as `public-booking` did before
+ * 20261229100000. `app` is private and stays private -- 68 of its functions are
+ * granted to `authenticated`, and exposing the schema would make each of them a
+ * directly callable endpoint. 20261230100000 adds thin wrappers in `public`
+ * instead: service_role only, invoker rights, delegating to the same `app`
+ * functions with the same boundary. Nothing here gained any privilege; it
+ * simply calls through a door PostgREST can see.
  */
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
@@ -40,7 +54,6 @@ import {
   customerIdempotencyKey,
   isLiveStatus,
   type ClosureState,
-  normalizeSubscription,
   type StripeSubscription,
   type SubscriptionStatus,
 } from '../_shared/billing-domain.ts'
@@ -52,6 +65,7 @@ import {
   type LimitReportStore,
 } from '../_shared/billing-limit-report.ts'
 import { changePlan, planChangeNote, type PlanChangeStore } from '../_shared/billing-plan-change.ts'
+import { reconcileSubscriptions } from '../_shared/billing-reconcile.ts'
 import { StripeApiError, StripeClient } from '../_shared/stripe-api.ts'
 import { describeConfigProblem, resolveBillingConfig } from '../_shared/stripe-config.ts'
 
@@ -135,6 +149,22 @@ async function roleIn(
  * The database cannot read an environment variable, and the browser must never
  * be the authority on whether billing is live — so this is the one path by which
  * `billing_platform_state` ever changes.
+ *
+ * BEST EFFORT, AND SAID SO. The error was previously not destructured at all,
+ * so a failed write was indistinguishable from a successful one. It is now
+ * logged as a category. It is deliberately NOT thrown:
+ *
+ *   - the not-configured branch calls this OUTSIDE the request's try/catch, and
+ *     a throw there would escape the handler's own error contract;
+ *   - `openPortalSession` passes this as its reporter and already wraps it in
+ *     `safeReport`, because reporting must never be the reason a customer
+ *     cannot fix their card;
+ *   - every caller returns the truth in its RESPONSE regardless. This row is
+ *     the copy other screens read, not the answer to the request in hand.
+ *
+ * Which is the same ruling `missingLimitSentence` below makes, for the same
+ * reason, and it is why a failure here is now visible in the function log
+ * rather than nowhere at all.
  */
 async function reportPlatformState(
   service: SupabaseClient,
@@ -142,11 +172,14 @@ async function reportPlatformState(
   mode: 'test' | 'live' | null,
   reason: string,
 ): Promise<void> {
-  await service.schema('app').rpc('billing_report_platform_state', {
+  const { error } = await service.rpc('billing_report_platform_state', {
     p_configured: configured,
     p_mode: mode,
     p_reason: reason,
   })
+  // The category only: `reason` can name a configuration problem, and the
+  // database message can echo the statement.
+  if (error) console.error('billing: the platform state could not be recorded')
 }
 
 /** The two lists the missing-limit report compares, read with the service role. */
@@ -206,11 +239,19 @@ async function ensureCustomer(
   stripe: StripeClient,
   organizationId: string,
 ): Promise<string> {
-  const { data: existing } = await service
+  const { data: existing, error: existingError } = await service
     .from('billing_customers')
     .select('stripe_customer_id, deleted_at')
     .eq('organization_id', organizationId)
     .maybeSingle()
+
+  /*
+   * Fails closed. A read error left `existing` null, which reads here as "this
+   * agency has no customer yet" — so the next few lines would create a SECOND
+   * Stripe customer for an agency that already has one. The idempotency key
+   * makes that harmless for a retry of the same request and not for this.
+   */
+  if (existingError) throw new Error('billing_customers unreadable')
 
   if (existing?.stripe_customer_id && existing.deleted_at === null) {
     return existing.stripe_customer_id as string
@@ -250,12 +291,22 @@ async function ensureCustomer(
     { idempotencyKey: customerIdempotencyKey(organizationId) },
   )
 
-  const { data: claimed } = await service.schema('app').rpc('billing_claim_customer', {
+  const { data: claimed, error: claimError } = await service.rpc('billing_claim_customer', {
     p_organization_id: organizationId,
     p_stripe_customer_id: created.id,
     p_mode: stripe.mode,
     p_billing_email: organization?.email ?? null,
   })
+
+  /*
+   * The customer now EXISTS at Stripe. A discarded error here returned
+   * `created.id` to Checkout with no row mapping it to this agency, so every
+   * later webhook for it resolved to no organization and the agency's billing
+   * was invisible to the product that created it. Raised instead: the
+   * idempotency key means a retry adopts the same Stripe customer rather than
+   * making another, so failing is recoverable and succeeding quietly is not.
+   */
+  if (claimError) throw new Error('billing_claim_customer failed')
 
   // The claim returns whichever customer is now mapped. If another request won
   // the race, that one is authoritative and this one's is abandoned — which is
@@ -377,9 +428,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
          * that does not exist, so a null here is a failure to READ, not an
          * absent agency, and it is refused.
          */
-        const { data: closure, error: closureError } = await service
-          .schema('app')
-          .rpc('closure_state_of', { p_organization_id: organizationId })
+        const { data: closure, error: closureError } = await service.rpc('closure_state_of', {
+          p_organization_id: organizationId,
+        })
         const closureRefusal = closureCheckoutRefusal(
           closureError || typeof closure !== 'string' ? null : (closure as ClosureState),
         )
@@ -392,10 +443,14 @@ Deno.serve(async (request: Request): Promise<Response> => {
          * arriving in the request body is not read at all. That is the whole
          * defence against price tampering.
          */
-        const { data: resolved } = await service.schema('app').rpc('billing_resolve_plan', {
+        const { data: resolved, error: resolveError } = await service.rpc('billing_resolve_plan', {
           p_plan_key: planKey,
           p_mode: config.mode,
         })
+        // A catalogue that could not be READ is not a plan that is not sold. The
+        // discarded error answered 404 "that plan is not available", which sent
+        // an owner looking for a plan that was there all along.
+        if (resolveError) throw new Error('plan unreadable')
         const plan = Array.isArray(resolved) ? resolved[0] : resolved
         if (!plan?.stripe_price_id) {
           return failure('plan_unavailable', 'That plan is not available.', 404)
@@ -441,10 +496,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
 
         // A Checkout session this agency already has open is reused rather than
         // replaced: every extra session is another chance for two to complete.
-        const { data: openSession } = await service.schema('app').rpc('billing_open_checkout', {
+        const { data: openSession, error: openError } = await service.rpc('billing_open_checkout', {
           p_organization_id: organizationId,
           p_plan_key: planKey,
         })
+        // Fails closed: not knowing whether one is already open is not a reason
+        // to open a second. The error was discarded, which read as "none open".
+        if (openError) throw new Error('open checkout unreadable')
         if (typeof openSession === 'string' && openSession !== '') {
           const existing = await stripe.request<{ url?: string; status?: string }>(
             'GET',
@@ -478,7 +536,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
           { idempotencyKey: checkoutIdempotencyKey(organizationId, planKey, attempt) },
         )
 
-        await service.schema('app').rpc('billing_record_checkout', {
+        const { error: recordError } = await service.rpc('billing_record_checkout', {
           p_organization_id: organizationId,
           p_stripe_session_id: session.id,
           p_plan_key: planKey,
@@ -487,6 +545,13 @@ Deno.serve(async (request: Request): Promise<Response> => {
           p_expires_at: new Date((session.expires_at ?? 0) * 1000).toISOString(),
           p_created_by: auth.user.id,
         })
+        /*
+         * This row is what `billing_open_checkout` finds, so a session that was
+         * never recorded can never be REUSED: the owner's next attempt opens a
+         * second one against the same agency. It was a bare `await` and could
+         * not fail visibly. The Stripe idempotency key makes the retry safe.
+         */
+        if (recordError) throw new Error('billing_record_checkout failed')
 
         if (typeof session.url !== 'string') {
           return failure('checkout_unavailable', 'Checkout could not be opened.', 502)
@@ -518,7 +583,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
             await reportPlatformState(service, true, config.mode, sentence)
           },
           async noteChange({ organizationId: id, tier, subscriptionId, actorUserId }) {
-            const { error } = await service.schema('app').rpc('billing_note_event', {
+            const { error } = await service.rpc('billing_note_event', {
               p_organization_id: id,
               // Not 'plan_changed': the webhook records that kind, with a
               // notification, when Stripe confirms. This is the request.
@@ -532,12 +597,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
             if (error) throw new Error('note_failed')
           },
           async resolvePlan(key) {
-            const { data: resolved, error: resolveError } = await service
-              .schema('app')
-              .rpc('billing_resolve_plan', {
-                p_plan_key: key,
-                p_mode: config.mode,
-              })
+            const { data: resolved, error: resolveError } = await service.rpc(
+              'billing_resolve_plan',
+              { p_plan_key: key, p_mode: config.mode },
+            )
             if (resolveError) throw new Error('plan unreadable')
             const plan = Array.isArray(resolved) ? resolved[0] : resolved
             if (!plan?.stripe_price_id) return null
@@ -556,9 +619,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
             }
           },
           async effectiveSubscription(id) {
-            const { data, error } = await service
-              .schema('app')
-              .rpc('billing_effective_subscription', { p_organization_id: id })
+            const { data, error } = await service.rpc('billing_effective_subscription', {
+              p_organization_id: id,
+            })
             if (error) throw new Error('subscription unreadable')
             const row = Array.isArray(data) ? data[0] : data
             if (!row?.stripe_subscription_id) return null
@@ -577,9 +640,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
             return (data?.vehicle_limit_override as number | null | undefined) ?? null
           },
           async vehicleCount(id) {
-            const { data, error } = await service
-              .schema('app')
-              .rpc('vehicle_count_of', { p_organization_id: id })
+            const { data, error } = await service.rpc('vehicle_count_of', {
+              p_organization_id: id,
+            })
             if (error || typeof data !== 'number') throw new Error('vehicle count unreadable')
             return data
           },
@@ -602,11 +665,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
          * caller-supplied Stripe customer id would be a portal session for
          * somebody else's billing.
          */
-        const { data: mapping } = await service
+        const { data: mapping, error: mappingError } = await service
           .from('billing_customers')
           .select('stripe_customer_id, deleted_at')
           .eq('organization_id', organizationId)
           .maybeSingle()
+
+        // A read that failed is not an agency without billing. The discarded
+        // error answered 404 to a paying customer trying to fix their card.
+        if (mappingError) throw new Error('billing_customers unreadable')
 
         if (!mapping?.stripe_customer_id || mapping.deleted_at !== null) {
           return failure('no_billing_account', 'This agency has no billing account yet.', 404)
@@ -637,11 +704,22 @@ Deno.serve(async (request: Request): Promise<Response> => {
        * decisions, and Stripe is asked only when somebody asks.
        */
       case 'reconcile': {
-        const { data: mapping } = await service
+        const { data: mapping, error: mappingError } = await service
           .from('billing_customers')
           .select('stripe_customer_id')
           .eq('organization_id', organizationId)
           .maybeSingle()
+
+        /*
+         * Fails closed, for the same reason the whole of this case was rewritten
+         * below: a discarded error here answered
+         *
+         *     HTTP 200  { ok: true, state: 'no_billing_account', applied: 0 }
+         *
+         * to an agency that has a billing account and could not be read. That is
+         * the same false success, one step earlier.
+         */
+        if (mappingError) throw new Error('billing_customers unreadable')
 
         if (!mapping?.stripe_customer_id) {
           return json({ ok: true, state: 'no_billing_account', applied: 0 })
@@ -670,44 +748,28 @@ Deno.serve(async (request: Request): Promise<Response> => {
           },
         )
 
-        let applied = 0
-        for (const subscription of list.data ?? []) {
-          const normalized = normalizeSubscription(subscription)
-          if (!normalized.ok) continue
-
-          const value = normalized.value
-          const { data: outcome } = await service.schema('app').rpc('billing_apply_subscription', {
-            p_stripe_subscription_id: value.stripeSubscriptionId,
-            p_stripe_customer_id: value.stripeCustomerId,
-            p_mode: value.mode,
-            p_status: value.status,
-            p_stripe_price_id: value.stripePriceId,
-            p_currency: value.currency,
-            p_amount_minor: value.amountMinor,
-            p_interval: value.interval,
-            p_interval_count: value.intervalCount,
-            p_quantity: value.quantity,
-            p_current_period_start: value.currentPeriodStart,
-            p_current_period_end: value.currentPeriodEnd,
-            p_cancel_at_period_end: value.cancelAtPeriodEnd,
-            p_cancel_at: value.cancelAt,
-            p_canceled_at: value.canceledAt,
-            p_ended_at: value.endedAt,
-            p_trial_start: value.trialStart,
-            p_trial_end: value.trialEnd,
-            p_event_at: readAt,
-            p_event_id: null,
-          })
-          if (outcome === 'applied') applied += 1
-        }
-
-        await service.schema('app').rpc('billing_note_event', {
-          p_organization_id: organizationId,
-          p_kind: 'reconciled',
-          p_summary: 'Billing was refreshed from our payment provider.',
-          p_actor_user_id: auth.user.id,
-          p_stripe_object_id: null,
-        })
+        /*
+         * The loop and the note moved to ../_shared/billing-reconcile.ts, where
+         * a test can reach them. They used to be here, and the apply call's
+         * `error` was never destructured: a projection write that was refused,
+         * or that never resolved at all because it was addressed to the
+         * unexposed `app` schema, left the counter at zero and answered
+         *
+         *     HTTP 200  { ok: true, state: 'reconciled', applied: 0 }
+         *
+         * which is indistinguishable from "Stripe and the projection already
+         * agree". Every failure is now raised and lands in the handler below as
+         * `billing_unavailable`, HTTP 500.
+         */
+        const applied = await reconcileSubscriptions(
+          async (fn, params) => await service.rpc(fn, params),
+          {
+            organizationId,
+            actorUserId: auth.user.id,
+            subscriptions: list.data ?? [],
+            readAt,
+          },
+        )
 
         return json({ ok: true, state: 'reconciled', applied })
       }

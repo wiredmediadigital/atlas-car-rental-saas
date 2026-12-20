@@ -65,12 +65,23 @@ function outcomeResponse(outcome: ResetOutcome): Response {
   return json({ ok: false, reason: outcome.reason }, STATUS_BY_REASON[outcome.reason])
 }
 
+/**
+ * THROUGH `public`, NOT `app`. Both calls here read `service.schema('app')`,
+ * and PostgREST exposes only `public` (PGRST106 Invalid schema: app), so
+ * neither could resolve: every reset failed at `consumeRecoveryCode` with a
+ * 500, and a user who had genuinely lost their authenticator had no way back.
+ * 20261230100000 adds service_role-only invoker-rights wrappers in `public`
+ * delegating to the same `app` functions. `app` stays private, and the two
+ * functions reached this way are still granted to service_role alone — a
+ * `mfa_consume_recovery_code` anon could call would be a recovery-code oracle.
+ */
 function realDeps(service: SupabaseClient): ResetDeps {
   return {
     async consumeRecoveryCode(userId, code) {
-      const { data, error } = await service
-        .schema('app')
-        .rpc('mfa_consume_recovery_code', { p_user_id: userId, p_code: code })
+      const { data, error } = await service.rpc('mfa_consume_recovery_code', {
+        p_user_id: userId,
+        p_code: code,
+      })
       if (error) throw new Error('consume_recovery_code_failed')
       return data === true
     },
@@ -107,7 +118,14 @@ function realDeps(service: SupabaseClient): ResetDeps {
       if (error) throw new Error('delete_factor_failed')
     },
     async recordSecurityEvent(event) {
-      const { error } = await service.schema('app').rpc('record_security_event', {
+      /*
+       * All five arguments, including the actor, which the wrapper requires.
+       * app.record_security_event has a four- and a five-argument overload and
+       * the five-argument one defaults the actor to auth.uid(); under a
+       * service-role client that is NULL, so the actor is passed explicitly
+       * here and the wrapper in `public` gives it no default to fall back to.
+       */
+      const { error } = await service.rpc('record_security_event', {
         p_event_type: event.eventType,
         p_subject_user_id: event.subjectUserId,
         p_organization_id: event.organizationId,
