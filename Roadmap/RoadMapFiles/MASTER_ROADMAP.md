@@ -1,5 +1,84 @@
 # Master roadmap
 
+## 2026-12-19 (deployment) — Security remediation deployed to staging; closure functions held
+
+`origin/staging` moved `c64f674 → 6f9299d` as a fast-forward. The release was applied in dependency
+order — migration first, then the three authorized Edge Functions — and each component was verified
+against the running system.
+
+### Migration
+
+`20261230100000_edge_function_public_wrappers` was the only pending migration, confirmed before
+application (**214 applied, 1 pending, 0 mismatched**) and again by `--dry-run`. It is purely
+additive: the pre-application capture contains **zero** objects bearing any of the 27 wrapper names,
+so nothing was replaced and recovery is an exact inverse — a 27-statement drop, written before the
+migration ran.
+
+The grant ledger is the evidence that the boundary held: **1276 → 1330 lines, 54 added, none
+removed, and not one of them to `anon` or `authenticated`.** All 27 wrappers verified individually:
+present in `public`, **none `SECURITY DEFINER`**, `search_path` pinned to `''` on every one, owner
+`postgres`, and all **259** `app` functions still present and untouched.
+
+Staging now carries **215** applied migrations with nothing pending.
+
+### Edge Functions
+
+| Function | Version | verify_jwt | Status |
+| --- | --- | --- | --- |
+| `billing` | 6 → **7** | true | ACTIVE |
+| `billing-webhook` | 3 → **4** | false | ACTIVE |
+| `mfa-reset` | 2 → **3** | true | ACTIVE |
+
+**`account-closure` and `account-closure-notice` remain NOT deployed**, as required. The live
+inventory confirms seven deployed functions and neither closure function among them.
+
+### Verification, by measurement
+
+    Content-Profile: app                 ->  PGRST106  "Only the following schemas are exposed: public"
+    public.closure_state_of              ->  42501     permission denied   (exists, anon refused)
+    public.vehicle_count_of              ->  42501     permission denied
+    public.mfa_consume_recovery_code     ->  42501     permission denied
+    public.billing_fail_webhook_event    ->  42501     permission denied
+    public.organization_has_live_subscription -> 42501 permission denied
+
+`42501` rather than `PGRST202` is the discriminator: the function exists in the exposed schema with
+the declared signature, and `anon` is refused. The private schema stays private.
+
+    GET  public-booking?slug=pevvy-qa-tenant-a  ->  200   (unaffected)
+    GET  public-booking?slug=does-not-exist     ->  404
+    POST billing        (no auth)               ->  401   UNAUTHORIZED_NO_AUTH_HEADER
+    POST mfa-reset      (no auth)               ->  401   UNAUTHORIZED_NO_AUTH_HEADER
+    POST billing-webhook (unsigned)             ->  400   invalid_signature
+
+The webhook line matters most: signature verification runs before any database call and is intact, so
+the deployment did not weaken it.
+
+### The frontend did change, and the earlier wording could mislead
+
+The directive recorded the guarded frontend build as "reportedly unchanged". That is true **against
+`48ea50f`** — and it was my own phrasing — but it is **not** true against what was running. The
+deployed build was `9c36d89a…` (from `c64f674`); the candidate is `f281a748…`. Promoting the branch
+therefore also shipped the certified **CSV round-trip** change, which adds the
+`Pevvy export format 1` marker line to every Fleet, Customers and Expenses export so that an export
+re-imports without its banner being deleted by hand.
+
+That change is inside the authorized candidate and carries 89 passing tests, and the alternative —
+leaving the branch at `c64f674` while its Edge Functions came from `6f9299d` — would have created
+exactly the branch-versus-function mismatch the verification step exists to catch. It is recorded
+here because "unchanged" and "unchanged relative to a candidate that was never deployed" are not the
+same statement.
+
+### Verification limits, stated
+
+The probes above prove deployment, the JWT gates, signature verification and that the wrappers exist
+and are locked down. They do **not** prove an end-to-end authenticated billing or MFA operation —
+that needs a signed-in session or a genuine signed Stripe event, neither of which is authorized to
+fabricate. Stripe may now deliver a backlog of retried events that were failing before; that is the
+expected consequence of fixing the webhook and not a new risk.
+
+---
+
+
 ## 2026-12-19 (late night) — Schema exposure assessed, MFA ordering corrected, two lineages found diverged
 
 ### Certified: `integration/security-remediation` at `6f9299d`
