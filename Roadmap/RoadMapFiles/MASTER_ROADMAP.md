@@ -1,5 +1,50 @@
 # Master roadmap
 
+## 2026-12-19 (night) — Follow-on remediation certified, not deployed
+
+`integration/follow-on-remediation` at **`48ea50f`**, certified by run **50565815634**, eleven gates
+green. 215 migrations (inventory `ff6d301c7bce4afcbe0569e78a13d30e1edaace1d0f9f74d76a280d0b8df34ff`);
+`all 302 test files ran, 6186 tests executed, report consistent, baseline accounted for`; guarded
+staging build 222 files, `f281a748b0c0a9b00e61fbb8ae9723493d8985382d1c11d3fee136184a79faf3`.
+
+The baseline was reconciled centrally from the per-file counts each workstream reported — 299 + 1 + 2
+files and 6130 + 36 + 20 tests — and CI returned exactly 302 and 6186, so the arithmetic was a
+prediction before it was a result.
+
+**Migration `20261230100000`** adds 27 wrappers covering `billing` (ten distinct app functions, not
+the nine first identified — `closure_state_of` is shared with account closure), `billing-webhook`,
+`mfa-reset`, `account-closure` and `account-closure-notice`. Same discipline as `20261229100000`:
+invoker rights, `search_path` pinned, revoked from public/anon/authenticated, granted to
+`service_role` alone, and a block that refuses to apply unless all 27 hold that shape.
+
+**Eight error-discarding sites were fixed, not two.** Beyond `reconcile`'s false HTTP 200, two were
+worse than they looked: `ensureCustomer` would have created a second Stripe customer with no mapping
+row, leaving every later webhook resolving to no organization, and `checkout` would have opened a
+second session. `reportPlatformState` deliberately logs rather than throws, because it is called
+outside the request's try/catch and reporting must not be why a customer cannot fix their card.
+
+**The MFA ordering defect is only partly addressed, deliberately.** Today every reset hits the
+destructive path — factors deleted, 500 returned, no audit row. The wrapper fixes the common case;
+the ordering bug still fires whenever the RPC genuinely fails. Correcting it is a behavioural change
+in an MFA path and is the owner's decision.
+
+**A pre-existing gap, recorded:** `supabase/functions/<name>/index.ts` is in no tsconfig `include`, so
+the five entrypoints carrying the call-site changes are not typechecked — only linted and inspected.
+Structural, since they are Deno modules with URL imports, and the reason the reconcile logic moved
+into `_shared` to be testable.
+
+**CSV round trip** (`1ed929c`): the exporter writes `Pevvy export format 1` in cell 0 of line 1 and
+the importer matches that exact string and nothing else. Absent or mangled, a file parses from line 1
+exactly as before. Older exports still need hand-editing, and a vehicle in maintenance is still
+refused on re-import because operational status is not an editable field.
+
+Nothing here is deployed. Deploying it means one migration plus **five** Edge Functions — two of
+which (`account-closure`, `account-closure-notice`) are not currently deployed at all — and account
+closure remains separately gated. **No production access occurred.**
+
+---
+
+
 ## 2026-12-19 (late) — CORRECTION: the Edge Function breakage is a configuration regression with a date
 
 An earlier entry, and the integrity audit it summarised, described `billing`, `billing-webhook` and
