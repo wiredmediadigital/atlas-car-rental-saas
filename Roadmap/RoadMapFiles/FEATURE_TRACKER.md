@@ -1,5 +1,72 @@
 # Feature tracker
 
+## 2026-12-19 (late night) — Verified status matrix
+
+Four states kept strictly apart. **Deployed** below means *the source is on `origin/staging`*;
+actual application of migrations and deployment of Edge Functions to Supabase cannot be read from
+git, and where it was measured directly that is said. **Certified** means a remote CI run passed.
+**Owner-accepted** means the owner confirmed it manually — a green workflow is not acceptance.
+
+| Workstream | Implemented | Certified | Deployed | Owner-accepted | Note |
+| --- | --- | --- | --- | --- | --- |
+| MP-026 invoice lifecycle + taxation | Yes | Yes | Yes | Yes, qualified | One item owner-observed only, no DB verification claimed |
+| DR-A Customer Eligibility / DNR | **No — zero code** | — | — | — | Audited directly; see below |
+| DR-B international tax foundation | Yes | Yes | Yes | **Not separately established** | Only covered incidentally by MP-026 taxation acceptance |
+| DR-C1 credit allocation | Yes | Yes | Yes | **Policy only** | 12-invoice classification policy approved; explicitly *not* production compliance approval |
+| DR-C2 jurisdictional compliance | **No** | — | — | — | Docs and code agree: not started |
+| DR-D optional products R1→R4.3 | Yes | **Mixed** | Yes | **No** | A concurrency gate is recorded INVALIDATED with no re-run recorded — unresolved |
+| Fleet | Yes | Yes | **Yes, `c64f674`** | **No** | Browser verification not done; EV-SPEC import not run |
+| WP8 profitability | Pre-existing surface only | Revoked claim | No | No | GATED — 4 of 12 decisions blocking; the activation text is revoked outright |
+| WP9 rental exceptions | Yes | No WP9-specific claim | Claimed | No | The roadmap itself says "not re-verified against live staging" |
+| WP10 customer communications | Yes | No WP10-specific claim | Yes but **inert** | No | Rejects every caller until a runner secret is set |
+| Account closure | Yes, **split across two branches** | Yes at `08d0adf` | **No on staging** | No | See the stranded-fix entry in the master roadmap |
+| Document Integrity | **No — assessment only** | — | — | — | Three load-bearing claims re-verified in code; assessment is accurate |
+| Edge Function integrity | Yes | Yes, run 50565815634 | **No** | — | Zero live `.schema('app')` call sites remain; only comments |
+| Marketing integration | **No — on hold** | — | — | — | Five references preserved |
+
+### Verified counts
+
+- `origin/staging` tree carries **214** migrations; the candidate carries **215**. The 215th
+  (`20261230100000`) is not applied anywhere.
+- Canonical test inventory **302 files**, confirmed by CI, not by a glob.
+
+### DR-A: nothing exists
+
+Searched migrations, `src/` and tests for do-not-rent, DNR, blocklist, banned/barred/blocked
+customer, risk flag, customer status, eligibility, restriction and watchlist. **Every hit is one of
+three unrelated things**: billing restriction (the SaaS subscription state), vehicle off-road
+restriction, or product/invoice/tax eligibility. No eligibility table, column, enum, constraint, RLS
+policy, function, trigger, form field, component or test exists. The only customer-level states today
+are `customers.archived_at` and a computed licence badge.
+
+**What is reusable, and it is a lot:**
+
+- `public.vehicle_take_off_road` / `vehicle_return_to_service` is a complete, tested template for
+  exactly this shape — definer, pinned search path, `select … for update`, `has_min_role(org,
+  'manager')`, a **mandatory reason**, refusal when already restricted or an active rental exists, a
+  paired release action, and a write guard that refuses direct PostgREST writes. DR-A slice 1 is this
+  pattern pointed at `customers`.
+- `app.lock_driver_commitment` already provides deadlock-safe per-customer advisory locking, taken in
+  `customer_id` order behind a deferred trigger — the mechanism a DR-A in-transaction recheck needs.
+- `public.security_events` is the append-only history precedent; `app.has_min_role` already requires a
+  verified second factor.
+- `DriverEligibility` in `src/features/customers/identity.ts` is an existing customer badge concept —
+  advisory only. Its own comment calls an expired licence "a person who must not be handed keys", a
+  claim **the code does not enforce anywhere**.
+
+**Two constraints that shape the work:**
+
+1. An RPC-only gate is bypassable — `rentals_insert` lets any staff member with a second factor
+   insert a rental row directly through PostgREST. The gate must be a **trigger**, with the RPCs
+   raising the friendly message first.
+2. The account-closure purge self-check raises if any `public` table carrying `organization_id` is
+   missing from its purge/keep lists, so both new DR-A tables must be registered regardless of the
+   retention decision.
+3. `convert_booking_lead` **unconditionally inserts a new customer every time** rather than matching
+   an existing one — so a barred customer re-booking through the public page arrives as a fresh
+   record and any customer-id gate passes. This changes the shape of the package.
+
+
 ## 2026-12-19 (evening) — Fleet UAT remediation DEPLOYED to staging; public booking fixed
 
 | Item | Status |

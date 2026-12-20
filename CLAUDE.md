@@ -66,6 +66,21 @@ setup:site` verifies every local function is deployed and ACTIVE.
 - **Do not change security boundaries as a side effect.** Row Level Security policies,
   authorization functions, migrations and payment logic are out of scope for setup and
   rebranding.
+- **The `app` schema is private and must never be exposed through PostgREST.**
+  `supabase/config.toml` declares `schemas = ["public", "graphql_public"]` and that list is
+  authoritative: `"app"` has never appeared in it on any branch. 68 of the 259 `app`
+  functions are granted to `authenticated`, so exposing the schema turns every one of them
+  into a directly callable REST endpoint for any signed-in user of any agency — including
+  `app.assign_invoice_number`, which takes an organization id and increments that agency's
+  statutory invoice counter **with no membership check of its own**. An Edge Function that
+  needs an `app` function reaches it through a thin wrapper in `public`: invoker rights (never
+  `security definer`), `set search_path = ''`, revoked from `public, anon, authenticated`,
+  granted to `service_role` alone, and a `do $$ ... $$` block that refuses to apply unless
+  that holds. `20261229100000` and `20261230100000` are the pattern. **Never restore schema
+  exposure to recover billing, webhook, MFA or public booking functionality** — a booking page
+  that answers 503 is not a reason to move a tenant boundary. This invariant also binds any
+  future Platform Administration work: a platform portal gets its own authorization surface,
+  not the private schema.
 
 ## Checking work
 

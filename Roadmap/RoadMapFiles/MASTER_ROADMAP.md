@@ -1,5 +1,137 @@
 # Master roadmap
 
+## 2026-12-19 (late night) — Schema exposure assessed, MFA ordering corrected, two lineages found diverged
+
+### The private schema is now an invariant, not a decision
+
+Recorded in `CLAUDE.md`: the `app` schema is private and must never be exposed through
+PostgREST, and the exposure must not be restored to recover billing, webhook, MFA or public
+booking. `supabase/config.toml` declares `schemas = ["public", "graphql_public"]` — and **`"app"`
+has never appeared in that file on any branch**, confirmed by `git log --all -S'"app"' --
+supabase/config.toml` returning nothing. The exposure was therefore never declared in source and
+must have been applied out of band. The same fact supplies a strong candidate for its removal:
+`supabase config push` would rewrite the setting from this file and silently drop `app`. That is a
+hypothesis with a mechanism, not a confirmed cause, and `CLAUDE.md` forbids running that command.
+
+### The historical exposure, assessed
+
+Of the 68 `app` functions granted to `authenticated` (0 to `anon`, out of 259 total):
+
+| Class | Count | Reachable risk |
+| --- | --- | --- |
+| Returns `trigger` — Postgres refuses direct invocation | 9 | None, grants inert |
+| Pure arithmetic / enum mapping | 12 | None |
+| Identity-derived, answers only about the caller | 9 | None |
+| `security invoker` readers, RLS applies | 18 | None cross-tenant |
+| `security definer` mutators that re-derive the org **from the row** | 7 | None cross-tenant |
+| `security invoker` mutators, RLS applies | 2 | None cross-tenant |
+| **`security definer` with no authorization of its own** | **11** | **the risk class** |
+
+**One of the eleven mutates: `app.assign_invoice_number(uuid, invoice_kind)`.** Verified directly —
+`SECURITY DEFINER`, and its body contains no `has_min_role`, no `is_org_member`, no `auth.uid`, no
+`require_*`; its first statement is `update public.organization_settings`. While the schema was
+exposed this was a genuine cross-tenant write primitive: it would increment another agency's
+statutory invoice counter and return that agency's number prefix. The authorization for it lives in
+its three callers, which is sound inside the database and fatal once the schema is an HTTP surface.
+
+**The counters say it was never fired.** This is the one risk the data can speak to, because the
+function increments whether or not a document is produced, so any out-of-band call leaves a gap.
+Measured independently against the staging dump:
+
+- Tenant A: `invoice_number_next` 54, `credit_note_next` 36, `rental_reference_next` 42.
+- Documents issued: `INV-00001` … `INV-00053`, **53 distinct, every number present, no gaps**;
+  `CRN-00035` with 35 distinct.
+- The other three agencies sit at **1** on all three counters — the obvious targets, untouched.
+
+Every counter is exactly one above the highest number consumed. Nothing burned a number without
+producing a document.
+
+The remaining ten are read oracles of decreasing consequence. Two deserve naming:
+`app.validate_rental_driver_commitments` interpolates another tenant's customer name, rental
+reference, dates and registration plate into a `RAISE` message — error-channel disclosure that no
+RLS policy can filter, because `RAISE` text is not a row. `app.rental_deposit_position` returns nine
+financial columns for any rental id. Both need an unguessable UUID first.
+
+**Executability is not exploitation.** Reads leave no trace, and nothing in the database can show
+whether an oracle was called. Only the project's API gateway logs can, and the discriminator is the
+`Content-Profile: app` header — an ordinary application request never sets it. That retrieval is the
+owner's, and retention is short.
+
+### MFA ordering: a reset that happened, reported as one that did not
+
+`removeAllFactors` in `supabase/functions/_shared/mfa-reset.ts` deletes every factor through the
+GoTrue admin API and then writes the security event. That write was unguarded, so a deletion that
+fully succeeded followed by a failed write threw out of the module, the entrypoint caught it, and
+the caller was told "The reset could not be completed." The factors were already gone, and no
+`security_events` row said otherwise — on the owner path, every agency the subject works in silently
+failed to learn that its member's protection had been removed.
+
+Until the wrappers land this is not an edge case: the recording call addresses the unexposed `app`
+schema, so **every reset takes this path today**.
+
+What was considered and rejected, because the reasoning is the decision:
+
+- **Fail closed.** Not available. The factors are deleted before that line is reached and cannot be
+  put back, so reporting failure undoes nothing — it only misdescribes what happened.
+- **Record before deleting.** Trades a missing row for a false one, asserting a removal that may
+  still fail. For an audit trail of a destructive act, that is worse.
+- **Two-phase pending/settled record.** Needs a migration and changes what agency owners see, which
+  is a commercial decision and not a plumbing fix. Left for the owner.
+
+So the order is unchanged and only the misreporting is corrected. The outcome carries
+`auditRecorded`, the entrypoint logs loudly when it is false, and the response body is unchanged —
+the user's position is identical either way. A half-written trail on the owner path reports
+incomplete rather than complete. The branch that was always right is untouched: when the **deletion**
+fails, the reset genuinely did not complete and the caller still sees that.
+
+**The ordering defect itself is still there**, and fires whenever the RPC genuinely fails for another
+reason. What is fixed is that it no longer fires on every single reset, and no longer lies.
+
+### ★ The two integration lineages have diverged, and a security fix is stranded
+
+Not recorded anywhere before now. `integration/master-roadmap` and `integration/follow-on-remediation`
+split at `5e4d1d3` and neither is an ancestor of the other. Verified:
+
+    git merge-base --is-ancestor 08d0adf origin/staging                    -> NO
+    git merge-base --is-ancestor 08d0adf integration/follow-on-remediation -> NO
+    git merge-base --is-ancestor 08d0adf integration/master-roadmap        -> YES
+
+So the **account closure environment isolation** safeguard (`08d0adf`, certified by run
+50508775380) — the one that stops a staging closure notice being mistaken for a production one — is
+on neither staging nor the certified candidate. `git show 48ea50f:supabase/functions/_shared/closure-notice.ts`
+contains **zero** occurrences of `CLOSURE_NOTICE_ENVIRONMENT`.
+
+**Consequence for the release:** deploying `account-closure` and `account-closure-notice` from this
+candidate would ship them *without* that isolation. They are therefore held out of the deployment
+manifest, which is consistent with account closure remaining separately gated. The two lineages also
+both modify `account-closure-notice/index.ts`, so merging them is a deliberate security merge with a
+real conflict, not a fast-forward.
+
+### Two gaps in the gates, stated precisely
+
+`supabase/functions/<name>/index.ts` is in **no** tsconfig `include` **and is explicitly listed in
+`eslint.config.js`'s ignore list**. The Edge Function entrypoints are covered by **Prettier only** —
+not the typecheck, not ESLint. `supabase/functions/_shared` **is** covered by both, which is why the
+reconcile logic was moved there to be testable. Eleven green CI gates do not cover those five
+entrypoint files.
+
+### Proposed workstreams — recorded, NOT started
+
+**Platform Administration.** PEVVY has no platform administration portal. Proposed scope: dedicated
+platform authorization, MFA, audit, agency management, subscription oversight, operational
+monitoring, controlled support, and Global Vehicle Catalogue management. The private-schema invariant
+binds it: a platform portal gets its own authorization surface, never the `app` schema.
+
+**Vehicle Intelligence.** Proposed scope: a 75-feature equipment catalogue, an internal global vehicle
+catalogue, dynamic make/model/year/trim selection, automatic specification population, vehicle
+duplication, and controlled reference dataset imports. VIN decoding and external vehicle data APIs
+remain deferred.
+
+Neither is authorized and neither has been started.
+
+---
+
+
 ## 2026-12-19 (night) — Follow-on remediation certified, not deployed
 
 `integration/follow-on-remediation` at **`48ea50f`**, certified by run **50565815634**, eleven gates
