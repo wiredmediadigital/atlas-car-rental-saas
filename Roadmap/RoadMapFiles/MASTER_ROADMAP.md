@@ -2,6 +2,26 @@
 
 ## 2026-12-19 (late night) — Schema exposure assessed, MFA ordering corrected, two lineages found diverged
 
+### Certified: `integration/security-remediation` at `6f9299d`
+
+Remote run **50569166220**, eleven gates green, `require_staging_build=true`. 215 migrations
+(inventory `ff6d301c7bce4afcbe0569e78a13d30e1edaace1d0f9f74d76a280d0b8df34ff`); `all 302 test files
+ran, 6198 tests executed, report consistent, baseline accounted for`; guarded staging build 222
+files, `f281a748b0c0a9b00e61fbb8ae9723493d8985382d1c11d3fee136184a79faf3`.
+
+`48ea50f` is preserved untouched and its certification evidence stands; this is a fresh run against
+changed source, not the old run reused. Two differences are worth recording because they are
+evidence rather than bookkeeping: the **migration inventory hash is identical**, which proves the
+correction added no migration and altered none, and the **guarded build hash is byte-identical**,
+because the change lives entirely in `supabase/functions/`, which is not part of the frontend
+artifact. The baseline was reconciled centrally at 6186 + 12 = 6198 before the run, and CI returned
+6198.
+
+Deployment manifest for owner approval: migration `20261230100000`, then `billing`,
+`billing-webhook` and `mfa-reset`. **`account-closure` and `account-closure-notice` are held** --
+see the stranded-fix entry below. Live inventory read from the project: seven functions deployed and
+ACTIVE, three not deployed (`account-closure`, `account-closure-notice`, `gps-provider`).
+
 ### The private schema is now an invariant, not a decision
 
 Recorded in `CLAUDE.md`: the `app` schema is private and must never be exposed through
