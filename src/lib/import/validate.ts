@@ -72,7 +72,14 @@ export function validateImportRows<K extends string, TValues>(
   const rows: ImportRow<TValues>[] = []
 
   parsed.rows.forEach((raw, index) => {
-    const line = index + 2 // +1 for the header, +1 for 1-based counting
+    /*
+     * The line the operator will find this row on in their own spreadsheet:
+     * one past the header row, which is line 1 in an ordinary file and further
+     * down in one of our own exports, whose provenance banner the parser has
+     * skipped. Counting from 2 unconditionally would send somebody six rows up
+     * the file looking for a cell that is not there.
+     */
+    const line = parsed.headerLine + 1 + index
     const read = cellReader(raw, mapping)
 
     const { candidate, issues } = adapter.buildCandidate(read)

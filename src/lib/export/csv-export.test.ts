@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { PEVVY_EXPORT_MARKER } from '@/lib/import/csv'
+
 import {
   buildExportCsv,
   buildExportFile,
@@ -48,11 +50,33 @@ describe('what every export file has to carry', () => {
     expect(buildExportCsv(context, 'Fleet', HEADERS, [['a', '1']])).not.toContain('row limit')
   })
 
+  it('opens with the marker that makes the file re-importable', () => {
+    /*
+     * The first line is the exact string the importer matches, so a file this
+     * product writes is one it can read back without anybody first deleting the
+     * banner in a spreadsheet. Reword it here, or put anything in the cell
+     * beside it, and every export silently stops round-tripping.
+     */
+    const csv = buildExportCsv(context, 'Fleet', ['A', 'B', 'C', 'D'], [['1', '2', '3', '4']])
+    const lines = csv.replace('﻿', '').split('\n')
+
+    expect(lines[0]).toBe(`${PEVVY_EXPORT_MARKER},,,`)
+    expect(PEVVY_EXPORT_MARKER).toBe('Pevvy export format 1')
+    /*
+     * And it carries no short token that reads like a record identifier. The
+     * fleet export is asserted elsewhere to contain no vehicle UUID — 'v1',
+     * 'c1' — and a marker spelled `… v1` would satisfy that search by itself,
+     * turning a real leak check into a permanent false positive.
+     */
+    expect(PEVVY_EXPORT_MARKER).not.toMatch(/\b[a-z]\d+\b/)
+  })
+
   it('pads the provenance block to the width of the table', () => {
     // A short row in a CSV is a ragged file, and some parsers reject it.
     const csv = buildExportCsv(context, 'Fleet', ['A', 'B', 'C', 'D'], [['1', '2', '3', '4']])
-    // The byte order mark lives on the first line, which is this one.
-    const agencyLine = csv.replace('﻿', '').split('\n')[0]
+    // The byte order mark lives on the first line, which is the marker's; the
+    // agency is on the one below it.
+    const agencyLine = csv.replace('﻿', '').split('\n')[1]
     expect(agencyLine).toBe('Agency,Atlas Cars,,')
   })
 

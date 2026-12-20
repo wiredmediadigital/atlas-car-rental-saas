@@ -1,5 +1,5 @@
 import { csvDate, csvNumber, csvText, guardCsvCell } from '@/features/reports/csv'
-import { buildCsv } from '@/lib/import/csv'
+import { buildCsv, PEVVY_EXPORT_MARKER } from '@/lib/import/csv'
 
 /**
  * The parts every export of this product's own records shares.
@@ -28,6 +28,11 @@ import { buildCsv } from '@/lib/import/csv'
  *     than no export, because somebody reconciles against it and finds the
  *     totals short. The note is a row in the file, not a toast that is gone by
  *     the time the file is opened.
+ *   * WHAT SHAPE IT IS. The first line is `PEVVY_EXPORT_MARKER` and nothing
+ *     else, so that the importer can get past the banner it is about to read
+ *     without guessing. Everything a person wants from the banner is unchanged;
+ *     what is added is the one line that makes the file machine-recognisable as
+ *     ours, and therefore re-importable with nothing deleted by hand.
  *
  * THE FILENAME NAMES NOBODY. A downloads folder is shared, indexed and backed
  * up, so a file is named after what it holds and the date — never after a
@@ -81,6 +86,15 @@ export function buildExportCsv(
   rows: readonly (readonly string[])[],
 ): string {
   const provenance: string[][] = [
+    /*
+     * THE MARKER COMES FIRST, alone on its line, spelled exactly as the
+     * importer matches it. It is what lets an export be handed straight back to
+     * the import dialog: `parseCsv` sees it, skips to the line after the blank
+     * one below, and reads the real header row. Move it, reword it or put
+     * anything in the cell beside it and a file this product wrote stops being
+     * a file this product can read.
+     */
+    [PEVVY_EXPORT_MARKER],
     ['Agency', csvText(context.agencyName)],
     ['Export', csvText(title)],
     ['Showing', csvText(context.filterLabel)],

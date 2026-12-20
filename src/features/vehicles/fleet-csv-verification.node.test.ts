@@ -594,24 +594,28 @@ describe('the headers an export publishes are headers the importer knows', () =>
     expect(row.values!.inspectionExpiresOn).toBe('2027-01-15')
   })
 
-  it('needs its provenance banner removed before the file parses as a table', () => {
+  it('parses as a table without its provenance banner being removed first', () => {
     /*
-     * Also recorded rather than changed. Every export opens with a byte order
-     * mark and five provenance lines — who, what, which rows, how many, when —
-     * followed by a blank line, and only then the header row. `parseCsv` takes
-     * the FIRST row as the header row, so a file handed straight to the import
-     * dialog matches nothing at all.
+     * THE SECOND DEFECT THIS FILE WAS WRITTEN FOR, now fixed. This case used to
+     * record the opposite and say so: every export opens with a byte order mark
+     * and five provenance lines — who, what, which rows, how many, when —
+     * followed by a blank line and only then the header row, and `parseCsv`
+     * took the FIRST row as the header row. A file handed straight to the
+     * import dialog matched nothing at all, so "an exported fleet re-imports"
+     * held only once somebody had deleted six lines in a spreadsheet.
      *
-     * The round-trip tests in the specification suite strip the banner before
-     * importing, which is correct for what they prove — that the VALUES
-     * survive — but it means "an exported fleet re-imports" holds only once
-     * the banner rows are deleted. Said here so nobody reads the certified
-     * correction as more than it is.
+     * The exporter now opens the file with an exact marker, and the parser
+     * skips the banner of a file carrying that marker — that documented shape
+     * and no other. The complete-file round trip, and the refusals that prove
+     * nothing was loosened to get it, are in
+     * `fleet-csv-round-trip.node.test.ts`. What stays here is the narrow fact
+     * this case always asserted, now the right way round: the header row the
+     * product writes is the header row the product reads.
      */
     const resolved = resolveExportServiceDates([entry()], [], OPTIONS)
     const csv = exportVehicles(CONTEXT, resolved).contents
 
-    expect(parseCsv(csv).headers[0]).toBe('Agency')
-    expect(guessColumnMapping(parseCsv(csv).headers).registrationPlate).toBeNull()
+    expect(parseCsv(csv).headers[0]).toBe('Plate')
+    expect(guessColumnMapping(parseCsv(csv).headers).registrationPlate).not.toBeNull()
   })
 })

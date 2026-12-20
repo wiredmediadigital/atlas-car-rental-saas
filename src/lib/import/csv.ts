@@ -9,6 +9,67 @@
 export interface ParsedCsv {
   readonly headers: string[]
   readonly rows: string[][]
+  /**
+   * Which line of the file the header row was found on, 1-based.
+   *
+   * 1 for every ordinary file. Higher only when the file opened with this
+   * product's own export banner, which is skipped — the number is kept so the
+   * import preview still names the line somebody has to go and fix in their
+   * spreadsheet, rather than a line six rows above it.
+   */
+  readonly headerLine: number
+}
+
+/**
+ * The first cell of the first line of a file this product exported.
+ *
+ * WHY A MARKER AND NOT A HEURISTIC. An export opens with a provenance banner —
+ * who, what, which rows, how many, when — and the importer has to get past it,
+ * or an agency cannot re-import its own fleet without hand-editing the file
+ * first. The tempting shortcut is "skip any leading line that does not look
+ * like a header", and it is the wrong one: it turns a genuinely broken file
+ * into a silently half-read one, and makes "is this line data?" a guess that
+ * every future reader makes differently.
+ *
+ * So the exporter writes an exact sentence and the importer matches that exact
+ * sentence — first line, first cell, nothing else. A file that does not carry
+ * it is parsed exactly as it always was. A file that carries it but has had its
+ * banner mangled, so that no blank line separates the banner from the table, is
+ * also parsed exactly as it always was, and is therefore refused with the same
+ * errors as before. Recognising our own documented shape is not a licence to
+ * tolerate a shape we do not recognise.
+ *
+ * THE VERSION IS PART OF THE MARKER. If the banner's shape ever changes in a
+ * way a reader has to know about, the marker changes with it, and a file
+ * written by the older exporter still says truthfully which shape it is.
+ *
+ * SPELLED IN FULL, never `v1`. The marker goes into every export this product
+ * writes, so it must not carry a short token that collides with a record
+ * identifier — `v1`, `c1`, a plate fragment. An export is searched, grepped and
+ * asserted against as text, and a two-character version suffix turns every one
+ * of those into a false positive.
+ */
+export const PEVVY_EXPORT_MARKER = 'Pevvy export format 1'
+
+/**
+ * Where the table starts: the line after the banner's blank separator.
+ *
+ * 0 — the file's own first line — for anything that is not one of our exports,
+ * and for one of our exports whose banner no longer ends in a blank line.
+ */
+function findHeaderRow(rows: readonly (readonly string[])[]): number {
+  const first = rows[0]
+  if (!first || first[0]?.trim() !== PEVVY_EXPORT_MARKER) return 0
+
+  for (let index = 1; index < rows.length; index += 1) {
+    if (rows[index]!.every((cell) => cell.trim() === '')) {
+      // A banner with nothing after it is not a table. Left where it is, so
+      // such a file fails exactly the way any other file with no rows does.
+      return index + 1 < rows.length ? index + 1 : 0
+    }
+  }
+
+  return 0
 }
 
 /**
@@ -81,8 +142,9 @@ export function parseCsv(text: string): ParsedCsv {
 
   if (field !== '' || row.length > 0) endRow()
 
-  const headers = (rows.shift() ?? []).map((header) => header.trim())
-  return { headers, rows }
+  const headerRow = findHeaderRow(rows)
+  const headers = (rows[headerRow] ?? []).map((header) => header.trim())
+  return { headers, rows: rows.slice(headerRow + 1), headerLine: headerRow + 1 }
 }
 
 export function escapeCsvValue(value: string): string {
