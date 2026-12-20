@@ -1,5 +1,71 @@
 # Master roadmap
 
+## 2026-12-19 (late) — CORRECTION: the Edge Function breakage is a configuration regression with a date
+
+An earlier entry, and the integrity audit it summarised, described `billing`, `billing-webhook` and
+`mfa-reset` as carrying a code-level defect. That framing is **wrong**, and the correction matters
+because it changes what the owner should investigate.
+
+### The measurement that overturned it
+
+`public.billing_platform_state` on staging holds `stripe_configured = true`, `stripe_mode = 'test'`,
+`reported_reason = 'Stripe is configured.'`, `reported_at = 2026-12-18 16:38:24 UTC`. The migration
+that creates the table seeds `(true, false, 'No Stripe configuration has been reported by the
+server.')` with `on conflict do nothing`, and the **only** writer anywhere in the codebase is
+`app.billing_report_platform_state`, called from `billing/index.ts:145` through
+`service.schema('app')`. That row could not hold those values unless the call succeeded.
+
+`public.billing_webhook_events` holds eight rows with both `received_at` and `processed_at`
+populated, dated 2026-11-24, 2026-11-25, 2026-12-05 and **2026-12-08**. `billing_claim_webhook_event`
+is a `.schema('app')` call and is the *first* store call on every webhook: had the schema been
+unreachable, there would be no rows at all.
+
+`.schema('app')` has been in `billing` and `billing-webhook` since **2026-11-03** (`d22431e`).
+
+### What is true today
+
+Measured directly against staging PostgREST:
+
+    Content-Profile: app     -> PGRST106  "Only the following schemas are exposed: public"
+    Content-Profile: public  -> 42501     "permission denied for function public_booking_is_open"
+
+So `app` is **not** exposed now, and the second line is a bonus: it is live confirmation that the new
+`public` wrapper correctly refuses `anon` — permission denied, not "function not found".
+
+### The conclusion
+
+The `app` schema **was** exposed to PostgREST and is no longer. The exposure was still working at
+**2026-12-18 16:38 UTC** and was gone by 2026-12-19. Public booking, `billing`, `billing-webhook` and
+`mfa-reset` did not independently break; they all depended on that exposure and stopped together when
+it was removed.
+
+**This does not change the remediation — it justifies it.** While `app` was exposed, **68 of its 259
+functions are granted to `authenticated`**, which made every one of them a directly callable REST
+endpoint for any signed-in user of any agency (`anon` was granted none). Re-exposing the schema would
+restore billing in one setting change and reopen that hole at the same time. The wrappers restore the
+four functions without it.
+
+### What the owner needs to decide
+
+1. **Who changed the project's Exposed Schemas setting, and when.** PEVVY's migrations do not set it;
+   it is a project API setting. If it was deliberate hardening, the wrappers finish the job. If it was
+   accidental or a platform default change, it still should not be reverted.
+2. **Whether the historical exposure needs an assessment.** For the window in which `app` was exposed,
+   any authenticated user could call 68 internal primitives directly, among them
+   `assign_invoice_number`, `allocate_rental_assignment_sequence` and `complete_rental_assignment`.
+3. **Billing has been failing silently since the change.** Stripe retries a 500 for three days; events
+   after 2026-12-08 left no rows because the claim fails first. Subscriptions, invoices and
+   customer-deletion events have not reached the projection.
+
+Two code defects survive the configuration story and are fixed separately, because wrappers alone
+would leave them: `billing` `reconcile` discards the RPC error and returns HTTP 200
+`{ok:true, state:'reconciled', applied:0}`, and the `mfa-reset` member path deletes every MFA factor
+before the recording step that fails, so the factors are gone, the caller is told it failed, and no
+`security_events` row is written.
+
+---
+
+
 ## 2026-12-19 (evening) — Fleet UAT remediation promoted to staging; public booking works; Edge Function audit opened
 
 **The remediation is deployed and the P0 is fixed.** `origin/staging` moved `89ba78d → c64f674` as a
