@@ -304,7 +304,7 @@ describe('the drift between a rental and its invoice', () => {
     await renderPanel()
 
     expect(screen.getByText(/now charges more than its invoice says/i)).toBeInTheDocument()
-    expect(screen.getByText(/current rental charges total/i)).toBeInTheDocument()
+    expect(screen.getByText(/current gross rental charges are/i)).toBeInTheDocument()
     expect(screen.getByText(/100\.00/)).toBeInTheDocument()
   })
 
@@ -318,18 +318,18 @@ describe('the drift between a rental and its invoice', () => {
     await renderPanel()
 
     expect(screen.getByText(/now charges less than its invoice says/i)).toBeInTheDocument()
-    expect(screen.getByText(/current rental charges total/i)).toBeInTheDocument()
+    expect(screen.getByText(/current gross rental charges are/i)).toBeInTheDocument()
   })
 
-  it('distinguishes net invoiced amount from the original invoice after partial credit', async () => {
+  it('compares gross invoice charges with gross rental charges after a partial credit', async () => {
     invoices = [makeInvoice({ document_number: 'INV-00024' })]
     position = makePosition({
       live_invoice_number: 'INV-00024',
-      invoiced_total_minor: 66_000,
-      credited_minor: 6_000,
-      net_invoiced_minor: 60_000,
-      rental_total_minor: 66_000,
-      difference_minor: 6_000,
+      invoiced_total_minor: 52_800,
+      credited_minor: 12_000,
+      net_invoiced_minor: 40_800,
+      rental_total_minor: 57_600,
+      difference_minor: 4_800,
       state: 'understated',
       amendments_since: 1,
     })
@@ -337,7 +337,7 @@ describe('the drift between a rental and its invoice', () => {
 
     expect(
       screen.getByText(
-        /INV-00024 has a net invoiced amount of €600\.00 after credits; the current rental charges total €660\.00 — a difference of €60\.00/i,
+        /INV-00024 had original gross charges of €528\.00; current gross rental charges are €576\.00 — an increase of €48\.00/i,
       ),
     ).toBeInTheDocument()
     expect(

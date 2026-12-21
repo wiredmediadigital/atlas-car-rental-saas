@@ -109,9 +109,9 @@ describe('Optional Products historical reserved rental picker', () => {
       </QueryClientProvider>,
     )
 
-    expect(await screen.findByText('Per day · $11.00')).toBeInTheDocument()
-    expect(await screen.findByText('Per rental · $30.00')).toBeInTheDocument()
-    expect(await screen.findByText('Per unit · $15.00')).toBeInTheDocument()
+    expect(await screen.findByText(/Other · Per day · \$11\.00/)).toBeInTheDocument()
+    expect(await screen.findByText(/Delivery · Per rental · \$30\.00/)).toBeInTheDocument()
+    expect(await screen.findByText(/Child seat · Per unit · \$15\.00/)).toBeInTheDocument()
     const addButtons = await screen.findAllByRole('button', { name: 'Add product' })
     expect(addButtons).toHaveLength(3)
     addButtons.forEach((button) => expect(button).toBeEnabled())

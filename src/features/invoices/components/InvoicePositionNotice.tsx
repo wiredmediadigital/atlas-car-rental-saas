@@ -92,13 +92,18 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
     <>
       <Alert tone={creditWithoutRentalChange ? 'info' : 'caution'} title={title}>
         <p>
-          {position.live_invoice_number ?? 'The invoice'} has a{' '}
-          {position.credited_minor > 0 ? 'net invoiced amount of' : 'stated amount of'}{' '}
-          {formatMoney(position.net_invoiced_minor, position.currency)}
-          {position.credited_minor > 0 ? ' after credits' : ''}; the current rental charges total{' '}
-          {formatMoney(position.rental_total_minor, position.currency)} — a difference of{' '}
+          {position.live_invoice_number ?? 'The invoice'} had original gross charges of{' '}
+          {formatMoney(position.invoiced_total_minor, position.currency)}; current gross rental
+          charges are {formatMoney(position.rental_total_minor, position.currency)} — an{' '}
+          {understated ? 'increase' : 'decrease'} of{' '}
           {formatMoney(Math.abs(position.difference_minor), position.currency)}.
         </p>
+        {position.credited_minor > 0 ? (
+          <p className="mt-2">
+            Existing credits of {formatMoney(position.credited_minor, position.currency)} remain
+            separately applied to the customer obligation.
+          </p>
+        ) : null}
         <p className="mt-2">
           {creditWithoutRentalChange
             ? 'The rental charge history has not changed since this invoice. Replacing it would remove the credit from the document and restore the full current rental amount.'

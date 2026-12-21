@@ -36,6 +36,7 @@ import {
 import { RentalCostPanel } from '@/features/expenses/components/RentalCostPanel'
 import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
 import { OptionalProductPicker } from '@/features/rentals/components/OptionalProductPicker'
+import { RentalLifecycleProgress } from '@/features/rentals/components/RentalLifecycleProgress'
 import { OptionalProductTimeline } from '@/features/rentals/components/OptionalProductTimeline'
 import { fetchOptionalProductTimeline } from '@/features/rentals/api'
 import type { OptionalProductLifecycleFact } from '@/features/rentals/optional-product-period'
@@ -707,6 +708,17 @@ export function RentalDetailPage() {
           ) : null}
         </Alert>
       ) : null}
+
+      <RentalLifecycleProgress
+        status={rental.status}
+        hasCustomer={Boolean(board?.customer_id)}
+        hasPrimaryDriver={drivers.some((driver) => driver.driver_role === 'primary')}
+        hasAgreement={hasLiveContract}
+        pickedUpAt={rental.picked_up_at}
+        returnedAt={rental.returned_at}
+        amountDueMinor={rental.balance_due_minor}
+        currency={rental.currency}
+      />
 
       <RentalTabs
         tab={tab}
