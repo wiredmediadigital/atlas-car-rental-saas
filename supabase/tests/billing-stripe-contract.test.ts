@@ -1009,6 +1009,53 @@ describe('processing an event', () => {
     expect(calls.finished).toEqual([])
   })
 
+  it('recovers when the same transiently failed event is retried', async () => {
+    let attempts = 0
+    const { store, calls } = makeStore({
+      fetchSubscription: (id) => {
+        attempts += 1
+        return attempts === 1
+          ? Promise.reject(new StripeApiError('stripe_unavailable', 'unavailable'))
+          : Promise.resolve({
+              id,
+              customer: 'cus_1',
+              status: 'active',
+              livemode: false,
+              items: {
+                data: [
+                  {
+                    id: 'si_1',
+                    quantity: 1,
+                    current_period_start: 1_800_000_000,
+                    current_period_end: 1_802_678_400,
+                    price: {
+                      id: 'price_1',
+                      currency: 'eur',
+                      unit_amount: 4900,
+                      recurring: { interval: 'month', interval_count: 1 },
+                    },
+                  },
+                ],
+              },
+            })
+      },
+    })
+
+    const firstAttempt = await processStripeEvent(subscriptionEvent, store)
+    expect(firstAttempt.outcome).toBe('failed')
+    expect(calls.failed).toEqual([{ id: 'evt_1', failureCategory: 'StripeApiError' }])
+    expect(calls.finished).toEqual([])
+    expect(calls.applied).toBe(0)
+
+    const retry = await processStripeEvent(subscriptionEvent, store)
+    expect(retry.outcome).toBe('applied')
+    expect(calls.claims).toEqual(['evt_1', 'evt_1'])
+    expect(calls.failed).toEqual([{ id: 'evt_1', failureCategory: 'StripeApiError' }])
+    expect(calls.finished).toEqual([{ id: 'evt_1', result: 'applied', organizationId: 'org-1' }])
+    expect(calls.applied).toBe(1)
+    expect(attempts).toBe(2)
+  })
+
   it('propagates a claim failure before processing or acknowledging the event', async () => {
     const { store, calls } = makeStore({
       claimEvent: () => Promise.reject(new Error('claim_failed')),
