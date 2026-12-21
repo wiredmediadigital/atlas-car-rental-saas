@@ -62,10 +62,9 @@ export function resolveNoticeCaller(authorization: string | null, secret: string
 /**
  * The deployment's own name, from deployment configuration.
  *
- * PRODUCTION IS THE DEFAULT AND IS UNCHANGED. Unset, blank, or `production` in
- * any casing all return null, which every message builder below reads as "send
- * exactly what production has always sent". Production carries no such variable
- * today, so deploying this changes nothing there.
+ * This helper formats an already validated deployment label. The request
+ * handler validates the explicit environment and its Supabase project before
+ * using it; missing, invalid or mismatched configuration fails closed there.
  *
  * ANYTHING ELSE IS NOT PRODUCTION. A typo therefore marks a deployment as a test
  * environment rather than silently promoting it to production, which is the way
@@ -86,6 +85,48 @@ export function resolveEnvironmentLabel(raw: string | undefined): string | null 
   if (cleaned === '') return null
   if (cleaned.toLowerCase() === 'production') return null
   return cleaned.toUpperCase()
+}
+
+export type NoticeEnvironmentResolution =
+  { readonly ok: true; readonly environment: string | null } | { readonly ok: false }
+
+/**
+ * Validate deployment identity before the handler reads owed notices or sends
+ * email. The label is server configuration, but still has to match this
+ * function's actual Supabase project. Missing, unknown and cross-project
+ * settings refuse the operation rather than silently producing production
+ * wording for a staging notice.
+ */
+export function resolveNoticeEnvironment(
+  raw: string | undefined,
+  supabaseUrl: string,
+): NoticeEnvironmentResolution {
+  const value = raw?.trim().toLowerCase()
+  if (value !== 'staging' && value !== 'production') return { ok: false }
+
+  let projectRef: string | undefined
+  try {
+    const url = new URL(supabaseUrl)
+    if (
+      url.protocol !== 'https:' ||
+      url.pathname !== '/' ||
+      url.search !== '' ||
+      url.hash !== '' ||
+      url.username !== '' ||
+      url.password !== '' ||
+      url.port !== ''
+    ) {
+      return { ok: false }
+    }
+    projectRef = url.hostname.match(/^([a-z0-9]+)\.supabase\.co$/)?.[1]
+  } catch {
+    return { ok: false }
+  }
+
+  const expectedProjectRef = value === 'staging' ? 'yeklucfthspvejlkffln' : 'ysnumxtzcgzyabrghxwq'
+  if (projectRef !== expectedProjectRef) return { ok: false }
+
+  return { ok: true, environment: value === 'production' ? null : 'STAGING' }
 }
 
 /** The subject marker. Production (null) adds nothing at all. */

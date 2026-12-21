@@ -57,6 +57,11 @@ jobs:
             exit 1
           fi
 
+          if [ "$FUNCTIONS_URL" != "https://yeklucfthspvejlkffln.supabase.co/functions/v1" ]; then
+            echo "::error::STAGING_SUPABASE_FUNCTIONS_URL is not the approved staging Functions URL. Refusing to run."
+            exit 1
+          fi
+
           # THE GUARD THAT MAKES THIS FILE SAFE TO OWN. A mistyped or
           # copy-pasted variable is the whole risk: this job holds a runner
           # secret and calls a destructive endpoint, so if it were ever pointed

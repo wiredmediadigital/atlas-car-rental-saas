@@ -40,7 +40,7 @@ import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import {
   sendClosureNotices,
   type NoticeDeps,
-  resolveEnvironmentLabel,
+  resolveNoticeEnvironment,
   resolveNoticeCaller,
   type PendingNotice,
   type PendingRestoreNotice,
@@ -158,6 +158,17 @@ Deno.serve(async (request) => {
   const caller = resolveNoticeCaller(authorization, runnerSecret)
   if (caller === 'refused') return json({ ok: false }, 401)
 
+  const deploymentEnvironment = resolveNoticeEnvironment(
+    Deno.env.get('CLOSURE_NOTICE_ENVIRONMENT'),
+    supabaseUrl,
+  )
+  if (!deploymentEnvironment.ok) {
+    // Keep the failure category only. The environment value and project URL
+    // must not enter logs or error bodies, and no notice lookup/send can occur.
+    console.error('account-closure-notice environment configuration invalid')
+    return json({ ok: false, reason: 'environment configuration invalid' }, 500)
+  }
+
   const config = {
     transport: {
       provider: Deno.env.get('TEAM_EMAIL_PROVIDER'),
@@ -166,14 +177,9 @@ Deno.serve(async (request) => {
     },
     operatorAddress: Deno.env.get('CLOSURE_OPERATOR_EMAIL'),
     appOrigin: resolveAppOrigin(Deno.env.get('TEAM_APP_URL')),
-    /*
-     * WHICH DEPLOYMENT THIS IS. A function secret on the project, so it is
-     * whatever was deployed here and cannot be chosen by a caller: the request
-     * body is read further down and is never consulted for this. Absent on
-     * production, where the resolver returns null and every message is byte for
-     * byte the one production has always sent.
-     */
-    environment: resolveEnvironmentLabel(Deno.env.get('CLOSURE_NOTICE_ENVIRONMENT')),
+    // Resolved from deployment configuration and verified against SUPABASE_URL;
+    // the request body is never consulted for the environment.
+    environment: deploymentEnvironment.environment,
   }
 
   if (caller === 'runner') {

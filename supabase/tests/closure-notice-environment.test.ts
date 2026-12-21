@@ -12,9 +12,11 @@
  * are here too, because "production is unchanged" is the load-bearing half.
  */
 import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 
 import {
   resolveEnvironmentLabel,
+  resolveNoticeEnvironment,
   sendClosureNotices,
   type NoticeConfig,
   type NoticeDeps,
@@ -78,22 +80,52 @@ const operatorOf = (sent: Sent[]): Sent => sent.find((m) => m.to[0] === OPERATOR
 const membersOf = (sent: Sent[]): Sent => sent.find((m) => m.to[0] !== OPERATOR)!
 
 describe('resolveEnvironmentLabel', () => {
-  it('treats an absent, blank or production setting as production', () => {
-    // Production carries no such variable today. If any of these stopped
-    // returning null, deploying this change would alter production's email.
+  it('returns the production display label only after the boundary validator accepts config', () => {
+    // The label helper remains a presentation transform. The deployment
+    // boundary below rejects missing or blank settings before this is used.
     expect(resolveEnvironmentLabel(undefined)).toBeNull()
     expect(resolveEnvironmentLabel('')).toBeNull()
     expect(resolveEnvironmentLabel('   ')).toBeNull()
     expect(resolveEnvironmentLabel('production')).toBeNull()
     expect(resolveEnvironmentLabel('Production')).toBeNull()
     expect(resolveEnvironmentLabel(' PRODUCTION ')).toBeNull()
+    expect(resolveNoticeEnvironment(undefined, 'https://yeklucfthspvejlkffln.supabase.co')).toEqual(
+      { ok: false },
+    )
+    expect(resolveNoticeEnvironment('  ', 'https://yeklucfthspvejlkffln.supabase.co')).toEqual({
+      ok: false,
+    })
+    expect(resolveNoticeEnvironment('preview', 'https://yeklucfthspvejlkffln.supabase.co')).toEqual(
+      { ok: false },
+    )
   })
 
-  it('treats anything else as a non-production deployment', () => {
+  it('recognizes a display label but leaves deployment validity to the boundary check', () => {
     expect(resolveEnvironmentLabel('staging')).toBe('STAGING')
     expect(resolveEnvironmentLabel('Preview')).toBe('PREVIEW')
-    // A typo must fail towards "this is a test", never towards "this is live".
+    // The boundary validator below rejects this typo before any send.
     expect(resolveEnvironmentLabel('prodcution')).toBe('PRODCUTION')
+    expect(resolveNoticeEnvironment('staging', 'https://yeklucfthspvejlkffln.supabase.co')).toEqual(
+      { ok: true, environment: 'STAGING' },
+    )
+    expect(
+      resolveNoticeEnvironment('production', 'https://ysnumxtzcgzyabrghxwq.supabase.co'),
+    ).toEqual({ ok: true, environment: null })
+    expect(resolveNoticeEnvironment('staging', 'https://ysnumxtzcgzyabrghxwq.supabase.co')).toEqual(
+      { ok: false },
+    )
+    expect(
+      resolveNoticeEnvironment('production', 'https://yeklucfthspvejlkffln.supabase.co'),
+    ).toEqual({ ok: false })
+    expect(resolveNoticeEnvironment('staging', 'http://yeklucfthspvejlkffln.supabase.co')).toEqual({
+      ok: false,
+    })
+
+    const workflow = readFileSync('.github/workflows/account-closure-staging.yml', 'utf8')
+    expect(workflow).toMatch(/workflow_dispatch:/)
+    expect(workflow).toMatch(/default:\s*false/)
+    expect(workflow).toMatch(/https:\/\/yeklucfthspvejlkffln\.supabase\.co\/functions\/v1/)
+    expect(workflow).not.toMatch(/^\s{2}schedule:/m)
   })
 
   it('cannot inject a second header line into a subject', () => {
