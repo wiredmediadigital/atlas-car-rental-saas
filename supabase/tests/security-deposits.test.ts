@@ -603,6 +603,56 @@ describe('authorization and tenancy', () => {
     )
   })
 
+  it('refuses lifecycle-owned facts on authenticated and service-role inserts', async () => {
+    const staffUuid = `'${staffId}'::uuid`
+    const lifecycleFacts = [
+      ['confirmed_at', 'now()'],
+      ['cancelled_at', 'now()'],
+      ['cancelled_by', staffUuid],
+      ['cancellation_reason', "'direct cancellation'"],
+      ['picked_up_at', 'now()'],
+      ['returned_at', 'now()'],
+      ['pickup_odometer', '12345'],
+      ['return_odometer', '12346'],
+      ['pickup_fuel_percent', '60'],
+      ['return_fuel_percent', '50'],
+      ['pickup_condition_notes', "'direct pickup condition'"],
+      ['return_condition_notes', "'direct return condition'"],
+      ['pickup_recorded_by', staffUuid],
+      ['return_recorded_by', staffUuid],
+      ['original_ends_at', "now() + interval '2 days'"],
+      ['extension_count', '1'],
+      ['no_show_at', 'now()'],
+      ['completed_at', 'now()'],
+    ] as const
+
+    for (const [role, actor] of [
+      ['authenticated', (run: (session: typeof db) => Promise<unknown>) => db.asUser(staffId, run)],
+      [
+        'service_role',
+        (run: (session: typeof db) => Promise<unknown>) => db.asServiceRole(staffId, run),
+      ],
+    ] as const) {
+      for (const [column, value] of lifecycleFacts) {
+        const period = nextPeriod()
+        await db.expectRejection(
+          () =>
+            actor((session) =>
+              session.sql(
+                `insert into public.rentals
+                   (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency,
+                    status, ${column}, daily_rate_minor)
+                 values ($1, $2, $3, $4::timestamptz, $5::timestamptz, 'EUR', 'reserved',
+                         ${value}, 5_000)`,
+                [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+              ),
+            ),
+          /rental lifecycle facts must be recorded through the authorized rental operation/i,
+        )
+      }
+    }
+  })
+
   it('refuses a staff member applying a deposit', async () => {
     const rental = await makeRental(20_000)
     const charge = await addCharge(rental, 10_000)

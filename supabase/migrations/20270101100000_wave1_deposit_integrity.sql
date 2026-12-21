@@ -4,8 +4,8 @@
 -- deposit_held_minor on direct client writes. Deposit position, release
 -- authorization, refund caps and deposit application all rely on that value.
 --
--- Rental lifecycle protections already guard updates. This adds the matching
--- insert boundary without changing the existing draft/reservation creation
+-- Rental lifecycle protections already guard client updates. This adds the
+-- matching insert boundary without changing ordinary draft/reservation creation
 -- paths. Authorized SECURITY DEFINER lifecycle/creation functions run as their
 -- owner and retain their established transaction contract.
 
@@ -70,16 +70,24 @@ AS $$
 BEGIN
   IF current_user IN ('authenticated', 'service_role') THEN
     IF NEW.status NOT IN ('draft'::public.rental_status, 'reserved'::public.rental_status)
+       OR NEW.confirmed_at IS NOT NULL
+       OR NEW.cancelled_at IS NOT NULL
+       OR NEW.cancelled_by IS NOT NULL
+       OR NEW.cancellation_reason IS NOT NULL
        OR NEW.picked_up_at IS NOT NULL
        OR NEW.returned_at IS NOT NULL
        OR NEW.completed_at IS NOT NULL
-       OR NEW.cancelled_at IS NOT NULL
+       OR NEW.no_show_at IS NOT NULL
        OR NEW.pickup_odometer IS NOT NULL
        OR NEW.pickup_condition_notes IS NOT NULL
        OR NEW.return_odometer IS NOT NULL
        OR NEW.pickup_fuel_percent IS NOT NULL
        OR NEW.return_fuel_percent IS NOT NULL
-       OR NEW.return_condition_notes IS NOT NULL THEN
+       OR NEW.return_condition_notes IS NOT NULL
+       OR NEW.pickup_recorded_by IS NOT NULL
+       OR NEW.return_recorded_by IS NOT NULL
+       OR NEW.original_ends_at IS NOT NULL
+       OR coalesce(NEW.extension_count, 0) <> 0 THEN
       RAISE EXCEPTION 'Rental lifecycle facts must be recorded through the authorized rental operation.'
         USING ERRCODE = '42501';
     END IF;
@@ -113,6 +121,12 @@ BEGIN
     INTO v_lifecycle;
   IF position('NEW.status NOT IN' IN v_lifecycle) = 0
      OR position('NEW.picked_up_at IS NOT NULL' IN v_lifecycle) = 0
+     OR position('NEW.confirmed_at IS NOT NULL' IN v_lifecycle) = 0
+     OR position('NEW.no_show_at IS NOT NULL' IN v_lifecycle) = 0
+     OR position('NEW.original_ends_at IS NOT NULL' IN v_lifecycle) = 0
+     OR position('coalesce(NEW.extension_count, 0) <> 0' IN v_lifecycle) = 0
+     OR position('NEW.cancellation_reason IS NOT NULL' IN v_lifecycle) = 0
+     OR position('NEW.pickup_recorded_by IS NOT NULL' IN v_lifecycle) = 0
      OR position('NEW.pickup_condition_notes IS NOT NULL' IN v_lifecycle) = 0
      OR position('current_user IN' IN v_lifecycle) = 0 THEN
     RAISE EXCEPTION 'Wave 1 deposit integrity: rental insert lifecycle guard is incomplete.';

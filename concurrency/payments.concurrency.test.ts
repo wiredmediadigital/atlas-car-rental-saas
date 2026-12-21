@@ -238,6 +238,51 @@ describe('concurrent deposit collections keep the derived held balance authorita
     expect(activeRows!.n).toBe(0)
     await actor.end()
   })
+
+  it('refuses lifecycle-owned metadata on direct authenticated and service-role inserts', async () => {
+    const authenticated = await world.open()
+    const service = await world.open()
+    await authenticated.asUser(fixture.ownerId)
+    await service.asService()
+    const lifecycleFacts = [
+      ['confirmed_at', 'now()'],
+      ['no_show_at', 'now()'],
+      ['original_ends_at', "now() + interval '2 days'"],
+      ['extension_count', '1'],
+      ['cancellation_reason', "'direct cancellation'"],
+      ['pickup_recorded_by', `'${fixture.ownerId}'::uuid`],
+      ['return_recorded_by', `'${fixture.ownerId}'::uuid`],
+      ['cancelled_by', `'${fixture.ownerId}'::uuid`],
+    ] as const
+
+    for (const writer of [authenticated, service]) {
+      for (const [column, value] of lifecycleFacts) {
+        await expect(
+          writer.query(
+            `insert into public.rentals
+               (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency,
+                status, ${column}, daily_rate_minor)
+             values ($1, $2, $3, now() + interval '23 years',
+                     now() + interval '23 years' + interval '1 day',
+                     'USD', 'reserved', ${value}, 5000)`,
+            [fixture.organizationId, fixture.vehicleId, fixture.customerId],
+          ),
+        ).rejects.toThrow(
+          /rental lifecycle facts must be recorded through the authorized rental operation/i,
+        )
+      }
+    }
+
+    const [rows] = await setup.query<{ n: number }>(
+      `select count(*)::int as n
+         from public.rentals
+        where organization_id = $1 and starts_at >= now() + interval '22 years'`,
+      [fixture.organizationId],
+    )
+    expect(rows!.n).toBe(0)
+    await authenticated.end()
+    await service.end()
+  })
 })
 
 describe('the row lock that serialises payments on one rental', () => {
