@@ -656,7 +656,7 @@ describe('authorization and tenancy', () => {
       ['completed_at', 'now()'],
     ] as const
 
-    for (const [role, actor] of [
+    for (const [, actor] of [
       ['authenticated', (run: (session: typeof db) => Promise<unknown>) => db.asUser(staffId, run)],
       [
         'service_role',
