@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 const {
@@ -142,5 +143,132 @@ describe('Optional Products historical reserved rental picker', () => {
     expect(warnings).toHaveLength(1)
     const addButtons = await screen.findAllByRole('button', { name: 'Add product' })
     addButtons.forEach((button) => expect(button).toBeDisabled())
+  })
+
+  it('filters configured products by search and supported category', async () => {
+    const user = userEvent.setup()
+    useOptionalProducts.mockReturnValue({ data: products, isLoading: false, isError: false })
+    fetchOptionalProductTimeline.mockResolvedValue([])
+    previewOptionalProduct.mockImplementation((_rentalId: string, productId: string) => {
+      const product = products.find((item) => item.id === productId)!
+      return Promise.resolve({
+        product_id: product.id,
+        name: product.name,
+        lifecycle_class: product.lifecycle_class,
+        pricing_basis: product.pricing_basis,
+        currency: product.currency,
+        unit_price_minor: product.unit_price_minor,
+        quantity: 1,
+        billable_days: 2,
+        service_starts_at: '2026-12-16T20:00:00.000Z',
+        service_ends_at: '2026-12-18T20:00:00.000Z',
+        net_minor: product.unit_price_minor,
+        tax_components: [],
+        tax_minor: 0,
+        gross_minor: product.unit_price_minor,
+      })
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <OptionalProductPicker rentalId="historical-reserved" />
+      </QueryClientProvider>,
+    )
+
+    await screen.findByText('GPS Navigation')
+    const search = screen.getByRole('textbox', { name: 'Search products' })
+    await user.type(search, 'child')
+    expect(screen.getByText('Child Seat')).toBeInTheDocument()
+    expect(screen.queryByText('GPS Navigation')).toBeNull()
+    await user.clear(search)
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'delivery')
+    expect(screen.getByText('Airport Delivery')).toBeInTheDocument()
+    expect(screen.queryByText('GPS Navigation')).toBeNull()
+    expect(screen.queryByText('Child Seat')).toBeNull()
+  })
+
+  it('discloses authoritative pricing details, supports per-unit quantity, and collapses the catalogue', async () => {
+    const user = userEvent.setup()
+    useOptionalProducts.mockReturnValue({ data: products, isLoading: false, isError: false })
+    fetchOptionalProductTimeline.mockResolvedValue([])
+    previewOptionalProduct.mockImplementation(
+      (_rentalId: string, productId: string, quantity: number = 1) => {
+        const product = products.find((item) => item.id === productId)!
+        return Promise.resolve({
+          product_id: product.id,
+          name: product.name,
+          lifecycle_class: product.lifecycle_class,
+          pricing_basis: product.pricing_basis,
+          currency: product.currency,
+          unit_price_minor: product.unit_price_minor,
+          quantity,
+          billable_days: 2,
+          service_starts_at: '2026-12-16T20:00:00.000Z',
+          service_ends_at: '2026-12-18T20:00:00.000Z',
+          net_minor: product.unit_price_minor * quantity,
+          tax_components: [],
+          tax_minor: 0,
+          gross_minor: product.unit_price_minor * quantity,
+        })
+      },
+    )
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <OptionalProductPicker rentalId="historical-reserved" />
+      </QueryClientProvider>,
+    )
+
+    await screen.findByText('GPS Navigation')
+    const details = screen.getAllByText('Price and tax details')[0]!
+    await user.click(details)
+    expect(screen.getAllByText(/2 applicable days/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Net \$11\.00/).length).toBeGreaterThan(0)
+
+    const quantity = screen.getByRole('spinbutton', { name: 'Child Seat quantity' })
+    fireEvent.change(quantity, { target: { value: '3' } })
+    await waitFor(() => {
+      expect(previewOptionalProduct).toHaveBeenCalledWith('historical-reserved', 'unit', 3)
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Collapse catalogue' }))
+    expect(screen.getByRole('button', { name: 'Browse products' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.queryByText('GPS Navigation')).toBeNull()
+  })
+
+  it('marks an active timeline line already added and prevents a duplicate add', async () => {
+    useOptionalProducts.mockReturnValue({ data: products, isLoading: false, isError: false })
+    fetchOptionalProductTimeline.mockResolvedValue([{ product_id: 'daily', is_reversed: false }])
+    previewOptionalProduct.mockImplementation((_rentalId: string, productId: string) => {
+      const product = products.find((item) => item.id === productId)!
+      return Promise.resolve({
+        product_id: product.id,
+        name: product.name,
+        lifecycle_class: product.lifecycle_class,
+        pricing_basis: product.pricing_basis,
+        currency: product.currency,
+        unit_price_minor: product.unit_price_minor,
+        quantity: 1,
+        billable_days: 2,
+        service_starts_at: '2026-12-16T20:00:00.000Z',
+        service_ends_at: '2026-12-18T20:00:00.000Z',
+        net_minor: product.unit_price_minor,
+        tax_components: [],
+        tax_minor: 0,
+        gross_minor: product.unit_price_minor,
+      })
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <OptionalProductPicker rentalId="historical-reserved" />
+      </QueryClientProvider>,
+    )
+
+    const alreadyAdded = await screen.findByRole('button', { name: 'Already added' })
+    expect(alreadyAdded).toBeDisabled()
   })
 })

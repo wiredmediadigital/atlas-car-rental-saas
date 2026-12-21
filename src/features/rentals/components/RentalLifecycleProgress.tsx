@@ -15,6 +15,8 @@ export interface RentalLifecycleProgressProps {
   readonly amountDueMinor: number
   readonly depositPosition: DepositPosition
   readonly currency: string
+  readonly factsState?: 'loading' | 'error' | 'ready'
+  readonly onRetryFacts?: () => void
   readonly onSelectTab: (tab: RentalTab) => void
 }
 
@@ -33,12 +35,15 @@ export function RentalLifecycleProgress({
   amountDueMinor,
   depositPosition,
   currency,
+  factsState = 'ready',
+  onRetryFacts,
   onSelectTab,
 }: RentalLifecycleProgressProps) {
   const reserved = status !== 'draft' && status !== 'cancelled' && status !== 'no_show'
   const prepared = reserved && hasCustomer && hasPrimaryDriver && hasAgreement
   const checkedOut = Boolean(pickedUpAt)
   const returned = Boolean(returnedAt)
+  const factsReady = factsState === 'ready'
   const stages = [
     {
       name: 'Reservation',
@@ -51,13 +56,17 @@ export function RentalLifecycleProgress({
       complete: prepared,
       current: reserved && !checkedOut,
       detail:
-        [
-          !hasCustomer ? 'Customer not recorded' : null,
-          !hasPrimaryDriver ? 'Primary driver not recorded' : null,
-          !hasAgreement ? 'Agreement not issued' : null,
-        ]
-          .filter(Boolean)
-          .join(' · ') || 'Customer and primary driver recorded',
+        factsState === 'loading'
+          ? 'Checking customer, driver and agreement details…'
+          : factsState === 'error'
+            ? 'Preparation details are unavailable.'
+            : [
+                !hasCustomer ? 'Customer not recorded' : null,
+                !hasPrimaryDriver ? 'Primary driver not recorded' : null,
+                !hasAgreement ? 'Agreement not issued' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'Customer and primary driver recorded',
     },
     {
       name: 'Checkout',
@@ -105,7 +114,15 @@ export function RentalLifecycleProgress({
                 <Icon aria-hidden="true" className="text-brand-700 size-4 shrink-0" />
                 <span className="text-ink text-sm font-medium">{stage.name}</span>
                 <span className="text-ink-subtle ml-auto text-xs">
-                  {stage.complete ? 'Complete' : index === activeIndex ? 'Current' : 'Next'}
+                  {!factsReady && index === 1
+                    ? factsState === 'loading'
+                      ? 'Checking'
+                      : 'Unavailable'
+                    : stage.complete
+                      ? 'Complete'
+                      : index === activeIndex
+                        ? 'Current'
+                        : 'Next'}
                 </span>
               </div>
               <p className="text-ink-subtle mt-1 text-xs">{stage.detail}</p>
@@ -121,25 +138,42 @@ export function RentalLifecycleProgress({
       ) : null}
       <p className="text-ink-subtle mt-2 text-xs">
         <span>Payment: {paymentLabel}</span> · {paymentPosition}
-        {' · '}Deposit: {settlementLabel(depositPosition.settlement)}
-        {depositPosition.held_minor > 0
-          ? ` · ${formatMoney(depositPosition.held_minor, currency)} held`
-          : ''}
-        {depositPosition.outstanding_minor > 0
-          ? ` · ${formatMoney(depositPosition.outstanding_minor, currency)} still to collect`
-          : ''}
+        {factsReady ? (
+          <>
+            {' · '}Deposit: {settlementLabel(depositPosition.settlement)}
+            {depositPosition.held_minor > 0
+              ? ` · ${formatMoney(depositPosition.held_minor, currency)} held`
+              : ''}
+            {depositPosition.outstanding_minor > 0
+              ? ` · ${formatMoney(depositPosition.outstanding_minor, currency)} still to collect`
+              : ''}
+          </>
+        ) : factsState === 'loading' ? (
+          ' · Deposit details checking'
+        ) : (
+          ' · Deposit details unavailable'
+        )}
       </p>
+      {factsState === 'error' && onRetryFacts ? (
+        <button
+          type="button"
+          className="text-brand-700 focus-visible:outline-brand-700 mt-2 rounded-sm text-xs underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+          onClick={onRetryFacts}
+        >
+          Retry rental details
+        </button>
+      ) : null}
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {!hasCustomer || !hasPrimaryDriver ? (
+        {factsReady && (!hasCustomer || !hasPrimaryDriver) ? (
           <button
             type="button"
             className="text-brand-700 underline-offset-2 hover:underline"
             onClick={() => onSelectTab('overview')}
           >
-            Review people
+            Open overview
           </button>
         ) : null}
-        {!hasAgreement ? (
+        {factsReady && !hasAgreement ? (
           <button
             type="button"
             className="text-brand-700 underline-offset-2 hover:underline"
@@ -148,7 +182,7 @@ export function RentalLifecycleProgress({
             Review agreement
           </button>
         ) : null}
-        {amountDueMinor !== 0 || depositPosition.outstanding_minor > 0 ? (
+        {amountDueMinor !== 0 || (factsReady && depositPosition.outstanding_minor > 0) ? (
           <button
             type="button"
             className="text-brand-700 underline-offset-2 hover:underline"

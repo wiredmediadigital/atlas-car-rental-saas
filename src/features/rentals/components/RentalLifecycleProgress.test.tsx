@@ -75,7 +75,7 @@ describe('advisory rental lifecycle progress', () => {
     expect(screen.getByText(/Deposit: No deposit required/)).toBeInTheDocument()
     expect(screen.getByText('Preparation').closest('li')).toHaveTextContent('Current')
     expect(screen.getByText('Preparation').closest('li')).not.toHaveTextContent('Complete')
-    screen.getByRole('button', { name: 'Review people' }).click()
+    screen.getByRole('button', { name: 'Open overview' }).click()
     expect(onSelectTab).toHaveBeenNthCalledWith(1, 'overview')
     screen.getByRole('button', { name: 'Review agreement' }).click()
     expect(onSelectTab).toHaveBeenNthCalledWith(2, 'documents')
@@ -115,5 +115,44 @@ describe('advisory rental lifecycle progress', () => {
     screen.getByRole('button', { name: 'Review financials' }).click()
     expect(onSelectTab).toHaveBeenNthCalledWith(1, 'inspections')
     expect(onSelectTab).toHaveBeenNthCalledWith(2, 'financials')
+  })
+
+  it('does not turn unresolved preparation and deposit reads into negative facts', () => {
+    const onRetryFacts = vi.fn()
+    const onSelectTab = vi.fn()
+    render(
+      <RentalLifecycleProgress
+        status="reserved"
+        hasCustomer={false}
+        hasPrimaryDriver={false}
+        hasAgreement={false}
+        pickedUpAt={null}
+        returnedAt={null}
+        paymentStatus="unpaid"
+        amountDueMinor={0}
+        depositPosition={{
+          required_minor: 0,
+          collected_minor: 0,
+          applied_minor: 0,
+          refunded_minor: 0,
+          held_minor: 0,
+          outstanding_minor: 0,
+          release_pending_minor: 0,
+          available_minor: 0,
+          settlement: 'not_required',
+        }}
+        currency="USD"
+        factsState="error"
+        onRetryFacts={onRetryFacts}
+        onSelectTab={onSelectTab}
+      />,
+    )
+
+    expect(screen.getByText('Preparation details are unavailable.')).toBeInTheDocument()
+    expect(screen.getByText(/Deposit details unavailable/)).toBeInTheDocument()
+    expect(screen.queryByText(/Customer not recorded|Primary driver not recorded/)).toBeNull()
+    expect(screen.queryByText(/No deposit required/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Retry rental details' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open overview' })).toBeNull()
   })
 })

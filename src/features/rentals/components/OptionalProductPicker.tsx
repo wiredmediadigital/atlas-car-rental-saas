@@ -1,4 +1,4 @@
-import { Alert, Button, Field, Input } from '@/components/ui'
+import { Alert, Button, Field, Input, Select } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -261,18 +261,17 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
               />
             </Field>
             <Field label="Category">
-              <select
-                className="border-line bg-surface text-ink h-10 w-full rounded-md border px-3 text-sm"
+              <Select
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
-              >
-                <option value="all">All categories</option>
-                {categories.map((value) => (
-                  <option key={value} value={value}>
-                    {CHARGE_KIND_LABELS[value]}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: 'all', label: 'All categories' },
+                  ...categories.map((value) => ({
+                    value,
+                    label: CHARGE_KIND_LABELS[value],
+                  })),
+                ]}
+              />
             </Field>
           </div>
           {rentalBlockedReason ? <Alert tone="critical">{rentalBlockedReason}</Alert> : null}

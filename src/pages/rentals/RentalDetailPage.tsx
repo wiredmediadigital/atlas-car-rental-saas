@@ -231,6 +231,23 @@ export function RentalDetailPage() {
   const reprice = useRepriceRental(rentalId)
   const driversQuery = useRentalDrivers(rentalId)
   const usageQuery = useRentalUsage(rentalId)
+  const lifecycleFactsState = [boardQuery, contractsQuery, driversQuery, depositQuery].some(
+    (query) => query.isError,
+  )
+    ? 'error'
+    : [boardQuery, contractsQuery, driversQuery, depositQuery].some(
+          (query) => query.data === undefined,
+        )
+      ? 'loading'
+      : 'ready'
+  const retryLifecycleFacts = () => {
+    void Promise.all([
+      boardQuery.refetch(),
+      contractsQuery.refetch(),
+      driversQuery.refetch(),
+      depositQuery.refetch(),
+    ])
+  }
 
   const confirmRental = useConfirmRental(rentalId ?? '')
   const completeRental = useCompleteRental(rentalId ?? '')
@@ -720,6 +737,8 @@ export function RentalDetailPage() {
         amountDueMinor={rental.balance_due_minor}
         depositPosition={depositPosition}
         currency={rental.currency}
+        factsState={lifecycleFactsState}
+        onRetryFacts={retryLifecycleFacts}
         onSelectTab={(next) =>
           setParams(
             (params) => {
@@ -751,7 +770,7 @@ export function RentalDetailPage() {
 
       {tab === 'overview' ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card id="rental-people">
+          <Card>
             <CardHeader title="The hire" />
             <CardBody>
               <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -789,7 +808,7 @@ export function RentalDetailPage() {
             </CardBody>
           </Card>
 
-          <Card>
+          <Card id="rental-people">
             <CardHeader
               title="People"
               description="The renter signs and pays. The drivers are who may take the keys."
