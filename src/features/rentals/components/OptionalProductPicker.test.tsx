@@ -206,9 +206,11 @@ describe('Optional Products historical reserved rental picker', () => {
           service_starts_at: '2026-12-16T20:00:00.000Z',
           service_ends_at: '2026-12-18T20:00:00.000Z',
           net_minor: product.unit_price_minor * quantity,
-          tax_components: [],
-          tax_minor: 0,
-          gross_minor: product.unit_price_minor * quantity,
+          tax_components: [
+            { tax_id: 'tax-1', display_name: 'GST', rate_ppm: 130_000, tax_minor: 143 },
+          ],
+          tax_minor: 143,
+          gross_minor: product.unit_price_minor * quantity + 143,
         })
       },
     )
@@ -223,7 +225,11 @@ describe('Optional Products historical reserved rental picker', () => {
     const details = screen.getAllByText('Price and tax details')[0]!
     await user.click(details)
     expect(screen.getAllByText(/2 applicable days/).length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(/Dec 16, 2026, 08:00 PM.*Dec 18, 2026, 08:00 PM/).length,
+    ).toBeGreaterThan(0)
     expect(screen.getAllByText(/Net \$11\.00/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/GST \(13%\): \$1\.43/).length).toBeGreaterThan(0)
 
     const quantity = screen.getByRole('spinbutton', { name: 'Child Seat quantity' })
     fireEvent.change(quantity, { target: { value: '3' } })
