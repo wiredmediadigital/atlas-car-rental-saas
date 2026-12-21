@@ -716,7 +716,9 @@ export function RentalDetailPage() {
         hasAgreement={hasLiveContract}
         pickedUpAt={rental.picked_up_at}
         returnedAt={rental.returned_at}
+        paymentStatus={rental.payment_status}
         amountDueMinor={rental.balance_due_minor}
+        depositPosition={depositPosition}
         currency={rental.currency}
       />
 

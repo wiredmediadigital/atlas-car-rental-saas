@@ -1,5 +1,6 @@
 import { Check, Circle, Clock3 } from 'lucide-react'
 
+import { settlementLabel, type DepositPosition } from '@/features/rentals/deposits'
 import { formatMoney } from '@/lib/money/money'
 
 export interface RentalLifecycleProgressProps {
@@ -9,7 +10,9 @@ export interface RentalLifecycleProgressProps {
   readonly hasAgreement: boolean
   readonly pickedUpAt: string | null
   readonly returnedAt: string | null
+  readonly paymentStatus: string
   readonly amountDueMinor: number
+  readonly depositPosition: DepositPosition
   readonly currency: string
 }
 
@@ -24,7 +27,9 @@ export function RentalLifecycleProgress({
   hasAgreement,
   pickedUpAt,
   returnedAt,
+  paymentStatus,
   amountDueMinor,
+  depositPosition,
   currency,
 }: RentalLifecycleProgressProps) {
   const reserved = status !== 'draft' && status !== 'cancelled' && status !== 'no_show'
@@ -69,6 +74,15 @@ export function RentalLifecycleProgress({
     },
   ]
   const activeIndex = stages.findIndex((stage) => stage.current)
+  const paymentLabel = paymentStatus
+    .replaceAll('_', ' ')
+    .replace(/^./, (first) => first.toUpperCase())
+  const paymentPosition =
+    amountDueMinor > 0
+      ? `${formatMoney(amountDueMinor, currency)} due`
+      : amountDueMinor < 0
+        ? `${formatMoney(Math.abs(amountDueMinor), currency)} customer credit`
+        : 'No balance due'
 
   return (
     <section
@@ -102,6 +116,16 @@ export function RentalLifecycleProgress({
           settlement is separate from physical return.
         </p>
       ) : null}
+      <p className="text-ink-subtle mt-2 text-xs">
+        <span>Payment: {paymentLabel}</span> · {paymentPosition}
+        {' · '}Deposit: {settlementLabel(depositPosition.settlement)}
+        {depositPosition.held_minor > 0
+          ? ` · ${formatMoney(depositPosition.held_minor, currency)} held`
+          : ''}
+        {depositPosition.outstanding_minor > 0
+          ? ` · ${formatMoney(depositPosition.outstanding_minor, currency)} still to collect`
+          : ''}
+      </p>
     </section>
   )
 }
