@@ -1009,6 +1009,28 @@ describe('processing an event', () => {
     expect(calls.finished).toEqual([])
   })
 
+  it('propagates a claim failure before processing or acknowledging the event', async () => {
+    const { store, calls } = makeStore({
+      claimEvent: () => Promise.reject(new Error('claim_failed')),
+    })
+
+    await expect(processStripeEvent(subscriptionEvent, store)).rejects.toThrow('claim_failed')
+    expect(calls.fetched).toEqual([])
+    expect(calls.applied).toBe(0)
+    expect(calls.finished).toEqual([])
+    expect(calls.failed).toEqual([])
+  })
+
+  it('propagates failure-ledger errors so the handler returns a retryable failure', async () => {
+    const { store, calls } = makeStore({
+      fetchSubscription: () => Promise.reject(new StripeApiError('stripe_unavailable', 'offline')),
+      failEvent: () => Promise.reject(new Error('ledger_failed')),
+    })
+
+    await expect(processStripeEvent(subscriptionEvent, store)).rejects.toThrow('ledger_failed')
+    expect(calls.finished).toEqual([])
+  })
+
   it('reports a stale event as stale and changes nothing', async () => {
     const { store } = makeStore({ applySubscription: () => Promise.resolve('stale' as const) })
     expect((await processStripeEvent(subscriptionEvent, store)).outcome).toBe('ignored_stale')
