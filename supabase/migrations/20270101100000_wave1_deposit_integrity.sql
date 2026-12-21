@@ -61,6 +61,68 @@ $$;
 
 REVOKE ALL ON FUNCTION app.guard_rental_derived_amounts() FROM public, anon, authenticated, service_role;
 
+-- Actor attribution is part of the lifecycle fact, not an editable rental
+-- detail. The existing update guard froze event values but omitted these three
+-- actor columns even though authenticated users have column-level UPDATE grants.
+-- Keep the table-owner exemption used by authorized SECURITY DEFINER lifecycle
+-- operations and the established account-purge exception unchanged.
+CREATE OR REPLACE FUNCTION app.guard_rental_lifecycle_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_owner text;
+  v_field text;
+BEGIN
+  SELECT pg_catalog.pg_get_userbyid(c.relowner) INTO v_owner
+    FROM pg_catalog.pg_class c
+   WHERE c.oid = 'public.rentals'::regclass;
+
+  IF current_user = v_owner THEN
+    RETURN NEW;
+  END IF;
+
+  IF app.rental_charges_purge_exempt(OLD.id) THEN
+    RETURN NEW;
+  END IF;
+
+  v_field := CASE
+    WHEN NEW.status IS DISTINCT FROM OLD.status THEN 'status'
+    WHEN NEW.confirmed_at IS DISTINCT FROM OLD.confirmed_at THEN 'confirmation time'
+    WHEN NEW.cancelled_at IS DISTINCT FROM OLD.cancelled_at THEN 'cancellation time'
+    WHEN NEW.cancelled_by IS DISTINCT FROM OLD.cancelled_by THEN 'cancellation actor'
+    WHEN NEW.cancellation_reason IS DISTINCT FROM OLD.cancellation_reason THEN 'cancellation reason'
+    WHEN NEW.picked_up_at IS DISTINCT FROM OLD.picked_up_at THEN 'collection time'
+    WHEN NEW.returned_at IS DISTINCT FROM OLD.returned_at THEN 'return time'
+    WHEN NEW.pickup_odometer IS DISTINCT FROM OLD.pickup_odometer THEN 'odometer out'
+    WHEN NEW.return_odometer IS DISTINCT FROM OLD.return_odometer THEN 'odometer in'
+    WHEN NEW.pickup_fuel_percent IS DISTINCT FROM OLD.pickup_fuel_percent THEN 'fuel out'
+    WHEN NEW.return_fuel_percent IS DISTINCT FROM OLD.return_fuel_percent THEN 'fuel in'
+    WHEN NEW.pickup_condition_notes IS DISTINCT FROM OLD.pickup_condition_notes THEN 'condition out'
+    WHEN NEW.return_condition_notes IS DISTINCT FROM OLD.return_condition_notes THEN 'condition in'
+    WHEN NEW.pickup_recorded_by IS DISTINCT FROM OLD.pickup_recorded_by THEN 'collection actor'
+    WHEN NEW.return_recorded_by IS DISTINCT FROM OLD.return_recorded_by THEN 'return actor'
+    WHEN NEW.original_ends_at IS DISTINCT FROM OLD.original_ends_at THEN 'original return date'
+    WHEN NEW.extension_count IS DISTINCT FROM OLD.extension_count THEN 'extension count'
+    ELSE NULL
+  END;
+
+  IF v_field IS NOT NULL THEN
+    RAISE EXCEPTION
+      'The % of a rental is set by the action that changes it, not by editing the record.',
+      v_field
+      USING ERRCODE = '42501',
+            HINT = 'Confirm, check out, record the return, complete, extend or cancel the rental instead.';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION app.guard_rental_lifecycle_columns() FROM public, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION app.guard_rental_insert_lifecycle()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -108,6 +170,7 @@ DO $verify$
 DECLARE
   v_guard text;
   v_lifecycle text;
+  v_update_lifecycle text;
   v_trigger_count integer;
 BEGIN
   SELECT pg_get_functiondef('app.guard_rental_derived_amounts()'::regprocedure)
@@ -130,6 +193,15 @@ BEGIN
      OR position('NEW.pickup_condition_notes IS NOT NULL' IN v_lifecycle) = 0
      OR position('current_user IN' IN v_lifecycle) = 0 THEN
     RAISE EXCEPTION 'Wave 1 deposit integrity: rental insert lifecycle guard is incomplete.';
+  END IF;
+
+  SELECT pg_get_functiondef('app.guard_rental_lifecycle_columns()'::regprocedure)
+    INTO v_update_lifecycle;
+  IF position('NEW.pickup_recorded_by IS DISTINCT FROM OLD.pickup_recorded_by' IN v_update_lifecycle) = 0
+     OR position('NEW.return_recorded_by IS DISTINCT FROM OLD.return_recorded_by' IN v_update_lifecycle) = 0
+     OR position('NEW.cancelled_by IS DISTINCT FROM OLD.cancelled_by' IN v_update_lifecycle) = 0
+     OR position('current_user = v_owner' IN v_update_lifecycle) = 0 THEN
+    RAISE EXCEPTION 'Wave 1 rental lifecycle guard is missing actor attribution protections.';
   END IF;
 
   SELECT count(*)::integer INTO v_trigger_count

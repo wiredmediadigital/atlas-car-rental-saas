@@ -551,6 +551,36 @@ describe('authorization and tenancy', () => {
     expect(n(row!.deposit_held_minor)).toBe(0)
   })
 
+  it('refuses direct staff changes to lifecycle actor attribution', async () => {
+    const rental = await makeRental(20_000)
+
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(
+            `update public.rentals
+                set pickup_recorded_by = $2,
+                    return_recorded_by = $2,
+                    cancelled_by = $2
+              where id = $1`,
+            [rental, ownerId],
+          ),
+        ),
+      /cancellation actor.*set by the action/i,
+    )
+
+    const [row] = await db.sql<{
+      pickup_recorded_by: string | null
+      return_recorded_by: string | null
+      cancelled_by: string | null
+    }>(
+      `select pickup_recorded_by, return_recorded_by, cancelled_by
+         from public.rentals where id = $1`,
+      [rental],
+    )
+    expect(row).toEqual({ pickup_recorded_by: null, return_recorded_by: null, cancelled_by: null })
+  })
+
   it('does not accept a forged held balance on a direct staff rental insert', async () => {
     const period = nextPeriod()
     const [row] = await db.asUser(staffId, (session) =>

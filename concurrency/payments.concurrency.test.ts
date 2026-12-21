@@ -283,6 +283,37 @@ describe('concurrent deposit collections keep the derived held balance authorita
     await authenticated.end()
     await service.end()
   })
+
+  it('keeps lifecycle actor attribution bound to authorized operations on UPDATE', async () => {
+    const actor = await world.open()
+    await actor.asUser(fixture.ownerId)
+    await expect(
+      actor.query(
+        `update public.rentals
+            set pickup_recorded_by = $2,
+                return_recorded_by = $2,
+                cancelled_by = $2
+          where id = $1`,
+        [fixture.rentalId, fixture.ownerId],
+      ),
+    ).rejects.toThrow(/cancellation actor.*set by the action/i)
+
+    const [rental] = await setup.query<{
+      pickup_recorded_by: string | null
+      return_recorded_by: string | null
+      cancelled_by: string | null
+    }>(
+      `select pickup_recorded_by, return_recorded_by, cancelled_by
+         from public.rentals where id = $1`,
+      [fixture.rentalId],
+    )
+    expect(rental).toEqual({
+      pickup_recorded_by: null,
+      return_recorded_by: null,
+      cancelled_by: null,
+    })
+    await actor.end()
+  })
 })
 
 describe('the row lock that serialises payments on one rental', () => {
