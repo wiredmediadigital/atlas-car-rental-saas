@@ -329,7 +329,7 @@ describe('the drift between a rental and its invoice', () => {
       credited_minor: 12_000,
       net_invoiced_minor: 40_800,
       rental_total_minor: 57_600,
-      difference_minor: 4_800,
+      difference_minor: 16_800,
       state: 'understated',
       amendments_since: 1,
     })
@@ -337,13 +337,71 @@ describe('the drift between a rental and its invoice', () => {
 
     expect(
       screen.getByText(
-        /INV-00024 had original gross charges of €528\.00; current gross rental charges are €576\.00 — an increase of €48\.00/i,
+        /INV-00024 had original gross charges of €528\.00; current gross rental charges are €576\.00\. Gross charges increased by €48\.00/i,
       ),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
         /The issued document stays unchanged. The replacement carries forward existing customer credit without issuing it again\./i,
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('does not present a standalone credit as a gross rental charge increase', async () => {
+    invoices = [makeInvoice({ document_number: 'INV-00024' })]
+    position = makePosition({
+      live_invoice_number: 'INV-00024',
+      invoiced_total_minor: 52_800,
+      credited_minor: 12_000,
+      net_invoiced_minor: 40_800,
+      rental_total_minor: 52_800,
+      difference_minor: 12_000,
+      state: 'understated',
+      amendments_since: 0,
+      extensions_since: 0,
+      charges_added_minor: 0,
+      distance_reconciled: false,
+    })
+    await renderPanel()
+
+    expect(
+      screen.getByText(
+        /INV-00024 had original gross charges of €528\.00; current gross rental charges are €528\.00\. Gross charges match/i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Existing credits of €120\.00 remain separately applied/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/A credit reduced the amount on this invoice/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /The rental charge history has not changed since this invoice\. This is a customer concession; keep it in place rather than replacing the invoice\./i,
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps a carried credit separate when a replacement invoice gross matches current rental charges', async () => {
+    invoices = [makeInvoice({ document_number: 'INV-00050', total_minor: 57_600 })]
+    position = makePosition({
+      live_invoice_number: 'INV-00050',
+      invoiced_total_minor: 57_600,
+      credited_minor: 1_330,
+      net_invoiced_minor: 56_270,
+      rental_total_minor: 57_600,
+      difference_minor: 1_330,
+      state: 'understated',
+      amendments_since: 1,
+      charges_added_minor: 4_800,
+    })
+    await renderPanel()
+
+    expect(
+      screen.getByText(
+        /INV-00050 had original gross charges of €576\.00; current gross rental charges are €576\.00\. Gross charges match/i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Existing credits of €13\.30 remain separately applied/),
     ).toBeInTheDocument()
   })
 
@@ -367,7 +425,11 @@ describe('the drift between a rental and its invoice', () => {
 
   it('offers the replacement only to somebody who may credit', async () => {
     invoices = [makeInvoice()]
-    position = makePosition({ state: 'understated', difference_minor: 10000 })
+    position = makePosition({
+      state: 'understated',
+      rental_total_minor: 34000,
+      difference_minor: 10000,
+    })
     await renderPanel({ canCorrect: false })
 
     // The difference is still stated: knowing is not a manager's privilege.

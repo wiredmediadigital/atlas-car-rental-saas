@@ -1,6 +1,7 @@
 import { Check, Circle, Clock3 } from 'lucide-react'
 
 import { settlementLabel, type DepositPosition } from '@/features/rentals/deposits'
+import type { RentalTab } from '@/features/rentals/components/RentalTabs'
 import { formatMoney } from '@/lib/money/money'
 
 export interface RentalLifecycleProgressProps {
@@ -14,6 +15,7 @@ export interface RentalLifecycleProgressProps {
   readonly amountDueMinor: number
   readonly depositPosition: DepositPosition
   readonly currency: string
+  readonly onSelectTab: (tab: RentalTab) => void
 }
 
 /**
@@ -31,9 +33,10 @@ export function RentalLifecycleProgress({
   amountDueMinor,
   depositPosition,
   currency,
+  onSelectTab,
 }: RentalLifecycleProgressProps) {
   const reserved = status !== 'draft' && status !== 'cancelled' && status !== 'no_show'
-  const prepared = reserved && hasCustomer && hasPrimaryDriver
+  const prepared = reserved && hasCustomer && hasPrimaryDriver && hasAgreement
   const checkedOut = Boolean(pickedUpAt)
   const returned = Boolean(returnedAt)
   const stages = [
@@ -45,7 +48,7 @@ export function RentalLifecycleProgress({
     },
     {
       name: 'Preparation',
-      complete: prepared || checkedOut,
+      complete: prepared,
       current: reserved && !checkedOut,
       detail:
         [
@@ -126,6 +129,53 @@ export function RentalLifecycleProgress({
           ? ` · ${formatMoney(depositPosition.outstanding_minor, currency)} still to collect`
           : ''}
       </p>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {!hasCustomer || !hasPrimaryDriver ? (
+          <button
+            type="button"
+            className="text-brand-700 underline-offset-2 hover:underline"
+            onClick={() => onSelectTab('overview')}
+          >
+            Review people
+          </button>
+        ) : null}
+        {!hasAgreement ? (
+          <button
+            type="button"
+            className="text-brand-700 underline-offset-2 hover:underline"
+            onClick={() => onSelectTab('documents')}
+          >
+            Review agreement
+          </button>
+        ) : null}
+        {amountDueMinor !== 0 || depositPosition.outstanding_minor > 0 ? (
+          <button
+            type="button"
+            className="text-brand-700 underline-offset-2 hover:underline"
+            onClick={() => onSelectTab('financials')}
+          >
+            Review financials
+          </button>
+        ) : null}
+        {checkedOut && !returned ? (
+          <button
+            type="button"
+            className="text-brand-700 underline-offset-2 hover:underline"
+            onClick={() => onSelectTab('inspections')}
+          >
+            Review return
+          </button>
+        ) : null}
+        {reserved && !checkedOut ? (
+          <button
+            type="button"
+            className="text-brand-700 underline-offset-2 hover:underline"
+            onClick={() => onSelectTab('inspections')}
+          >
+            Open handover
+          </button>
+        ) : null}
+      </div>
     </section>
   )
 }

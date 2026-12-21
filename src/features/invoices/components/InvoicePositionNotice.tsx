@@ -45,13 +45,16 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
   if (!position) return null
   if (position.state === 'current' || position.state === 'not_invoiced') return null
 
-  const understated = position.state === 'understated'
   const creditWithoutRentalChange =
     position.credited_minor > 0 &&
     position.amendments_since === 0 &&
     position.extensions_since === 0 &&
     position.charges_added_minor === 0 &&
     !position.distance_reconciled
+  // The RPC's difference_minor is an adjusted-obligation comparison: it
+  // subtracts issued credit notes from invoice gross. This notice labels gross
+  // amounts, so its delta must compare the same gross fields directly.
+  const grossDifferenceMinor = position.rental_total_minor - position.invoiced_total_minor
   const close = () => {
     setOpen(false)
     setReason('')
@@ -84,9 +87,11 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
     ? 'A credit reduced the amount on this invoice'
     : position.state === 'fully_credited'
       ? 'No invoice stands for this rental'
-      : understated
-        ? 'This rental now charges more than its invoice says'
-        : 'This rental now charges less than its invoice says'
+      : grossDifferenceMinor === 0 && position.credited_minor > 0
+        ? 'Credits are reflected in the invoiced amount'
+        : grossDifferenceMinor > 0
+          ? 'This rental now charges more than its invoice says'
+          : 'This rental now charges less than its invoice says'
 
   return (
     <>
@@ -94,9 +99,10 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
         <p>
           {position.live_invoice_number ?? 'The invoice'} had original gross charges of{' '}
           {formatMoney(position.invoiced_total_minor, position.currency)}; current gross rental
-          charges are {formatMoney(position.rental_total_minor, position.currency)} — an{' '}
-          {understated ? 'increase' : 'decrease'} of{' '}
-          {formatMoney(Math.abs(position.difference_minor), position.currency)}.
+          charges are {formatMoney(position.rental_total_minor, position.currency)}.{' '}
+          {grossDifferenceMinor === 0
+            ? 'Gross charges match.'
+            : `Gross charges ${grossDifferenceMinor > 0 ? 'increased' : 'decreased'} by ${formatMoney(Math.abs(grossDifferenceMinor), position.currency)}.`}
         </p>
         {position.credited_minor > 0 ? (
           <p className="mt-2">
@@ -106,7 +112,7 @@ export function InvoicePositionNotice({ rentalId, canCorrect }: InvoicePositionN
         ) : null}
         <p className="mt-2">
           {creditWithoutRentalChange
-            ? 'The rental charge history has not changed since this invoice. Replacing it would remove the credit from the document and restore the full current rental amount.'
+            ? 'The rental charge history has not changed since this invoice. This is a customer concession; keep it in place rather than replacing the invoice.'
             : 'The issued document stays unchanged. The replacement carries forward existing customer credit without issuing it again.'}
         </p>
         {canCorrect && !creditWithoutRentalChange ? (

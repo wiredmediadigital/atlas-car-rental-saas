@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { RentalLifecycleProgress } from './RentalLifecycleProgress'
 
@@ -27,6 +27,7 @@ describe('advisory rental lifecycle progress', () => {
           settlement: 'held',
         }}
         currency="USD"
+        onSelectTab={vi.fn()}
       />,
     )
 
@@ -42,6 +43,7 @@ describe('advisory rental lifecycle progress', () => {
   })
 
   it('describes missing preparation facts without disabling lifecycle actions', () => {
+    const onSelectTab = vi.fn()
     render(
       <RentalLifecycleProgress
         status="reserved"
@@ -64,11 +66,54 @@ describe('advisory rental lifecycle progress', () => {
           settlement: 'not_required',
         }}
         currency="USD"
+        onSelectTab={onSelectTab}
       />,
     )
 
     expect(screen.getByText(/Primary driver not recorded/)).toBeInTheDocument()
     expect(screen.getByText(/Agreement not issued/)).toBeInTheDocument()
     expect(screen.getByText(/Deposit: No deposit required/)).toBeInTheDocument()
+    expect(screen.getByText('Preparation').closest('li')).toHaveTextContent('Current')
+    expect(screen.getByText('Preparation').closest('li')).not.toHaveTextContent('Complete')
+    screen.getByRole('button', { name: 'Review people' }).click()
+    expect(onSelectTab).toHaveBeenNthCalledWith(1, 'overview')
+    screen.getByRole('button', { name: 'Review agreement' }).click()
+    expect(onSelectTab).toHaveBeenNthCalledWith(2, 'documents')
+    screen.getByRole('button', { name: 'Open handover' }).click()
+    expect(onSelectTab).toHaveBeenNthCalledWith(3, 'inspections')
+  })
+
+  it('offers the existing return and financial views without treating settlement as a return gate', () => {
+    const onSelectTab = vi.fn()
+    render(
+      <RentalLifecycleProgress
+        status="active"
+        hasCustomer
+        hasPrimaryDriver
+        hasAgreement
+        pickedUpAt="2026-12-21T10:00:00Z"
+        returnedAt={null}
+        paymentStatus="unpaid"
+        amountDueMinor={2500}
+        depositPosition={{
+          required_minor: 10000,
+          collected_minor: 5000,
+          applied_minor: 0,
+          refunded_minor: 0,
+          held_minor: 5000,
+          outstanding_minor: 5000,
+          release_pending_minor: 0,
+          available_minor: 5000,
+          settlement: 'partially_collected',
+        }}
+        currency="USD"
+        onSelectTab={onSelectTab}
+      />,
+    )
+
+    screen.getByRole('button', { name: 'Review return' }).click()
+    screen.getByRole('button', { name: 'Review financials' }).click()
+    expect(onSelectTab).toHaveBeenNthCalledWith(1, 'inspections')
+    expect(onSelectTab).toHaveBeenNthCalledWith(2, 'financials')
   })
 })

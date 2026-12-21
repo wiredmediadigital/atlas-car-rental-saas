@@ -720,6 +720,17 @@ export function RentalDetailPage() {
         amountDueMinor={rental.balance_due_minor}
         depositPosition={depositPosition}
         currency={rental.currency}
+        onSelectTab={(next) =>
+          setParams(
+            (params) => {
+              const updated = new URLSearchParams(params)
+              if (next === 'overview') updated.delete('tab')
+              else updated.set('tab', next)
+              return updated
+            },
+            { replace: true },
+          )
+        }
       />
 
       <RentalTabs
@@ -740,7 +751,7 @@ export function RentalDetailPage() {
 
       {tab === 'overview' ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
+          <Card id="rental-people">
             <CardHeader title="The hire" />
             <CardBody>
               <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
