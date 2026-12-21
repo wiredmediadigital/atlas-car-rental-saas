@@ -531,6 +531,78 @@ describe('authorizing a release is not refunding it', () => {
 })
 
 describe('authorization and tenancy', () => {
+  it('refuses a staff member to forge the held balance on an existing rental', async () => {
+    const rental = await makeRental(20_000)
+
+    await db.asUser(staffId, async (session) => {
+      // A caller-controlled custom GUC must not impersonate the trusted
+      // payment synchronization path.
+      await session.sql(`select set_config('app.payment_sync', 'on', false)`)
+      await session.sql(`update public.rentals set deposit_held_minor = 12_345 where id = $1`, [
+        rental,
+      ])
+      await session.sql(`select set_config('app.payment_sync', '', false)`)
+    })
+
+    const [row] = await db.sql<{ deposit_held_minor: number }>(
+      `select deposit_held_minor from public.rentals where id = $1`,
+      [rental],
+    )
+    expect(n(row!.deposit_held_minor)).toBe(0)
+  })
+
+  it('does not accept a forged held balance on a direct staff rental insert', async () => {
+    const period = nextPeriod()
+    const [row] = await db.asUser(staffId, (session) =>
+      session.sql<{ id: string }>(
+        `insert into public.rentals
+           (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+            deposit_minor, deposit_held_minor, daily_rate_minor)
+         values ($1, $2, $3, $4::timestamptz, $5::timestamptz, 'EUR', 'draft',
+                 20_000, 12_345, 5_000)
+         returning id`,
+        [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+      ),
+    )
+    const [created] = await db.sql<{ deposit_held_minor: number }>(
+      `select deposit_held_minor from public.rentals where id = $1`,
+      [row!.id],
+    )
+    expect(n(created!.deposit_held_minor)).toBe(0)
+  })
+
+  it('refuses direct staff insertion of a rental already in checkout state', async () => {
+    const period = nextPeriod()
+    await db.expectRejection(() =>
+      db.asUser(staffId, (session) =>
+        session.sql(
+          `insert into public.rentals
+             (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+              picked_up_at, pickup_odometer, daily_rate_minor)
+           values ($1, $2, $3, $4::timestamptz, $5::timestamptz, 'EUR', 'active',
+                   $4::timestamptz, 54_375, 5_000)`,
+          [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+        ),
+      ),
+    )
+  })
+
+  it('refuses handover condition facts on a direct reservation insert', async () => {
+    const period = nextPeriod()
+    await db.expectRejection(() =>
+      db.asUser(staffId, (session) =>
+        session.sql(
+          `insert into public.rentals
+             (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+              pickup_condition_notes, daily_rate_minor)
+           values ($1, $2, $3, $4::timestamptz, $5::timestamptz, 'EUR', 'reserved',
+                   'handover fact supplied directly', 5_000)`,
+          [organizationId, vehicleId, customerId, period.startsAt, period.endsAt],
+        ),
+      ),
+    )
+  })
+
   it('refuses a staff member applying a deposit', async () => {
     const rental = await makeRental(20_000)
     const charge = await addCharge(rental, 10_000)

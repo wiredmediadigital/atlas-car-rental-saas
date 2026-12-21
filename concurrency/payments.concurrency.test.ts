@@ -104,6 +104,142 @@ describe('two sessions sending the same payment at once', () => {
   })
 })
 
+describe('concurrent deposit collections keep the derived held balance authoritative', () => {
+  it('synchronizes both committed deposit rows without a lost update', async () => {
+    const a = await world.open()
+    const b = await world.open()
+    await a.asUser(fixture.ownerId)
+    await b.asUser(fixture.ownerId)
+
+    const collect = (session: Session, amount: number) =>
+      session.query(
+        `select public.rental_record_payment(
+           $1::uuid, $2, 'inbound'::public.payment_direction,
+           'deposit'::public.payment_purpose, 'cash'::public.payment_method,
+           now(), null, null, null)`,
+        [fixture.rentalId, amount],
+      )
+
+    await Promise.all([collect(a, 1000), collect(b, 2000)])
+
+    const [position] = await setup.query<{ held: string; collected: string; payments: number }>(
+      `select r.deposit_held_minor::text as held,
+              coalesce(sum(p.amount_minor) filter (
+                where p.purpose = 'deposit' and p.direction = 'inbound' and p.voided_at is null
+              ), 0)::text as collected,
+              count(p.id) filter (where p.purpose = 'deposit')::int as payments
+         from public.rentals r
+         left join public.payments p on p.rental_id = r.id
+        where r.id = $1
+        group by r.deposit_held_minor`,
+      [fixture.rentalId],
+    )
+    expect(position!.held).toBe('3000')
+    expect(position!.collected).toBe('3000')
+    expect(position!.payments).toBe(2)
+
+    await a.end()
+    await b.end()
+  })
+
+  it('rejects authenticated direct balance and lifecycle writes atomically', async () => {
+    const actor = await world.open()
+    await actor.asUser(fixture.ownerId)
+
+    const [beforeDirectUpdate] = await setup.query<{ held: string }>(
+      `select deposit_held_minor::text as held from public.rentals where id = $1`,
+      [fixture.rentalId],
+    )
+    await actor.query(`select set_config('app.payment_sync', 'on', false)`)
+    await actor.query(`update public.rentals set deposit_held_minor = 12345 where id = $1`, [
+      fixture.rentalId,
+    ])
+    await actor.query(`select set_config('app.payment_sync', '', false)`)
+    const [afterDirectUpdate] = await setup.query<{ held: string }>(
+      `select deposit_held_minor::text as held from public.rentals where id = $1`,
+      [fixture.rentalId],
+    )
+    expect(afterDirectUpdate!.held).toBe(beforeDirectUpdate!.held)
+
+    await expect(
+      actor.query(
+        `insert into public.rentals
+           (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+            picked_up_at, pickup_odometer, daily_rate_minor)
+         values ($1, $2, $3, now() + interval '20 years',
+                 now() + interval '20 years' + interval '1 day',
+                 'USD', 'active', now() + interval '20 years', 50000, 5000)`,
+        [fixture.organizationId, fixture.vehicleId, fixture.customerId],
+      ),
+    ).rejects.toThrow(/lifecycle facts must be recorded through the authorized rental operation/i)
+
+    await expect(
+      actor.query(
+        `insert into public.rentals
+           (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+            pickup_condition_notes, daily_rate_minor)
+         values ($1, $2, $3, now() + interval '22 years',
+                 now() + interval '22 years' + interval '1 day',
+                 'USD', 'reserved', 'direct handover fact', 5000)`,
+        [fixture.organizationId, fixture.vehicleId, fixture.customerId],
+      ),
+    ).rejects.toThrow(/lifecycle facts must be recorded through the authorized rental operation/i)
+
+    const [activeRows] = await setup.query<{ n: number }>(
+      `select count(*)::int as n
+         from public.rentals
+        where organization_id = $1 and status = 'active'
+          and starts_at >= now() + interval '19 years'`,
+      [fixture.organizationId],
+    )
+    expect(activeRows!.n).toBe(0)
+    await actor.end()
+  })
+
+  it('keeps direct deposit and lifecycle writes tenant-scoped', async () => {
+    const [outsider] = await setup.query<{ id: string }>(
+      `insert into auth.users (email, raw_user_meta_data)
+       values ('wave1-deposit-outsider@concurrency.invalid', '{"full_name":"Outsider"}'::jsonb)
+       returning id`,
+    )
+    const actor = await world.open()
+    await actor.asUser(outsider!.id)
+
+    const [beforeUpdate] = await setup.query<{ held: string }>(
+      `select deposit_held_minor::text as held from public.rentals where id = $1`,
+      [fixture.rentalId],
+    )
+    await actor.query(`update public.rentals set deposit_held_minor = 9876 where id = $1`, [
+      fixture.rentalId,
+    ])
+    const [afterUpdate] = await setup.query<{ held: string }>(
+      `select deposit_held_minor::text as held from public.rentals where id = $1`,
+      [fixture.rentalId],
+    )
+    expect(afterUpdate!.held).toBe(beforeUpdate!.held)
+
+    await expect(
+      actor.query(
+        `insert into public.rentals
+           (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+            picked_up_at, pickup_odometer, daily_rate_minor)
+         values ($1, $2, $3, now() + interval '21 years',
+                 now() + interval '21 years' + interval '1 day',
+                 'USD', 'active', now() + interval '21 years', 50000, 5000)`,
+        [fixture.organizationId, fixture.vehicleId, fixture.customerId],
+      ),
+    ).rejects.toThrow()
+    const [activeRows] = await setup.query<{ n: number }>(
+      `select count(*)::int as n from public.rentals
+        where organization_id = $1 and status = 'active'
+          and starts_at >= now() + interval '20 years'`,
+      [fixture.organizationId],
+    )
+    expect(activeRows!.n).toBe(0)
+    await actor.end()
+  })
+})
+
 describe('the row lock that serialises payments on one rental', () => {
   it('makes the second session wait rather than interleave', async () => {
     const a = await world.open()
