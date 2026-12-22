@@ -20,6 +20,33 @@ const row = (overrides: Partial<ReportExpenseRow> = {}): ReportExpenseRow => ({
 })
 
 describe('ExpenseBreakdown', () => {
+  it('collapses and reopens the breakdown content with an accessible state', () => {
+    render(
+      <ExpenseBreakdown
+        rows={[row()]}
+        dimension="category"
+        period="December 2026"
+        locale="en-US"
+        isLoading={false}
+        activeKey={null}
+        onDimension={vi.fn()}
+        onSelect={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    )
+    const collapse = screen.getByRole('button', { name: 'Collapse expense breakdown' })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('tab', { name: 'Category' })).toBeTruthy()
+
+    fireEvent.click(collapse)
+    const expand = screen.getByRole('button', { name: 'Expand expense breakdown' })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('tab', { name: 'Category' })).toBeNull()
+
+    fireEvent.click(expand)
+    expect(screen.getByRole('tab', { name: 'Category' })).toBeTruthy()
+  })
+
   it('exposes tab and tabpanel relationships to assistive technology', () => {
     render(
       <ExpenseBreakdown
