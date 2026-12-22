@@ -215,16 +215,26 @@ describe('customer eligibility enforcement', () => {
       [otherOrg!.id],
     )
     await owner.asUser(otherUser!.id)
-    await expect(
-      owner.query(
+    const refusedCrossTenantChange = await owner
+      .query(
         `select public.customer_eligibility_transition($1, 'flagged', 'conduct', 'Cross tenant')`,
         [fixture.customerId],
-      ),
-    ).rejects.toThrow(/Customer not found/)
-    const [state] = await owner.query<{ eligibility_state: string }>(
-      `select eligibility_state::text from public.customers where id=$1`,
+      )
+      .then(
+        () => null,
+        (error: { code?: string }) => error,
+      )
+    expect(refusedCrossTenantChange?.code).toBe('42501')
+    await owner.reset()
+    const [targetState] = await owner.query<{ eligibility_state: string }>(
+      `select eligibility_state::text from public.customers where id = $1`,
+      [fixture.customerId],
+    )
+    expect(targetState?.eligibility_state).toBe('can_rent')
+    const [otherState] = await owner.query<{ eligibility_state: string }>(
+      `select eligibility_state::text from public.customers where id = $1`,
       [otherCustomer!.id],
     )
-    expect(state?.eligibility_state).toBe('can_rent')
+    expect(otherState?.eligibility_state).toBe('can_rent')
   })
 })
