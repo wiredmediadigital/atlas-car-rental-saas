@@ -328,6 +328,12 @@ describe('agency deposit requirement and checkout protection', () => {
     )
     await holder.asUser(fixture.ownerId)
     await holder.query(
+      `select public.rental_adjust_deposit_requirement(
+         $1, 20000, 'Concurrent release setup', false
+       )`,
+      [concurrentRental!.id],
+    )
+    await holder.query(
       `select public.rental_record_payment(
          $1, 25000, 'inbound'::public.payment_direction,
          'deposit'::public.payment_purpose, 'cash'::public.payment_method,
@@ -338,7 +344,7 @@ describe('agency deposit requirement and checkout protection', () => {
 
     await holder.query('begin')
     const [release] = await holder.query<{ id: string }>(
-      `select (public.rental_authorize_deposit_release($1, 100, 'Concurrent release')).id`,
+      `select (public.rental_authorize_deposit_release($1, 10000, 'Concurrent release')).id`,
       [concurrentRental!.id],
     )
 
