@@ -565,11 +565,10 @@ describe('role-based permissions', () => {
     await addMember(db, organizationId, staff.userId, 'staff')
 
     await db.asUser(staff.userId, async (session) => {
-      await session.sql(
-        `insert into public.customers (organization_id, first_name, last_name)
-         values ($1, 'Walk', 'In')`,
-        [organizationId],
-      )
+      await session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+        organizationId,
+        JSON.stringify({ first_name: 'Walk', last_name: 'In' }),
+      ])
 
       await session.expectRejection(
         () =>

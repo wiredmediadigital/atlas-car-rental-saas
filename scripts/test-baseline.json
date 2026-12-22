@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 1 accelerated implementation based on deployed C1 source 2c4def5666582f2edd61794f0aa58e9091ddb796, 2026-12-21. Previous baseline: 304 files and 6233 tests after the initial integrated Wave 1 candidate. This recertification adds three Optional Products interaction cases (search/category filtering; detail, per-unit quantity and collapse; already-added duplicate state) and one advisory lifecycle unavailable-facts case. New total: 304 files and 6237 tests. No files were removed, skipped allowances remain empty, and existing assertions were retained.",
-  "files": 304,
-  "tests": 6237,
+  "_recordedFor": "Wave 2 commercial package on the corrected Wave 1 lineage. The prior recorded baseline was 304 files and 6237 tests. Wave 2 adds five test files for deposit requirement review, customer eligibility, phone identity service security, public customer phone identity and restricted commitment review; 42 test declarations were added and two prior assertions were replaced, for a net +40 tests. Integrated inventory is 309 files and 6277 tests. No files are skipped. The full run executed all 309 files: 6246 passed and 31 failed in four account-closure files because three new eligibility/identity audit tables are not covered by the owner-deferred closure retention policy; this accounting update does not mark that run passing.",
+  "files": 309,
+  "tests": 6277,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

@@ -105,6 +105,10 @@ async function makeRental(
     depositMinor = 0,
     customerObligationCreditMinor = 0,
   } = options
+  await db.sql(
+    `update public.organization_settings set default_deposit_minor = $2 where organization_id = $1`,
+    [orgId, depositMinor],
+  )
   const period = nextPeriod(days)
   const [row] = await db.sql<{ id: string }>(
     `insert into public.rentals

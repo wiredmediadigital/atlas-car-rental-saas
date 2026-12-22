@@ -116,11 +116,14 @@ async function stateOf(): Promise<string> {
 
 async function insertCustomerAsOwner(): Promise<unknown> {
   return db.asUser(owner, (session) =>
-    session.sql(
-      `insert into public.customers (organization_id, first_name, last_name, email)
-       values ($1, 'Some', 'Customer', $2)`,
-      [organizationId, `c-${seq}-${Math.random()}@example.test`],
-    ),
+    session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+      organizationId,
+      JSON.stringify({
+        first_name: 'Some',
+        last_name: 'Customer',
+        email: `c-${seq}-${Math.random()}@example.test`,
+      }),
+    ]),
   )
 }
 

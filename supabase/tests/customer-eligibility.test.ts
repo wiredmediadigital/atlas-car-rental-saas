@@ -90,7 +90,7 @@ describe('W2-E customer eligibility', () => {
             [organizationId],
           ),
         ),
-      /only be changed through the audited management action/i,
+      /permission denied for table customers|only be changed through the audited management action/i,
     )
   })
 
@@ -342,11 +342,23 @@ describe('W2-E customer eligibility', () => {
       currency: 'USD',
       timeZone: 'America/Chicago',
     })
-    const otherCustomer = await db.asUser(otherOwner.userId, async (session) => {
+    const otherCustomer = await db.asServiceRole(otherOwner.userId, async (session) => {
       const [row] = await session.sql<{ id: string }>(
-        `insert into public.customers (organization_id, first_name, last_name)
-         values ($1, 'Other', 'Customer') returning id`,
-        [otherOwner.organizationId],
+        `select (public.customer_create_with_phone_identity(
+           $1, true, $2, $3::jsonb, '[]'::jsonb
+         )).id`,
+        [
+          otherOwner.userId,
+          otherOwner.organizationId,
+          JSON.stringify({
+            customer_type: 'individual',
+            first_name: 'Other',
+            last_name: 'Customer',
+            phone: '+1 312 555 0101',
+            phone_country_code: 'US',
+            phone_e164: '+13125550101',
+          }),
+        ],
       )
       return row!.id
     })

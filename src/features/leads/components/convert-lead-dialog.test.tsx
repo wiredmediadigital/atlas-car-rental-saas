@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type * as LeadsApi from '../api'
@@ -10,6 +11,15 @@ import { ConvertLeadDialog, DRIFT_LABEL } from './ConvertLeadDialog'
 const convertLead = vi.hoisted(() => vi.fn())
 const fetchCurrentDailyRate = vi.hoisted(() => vi.fn())
 const useOrganizationTaxes = vi.hoisted(() => vi.fn())
+const useCustomerList = vi.hoisted(() => vi.fn())
+const findDuplicates = vi.hoisted(() => vi.fn())
+
+vi.mock('@/features/customers/queries', () => ({ useCustomerList }))
+vi.mock('@/features/customers/api', () => ({ findDuplicates }))
+vi.mock('@/features/workspace/workspace-context', () => ({
+  useRole: () => 'staff',
+  useOrganization: () => ({ id: 'org-1' }),
+}))
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof LeadsApi>()
@@ -29,6 +39,8 @@ const LEAD: Lead = {
   fullName: 'Grace Hopper',
   email: 'grace@example.test',
   phone: '+33 1 23 45 67 89',
+  phoneCountryCode: 'FR',
+  phoneE164: '+33123456789',
   note: 'Arriving on the evening train.',
   currency: 'EUR',
   dailyRateMinor: 4500,
@@ -39,7 +51,12 @@ const LEAD: Lead = {
 }
 
 function renderDialog(onConverted = vi.fn(), lead: Lead = LEAD) {
-  render(<ConvertLeadDialog lead={lead} open onOpenChange={vi.fn()} onConverted={onConverted} />)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <ConvertLeadDialog lead={lead} open onOpenChange={vi.fn()} onConverted={onConverted} />
+    </QueryClientProvider>,
+  )
   return { onConverted }
 }
 
@@ -47,6 +64,8 @@ beforeEach(() => {
   convertLead.mockReset()
   fetchCurrentDailyRate.mockReset()
   useOrganizationTaxes.mockReturnValue({ data: [], isLoading: false, isError: false })
+  useCustomerList.mockReturnValue({ data: { rows: [] }, isFetching: false })
+  findDuplicates.mockResolvedValue([])
   convertLead.mockResolvedValue({ customerId: 'cus-1', rentalId: 'rental-1' })
   fetchCurrentDailyRate.mockResolvedValue({ dailyRateMinor: 4500, currency: 'EUR' })
 })
@@ -109,6 +128,7 @@ describe('the customer it will create', () => {
         'lead-1',
         expect.objectContaining({ first_name: 'Grace', last_name: 'Hopper-Murray' }),
         [],
+        { existingCustomerId: null, restrictedApprovalReason: null },
       ),
     )
   })
@@ -122,6 +142,99 @@ describe('the customer it will create', () => {
   it('shows what the renter wrote', () => {
     renderDialog()
     expect(screen.getByText('Arriving on the evening train.')).toBeInTheDocument()
+  })
+
+  it('reuses a selected agency customer and never creates a duplicate record', async () => {
+    useCustomerList.mockReturnValue({
+      data: {
+        rows: [
+          {
+            customer_id: 'existing-1',
+            display_name: 'Grace Hopper',
+            email: LEAD.email,
+            phone: LEAD.phone,
+            eligibility_state: 'can_rent',
+          },
+        ],
+      },
+      isFetching: false,
+    })
+    const user = userEvent.setup()
+    renderDialog()
+
+    await user.click(await screen.findByRole('option', { name: /Grace Hopper/ }))
+    await user.click(screen.getByRole('button', { name: /create customer and rental/i }))
+    await waitFor(() =>
+      expect(convertLead).toHaveBeenCalledWith(
+        'lead-1',
+        expect.objectContaining({ identity_decisions: [] }),
+        [],
+        { existingCustomerId: 'existing-1', restrictedApprovalReason: null },
+      ),
+    )
+  })
+
+  it('blocks a Do not rent customer before conversion is submitted', async () => {
+    useCustomerList.mockReturnValue({
+      data: {
+        rows: [
+          {
+            customer_id: 'blocked-1',
+            display_name: 'Grace Hopper',
+            email: LEAD.email,
+            phone: LEAD.phone,
+            eligibility_state: 'do_not_rent',
+          },
+        ],
+      },
+      isFetching: false,
+    })
+    const user = userEvent.setup()
+    renderDialog()
+    await user.click(await screen.findByRole('option', { name: /Grace Hopper/ }))
+
+    expect(screen.getByText(/marked Do not rent/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /create customer and rental/i })).toBeDisabled()
+    expect(convertLead).not.toHaveBeenCalled()
+  })
+
+  it('requires a recorded different-person decision for matching contact details', async () => {
+    findDuplicates.mockResolvedValue([
+      {
+        customer_id: 'existing-1',
+        display_name: 'Grace Hopper',
+        archived_at: null,
+        match_reason: 'Same email address',
+        match_strength: 'weak',
+      },
+    ])
+    const user = userEvent.setup()
+    renderDialog()
+
+    expect(await screen.findByText(/Potential matches were found/)).toBeInTheDocument()
+    const submit = screen.getByRole('button', { name: /create customer and rental/i })
+    expect(submit).toBeDisabled()
+    await user.type(
+      screen.getByLabelText(/Different-person reason/i),
+      'This is a different renter.',
+    )
+    await user.click(submit)
+    await waitFor(() =>
+      expect(convertLead).toHaveBeenCalledWith(
+        'lead-1',
+        expect.objectContaining({
+          identity_decisions: [
+            {
+              matched_customer_id: 'existing-1',
+              match_kind: 'email',
+              reason: 'This is a different renter.',
+            },
+          ],
+        }),
+        [],
+        { existingCustomerId: null, restrictedApprovalReason: null },
+      ),
+    )
   })
 })
 

@@ -27,7 +27,7 @@ const WRAPPERS = [
   'public.public_booking_agency(text)',
   'public.public_booking_vehicles(uuid, timestamptz, timestamptz)',
   'public.public_booking_is_open(uuid)',
-  'public.public_booking_create_lead(uuid, uuid, timestamptz, timestamptz, text, text, text, text, integer)',
+  'public.public_booking_create_lead(uuid, uuid, timestamptz, timestamptz, text, text, text, text, integer, text, text)',
   'public.public_booking_lead_notice(uuid)',
 ] as const
 
@@ -67,18 +67,19 @@ describe('the wrappers exist in the schema PostgREST exposes', () => {
   it('keeps the app originals exactly where they were', async () => {
     // The wrappers delegate; they do not replace. If an original disappeared,
     // the wrapper would still exist and would fail at runtime instead.
-    const rows = await db.sql<{ proname: string }>(
-      `select p.proname from pg_proc p
+    const rows = await db.sql<{ identity_arguments: string }>(
+      `select pg_get_function_identity_arguments(p.oid) as identity_arguments from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'app' and p.proname like 'public_booking%'
-        order by p.proname`,
+        order by pg_get_function_identity_arguments(p.oid)`,
     )
-    expect(rows.map((r) => r.proname)).toEqual([
-      'public_booking_agency',
-      'public_booking_create_lead',
-      'public_booking_is_open',
-      'public_booking_lead_notice',
-      'public_booking_vehicles',
+    expect(rows.map((r) => r.identity_arguments)).toEqual([
+      'p_lead_id uuid',
+      'p_organization_id uuid',
+      'p_organization_id uuid, p_from timestamp with time zone, p_to timestamp with time zone',
+      'p_organization_id uuid, p_vehicle_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_full_name text, p_email text, p_phone text, p_note text, p_estimated_distance integer',
+      'p_organization_id uuid, p_vehicle_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_full_name text, p_email text, p_phone text, p_note text, p_estimated_distance integer, p_phone_country_code text, p_phone_e164 text',
+      'p_slug text',
     ])
   })
 

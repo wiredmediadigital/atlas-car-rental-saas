@@ -4168,6 +4168,8 @@ export interface Database {
           p_lead_id: string
           p_customer_overrides?: Json
           p_base_tax_ids?: string[] | null
+          p_existing_customer_id?: string | null
+          p_restricted_approval_reason?: string | null
         }
         Returns: { customer_id: string; rental_id: string }[]
       }
