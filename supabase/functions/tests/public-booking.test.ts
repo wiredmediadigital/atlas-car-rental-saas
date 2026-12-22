@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js'
 
 import { createRateState } from '../_shared/public-booking-rates.ts'
 import {
@@ -111,6 +112,15 @@ const submission = (overrides: Record<string, unknown> = {}) => ({
 })
 
 const query = (search: string) => new URL(`https://edge.test/public-booking${search}`)
+const phoneMatchesCountry = (
+  originalPhone: string,
+  phoneE164: string,
+  countryCode: string,
+): boolean => {
+  const phone = parsePhoneNumberFromString(originalPhone, countryCode as CountryCode)
+  return phone?.isValid() === true && phone.country === countryCode && phone.number === phoneE164
+}
+const parseBody = (raw: unknown) => parseRequestBody(raw, phoneMatchesCountry)
 
 describe('reading the query', () => {
   it('accepts a slug with no window', () => {
@@ -256,7 +266,7 @@ describe('serving the page', () => {
 
 describe('reading a submission', () => {
   it('keeps what a person typed and trims it', () => {
-    const parsed = parseRequestBody({
+    const parsed = parseBody({
       slug: 'Atlas-Cars',
       vehicleId: 'veh-1',
       from: FROM,
@@ -292,29 +302,33 @@ describe('reading a submission', () => {
       { ...submission(), email: 'not-an-address' },
       { ...submission(), vehicleId: '' },
     ]) {
-      const parsed = parseRequestBody(raw)
+      const parsed = parseBody(raw)
       expect(isError(parsed)).toBe(true)
     }
   })
 
   it('requires a valid country-qualified phone and rejects a number from another selected country', () => {
-    expect(isError(parseRequestBody({ ...submission(), phone: '', phoneCountryCode: 'FR' }))).toBe(
-      true,
-    )
+    expect(isError(parseBody({ ...submission(), phone: '', phoneCountryCode: 'FR' }))).toBe(true)
     expect(
-      isError(parseRequestBody({ ...submission(), phone: '06 12 34 56 78', phoneCountryCode: '' })),
+      isError(parseBody({ ...submission(), phone: '06 12 34 56 78', phoneCountryCode: '' })),
     ).toBe(true)
+    expect(isError(parseBody({ ...submission(), phoneCountryCode: 'US' }))).toBe(true)
+    expect(isError(parseBody({ ...submission(), phoneE164: '+0' }))).toBe(true)
     expect(
       isError(
-        parseRequestBody({ ...submission(), phoneE164: '2025550100', phoneCountryCode: 'US' }),
+        parseBody({
+          ...submission(),
+          phone: '(202) 555-0100',
+          phoneCountryCode: 'US',
+          phoneE164: '+12025550100',
+        }),
       ),
-    ).toBe(true)
-    expect(isError(parseRequestBody({ ...submission(), phoneE164: '+0' }))).toBe(true)
+    ).toBe(false)
   })
 
   it('refuses a note or a name longer than the column will take', () => {
-    expect(isError(parseRequestBody({ ...submission(), fullName: 'a'.repeat(121) }))).toBe(true)
-    expect(isError(parseRequestBody({ ...submission(), note: 'a'.repeat(2001) }))).toBe(true)
+    expect(isError(parseBody({ ...submission(), fullName: 'a'.repeat(121) }))).toBe(true)
+    expect(isError(parseBody({ ...submission(), note: 'a'.repeat(2001) }))).toBe(true)
   })
 
   /*
@@ -325,7 +339,7 @@ describe('reading a submission', () => {
    * is that nothing but a whole, bounded, non-negative number gets through.
    */
   it('carries a whole estimated distance', () => {
-    const parsed = parseRequestBody({ ...submission(), estimatedDistance: 40 })
+    const parsed = parseBody({ ...submission(), estimatedDistance: 40 })
     expect(isError(parsed)).toBe(false)
     if (!isError(parsed)) expect(parsed.estimatedDistance).toBe(40)
   })
@@ -338,7 +352,7 @@ describe('reading a submission', () => {
       [null, null],
       ['', null],
     ] as const) {
-      const parsed = parseRequestBody({ ...submission(), estimatedDistance: value })
+      const parsed = parseBody({ ...submission(), estimatedDistance: value })
       expect(isError(parsed)).toBe(false)
       if (!isError(parsed)) expect(parsed.estimatedDistance).toBe(expected)
     }
@@ -346,12 +360,12 @@ describe('reading a submission', () => {
 
   it('refuses a distance that is not one', () => {
     for (const value of [-1, 1.5, 'forty', 2_000_000, {}, true]) {
-      expect(isError(parseRequestBody({ ...submission(), estimatedDistance: value }))).toBe(true)
+      expect(isError(parseBody({ ...submission(), estimatedDistance: value }))).toBe(true)
     }
   })
 
   it('still takes no price of any kind', () => {
-    const parsed = parseRequestBody({
+    const parsed = parseBody({
       ...submission(),
       quotedTotalMinor: 1,
       dailyRateMinor: 1,

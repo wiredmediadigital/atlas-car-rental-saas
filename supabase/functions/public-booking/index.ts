@@ -25,6 +25,7 @@
  */
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19'
 
 import {
   envelopesFor,
@@ -305,7 +306,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
     } catch {
       raw = null
     }
-    const submission = parseRequestBody(raw)
+    const submission = parseRequestBody(raw, (originalPhone, phoneE164, countryCode) => {
+      const phone = parsePhoneNumberFromString(originalPhone, countryCode)
+      return (
+        phone?.isValid() === true && phone.country === countryCode && phone.number === phoneE164
+      )
+    })
     if (isError(submission)) {
       return respond({ status: submission.status, body: { error: submission.message } }, 'POST')
     }

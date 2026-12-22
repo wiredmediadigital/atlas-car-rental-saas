@@ -36,6 +36,10 @@ export type CustomerSort = keyof typeof CUSTOMER_SORTS
 export type LicenceFilter = 'any' | 'valid' | 'expired' | 'missing'
 export type RentalFilter = 'any' | 'active' | 'outstanding' | 'never'
 
+function isCustomerFunctionResponse(value: unknown): value is { customer: Customer } {
+  return typeof value === 'object' && value !== null && 'customer' in value
+}
+
 export interface CustomerQuery {
   readonly organizationId: string
   readonly search?: string
@@ -370,22 +374,34 @@ export async function createCustomer(
   identityDecisions: readonly IdentityDifferentDecision[] = [],
 ): Promise<Customer> {
   const row = toRow(values, source === 'import')
+  if (source === 'manual') {
+    const result = await getSupabaseClient().functions.invoke('customer-phone-identity', {
+      body: {
+        operation: 'create',
+        organizationId,
+        customer: row,
+        identityDecisions: identityDecisions.map((decision) => ({
+          matched_customer_id: decision.matchedCustomerId,
+          match_kind: decision.matchKind,
+          reason: decision.reason,
+        })),
+      },
+    })
+    const resultData: unknown = result.data
+    if (result.error || !isCustomerFunctionResponse(resultData)) {
+      throw new AppError(
+        'validation',
+        'The customer could not be saved. Check the phone country and number, then try again.',
+      )
+    }
+    return resultData.customer
+  }
+
   const { data, error } = await getSupabaseClient().rpc(
-    source === 'import'
-      ? ('customer_import_create' as never)
-      : ('customer_create_with_identity_decisions' as never),
+    'customer_import_create' as never,
     {
       p_organization_id: organizationId,
       p_customer: row,
-      ...(source === 'manual'
-        ? {
-            p_decisions: identityDecisions.map((decision) => ({
-              matched_customer_id: decision.matchedCustomerId,
-              match_kind: decision.matchKind,
-              reason: decision.reason,
-            })),
-          }
-        : {}),
     } as never,
   )
 
@@ -395,19 +411,27 @@ export async function createCustomer(
 }
 
 export async function updateCustomer(
+  organizationId: string,
   customerId: string,
   values: CustomerFormValues,
 ): Promise<Customer> {
   const row = toRow(values, true)
-  const { data, error } = await getSupabaseClient()
-    .from('customers')
-    .update(row as never)
-    .eq('id', customerId)
-    .select('*')
-    .single()
-
-  if (error) throw toAppError(error)
-  return data
+  const result = await getSupabaseClient().functions.invoke('customer-phone-identity', {
+    body: {
+      operation: 'update',
+      organizationId,
+      customerId,
+      customer: row,
+    },
+  })
+  const resultData: unknown = result.data
+  if (result.error || !isCustomerFunctionResponse(resultData)) {
+    throw new AppError(
+      'validation',
+      'The customer could not be saved. Check the phone country and number, then try again.',
+    )
+  }
+  return resultData.customer
 }
 
 /** Internal notes only — used by the profile's notes panel. */

@@ -81,6 +81,13 @@ export interface RequestSubmission {
   startedAt: number | null
 }
 
+/** Server supplied semantic check for the ISO region selected with E.164. */
+export type PhoneCountryValidator = (
+  originalPhone: string,
+  phoneE164: string,
+  countryCode: string,
+) => boolean
+
 export interface BookingError {
   error: true
   status: 400 | 404 | 429 | 503
@@ -280,7 +287,10 @@ function distance(value: unknown): number | null | typeof TOO_LONG {
   return parsed
 }
 
-export function parseRequestBody(raw: unknown): RequestSubmission | BookingError {
+export function parseRequestBody(
+  raw: unknown,
+  phoneCountryValidator: PhoneCountryValidator,
+): RequestSubmission | BookingError {
   if (typeof raw !== 'object' || raw === null) return fail(400, BAD_DETAILS)
   const body = raw as Record<string, unknown>
 
@@ -309,7 +319,8 @@ export function parseRequestBody(raw: unknown): RequestSubmission | BookingError
   if (
     !/^[A-Z]{2}$/.test(phoneCountryCode) ||
     phoneE164 === null ||
-    !/^\+[1-9][0-9]{1,14}$/.test(phoneE164)
+    !/^\+[1-9][0-9]{1,14}$/.test(phoneE164) ||
+    !phoneCountryValidator(phone, phoneE164, phoneCountryCode)
   )
     return fail(400, BAD_DETAILS)
 

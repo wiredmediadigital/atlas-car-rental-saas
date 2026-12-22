@@ -325,7 +325,7 @@ export function useUpdateCustomer(customerId: string) {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (values: CustomerFormValues) => updateCustomer(customerId, values),
+    mutationFn: (values: CustomerFormValues) => updateCustomer(organization.id, customerId, values),
     onSuccess: () => invalidateCustomers(client, organization.id),
   })
 }
