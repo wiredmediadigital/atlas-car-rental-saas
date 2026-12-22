@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 2 commercial package on the corrected Wave 1 lineage. The prior recorded baseline was 304 files and 6237 tests. Wave 2 adds five test files for deposit requirement review, customer eligibility, phone identity service security, public customer phone identity and restricted commitment review; 42 test declarations were added and two prior assertions were replaced, for a net +40 tests. Integrated inventory is 309 files and 6277 tests. No files are skipped. The full run executed all 309 files: 6246 passed and 31 failed in four account-closure files because three new eligibility/identity audit tables are not covered by the owner-deferred closure retention policy; this accounting update does not mark that run passing.",
-  "files": 309,
-  "tests": 6277,
+  "_recordedFor": "Integrated Wave 2 commercial and Expenses candidate, based on corrected Wave 1. Prior Wave 2 commercial inventory was 309 files and 6277 tests. Expenses integration adds two files and 10 test declarations relative to corrected Wave 1; E5 closure safeguards add three new regression cases. The integrated inventory target is 311 files and 6290 tests, with no skipped files. Counts must be reconciled by the exact canonical run; failures remain visible and are not suppressed.",
+  "files": 311,
+  "tests": 6290,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

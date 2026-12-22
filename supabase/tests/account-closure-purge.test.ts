@@ -232,6 +232,12 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, 1000, 'EUR', 'Closure fixture', $3)`,
     [org, rental.id, agency.owner],
   )
+  await db.sql(
+    `insert into public.rental_deposit_requirement_adjustments
+       (organization_id, rental_id, previous_minor, required_minor, adjustment_kind, reason, actor_id)
+     values ($1, $2, 0, 1000, 'adjust', 'Closure fixture', $3)`,
+    [org, rental.id, agency.owner],
+  )
   /*
    * A corrected return reading, for the same reason: WP9 preserves what the
    * odometer said before somebody put it right, and a closing agency's
@@ -653,6 +659,94 @@ describe('claiming the purge', () => {
     expect(await claim(early.organizationId)).toBe(false) // already claimed
   })
 
+  it('keeps each E5 record through the recovery period and fails closed before Storage collection', async () => {
+    const cases = [
+      'customer_eligibility_commitment_approvals',
+      'customer_eligibility_events',
+      'customer_identity_decisions',
+    ] as const
+
+    for (const table of cases) {
+      const agency = await seed(await newAgency(`E5 hold gate ${table}`, null))
+      const orgId = agency.organizationId
+      if (table === 'customer_eligibility_commitment_approvals') {
+        await db.sql(
+          `insert into public.customer_eligibility_commitment_approvals
+             (organization_id, rental_id, customer_id, reason, actor_id)
+           values ($1, $2, $3, 'Synthetic E5 approval history', $4)`,
+          [orgId, agency.rentalId, agency.customerId, agency.owner],
+        )
+      } else if (table === 'customer_eligibility_events') {
+        await db.sql(
+          `insert into public.customer_eligibility_events
+             (organization_id, customer_id, event_kind, previous_state, new_state,
+              reason_category, reason, actor_id)
+           values ($1, $2, 'status_change', 'can_rent', 'flagged',
+                   'other', 'Synthetic E5 eligibility history', $3)`,
+          [orgId, agency.customerId, agency.owner],
+        )
+      } else {
+        const matched = await one<{ id: string }>(
+          `insert into public.customers (organization_id, first_name, last_name)
+           values ($1, 'Other', 'Customer') returning id`,
+          [orgId],
+        )
+        await db.sql(
+          `insert into public.customer_identity_decisions
+             (organization_id, customer_id, matched_customer_id, match_kind, reason, decided_by)
+           values ($1, $2, $3, 'email', 'Synthetic different-person decision', $4)`,
+          [orgId, agency.customerId, matched.id, agency.owner],
+        )
+      }
+
+      await requested(orgId, false)
+      expect(await claim(orgId)).toBe(false) // the owner recovery period remains effective
+      await requested(orgId, true)
+      await db.expectRejection(() => claim(orgId), /legal-retention and hold clearance/i)
+      expect(await one(`select app.closure_state_of($1)::text as s`, [orgId])).toEqual({
+        s: 'suspended',
+      })
+      expect(
+        await one(`select purge_started_at as p from public.organizations where id = $1`, [orgId]),
+      ).toEqual({ p: null })
+
+      // Model a separately reached service-role purge state. The collector is
+      // called before the Storage sweep and independently repeats the hold gate.
+      await db.sql(`update public.organizations set purge_started_at = now() where id = $1`, [
+        orgId,
+      ])
+      await db.expectRejection(
+        () => db.sql(`select app.organization_collect_objects($1)`, [orgId]),
+        /legal-retention and hold clearance/i,
+      )
+      await db.expectRejection(
+        () => db.sql(`select app.organization_purge_data($1)`, [orgId]),
+        /legal-retention and hold clearance/i,
+      )
+      expect(await rowsLeft(table, orgId)).toBe(1)
+      expect(
+        await db.sql(`select 1 from public.account_closure_objects where organization_id = $1`, [
+          orgId,
+        ]),
+      ).toHaveLength(0)
+    }
+  })
+
+  it('does not let another agency’s E5 records block a tenant with no E5 history', async () => {
+    const withHistory = await seed(await newAgency('E5 tenant A', null))
+    const withoutHistory = await newAgency('E5 tenant B', null)
+    await db.sql(
+      `insert into public.customer_eligibility_events
+         (organization_id, customer_id, event_kind, previous_state, new_state,
+          reason_category, reason, actor_id)
+       values ($1, $2, 'status_change', 'can_rent', 'flagged',
+               'other', 'Tenant-scoped E5 history', $3)`,
+      [withHistory.organizationId, withHistory.customerId, withHistory.owner],
+    )
+    await requested(withoutHistory.organizationId, true)
+    expect(await claim(withoutHistory.organizationId)).toBe(true)
+  })
+
   it('refuses to claim an agency that still has a live subscription', async () => {
     const paying = await newAgency('Paying Rentals', null)
     const id = paying.organizationId
@@ -926,11 +1020,43 @@ describe('purging an agency', () => {
     // Guards the guard: a table that was never seeded would pass the test above
     // for the wrong reason. The counts are what the purge really deleted.
     for (const table of purgeTables) {
+      if (
+        table === 'customer_eligibility_commitment_approvals' ||
+        table === 'customer_eligibility_events' ||
+        table === 'customer_identity_decisions'
+      ) {
+        // E5 classification is in the purge order, but non-empty records remain
+        // fail-closed until legal-retention/hold clearance can be established.
+        expect(counts[table] ?? 0, `${table} is empty in this no-E5 fixture`).toBe(0)
+        continue
+      }
       expect(
         counts[table],
         `${table} had nothing in it, so its emptiness proves nothing`,
       ).toBeGreaterThan(0)
     }
+  })
+
+  it('does not grant ordinary API roles DELETE on classified E5 audit tables', async () => {
+    const rows = await db.sql<{ table_name: string; can_delete: boolean }>(
+      `select t.table_name,
+              has_table_privilege('anon', 'public.' || t.table_name, 'DELETE') as can_delete
+         from unnest(array[
+           'customer_eligibility_commitment_approvals',
+           'customer_eligibility_events',
+           'customer_identity_decisions'
+         ]) as t(table_name)
+       union all
+       select t.table_name,
+              has_table_privilege('authenticated', 'public.' || t.table_name, 'DELETE') as can_delete
+         from unnest(array[
+           'customer_eligibility_commitment_approvals',
+           'customer_eligibility_events',
+           'customer_identity_decisions'
+         ]) as t(table_name)`,
+    )
+    expect(rows).toHaveLength(6)
+    expect(rows.every((row) => row.can_delete === false)).toBe(true)
   })
 
   it('removes the gps provider credential from the vault, not just the row that points at it', async () => {
@@ -1006,6 +1132,14 @@ describe('purging an agency', () => {
 
   it('does not touch another agency', async () => {
     for (const table of purgeTables) {
+      if (
+        table === 'customer_eligibility_commitment_approvals' ||
+        table === 'customer_eligibility_events' ||
+        table === 'customer_identity_decisions'
+      ) {
+        expect(await rowsLeft(table, b.organizationId), table).toBe(0)
+        continue
+      }
       expect(await rowsLeft(table, b.organizationId), table).toBeGreaterThan(0)
     }
     const row = await one<{

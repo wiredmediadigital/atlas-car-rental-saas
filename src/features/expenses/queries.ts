@@ -35,6 +35,8 @@ import {
 } from './api'
 import type { CategoryFormValues, ExpenseFormValues, VendorFormValues } from './schemas'
 import { deleteAttachment, fetchAttachments, uploadReceipt } from './storage'
+import { fetchExpenseBreakdown } from '@/features/reports/api'
+import type { ReportExpenseDimension } from '@/types/database'
 
 /**
  * Query keys for costs.
@@ -138,6 +140,15 @@ export function useCategoryBreakdown(from: string, to: string) {
     queryKey: expenseKeys.breakdown(organization.id, from, to),
     queryFn: () => fetchCategoryBreakdown(organization.id, from, to),
     placeholderData: keepPreviousData,
+    staleTime: 30_000,
+  })
+}
+
+export function useExpenseBreakdown(from: string, to: string, dimension: ReportExpenseDimension) {
+  const organization = useOrganization()
+  return useQuery({
+    queryKey: [...expenseKeys.all(organization.id), 'breakdown', from, to, dimension] as const,
+    queryFn: () => fetchExpenseBreakdown({ organizationId: organization.id, from, to, dimension }),
     staleTime: 30_000,
   })
 }

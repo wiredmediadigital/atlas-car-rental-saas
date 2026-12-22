@@ -175,7 +175,7 @@ describe('the closure state and the one write gate', () => {
 
     // The same refusal, as a policy gives it, and reads survive.
     await db.asUser(owner, (session) =>
-      session.expectRejection(() => insertCustomerAsOwner(), /row-level security/i),
+      session.expectRejection(() => insertCustomerAsOwner(), /records are read-only/i),
     )
     const readable = await db.asUser(owner, (session) =>
       session.sql(`select id from public.organizations where id = $1`, [organizationId]),
@@ -214,7 +214,7 @@ describe('the closure state and the one write gate', () => {
     expect(await stateOf()).toBe('open')
     await expectShutGate()
     await db.asUser(owner, (session) =>
-      session.expectRejection(() => insertCustomerAsOwner(), /row-level security/i),
+      session.expectRejection(() => insertCustomerAsOwner(), /no active subscription/i),
     )
   })
 
