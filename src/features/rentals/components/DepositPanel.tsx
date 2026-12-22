@@ -1,4 +1,4 @@
-import { Banknote, HandCoins, ShieldCheck, Undo2 } from 'lucide-react'
+import { Banknote, HandCoins, PencilLine, ShieldCheck, Undo2 } from 'lucide-react'
 
 import { Badge, Button, Card, CardBody, CardHeader } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
@@ -42,6 +42,8 @@ export interface DepositPanelProps {
   onAuthorizeRelease?: () => void
   onRecordRefund?: () => void
   onCancelRelease?: (releaseId: string) => void
+  /** Manager action available only while the rental is a reservation. */
+  onAdjustRequirement?: () => void
 }
 
 interface Figure {
@@ -87,6 +89,7 @@ export function DepositPanel({
   onAuthorizeRelease,
   onRecordRefund,
   onCancelRelease,
+  onAdjustRequirement,
 }: DepositPanelProps) {
   const cash = (minor: number) => formatMoney(minor, currency, { locale })
   const moment = (iso: string) => formatDateTime(new Date(iso), { locale, timeZone })
@@ -127,7 +130,24 @@ export function DepositPanel({
   if (position.required_minor === 0 && position.collected_minor === 0) {
     return (
       <Card>
-        <CardHeader title="Security deposit" actions={collectButton} />
+        <CardHeader
+          title="Security deposit"
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {onAdjustRequirement ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<PencilLine />}
+                  onClick={onAdjustRequirement}
+                >
+                  Set requirement
+                </Button>
+              ) : null}
+              {collectButton}
+            </div>
+          }
+        />
         <CardBody>
           <p className="text-ink-subtle text-[0.875rem]">
             No deposit is required on this rental, and none has been taken.
@@ -191,6 +211,16 @@ export function DepositPanel({
             <Badge tone={settlementTone(position.settlement)}>
               {settlementLabel(position.settlement)}
             </Badge>
+            {onAdjustRequirement ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<PencilLine />}
+                onClick={onAdjustRequirement}
+              >
+                Change requirement
+              </Button>
+            ) : null}
             {collectButton}
             {onApply && actions.canApply ? (
               <Button variant="secondary" size="sm" leadingIcon={<HandCoins />} onClick={onApply}>

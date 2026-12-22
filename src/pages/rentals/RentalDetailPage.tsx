@@ -56,6 +56,7 @@ import {
   type DepositActionIntent,
 } from '@/features/rentals/components/DepositActionDialog'
 import { DepositPanel } from '@/features/rentals/components/DepositPanel'
+import { DepositRequirementDialog } from '@/features/rentals/components/DepositRequirementDialog'
 import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
 import { useTeamMembers } from '@/features/team/queries'
 import { energyIcon, energyLabel } from '@/features/vehicles/energy'
@@ -217,6 +218,7 @@ export function RentalDetailPage() {
     [teamQuery.data],
   )
   const [depositAction, setDepositAction] = useState<DepositActionIntent | null>(null)
+  const [isChangingDepositRequirement, setIsChangingDepositRequirement] = useState(false)
   const [isSettlingRelease, setIsSettlingRelease] = useState(false)
   const cancelDepositRelease = useCancelDepositRelease()
   const boardQuery = useRentalBoardEntry(rentalId)
@@ -982,6 +984,9 @@ export function RentalDetailPage() {
             releases={depositReleasesQuery.data ?? []}
             isLoading={depositQuery.isPending}
             canManageDeposits={canManageDeposits}
+            {...(canManageDeposits && rental.status === 'reserved'
+              ? { onAdjustRequirement: () => setIsChangingDepositRequirement(true) }
+              : {})}
             hasOutstandingCharges={depositEligibleCharges.length > 0}
             actorNames={actorNames}
             {...(canRecordPayment ? { onCollect: () => setPayment('deposit') } : {})}
@@ -1201,6 +1206,17 @@ export function RentalDetailPage() {
           availableMinor={depositPosition.available_minor}
           outstandingBalanceMinor={Math.max(rental.balance_due_minor, 0)}
           charges={depositEligibleCharges}
+        />
+      ) : null}
+
+      {isChangingDepositRequirement ? (
+        <DepositRequirementDialog
+          open
+          onOpenChange={setIsChangingDepositRequirement}
+          rentalId={rentalId}
+          currency={rental.currency}
+          locale={locale}
+          currentRequiredMinor={depositPosition.required_minor}
         />
       ) : null}
 

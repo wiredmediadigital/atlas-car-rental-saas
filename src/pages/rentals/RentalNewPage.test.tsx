@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   canNegotiate: true,
   taxes: [] as { tax_id: string; display_name: string; rate_ppm: number; archived_at: null }[],
   products: [] as Record<string, unknown>[],
+  defaultDepositMinor: 0,
 }))
 
 const createRental = vi.hoisted(() => vi.fn())
@@ -65,7 +66,11 @@ vi.mock('@/features/taxes/queries', () => ({
 
 vi.mock('@/features/workspace/useOrganizationSettings', () => ({
   useOrganizationSettings: () => ({
-    data: { default_deposit_minor: 0, tax_rate_bps: 2000, tax_label: 'VAT' },
+    data: {
+      default_deposit_minor: state.defaultDepositMinor,
+      tax_rate_bps: 2000,
+      tax_label: 'VAT',
+    },
   }),
   useDistanceUnit: () => 'km',
   useComplianceOptions: () => ({ licenceRequired: false }),
@@ -145,6 +150,7 @@ vi.mock('@/features/rentals/components/AddChargeForm', () => ({
 
 beforeEach(() => {
   state.created = null
+  state.defaultDepositMinor = 0
   state.canNegotiate = true
   state.products = []
   createRental.mockReset()
@@ -393,6 +399,20 @@ describe('what the wizard submits', () => {
     await bookVan(user, 'DEMO-100')
 
     expect(state.created?.lines).toEqual([])
+  })
+
+  it('uses the agency deposit default and does not offer a per-rental override at creation', async () => {
+    state.defaultDepositMinor = 15_000
+    const user = userEvent.setup()
+    await reachPricing(user, 'DEMO-009')
+
+    const defaultDeposit = screen.getByLabelText(/Default security deposit/)
+    expect(defaultDeposit).toHaveValue('$150.00')
+    expect(defaultDeposit).toHaveAttribute('readonly')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Save as draft' }))
+    expect(state.created?.depositMinor).toBe(15_000)
   })
 
   it('submits a configured protection selection separately for server-side pricing', async () => {

@@ -7,6 +7,7 @@ import {
   CardBody,
   CardHeader,
   Field,
+  Input,
   SaveBar,
   Textarea,
   useToast,
@@ -18,6 +19,7 @@ import { useOrganizationSettings } from '@/features/workspace/useOrganizationSet
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { queryKeys } from '@/lib/query/keys'
 import { toErrorMessage } from '@/lib/supabase/errors'
+import { minorToDecimalString, parseMoneyToMinor } from '@/lib/money/money'
 
 export interface ContractTermsSectionProps {
   canEdit: boolean
@@ -95,11 +97,22 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
     late_return_policy: settings?.late_return_policy ?? '',
     damage_policy: settings?.damage_policy ?? '',
     deposit_policy: settings?.deposit_policy ?? '',
+    default_deposit_amount:
+      settings === undefined
+        ? ''
+        : minorToDecimalString(settings?.default_deposit_minor ?? 0, organization.default_currency),
     contract_footer: settings?.contract_footer ?? '',
   }
 
   const save = useMutation({
     mutationFn: async () => {
+      const defaultDepositMinor = parseMoneyToMinor(
+        values.default_deposit_amount ?? '0',
+        organization.default_currency,
+      )
+      if (defaultDepositMinor === null || defaultDepositMinor > Number.MAX_SAFE_INTEGER) {
+        throw new Error('Enter a valid deposit amount in the agency currency.')
+      }
       return updateOrganizationSettings(organization.id, {
         contract_terms: values.contract_terms?.trim() || null,
         fuel_policy: values.fuel_policy?.trim() || null,
@@ -107,6 +120,7 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
         late_return_policy: values.late_return_policy?.trim() || null,
         damage_policy: values.damage_policy?.trim() || null,
         deposit_policy: values.deposit_policy?.trim() || null,
+        default_deposit_minor: defaultDepositMinor,
         contract_footer: values.contract_footer?.trim() || null,
       })
     },
@@ -150,6 +164,18 @@ export function ContractTermsSection({ canEdit, onDirtyChange }: ContractTermsSe
           description="Each is printed as its own clause, in this order. Leave one empty and it is left out."
         />
         <CardBody className="divide-line divide-y">
+          <Field
+            label={`Default security deposit (${organization.default_currency})`}
+            hint="Applied when a reservation is confirmed. Existing reservations stay unchanged; a manager can adjust or waive a confirmed requirement with a reason. Enter 0 when no deposit is required."
+            className="pb-5"
+          >
+            <Input
+              value={values.default_deposit_amount}
+              inputMode="decimal"
+              disabled={!canEdit}
+              onChange={(event) => set('default_deposit_amount', event.target.value)}
+            />
+          </Field>
           {POLICIES.map((policy, index) => (
             <Field
               key={policy.key}

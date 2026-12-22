@@ -43,6 +43,7 @@ import {
   fetchAvailableVehicleIds,
   fetchConditionPhotos,
   applyDeposit,
+  adjustDepositRequirement,
   authorizeDepositRelease,
   cancelDepositRelease,
   fetchDepositPosition,
@@ -978,6 +979,17 @@ export function useApplyDeposit(rentalId: string) {
       reason?: string
       idempotencyKey?: string
     }) => applyDeposit({ ...input, rentalId }),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useAdjustDepositRequirement(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { requiredMinor: number; reason: string; waive: boolean }) =>
+      adjustDepositRequirement({ ...input, rentalId }),
     onSuccess: () => invalidateRentals(client, organization.id),
   })
 }
