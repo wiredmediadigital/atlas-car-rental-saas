@@ -104,6 +104,22 @@ describe('the period summary', () => {
     expect(screen.getByText(/Agency overhead/)).toBeInTheDocument()
   })
 
+  it('keeps the four existing summary figures compact and lets labels wrap at narrow widths', () => {
+    const { container } = render(
+      <ExpenseSummaryStrip
+        rows={[summaryRow()]}
+        locale={LOCALE}
+        isLoading={false}
+        active={null}
+        onSelect={() => undefined}
+        onClear={() => undefined}
+      />,
+    )
+
+    expect(container.firstElementChild).toHaveClass('sm:grid-cols-2', 'xl:grid-cols-4')
+    expect(screen.getByText(/Agency overhead/)).not.toHaveClass('truncate')
+  })
+
   it('refuses to add two currencies together, and says why', () => {
     render(
       <ExpenseSummaryStrip

@@ -245,7 +245,7 @@ export function ExpensesPage() {
   const showBreakdown = listQuery.isPending || expenses.length > 0 || isFiltered
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Expenses"
         eyebrow="Finance"
