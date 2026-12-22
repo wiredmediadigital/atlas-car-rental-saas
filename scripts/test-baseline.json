@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 1 accelerated implementation based on deployed C1 source 2c4def5666582f2edd61794f0aa58e9091ddb796, 2026-12-21. Previous baseline: 304 files and 6233 tests after the initial integrated Wave 1 candidate. This recertification adds three Optional Products interaction cases (search/category filtering; detail, per-unit quantity and collapse; already-added duplicate state) and one advisory lifecycle unavailable-facts case. New total: 304 files and 6237 tests. No files were removed, skipped allowances remain empty, and existing assertions were retained.",
+  "_recordedFor": "Wave 2 Expenses presentation candidate c5b7593e33b3e0a49bee86c38a9d464d63c4e9a2, based on Wave 1 candidate 0583840d3fa539ea22942ee8b1b92e547571e876, 2026-12-21. Previous baseline: 304 files and 6237 tests. This candidate adds one responsive Expenses summary layout assertion and removes no tests. New total: 304 files and 6238 tests. Files allowed to skip remain empty.",
   "files": 304,
-  "tests": 6237,
+  "tests": 6238,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }
