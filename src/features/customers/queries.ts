@@ -10,7 +10,9 @@ import { useOrganization } from '@/features/workspace/workspace-context'
 import type { CustomerDocument } from '@/types/database'
 
 import {
+  type CustomerEligibilityChange,
   type CustomerCreditInput,
+  type IdentityDifferentDecision,
   type CustomerQuery,
   type DuplicateProbe,
   applyCustomerCredit,
@@ -35,6 +37,8 @@ import {
   restoreCustomer,
   updateCustomer,
   updateCustomerNotes,
+  transitionCustomerEligibility,
+  reinstateCustomerEligibility,
 } from './api'
 import {
   deleteCustomerDocument,
@@ -308,7 +312,10 @@ export function useCreateCustomer() {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (values: CustomerFormValues) => createCustomer(organization.id, values),
+    mutationFn: (input: {
+      values: CustomerFormValues
+      identityDecisions?: readonly IdentityDifferentDecision[]
+    }) => createCustomer(organization.id, input.values, 'manual', input.identityDecisions),
     onSuccess: () => invalidateCustomers(client, organization.id),
   })
 }
@@ -318,7 +325,7 @@ export function useUpdateCustomer(customerId: string) {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (values: CustomerFormValues) => updateCustomer(customerId, values),
+    mutationFn: (values: CustomerFormValues) => updateCustomer(organization.id, customerId, values),
     onSuccess: () => invalidateCustomers(client, organization.id),
   })
 }
@@ -329,6 +336,25 @@ export function useUpdateCustomerNotes(customerId: string) {
 
   return useMutation({
     mutationFn: (notes: string | null) => updateCustomerNotes(customerId, notes),
+    onSuccess: () => invalidateCustomers(client, organization.id),
+  })
+}
+
+export function useTransitionCustomerEligibility() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CustomerEligibilityChange) => transitionCustomerEligibility(input),
+    onSuccess: () => invalidateCustomers(client, organization.id),
+  })
+}
+
+export function useReinstateCustomerEligibility() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: Parameters<typeof reinstateCustomerEligibility>[0]) =>
+      reinstateCustomerEligibility(input),
     onSuccess: () => invalidateCustomers(client, organization.id),
   })
 }

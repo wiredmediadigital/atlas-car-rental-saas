@@ -1508,6 +1508,36 @@ export async function fetchDepositReleases(rentalId: string): Promise<DepositRel
 }
 
 /**
+ * Changes the frozen deposit requirement on a confirmed reservation. The
+ * database requires manager authorization and writes the actor/reason audit
+ * fact atomically with the rental update.
+ */
+export async function adjustDepositRequirement(input: {
+  rentalId: string
+  requiredMinor: number
+  reason: string
+  waive: boolean
+}): Promise<Rental> {
+  // This forward migration is intentionally not represented in the generated
+  // database type snapshot yet; keep the narrow cast local to this RPC until
+  // the lead refreshes shared generated types.
+  const client = getSupabaseClient() as unknown as {
+    rpc: (
+      functionName: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: unknown }>
+  }
+  const { data, error } = await client.rpc('rental_adjust_deposit_requirement', {
+    p_rental_id: input.rentalId,
+    p_required_minor: input.requiredMinor,
+    p_reason: input.reason,
+    p_waive: input.waive,
+  })
+  if (error) throw toAppError(error)
+  return firstRow(data as Rental | Rental[])
+}
+
+/**
  * Applies held deposit money to a charge.
  *
  * One atomic internal transfer, written by the database as two linked payment

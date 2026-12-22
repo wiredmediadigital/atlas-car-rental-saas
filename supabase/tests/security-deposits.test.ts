@@ -48,6 +48,12 @@ async function freshVehicle(): Promise<string> {
 }
 
 async function makeRental(depositMinor = 20_000, status = 'reserved'): Promise<string> {
+  if (status === 'reserved') {
+    await db.sql(
+      `update public.organization_settings set default_deposit_minor = $2 where organization_id = $1`,
+      [organizationId, depositMinor],
+    )
+  }
   const period = nextPeriod()
   const [row] = await db.sql<{ id: string }>(
     `insert into public.rentals

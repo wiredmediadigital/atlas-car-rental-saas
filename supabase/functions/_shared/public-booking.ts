@@ -59,7 +59,9 @@ export interface RequestSubmission {
   to: string
   fullName: string
   email: string
-  phone: string | null
+  phone: string
+  phoneCountryCode: string
+  phoneE164: string
   note: string | null
   /**
    * How far the visitor expects to drive, where the vehicle is hired on a
@@ -78,6 +80,13 @@ export interface RequestSubmission {
   honeypot: string | null
   startedAt: number | null
 }
+
+/** Server supplied semantic check for the ISO region selected with E.164. */
+export type PhoneCountryValidator = (
+  originalPhone: string,
+  phoneE164: string,
+  countryCode: string,
+) => boolean
 
 export interface BookingError {
   error: true
@@ -139,7 +148,9 @@ export interface BookingDeps {
     to: string
     fullName: string
     email: string
-    phone: string | null
+    phone: string
+    phoneCountryCode: string
+    phoneE164: string
     note: string | null
     estimatedDistance: number | null
   }): Promise<{ leadId: string; reference: string; created: boolean }>
@@ -276,7 +287,10 @@ function distance(value: unknown): number | null | typeof TOO_LONG {
   return parsed
 }
 
-export function parseRequestBody(raw: unknown): RequestSubmission | BookingError {
+export function parseRequestBody(
+  raw: unknown,
+  phoneCountryValidator: PhoneCountryValidator,
+): RequestSubmission | BookingError {
   if (typeof raw !== 'object' || raw === null) return fail(400, BAD_DETAILS)
   const body = raw as Record<string, unknown>
 
@@ -295,9 +309,20 @@ export function parseRequestBody(raw: unknown): RequestSubmission | BookingError
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, BAD_DETAILS)
   if (from === null || to === null) return fail(400, BAD_DATES)
 
-  const phone = optional(body.phone, MAX_PHONE)
+  const phone = trimmed(body.phone, MAX_PHONE)
+  const phoneCountryCode = trimmed(body.phoneCountryCode, 2)?.toUpperCase() ?? null
   const note = optional(body.note, MAX_NOTE)
-  if (phone === TOO_LONG || note === TOO_LONG) return fail(400, BAD_DETAILS)
+  if (phone === null || phoneCountryCode === null || note === TOO_LONG) {
+    return fail(400, BAD_DETAILS)
+  }
+  const phoneE164 = trimmed(body.phoneE164, 16)
+  if (
+    !/^[A-Z]{2}$/.test(phoneCountryCode) ||
+    phoneE164 === null ||
+    !/^\+[1-9][0-9]{1,14}$/.test(phoneE164) ||
+    !phoneCountryValidator(phone, phoneE164, phoneCountryCode)
+  )
+    return fail(400, BAD_DETAILS)
 
   /*
    * A whole number of distance units, or nothing. A decimal, a negative, a
@@ -316,6 +341,8 @@ export function parseRequestBody(raw: unknown): RequestSubmission | BookingError
     fullName,
     email,
     phone,
+    phoneCountryCode,
+    phoneE164,
     note,
     estimatedDistance,
     honeypot: typeof body.company === 'string' ? body.company : null,
@@ -645,6 +672,8 @@ export async function serveRequest(
       fullName: submission.fullName,
       email: submission.email,
       phone: submission.phone,
+      phoneCountryCode: submission.phoneCountryCode,
+      phoneE164: submission.phoneE164,
       note: submission.note,
       estimatedDistance: submission.estimatedDistance,
     })

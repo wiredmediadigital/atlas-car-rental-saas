@@ -18,6 +18,8 @@ export interface Lead {
   fullName: string
   email: string
   phone: string | null
+  phoneCountryCode?: string | null
+  phoneE164?: string | null
   note: string | null
   currency: string
   dailyRateMinor: number
@@ -37,6 +39,8 @@ interface LeadRow {
   full_name: string
   email: string
   phone: string | null
+  phone_country_code: string | null
+  phone_e164: string | null
   note: string | null
   currency: string
   daily_rate_minor: number
@@ -65,6 +69,8 @@ function toLead(row: LeadRow): Lead {
     fullName: row.full_name,
     email: row.email,
     phone: row.phone,
+    phoneCountryCode: row.phone_country_code,
+    phoneE164: row.phone_e164,
     note: row.note,
     currency: row.currency,
     dailyRateMinor: Number(row.daily_rate_minor),
@@ -87,7 +93,8 @@ export async function fetchLeads(organizationId: string): Promise<Lead[]> {
   const { data, error } = await getSupabaseClient()
     .from('booking_leads')
     .select(
-      `id, reference, status, vehicle_id, starts_at, ends_at, full_name, email, phone, note,
+      `id, reference, status, vehicle_id, starts_at, ends_at, full_name, email, phone,
+       phone_country_code, phone_e164, note,
        currency, daily_rate_minor, billable_days, quoted_total_minor, converted_rental_id,
        created_at, vehicles ( make, model )`,
     )
@@ -170,6 +177,11 @@ export interface CustomerOverrides {
   last_name?: string
   email?: string
   phone?: string
+  identity_decisions?: readonly {
+    matched_customer_id: string
+    match_kind: 'email' | 'phone'
+    reason: string
+  }[]
 }
 
 /**
@@ -184,11 +196,14 @@ export async function convertLead(
   leadId: string,
   overrides: CustomerOverrides = {},
   taxIds?: readonly string[] | null,
+  options: { existingCustomerId?: string | null; restrictedApprovalReason?: string | null } = {},
 ): Promise<ConvertedLead> {
   const { data, error } = await getSupabaseClient().rpc('convert_booking_lead', {
     p_lead_id: leadId,
     p_customer_overrides: overrides as never,
     ...(taxIds === undefined ? {} : { p_base_tax_ids: [...(taxIds ?? [])] }),
+    p_existing_customer_id: options.existingCustomerId ?? null,
+    p_restricted_approval_reason: options.restrictedApprovalReason ?? null,
   })
 
   if (error) throw toAppError(error)

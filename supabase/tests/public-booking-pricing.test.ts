@@ -44,6 +44,8 @@ let db: TestDatabase
 let organizationId: string
 let ownerId: string
 let seq = 0
+let contactSeq = 0
+const leadContacts = new Map<string, { email: string; phoneE164: string }>()
 
 interface Terms {
   model: RentalPricingModel
@@ -135,16 +137,25 @@ async function request(
   const days = options.days ?? 2
   const from = new Date(Date.UTC(2044, 0, 10, 9, 0, 0))
   const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000)
+  let contact = leadContacts.get(vehicleId)
+  if (!contact) {
+    contactSeq += 1
+    const suffix = String(contactSeq).padStart(4, '0')
+    contact = { email: `mark-${suffix}@example.test`, phoneE164: `+1202555${suffix}` }
+    leadContacts.set(vehicleId, contact)
+  }
   const [row] = await db.sql<Lead>(
     `select * from app.public_booking_create_lead(
-       $1, $2, $3::timestamptz, $4::timestamptz, 'Mark John', 'mark@example.test',
-       null, null, $5)`,
+       $1, $2, $3::timestamptz, $4::timestamptz, 'Mark John', $5,
+       '2025550100', null, $6, 'US', $7)`,
     [
       organizationId,
       vehicleId,
       from.toISOString(),
       to.toISOString(),
+      contact.email,
       options.estimate === undefined ? null : options.estimate,
+      contact.phoneE164,
     ],
   )
   return row!
@@ -605,10 +616,19 @@ describe('requests recorded before the page knew the other four models', () => {
     expect(row.estimated_distance).toBeNull()
     expect(Number(row.base_charge_minor)).toBe(0)
 
+    // Historical requests without a validated telephone remain convertible
+    // when staff explicitly reuses an existing agency customer. They cannot
+    // create a new customer from an unvalidated legacy phone value.
+    const [existingCustomer] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(`select (public.customer_import_create($1, $2::jsonb)).id`, [
+        organizationId,
+        JSON.stringify({ first_name: 'Old', last_name: 'Request', email: 'old@example.test' }),
+      ]),
+    )
     const [converted] = await db.asUser(ownerId, (session) =>
       session.sql<{ rental_id: string }>(
-        `select rental_id from public.convert_booking_lead($1, '{}'::jsonb)`,
-        [lead!.id],
+        `select rental_id from public.convert_booking_lead($1, '{}'::jsonb, null::uuid[], $2::uuid, null::text)`,
+        [lead!.id, existingCustomer!.id],
       ),
     )
     const [rental] = await db.sql<{ pricing_model: string; total_minor: string }>(

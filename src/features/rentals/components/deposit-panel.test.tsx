@@ -52,6 +52,12 @@ describe('DepositPanel', () => {
     expect(screen.getByText(/no deposit is required/i)).toBeInTheDocument()
   })
 
+  it('shows requirement adjustment only when the parent grants the manager action', () => {
+    const onAdjustRequirement = vi.fn()
+    panel({ onAdjustRequirement })
+    expect(screen.getByRole('button', { name: /set requirement/i })).toBeInTheDocument()
+  })
+
   it('shows the five kinds of money separately', () => {
     panel({
       position: position({

@@ -235,7 +235,9 @@ export interface BookingRequestInput {
   to: string
   fullName: string
   email: string
-  phone: string | null
+  phone: string
+  phoneCountryCode: string
+  phoneE164: string
   note: string | null
   /**
    * How far the visitor expects to drive, where the vehicle is hired on a

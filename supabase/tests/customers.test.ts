@@ -197,7 +197,7 @@ describe('tenant isolation', () => {
              values ($1, 'Injected', 'Row')`,
             [agencyB.organizationId],
           ),
-        /row-level security/i,
+        /permission denied for table customers|row-level security/i,
       )
     })
   })
@@ -460,9 +460,8 @@ describe('role enforcement', () => {
       expect(rows.length).toBeGreaterThan(0)
 
       const [created] = await session.sql<{ id: string }>(
-        `insert into public.customers (organization_id, first_name, last_name)
-         values ($1, 'Walk', 'In') returning id`,
-        [agencyA.organizationId],
+        `select (public.customer_import_create($1, $2::jsonb)).id`,
+        [agencyA.organizationId, JSON.stringify({ first_name: 'Walk', last_name: 'In' })],
       )
       await session.sql(
         `insert into public.customer_documents (organization_id, customer_id, document_type, document_number)

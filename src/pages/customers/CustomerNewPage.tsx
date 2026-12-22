@@ -15,16 +15,22 @@ export function CustomerNewPage() {
   const create = useCreateCustomer()
   const [error, setError] = useState<string | null>(null)
 
-  const handleSubmit = (values: CustomerFormValues) => {
+  const handleSubmit = (
+    values: CustomerFormValues,
+    identityDecisions: Parameters<typeof create.mutate>[0]['identityDecisions'] = [],
+  ) => {
     setError(null)
-    create.mutate(values, {
-      onSuccess: (customer) => {
-        toast.success('Customer added', `${customer.display_name} is now on file.`)
-        // Straight to the profile, which is where identification is recorded.
-        void navigate(customerDetailPath(customer.id), { replace: true })
+    create.mutate(
+      { values, identityDecisions },
+      {
+        onSuccess: (customer) => {
+          toast.success('Customer added', `${customer.display_name} is now on file.`)
+          // Straight to the profile, which is where identification is recorded.
+          void navigate(customerDetailPath(customer.id), { replace: true })
+        },
+        onError: (cause) => setError(toErrorMessage(cause)),
       },
-      onError: (cause) => setError(toErrorMessage(cause)),
-    })
+    )
   }
 
   return (
@@ -42,12 +48,13 @@ export function CustomerNewPage() {
       <PageHeader
         title="Add a customer"
         eyebrow="Operations"
-        description="A name is all that is needed to start. Identification and licence details are recorded on the profile, where a scan can be attached at the same time."
+        description="Add the customer's name and a country-qualified phone number. Identification and licence details can be recorded on the profile later."
       />
 
       {error ? <Alert tone="critical">{error}</Alert> : null}
 
       <CustomerForm
+        mode="create"
         submitLabel="Add customer"
         isSubmitting={create.isPending}
         onSubmit={handleSubmit}

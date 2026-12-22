@@ -33,6 +33,7 @@ export default tseslint.config(
       'supabase/functions/mfa-reset/**',
       'supabase/functions/public-booking/**',
       'supabase/functions/customer-messages/**',
+      'supabase/functions/customer-phone-identity/**',
     ],
   },
   js.configs.recommended,

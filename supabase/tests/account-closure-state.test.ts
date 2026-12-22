@@ -116,11 +116,14 @@ async function stateOf(): Promise<string> {
 
 async function insertCustomerAsOwner(): Promise<unknown> {
   return db.asUser(owner, (session) =>
-    session.sql(
-      `insert into public.customers (organization_id, first_name, last_name, email)
-       values ($1, 'Some', 'Customer', $2)`,
-      [organizationId, `c-${seq}-${Math.random()}@example.test`],
-    ),
+    session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+      organizationId,
+      JSON.stringify({
+        first_name: 'Some',
+        last_name: 'Customer',
+        email: `c-${seq}-${Math.random()}@example.test`,
+      }),
+    ]),
   )
 }
 
@@ -172,7 +175,7 @@ describe('the closure state and the one write gate', () => {
 
     // The same refusal, as a policy gives it, and reads survive.
     await db.asUser(owner, (session) =>
-      session.expectRejection(() => insertCustomerAsOwner(), /row-level security/i),
+      session.expectRejection(() => insertCustomerAsOwner(), /records are read-only/i),
     )
     const readable = await db.asUser(owner, (session) =>
       session.sql(`select id from public.organizations where id = $1`, [organizationId]),
@@ -211,7 +214,7 @@ describe('the closure state and the one write gate', () => {
     expect(await stateOf()).toBe('open')
     await expectShutGate()
     await db.asUser(owner, (session) =>
-      session.expectRejection(() => insertCustomerAsOwner(), /row-level security/i),
+      session.expectRejection(() => insertCustomerAsOwner(), /no active subscription/i),
     )
   })
 

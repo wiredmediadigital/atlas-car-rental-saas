@@ -33,17 +33,29 @@ function convert(
   overrides: Record<string, unknown> | null = null,
   claims: { aal?: 'aal1' | 'aal2' } = {},
   taxIds: string[] | null = null,
+  existingCustomerId: string | null = null,
+  restrictedApprovalReason: string | null = null,
 ): Promise<Converted[]> {
   return db.asUser(
     userId,
     (session) =>
       session.sql<Converted>(
-        taxIds === null
-          ? `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb))`
-          : `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb), $3::uuid[])`,
-        taxIds === null
-          ? [lead, overrides === null ? null : JSON.stringify(overrides)]
-          : [lead, overrides === null ? null : JSON.stringify(overrides), taxIds],
+        existingCustomerId !== null || restrictedApprovalReason !== null
+          ? `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb), $3::uuid[], $4::uuid, $5::text)`
+          : taxIds === null
+            ? `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb))`
+            : `select * from public.convert_booking_lead($1, coalesce($2::jsonb, '{}'::jsonb), $3::uuid[])`,
+        existingCustomerId !== null || restrictedApprovalReason !== null
+          ? [
+              lead,
+              overrides === null ? null : JSON.stringify(overrides),
+              taxIds,
+              existingCustomerId,
+              restrictedApprovalReason,
+            ]
+          : taxIds === null
+            ? [lead, overrides === null ? null : JSON.stringify(overrides)]
+            : [lead, overrides === null ? null : JSON.stringify(overrides), taxIds],
       ),
     claims,
   )
@@ -63,7 +75,7 @@ async function createVehicle(plate: string, rate = 4500): Promise<string> {
 async function createLead(vehicle: string = vehicleId): Promise<string> {
   const [row] = await db.asServiceRole(ownerId, (session) =>
     session.sql<{ lead_id: string }>(
-      `select lead_id from app.public_booking_create_lead($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `select lead_id from app.public_booking_create_lead($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
       [
         organizationId,
         vehicle,
@@ -73,6 +85,9 @@ async function createLead(vehicle: string = vehicleId): Promise<string> {
         'grace@example.test',
         '+33 1 98 76 54 32',
         'Arriving on the evening train.',
+        null,
+        'FR',
+        '+33198765432',
       ],
     ),
   )
@@ -183,18 +198,64 @@ describe('a conversion that should succeed', () => {
     expect(customer!.display_name).toBe('Grace Hopper')
   })
 
-  it('lets staff correct what the renter typed', async () => {
+  it('preserves the public Edge validated lead phone identity and refuses direct staff forgery', async () => {
+    const [identity] = await db.sql<{
+      phone: string
+      phone_country_code: string
+      phone_e164: string
+    }>(`select phone, phone_country_code, phone_e164 from public.booking_leads where id = $1`, [
+      leadId,
+    ])
+    expect(identity).toEqual({
+      phone: '+33 1 98 76 54 32',
+      phone_country_code: 'FR',
+      phone_e164: '+33198765432',
+    })
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(
+            `update public.booking_leads set phone = '+44 20 7946 0958', phone_country_code = 'GB', phone_e164 = '+442079460958' where id = $1`,
+            [leadId],
+          ),
+        ),
+      /must be validated through the approved booking workflow/i,
+    )
+    const [unchanged] = await db.sql<{ phone_e164: string }>(
+      `select phone_e164 from public.booking_leads where id = $1`,
+      [leadId],
+    )
+    expect(unchanged?.phone_e164).toBe('+33198765432')
+  })
+
+  it('refuses a direct authenticated lead insert that supplies a normalized phone identity', async () => {
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(
+            `insert into public.booking_leads (
+          organization_id, vehicle_id, starts_at, ends_at, full_name, email, phone,
+          phone_country_code, phone_e164, currency, daily_rate_minor, billable_days, quoted_total_minor
+        ) values ($1, $2, $3, $4, 'Forged Lead', 'forged@example.test', '+44 20 7946 0958', 'GB', '+442079460958', 'EUR', 4500, 4, 18000)`,
+            [organizationId, vehicleId, FROM, TO],
+          ),
+        ),
+      /must be validated through the approved booking workflow/i,
+    )
+  })
+
+  it('preserves the country-validated request telephone at conversion', async () => {
     const [result] = await convert(staffId, leadId, {
       first_name: 'Grace',
       last_name: 'Hopper-Murray',
-      phone: '+33 6 00 00 00 00',
+      phone: '+33 6 00 00 00 00', // caller-supplied phone is not trusted by conversion
     })
     const [customer] = await db.sql<{ display_name: string; phone: string; email: string }>(
       `select display_name, phone, email from public.customers where id = $1`,
       [result!.customer_id],
     )
     expect(customer!.display_name).toBe('Grace Hopper-Murray')
-    expect(customer!.phone).toBe('+33 6 00 00 00 00')
+    expect(customer!.phone).toBe('+33 1 98 76 54 32')
     // Not overridden, so it still comes from the request.
     expect(customer!.email).toBe('grace@example.test')
   })
@@ -229,6 +290,125 @@ describe('a conversion that should succeed', () => {
     expect(lines[0]!.kind).toBe('base_rental')
     expect(Number(rental!.subtotal_minor)).toBe(Number(lines[0]!.amount_minor))
     expect(Number(rental!.total_minor)).toBe(Number(rental!.subtotal_minor))
+  })
+
+  it('freezes the current agency deposit default when conversion confirms the reservation', async () => {
+    await db.sql(
+      `update public.organization_settings set default_deposit_minor = 27500 where organization_id = $1`,
+      [organizationId],
+    )
+    const [result] = await convert()
+    const [rental] = await db.sql<{ deposit_minor: string | number; status: string }>(
+      `select deposit_minor, status from public.rentals where id = $1`,
+      [result!.rental_id],
+    )
+    expect(rental?.status).toBe('reserved')
+    expect(Number(rental?.deposit_minor)).toBe(27500)
+  })
+
+  it('reuses the selected customer instead of creating a second record', async () => {
+    const [existing] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name, email)
+       values ($1, 'Grace', 'Hopper', 'grace@example.test') returning id`,
+      [organizationId],
+    )
+    const [result] = await convert(staffId, leadId, null, {}, null, existing!.id)
+    expect(result!.customer_id).toBe(existing!.id)
+    const [count] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.customers where organization_id = $1`,
+      [organizationId],
+    )
+    expect(count!.count).toBe(1)
+  })
+
+  it('refuses a DNR customer and leaves no converted records', async () => {
+    const [existing] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name, email)
+       values ($1, 'Grace', 'Hopper', 'grace@example.test') returning id`,
+      [organizationId],
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.customer_eligibility_transition($1, 'do_not_rent', 'safety', 'UAT restriction')`,
+        [existing!.id],
+      ),
+    )
+    await db.expectRejection(
+      () => convert(staffId, leadId, null, {}, null, existing!.id),
+      /do not rent/i,
+    )
+    expect(await rentalsFor()).toHaveLength(0)
+    expect((await lead()).status).toBe('new')
+  })
+
+  it('requires manager reason and consumes restricted commitment approval atomically', async () => {
+    const [existing] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name, email)
+       values ($1, 'Grace', 'Hopper', 'grace@example.test') returning id`,
+      [organizationId],
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.customer_eligibility_transition($1, 'restricted', 'safety', 'UAT restriction')`,
+        [existing!.id],
+      ),
+    )
+    await db.expectRejection(
+      () => convert(staffId, leadId, null, {}, null, existing!.id),
+      /manager|reason/i,
+    )
+    const [result] = await convert(
+      ownerId,
+      leadId,
+      null,
+      {},
+      null,
+      existing!.id,
+      'Manager accepts this new commitment after review.',
+    )
+    expect(result!.customer_id).toBe(existing!.id)
+    const [approval] = await db.sql<{ consumed_at: string | null; reason: string }>(
+      `select consumed_at, reason from public.customer_eligibility_commitment_approvals where rental_id = $1`,
+      [result!.rental_id],
+    )
+    expect(approval?.consumed_at).toBeTruthy()
+    expect(approval?.reason).toBe('Manager accepts this new commitment after review.')
+  })
+
+  it('records explicit different-person decisions for every matching contact', async () => {
+    const [existing] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name, email, phone, phone_country_code, phone_e164)
+       values ($1, 'Grace', 'Other', 'grace@example.test', '+33 1 98 76 54 32', 'FR', '+33198765432') returning id`,
+      [organizationId],
+    )
+    const decisions = [
+      {
+        matched_customer_id: existing!.id,
+        match_kind: 'email',
+        reason: 'Separate person confirmed by staff.',
+      },
+      {
+        matched_customer_id: existing!.id,
+        match_kind: 'phone',
+        reason: 'Separate person confirmed by staff.',
+      },
+    ]
+    await db.expectRejection(() => convert(), /possible customer match|different person/i)
+    const [unmodified] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.customers where organization_id = $1`,
+      [organizationId],
+    )
+    expect(unmodified?.count).toBe(1)
+    const result = (await convert(staffId, leadId, { identity_decisions: decisions }))[0]
+    if (!result) throw new Error('Expected booking conversion to return a customer.')
+    const rows = await db.sql<{ match_kind: string; reason: string }>(
+      `select match_kind, reason from public.customer_identity_decisions where customer_id = $1 order by match_kind`,
+      [result.customer_id],
+    )
+    expect(rows).toEqual([
+      { match_kind: 'email', reason: 'Separate person confirmed by staff.' },
+      { match_kind: 'phone', reason: 'Separate person confirmed by staff.' },
+    ])
   })
 })
 

@@ -10,7 +10,7 @@ import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
 import type { CustomerDirectoryEntry } from '@/types/database'
 
-import { ArchivedBadge, DriverLicenceBadge } from './CustomerBadges'
+import { ArchivedBadge, DriverLicenceBadge, RentalEligibilityBadge } from './CustomerBadges'
 
 export interface CustomerTableProps {
   customers: readonly CustomerDirectoryEntry[]
@@ -117,6 +117,7 @@ export function CustomerTable({ customers, compliance, locale, isLoading }: Cust
                           </Link>
                           <div className="mt-0.5 flex items-center gap-1.5">
                             {customer.archived_at ? <ArchivedBadge /> : null}
+                            <RentalEligibilityBadge state={customer.eligibility_state} />
                             {/*
                              * `document_count`, not `identity_document_count`.
                              * The view defines the latter as documents that are

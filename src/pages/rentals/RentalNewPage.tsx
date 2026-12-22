@@ -218,12 +218,10 @@ export function RentalNewPage() {
   const [isNegotiating, setIsNegotiating] = useState(false)
   const [vehicleAwaitingConfirmation, setVehicleAwaitingConfirmation] =
     useState<VehicleFleetEntry | null>(null)
-  const [deposit, setDeposit] = useState('')
   const [baseTaxIds, setBaseTaxIds] = useState<readonly string[] | null>(null)
   const [extraLines, setExtraLines] = useState<QuoteLine[]>([])
   const [selectedProducts, setSelectedProducts] = useState<Record<string, number>>({})
   const [notes, setNotes] = useState('')
-  const [hasTouchedDeposit, setHasTouchedDeposit] = useState(false)
   const [prefillResolved, setPrefillResolved] = useState(prefill.vehicleId === null)
 
   const startsAt = useMemo(() => fromDateTimeLocalValue(startsAtLocal, zone), [startsAtLocal, zone])
@@ -235,11 +233,6 @@ export function RentalNewPage() {
   const activeTaxes = (taxesQuery.data ?? []).filter((tax) => tax.archived_at === null)
   const selectedBaseTaxIds = baseTaxIds ?? activeTaxes.map((tax) => tax.tax_id)
 
-  // Agency defaults fill the fields until somebody types over them. Following
-  // the source afterwards would overwrite a deliberate figure.
-  if (settings && !hasTouchedDeposit && deposit === '' && settings.default_deposit_minor > 0) {
-    setDeposit(minorToDecimalString(settings.default_deposit_minor, currency))
-  }
   /**
    * Loads a vehicle's own price list into the form, whole.
    *
@@ -299,7 +292,7 @@ export function RentalNewPage() {
   const includedDistanceUnits = Number(includedDistance.replace(/\D/g, '') || 0)
   const estimatedDistanceUnits =
     estimatedDistance.trim() === '' ? null : Number(estimatedDistance.replace(/\D/g, '') || 0)
-  const depositMinor = parseMoneyToMinor(deposit || '0', currency) ?? 0
+  const depositMinor = settings?.default_deposit_minor ?? 0
 
   /*
    * Normalised here, not only at the point of submission, so the quote on the
@@ -1072,14 +1065,14 @@ export function RentalNewPage() {
                       />
                     </Field>
                   ) : null}
-                  <Field label="Deposit" hint="Held, then returned. Never counted as revenue.">
+                  <Field
+                    label="Default security deposit"
+                    hint="Frozen when this reservation is confirmed. A manager can adjust or waive it with a reason before checkout. Held money is separate from rental revenue."
+                  >
                     <Input
-                      value={deposit}
-                      inputMode="decimal"
-                      onChange={(event) => {
-                        setHasTouchedDeposit(true)
-                        setDeposit(event.target.value)
-                      }}
+                      value={formatMoney(depositMinor, currency, { locale })}
+                      readOnly
+                      aria-readonly="true"
                     />
                   </Field>
                   <TaxSelectionControl

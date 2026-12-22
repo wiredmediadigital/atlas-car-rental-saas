@@ -98,7 +98,8 @@ export async function fetchExpenses(query: ExpenseQuery): Promise<ExpensePage> {
   }
   if (query.vehicleId) request = request.eq('effective_vehicle_id', query.vehicleId)
   if (query.rentalId) request = request.eq('rental_id', query.rentalId)
-  if (query.vendorId) request = request.eq('vendor_id', query.vendorId)
+  if (query.vendorId === '__no_supplier__') request = request.is('vendor_id', null)
+  else if (query.vendorId) request = request.eq('vendor_id', query.vendorId)
   if (query.currency) request = request.eq('currency', query.currency)
 
   const search = escapeForOrFilter(query.search ?? '')

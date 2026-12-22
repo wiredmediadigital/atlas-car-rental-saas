@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { AppError, toAppError } from '@/lib/supabase/errors'
+import { normalisePhoneE164 } from '@/lib/phone'
 import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import type {
   Customer,
@@ -15,6 +16,7 @@ import type {
   CustomerUsageRow,
   RentalBoardEntry,
   TablesUpdate,
+  CustomerEligibilityState,
 } from '@/types/database'
 
 import { documentNumberKey } from './identity'
@@ -34,6 +36,10 @@ export type CustomerSort = keyof typeof CUSTOMER_SORTS
 export type LicenceFilter = 'any' | 'valid' | 'expired' | 'missing'
 export type RentalFilter = 'any' | 'active' | 'outstanding' | 'never'
 
+function isCustomerFunctionResponse(value: unknown): value is { customer: Customer } {
+  return typeof value === 'object' && value !== null && 'customer' in value
+}
+
 export interface CustomerQuery {
   readonly organizationId: string
   readonly search?: string
@@ -52,6 +58,20 @@ export interface CustomerPage {
   readonly page: number
   readonly pageSize: number
   readonly pageCount: number
+}
+
+export type CustomerEligibilityReasonCategory =
+  'safety' | 'conduct' | 'identity_verification' | 'documentation' | 'incident' | 'other'
+
+export interface CustomerEligibilityChange {
+  readonly customerId: string
+  readonly newState: CustomerEligibilityState
+  readonly reasonCategory: CustomerEligibilityReasonCategory
+  readonly reason: string
+  readonly confidentialExplanation?: string | null
+  readonly relatedRentalId?: string | null
+  readonly relatedIncidentId?: string | null
+  readonly reviewOn?: string | null
 }
 
 export const DEFAULT_PAGE_SIZE = 25
@@ -163,9 +183,24 @@ export async function fetchCustomers(query: CustomerQuery): Promise<CustomerPage
 
   if (error) throw toAppError(error)
 
+  const ids = (data ?? []).map((row) => row.customer_id)
+  const eligibilityById = new Map<string, CustomerEligibilityState>()
+  if (ids.length > 0) {
+    const { data: states, error: stateError } = await supabase
+      .from('customers')
+      .select('id, eligibility_state')
+      .in('id', ids)
+    if (stateError) throw toAppError(stateError)
+    for (const state of states ?? []) eligibilityById.set(state.id, state.eligibility_state)
+  }
+
+  const rows = (data ?? []).map((row) => ({
+    ...row,
+    eligibility_state: eligibilityById.get(row.customer_id),
+  }))
   const total = count ?? 0
   return {
-    rows: data ?? [],
+    rows,
     total,
     page,
     pageSize,
@@ -209,7 +244,74 @@ export async function fetchCustomer(customerId: string): Promise<CustomerDirecto
   if (error) throw toAppError(error)
   if (!data) throw new AppError('notFound', 'This customer could not be found.')
 
-  return data
+  const { data: eligibility, error: eligibilityError } = await getSupabaseClient()
+    .from('customers')
+    .select('eligibility_state')
+    .eq('id', customerId)
+    .maybeSingle()
+  if (eligibilityError) throw toAppError(eligibilityError)
+  if (!eligibility) throw new AppError('notFound', 'This customer could not be found.')
+  return { ...data, eligibility_state: eligibility.eligibility_state }
+}
+
+export async function transitionCustomerEligibility(
+  input: CustomerEligibilityChange,
+): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('customer_eligibility_transition', {
+    p_customer_id: input.customerId,
+    p_new_state: input.newState,
+    p_reason_category: input.reasonCategory,
+    p_reason: input.reason,
+    p_confidential_explanation: input.confidentialExplanation ?? null,
+    p_related_rental_id: input.relatedRentalId ?? null,
+    p_related_incident_id: input.relatedIncidentId ?? null,
+    p_review_on: input.reviewOn ?? null,
+  })
+  if (error) throw toAppError(error)
+}
+
+export async function reinstateCustomerEligibility(input: {
+  readonly customerId: string
+  readonly reasonCategory: CustomerEligibilityReasonCategory
+  readonly reason: string
+  readonly confidentialExplanation?: string | null
+}): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('customer_eligibility_reinstate', {
+    p_customer_id: input.customerId,
+    p_reason_category: input.reasonCategory,
+    p_reason: input.reason,
+    p_confidential_explanation: input.confidentialExplanation ?? null,
+  })
+  if (error) throw toAppError(error)
+}
+
+/**
+ * A manager's one-time, rental-and-person-specific approval for a Restricted
+ * customer. The database consumes it only when the rental is confirmed.
+ */
+export async function approveRestrictedCustomerCommitment(input: {
+  readonly rentalId: string
+  readonly customerId: string
+  readonly reason: string
+}): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('customer_eligibility_approve_commitment', {
+    p_rental_id: input.rentalId,
+    p_customer_id: input.customerId,
+    p_reason: input.reason.trim(),
+  })
+  if (error) throw toAppError(error)
+}
+
+export async function fetchPendingRestrictedApprovalCustomerIds(
+  rentalId: string,
+): Promise<string[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('customer_eligibility_commitment_approvals')
+    .select('customer_id')
+    .eq('rental_id', rentalId)
+    .is('consumed_at', null)
+  if (error) throw toAppError(error)
+  return [...new Set((data ?? []).map((row) => row.customer_id))]
 }
 
 interface CustomerWritePayload {
@@ -219,6 +321,8 @@ interface CustomerWritePayload {
   company_name: string | null
   email: string | null
   phone: string | null
+  phone_country_code?: string | null
+  phone_e164?: string | null
   secondary_phone: string | null
   date_of_birth: string | null
   nationality_country_code: string | null
@@ -232,7 +336,14 @@ interface CustomerWritePayload {
   notes: string | null
 }
 
-function toRow(values: CustomerFormValues): CustomerWritePayload {
+function toRow(values: CustomerFormValues, allowLegacyPhone = false): CustomerWritePayload {
+  const phoneIdentity =
+    values.phone && values.phoneCountryCode
+      ? normalisePhoneE164(values.phone, values.phoneCountryCode)
+      : null
+  if (!allowLegacyPhone && (!values.phone || !phoneIdentity)) {
+    throw new AppError('validation', 'Choose the phone country and enter a valid number.')
+  }
   return {
     customer_type: values.customerType,
     first_name: values.firstName,
@@ -240,6 +351,8 @@ function toRow(values: CustomerFormValues): CustomerWritePayload {
     company_name: values.companyName,
     email: values.email,
     phone: values.phone,
+    phone_country_code: phoneIdentity?.countryCode ?? null,
+    phone_e164: phoneIdentity?.e164 ?? null,
     secondary_phone: values.secondaryPhone,
     date_of_birth: values.dateOfBirth,
     nationality_country_code: values.nationalityCountryCode,
@@ -257,30 +370,68 @@ function toRow(values: CustomerFormValues): CustomerWritePayload {
 export async function createCustomer(
   organizationId: string,
   values: CustomerFormValues,
+  source: 'manual' | 'import' = 'manual',
+  identityDecisions: readonly IdentityDifferentDecision[] = [],
 ): Promise<Customer> {
-  const { data, error } = await getSupabaseClient()
-    .from('customers')
-    .insert({ organization_id: organizationId, ...toRow(values) })
-    .select('*')
-    .single()
+  const row = toRow(values, source === 'import')
+  if (source === 'manual') {
+    const result = await getSupabaseClient().functions.invoke('customer-phone-identity', {
+      body: {
+        operation: 'create',
+        organizationId,
+        customer: row,
+        identityDecisions: identityDecisions.map((decision) => ({
+          matched_customer_id: decision.matchedCustomerId,
+          match_kind: decision.matchKind,
+          reason: decision.reason,
+        })),
+      },
+    })
+    const resultData: unknown = result.data
+    if (result.error || !isCustomerFunctionResponse(resultData)) {
+      throw new AppError(
+        'validation',
+        'The customer could not be saved. Check the phone country and number, then try again.',
+      )
+    }
+    return resultData.customer
+  }
+
+  const { data, error } = await getSupabaseClient().rpc(
+    'customer_import_create' as never,
+    {
+      p_organization_id: organizationId,
+      p_customer: row,
+    } as never,
+  )
 
   if (error) throw toAppError(error)
+  if (!data) throw new AppError('unknown', 'The customer could not be saved.')
   return data
 }
 
 export async function updateCustomer(
+  organizationId: string,
   customerId: string,
   values: CustomerFormValues,
 ): Promise<Customer> {
-  const { data, error } = await getSupabaseClient()
-    .from('customers')
-    .update(toRow(values))
-    .eq('id', customerId)
-    .select('*')
-    .single()
-
-  if (error) throw toAppError(error)
-  return data
+  const row = toRow(values, true)
+  const result = await getSupabaseClient().functions.invoke('customer-phone-identity', {
+    body: {
+      operation: 'update',
+      organizationId,
+      customerId,
+      customer: row,
+    },
+  })
+  const resultData: unknown = result.data
+  if (result.error || !isCustomerFunctionResponse(resultData)) {
+    throw new AppError(
+      'validation',
+      'The customer could not be saved. Check the phone country and number, then try again.',
+    )
+  }
+  return resultData.customer
 }
 
 /** Internal notes only — used by the profile's notes panel. */
@@ -560,6 +711,12 @@ export interface DuplicateProbe {
     issuing_country?: string | null
   }[]
   readonly excludeCustomerId?: string | null
+}
+
+export interface IdentityDifferentDecision {
+  readonly matchedCustomerId: string
+  readonly matchKind: 'email' | 'phone'
+  readonly reason: string
 }
 
 /**

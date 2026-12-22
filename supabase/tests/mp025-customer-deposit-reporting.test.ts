@@ -51,6 +51,10 @@ async function makeRental(
   depositMinor: number,
   status = 'reserved',
 ): Promise<string> {
+  await db.sql(
+    `update public.organization_settings set default_deposit_minor = $2 where organization_id = $1`,
+    [organizationId, depositMinor],
+  )
   const p = period()
   const [row] = await db.sql<{ id: string }>(
     `insert into public.rentals

@@ -158,7 +158,7 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
         if (!row.values) continue
 
         try {
-          const customer = await createCustomer(organization.id, row.values.customer)
+          const customer = await createCustomer(organization.id, row.values.customer, 'import')
 
           // Documents go through the same schema as one typed into the form,
           // so an imported passport is validated and normalised identically.

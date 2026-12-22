@@ -272,6 +272,8 @@ function buildAdapter(): ImportAdapter<CustomerImportFieldKey, CustomerImportVal
           companyName,
           email: read('email'),
           phone: read('phone'),
+          // Import does not infer the phone's country from an address country.
+          phoneCountryCode: '',
           secondaryPhone: read('secondaryPhone'),
           dateOfBirth: normaliseImportedDate(read('dateOfBirth')) ?? '',
           nationalityCountryCode: read('nationalityCountryCode'),

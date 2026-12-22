@@ -232,11 +232,14 @@ describe('a restricted agency', () => {
       ),
     )
     await db.asUser(cast.staff, (session) =>
-      session.sql(
-        `insert into public.customers (organization_id, first_name, last_name, email)
-         values ($1, 'Past', 'Customer', $2)`,
-        [cast.organizationId, `past-${seq}@example.test`],
-      ),
+      session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+        cast.organizationId,
+        JSON.stringify({
+          first_name: 'Past',
+          last_name: 'Customer',
+          email: `past-${seq}@example.test`,
+        }),
+      ]),
     )
     await restrict()
   })
@@ -285,12 +288,15 @@ describe('a restricted agency', () => {
     await db.asUser(cast.staff, (session) =>
       session.expectRejection(
         () =>
-          session.sql(
-            `insert into public.customers (organization_id, first_name, last_name, email)
-             values ($1, 'New', 'Customer', $2)`,
-            [cast.organizationId, `new-${seq}@example.test`],
-          ),
-        /row-level security/i,
+          session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+            cast.organizationId,
+            JSON.stringify({
+              first_name: 'New',
+              last_name: 'Customer',
+              email: `new-${seq}@example.test`,
+            }),
+          ]),
+        /no active subscription/i,
       ),
     )
   })
@@ -325,7 +331,7 @@ describe('a restricted agency', () => {
                values ($1, 'Role', 'Test')`,
               [cast.organizationId],
             ),
-          /row-level security/i,
+          /permission denied for table customers|row-level security/i,
         ),
       )
     }
@@ -597,11 +603,14 @@ describe('an agency whose card just failed', () => {
 
   it('carries on working', async () => {
     await db.asUser(cast.staff, (session) =>
-      session.sql(
-        `insert into public.customers (organization_id, first_name, last_name, email)
-         values ($1, 'Still', 'Working', $2)`,
-        [cast.organizationId, `pastdue-${seq}@example.test`],
-      ),
+      session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+        cast.organizationId,
+        JSON.stringify({
+          first_name: 'Still',
+          last_name: 'Working',
+          email: `pastdue-${seq}@example.test`,
+        }),
+      ]),
     )
     const rows = await db.asUser(cast.staff, (session) =>
       session.sql(`select id from public.customers where organization_id = $1`, [
@@ -619,12 +628,11 @@ describe('an agency whose card just failed', () => {
     await db.asUser(cast.staff, (session) =>
       session.expectRejection(
         () =>
-          session.sql(
-            `insert into public.customers (organization_id, first_name, last_name)
-             values ($1, 'No', 'Longer')`,
-            [cast.organizationId],
-          ),
-        /row-level security/i,
+          session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+            cast.organizationId,
+            JSON.stringify({ first_name: 'No', last_name: 'Longer' }),
+          ]),
+        /no active subscription/i,
       ),
     )
   })

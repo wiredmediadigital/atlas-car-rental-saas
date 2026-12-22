@@ -78,6 +78,8 @@ const USAGE_PRICED: PublicVehicle = {
 async function fillIn(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/your name/i), 'Grace Hopper')
   await user.type(screen.getByLabelText(/email/i), 'grace@example.test')
+  await user.selectOptions(screen.getByLabelText(/phone country/i), 'FR')
+  await user.type(screen.getByLabelText(/telephone/i), '06 12 34 56 78')
 }
 
 beforeEach(() => {
@@ -212,17 +214,33 @@ describe('sending it', () => {
     expect(typeof sent.startedAt).toBe('number')
   })
 
-  it('sends an empty optional field as nothing at all', async () => {
+  it('sends the original phone, selected country and normalized E.164 identity', async () => {
     const user = userEvent.setup()
     renderForm()
     await fillIn(user)
-    await user.type(screen.getByLabelText(/telephone/i), '   ')
     await user.click(screen.getByRole('button', { name: /send request/i }))
 
     await screen.findByText(/your request has been sent/i)
     const sent = submitBookingRequest.mock.calls[0]![0] as Record<string, unknown>
-    expect(sent.phone).toBeNull()
+    expect(sent.phone).toBe('06 12 34 56 78')
+    expect(sent.phoneCountryCode).toBe('FR')
+    expect(sent.phoneE164).toBe('+33612345678')
     expect(sent.note).toBeNull()
+  })
+
+  it('refuses an invalid country-qualified phone before submission', async () => {
+    const user = userEvent.setup()
+    renderForm()
+    await user.type(screen.getByLabelText(/your name/i), 'Grace Hopper')
+    await user.type(screen.getByLabelText(/email/i), 'grace@example.test')
+    await user.selectOptions(screen.getByLabelText(/phone country/i), 'FR')
+    await user.type(screen.getByLabelText(/telephone/i), '+1 202 555 0100')
+    await user.click(screen.getByRole('button', { name: /send request/i }))
+
+    expect(submitBookingRequest).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(/choose the phone country and enter a valid phone number/i),
+    ).toBeInTheDocument()
   })
 })
 
@@ -237,8 +255,7 @@ describe('when it fails', () => {
     const user = userEvent.setup()
     renderForm()
 
-    await user.type(screen.getByLabelText(/your name/i), 'Grace Hopper')
-    await user.type(screen.getByLabelText(/email/i), 'grace@example.test')
+    await fillIn(user)
     await user.type(screen.getByLabelText(/anything the agency/i), 'Arriving late.')
     await user.click(screen.getByRole('button', { name: /send request/i }))
 

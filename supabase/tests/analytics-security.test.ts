@@ -259,12 +259,23 @@ describe('nothing in the schema can bypass RLS', () => {
       'billing_overview',
       'billing_set_email',
       'change_team_member_role',
+      // The public conversion wrapper is the only new definer overload; the
+      // shorter compatibility wrappers remain invokers.
+      'convert_booking_lead',
       'create_organization',
       'create_team_invitation',
       // Both read one rental fact for a customer activity panel and check
       // tenant membership and staff role themselves before returning it.
       'customer_active_rental_returned_at',
+      'customer_create_with_identity_decisions',
+      'customer_create_with_phone_identity',
+      'customer_eligibility_approve_commitment',
+      'customer_eligibility_reinstate',
+      'customer_eligibility_transition',
+      'customer_import_create',
       'customer_last_returned_at',
+      'customer_update_with_phone_identity',
+      'customer_usage',
       'driver_availability',
       'financing_activate_agreement',
       'financing_generate_schedule',
@@ -319,6 +330,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'remove_team_member',
       'rental_add_charge',
       'rental_add_optional_product',
+      'rental_adjust_deposit_requirement',
       'rental_apply_deposit',
       'rental_authorize_deposit_release',
       'rental_cancel',

@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 
-import { Alert, Button, Field, Input, Textarea } from '@/components/ui'
+import { Alert, Button, Field, Input, Select, Textarea } from '@/components/ui'
 import { requiresEstimatedDistance } from '@/features/rentals/vehicle-pricing'
 import { isRentalPricingModel } from '@/features/rentals/distance-pricing'
 import { formatMoney } from '@/lib/money/money'
+import { listCountries } from '@/lib/i18n/regions'
+import { normalisePhoneE164 } from '@/lib/phone'
 
 import { submitBookingRequest, type PublicAgency, type PublicVehicle } from '../api'
 import { formatWindow } from '../dates'
@@ -57,6 +59,7 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
+  const [phoneCountryCode, setPhoneCountryCode] = useState('')
   const [note, setNote] = useState('')
   const [estimatedDistance, setEstimatedDistance] = useState('')
   const [honeypot, setHoneypot] = useState('')
@@ -101,6 +104,12 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
       return
     }
 
+    const phoneIdentity = normalisePhoneE164(phone, phoneCountryCode)
+    if (!phoneIdentity) {
+      setError('Choose the phone country and enter a valid phone number.')
+      return
+    }
+
     setIsSending(true)
 
     const result = await submitBookingRequest({
@@ -110,7 +119,9 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
       to: period.to,
       fullName,
       email,
-      phone: phone.trim() === '' ? null : phone,
+      phone: phoneIdentity.original,
+      phoneCountryCode: phoneIdentity.countryCode,
+      phoneE164: phoneIdentity.e164,
       note: note.trim() === '' ? null : note,
       estimatedDistance: estimate,
       company: honeypot,
@@ -213,15 +224,26 @@ export function RequestForm({ agency, vehicle, slug, period, onClose }: RequestF
         />
       </Field>
 
-      <Field label="Telephone" hint="Optional, but it is usually the quickest way to reach you.">
-        <Input
-          type="tel"
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-          autoComplete="tel"
-          maxLength={40}
-        />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-[minmax(10rem,0.7fr)_minmax(0,1.3fr)]">
+        <Field label="Phone country" required>
+          <Select
+            value={phoneCountryCode}
+            onChange={(event) => setPhoneCountryCode(event.target.value)}
+            options={[{ value: '', label: 'Choose country' }, ...listCountries()]}
+            required
+          />
+        </Field>
+        <Field label="Telephone" required hint="Include the country so the agency can reach you.">
+          <Input
+            type="tel"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            autoComplete="tel"
+            maxLength={40}
+            required
+          />
+        </Field>
+      </div>
 
       {needsEstimate ? (
         <Field

@@ -103,6 +103,7 @@ async function makeRental(
     orgId?: string
     customer?: string
     status?: string
+    depositMinor?: number
   } = {},
 ): Promise<string> {
   const {
@@ -111,7 +112,12 @@ async function makeRental(
     orgId = organizationId,
     customer = customerId,
     status = 'reserved',
+    depositMinor = 0,
   } = options
+  await db.sql(
+    `update public.organization_settings set default_deposit_minor = $2 where organization_id = $1`,
+    [orgId, depositMinor],
+  )
   const period = nextPeriod(days)
   seq += 1
   const insert = async () => {
@@ -121,8 +127,8 @@ async function makeRental(
         daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
         pricing_model, base_charge_minor, distance_rate_minor, included_distance,
         distance_unit, estimated_distance)
-     values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD',$13::public.rental_status,
-             $6,$7,0,0,$8::public.rental_pricing_model,$9,$10,$11,'km',$12)
+       values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD',$13::public.rental_status,
+             $6,$7,0,$14,$8::public.rental_pricing_model,$9,$10,$11,'km',$12)
      returning id`,
       [
         orgId,
@@ -138,6 +144,7 @@ async function makeRental(
         t.includedDistance ?? 0,
         estimate,
         status,
+        depositMinor,
       ],
     )
     return row!.id
@@ -745,8 +752,7 @@ describe('units, money and the rest of the books', () => {
      */
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const vehicle = await makeVehicle(t)
-    const rental = await makeRental(vehicle, t)
-    await db.sql(`update public.rentals set deposit_minor = 20000 where id = $1`, [rental])
+    const rental = await makeRental(vehicle, t, { depositMinor: 20_000 })
     await db.asUser(ownerId, (s2) =>
       s2.sql(`select public.rental_record_payment($1, 20000, 'inbound', 'deposit')`, [rental]),
     )
@@ -770,8 +776,7 @@ describe('units, money and the rest of the books', () => {
   it('lets a manager apply held deposit money to it by hand', async () => {
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const vehicle = await makeVehicle(t)
-    const rental = await makeRental(vehicle, t)
-    await db.sql(`update public.rentals set deposit_minor = 20000 where id = $1`, [rental])
+    const rental = await makeRental(vehicle, t, { depositMinor: 20_000 })
     await db.asUser(ownerId, (s2) =>
       s2.sql(`select public.rental_record_payment($1, 20000, 'inbound', 'deposit')`, [rental]),
     )

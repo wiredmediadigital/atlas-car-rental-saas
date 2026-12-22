@@ -534,6 +534,7 @@ type CustomerRow = {
    * product a way to bill people without telling them.
    */
   reminders_opted_out_at: string | null
+  eligibility_state: CustomerEligibilityState
   /** Generated: digits only, for matching. Never displayed. */
   phone_normalized: string
   /** Generated: lowercased and trimmed. */
@@ -549,6 +550,17 @@ type CustomerRow = {
   created_at: string
   updated_at: string
   archived_at: string | null
+}
+
+type CustomerEligibilityApprovalRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  customer_id: string
+  reason: string
+  actor_id: string
+  created_at: string
+  consumed_at: string | null
 }
 
 type VehicleImageRow = {
@@ -731,6 +743,7 @@ type CustomerDirectoryRow = {
   address_line2: string | null
   preferred_locale: string | null
   notes: string | null
+  eligibility_state?: CustomerEligibilityState
   created_at: string
   updated_at: string
   archived_at: string | null
@@ -3337,9 +3350,17 @@ export interface Database {
           | 'display_name'
           | 'phone_normalized'
           | 'email_normalized'
+          | 'eligibility_state'
           | 'created_by'
           | ManagedColumns
         >
+        Relationships: []
+      }
+      customer_eligibility_commitment_approvals: {
+        Row: CustomerEligibilityApprovalRow
+        // Approval creation and consumption are owned by restricted RPCs.
+        Insert: never
+        Update: never
         Relationships: []
       }
       rentals: {
@@ -4078,6 +4099,32 @@ export interface Database {
         Args: { p_customer_id: string }
         Returns: CustomerAccountBalanceRow[]
       }
+      customer_eligibility_transition: {
+        Args: {
+          p_customer_id: string
+          p_new_state: CustomerEligibilityState
+          p_reason_category: string
+          p_reason: string
+          p_confidential_explanation?: string | null
+          p_related_rental_id?: string | null
+          p_related_incident_id?: string | null
+          p_review_on?: string | null
+        }
+        Returns: CustomerRow
+      }
+      customer_eligibility_reinstate: {
+        Args: {
+          p_customer_id: string
+          p_reason_category: string
+          p_reason: string
+          p_confidential_explanation?: string | null
+        }
+        Returns: CustomerRow
+      }
+      customer_eligibility_approve_commitment: {
+        Args: { p_rental_id: string; p_customer_id: string; p_reason: string }
+        Returns: string
+      }
       customer_record_credit: {
         Args: {
           p_customer_id: string
@@ -4121,6 +4168,8 @@ export interface Database {
           p_lead_id: string
           p_customer_overrides?: Json
           p_base_tax_ids?: string[] | null
+          p_existing_customer_id?: string | null
+          p_restricted_approval_reason?: string | null
         }
         Returns: { customer_id: string; rental_id: string }[]
       }
@@ -4981,6 +5030,7 @@ export interface Database {
       drivetrain: Drivetrain
       vehicle_equipment: VehicleEquipment
       customer_type: CustomerType
+      customer_eligibility_state: CustomerEligibilityState
       identity_document_type: IdentityDocumentType
       customer_document_type: CustomerDocumentType
       rental_status: RentalStatus
@@ -5037,6 +5087,7 @@ export type OrganizationSettings = Tables<'organization_settings'>
 export type Profile = Tables<'profiles'>
 export type Vehicle = Tables<'vehicles'>
 export type Customer = Tables<'customers'>
+export type CustomerEligibilityState = 'can_rent' | 'flagged' | 'restricted' | 'do_not_rent'
 export type Rental = Tables<'rentals'>
 export type Payment = Tables<'payments'>
 export type Expense = Tables<'expenses'>

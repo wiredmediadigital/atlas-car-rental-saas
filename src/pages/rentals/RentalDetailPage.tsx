@@ -56,8 +56,10 @@ import {
   type DepositActionIntent,
 } from '@/features/rentals/components/DepositActionDialog'
 import { DepositPanel } from '@/features/rentals/components/DepositPanel'
+import { DepositRequirementDialog } from '@/features/rentals/components/DepositRequirementDialog'
 import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
 import { useTeamMembers } from '@/features/team/queries'
+import { RestrictedCommitmentReview } from '@/features/customers/components/RestrictedCommitmentReview'
 import { energyIcon, energyLabel } from '@/features/vehicles/energy'
 import { useVehicle, useVehicleReadings } from '@/features/vehicles/queries'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
@@ -109,7 +111,7 @@ import {
   useOptionalProducts,
 } from '@/features/rentals/queries'
 import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
-import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
+import { useOrganization, usePermission, useRole } from '@/features/workspace/workspace-context'
 import { collectionPlace, returnPlace } from '@/features/rentals/places'
 import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
@@ -149,6 +151,7 @@ export function RentalDetailPage() {
   const { rentalId } = useParams<{ rentalId: string }>()
   const taxFactsQuery = useRentalTaxDocumentFacts(rentalId)
   const organization = useOrganization()
+  const role = useRole()
   const distanceUnit = useDistanceUnit()
   const navigate = useNavigate()
   const toast = useToast()
@@ -217,6 +220,7 @@ export function RentalDetailPage() {
     [teamQuery.data],
   )
   const [depositAction, setDepositAction] = useState<DepositActionIntent | null>(null)
+  const [isChangingDepositRequirement, setIsChangingDepositRequirement] = useState(false)
   const [isSettlingRelease, setIsSettlingRelease] = useState(false)
   const cancelDepositRelease = useCancelDepositRelease()
   const boardQuery = useRentalBoardEntry(rentalId)
@@ -633,6 +637,27 @@ export function RentalDetailPage() {
         ) : null}
       </div>
 
+      {rental.status === 'draft' ? (
+        <RestrictedCommitmentReview
+          rentalId={rental.id}
+          candidates={[
+            {
+              id: rental.customer_id,
+              name:
+                drivers.find((driver) => driver.customer_id === rental.customer_id)?.customer
+                  ?.display_name ?? 'Primary renter',
+            },
+            ...drivers
+              .filter((driver) => driver.customer_id !== rental.customer_id)
+              .map((driver) => ({
+                id: driver.customer_id,
+                name: driver.customer?.display_name ?? 'Additional driver',
+              })),
+          ]}
+          canApprove={role === 'owner' || role === 'admin' || role === 'manager'}
+        />
+      ) : null}
+
       <FinancialOverview
         rentalId={rentalId}
         currency={currency}
@@ -982,6 +1007,9 @@ export function RentalDetailPage() {
             releases={depositReleasesQuery.data ?? []}
             isLoading={depositQuery.isPending}
             canManageDeposits={canManageDeposits}
+            {...(canManageDeposits && rental.status === 'reserved'
+              ? { onAdjustRequirement: () => setIsChangingDepositRequirement(true) }
+              : {})}
             hasOutstandingCharges={depositEligibleCharges.length > 0}
             actorNames={actorNames}
             {...(canRecordPayment ? { onCollect: () => setPayment('deposit') } : {})}
@@ -1201,6 +1229,17 @@ export function RentalDetailPage() {
           availableMinor={depositPosition.available_minor}
           outstandingBalanceMinor={Math.max(rental.balance_due_minor, 0)}
           charges={depositEligibleCharges}
+        />
+      ) : null}
+
+      {isChangingDepositRequirement ? (
+        <DepositRequirementDialog
+          open
+          onOpenChange={setIsChangingDepositRequirement}
+          rentalId={rentalId}
+          currency={rental.currency}
+          locale={locale}
+          currentRequiredMinor={depositPosition.required_minor}
         />
       ) : null}
 

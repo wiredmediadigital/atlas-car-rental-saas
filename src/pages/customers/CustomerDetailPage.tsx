@@ -35,6 +35,7 @@ import {
 import { ReminderPreference } from '@/features/communications/components/ReminderPreference'
 import { CustomerActivityPanel } from '@/features/customers/components/CustomerActivityPanel'
 import { ArchivedBadge, DriverLicenceBadge } from '@/features/customers/components/CustomerBadges'
+import { CustomerEligibilityPanel } from '@/features/customers/components/CustomerEligibilityPanel'
 import { CustomerDocumentsPanel } from '@/features/customers/components/CustomerDocumentsPanel'
 import { CustomerForm, customerToFormInput } from '@/features/customers/components/CustomerForm'
 import { CustomerMoneyPanel } from '@/features/customers/components/CustomerMoneyPanel'
@@ -50,7 +51,7 @@ import {
 } from '@/features/customers/queries'
 import type { CustomerFormValues } from '@/features/customers/schemas'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
-import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
+import { useOrganization, usePermission, useRole } from '@/features/workspace/workspace-context'
 import { formatDate } from '@/lib/datetime/format'
 import { getCountryName } from '@/lib/i18n/regions'
 import { toErrorMessage } from '@/lib/supabase/errors'
@@ -67,6 +68,7 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 export function CustomerDetailPage() {
   const { customerId } = useParams<{ customerId: string }>()
   const organization = useOrganization()
+  const role = useRole()
   const compliance = useComplianceOptions()
   const navigate = useNavigate()
   const toast = useToast()
@@ -234,6 +236,12 @@ export function CustomerDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="space-y-6">
+          <CustomerEligibilityPanel
+            customerId={customer.customer_id}
+            state={customer.eligibility_state ?? 'can_rent'}
+            role={role}
+          />
+
           <Card>
             <CardHeader title="Details" />
             <CardBody className="p-0">

@@ -100,6 +100,14 @@ describe('CustomerTable', () => {
     )
   })
 
+  it('shows an agency eligibility warning without exposing its management reason', () => {
+    const customer = makeCustomer({ eligibility_state: 'restricted' })
+    renderTable([customer])
+
+    expect(screen.getByText('Restricted')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('confidential')
+  })
+
   it('reports a valid licence as able to drive', () => {
     renderTable([makeCustomer()])
     expect(screen.getByText('Can drive')).toBeInTheDocument()

@@ -25,6 +25,7 @@
  */
 
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
+import { parsePhoneNumberFromString } from 'npm:libphonenumber-js@1.13.19'
 
 import {
   envelopesFor,
@@ -158,6 +159,8 @@ function depsFor(service: SupabaseClient, request: Request): BookingDeps {
           p_phone: input.phone,
           p_note: input.note,
           p_estimated_distance: input.estimatedDistance,
+          p_phone_country_code: input.phoneCountryCode,
+          p_phone_e164: input.phoneE164,
         }),
       ) as { lead_id: string; reference: string; created: boolean }[] | null
       const created = rows !== null && rows.length > 0 ? rows[0]! : null
@@ -303,7 +306,12 @@ Deno.serve(async (request: Request): Promise<Response> => {
     } catch {
       raw = null
     }
-    const submission = parseRequestBody(raw)
+    const submission = parseRequestBody(raw, (originalPhone, phoneE164, countryCode) => {
+      const phone = parsePhoneNumberFromString(originalPhone, countryCode)
+      return (
+        phone?.isValid() === true && phone.country === countryCode && phone.number === phoneE164
+      )
+    })
     if (isError(submission)) {
       return respond({ status: submission.status, body: { error: submission.message } }, 'POST')
     }
