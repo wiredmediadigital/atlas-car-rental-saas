@@ -14,14 +14,30 @@ import {
   normaliseDocumentNumber,
   phoneKey,
 } from './identity'
+import { normalisePhoneE164 } from '@/lib/phone'
 import {
   buildCustomerSchema,
   customerDocumentSchema,
   customerSchema,
+  newCustomerSchema,
   emptyCustomerForm,
 } from './schemas'
 
 describe('identifier normalisation', () => {
+  it('normalises a country-qualified phone to E.164 without discarding the input', () => {
+    expect(normalisePhoneE164('06 12 34 56 78', 'FR')).toEqual({
+      original: '06 12 34 56 78',
+      e164: '+33612345678',
+      countryCode: 'FR',
+    })
+  })
+
+  it('refuses invalid or country-mismatched phone input', () => {
+    expect(normalisePhoneE164('not a phone', 'FR')).toBeNull()
+    expect(normalisePhoneE164('+1 202 555 0142', 'FR')).toBeNull()
+    expect(normalisePhoneE164('06 12 34 56 78', '')).toBeNull()
+  })
+
   it('compares document numbers without spacing or case', () => {
     // Must agree with document_number_normalized in the database, or the client
     // accepts what the unique index then rejects.
@@ -140,6 +156,19 @@ describe('customer validation', () => {
     ]) {
       expect(customerSchema.safeParse({ ...valid, phone }).success, phone).toBe(true)
     }
+  })
+
+  it('requires country-qualified phone capture only for manual new records', () => {
+    expect(newCustomerSchema.safeParse(valid).success).toBe(false)
+    expect(
+      newCustomerSchema.safeParse({ ...valid, phone: '06 12 34 56 78', phoneCountryCode: 'FR' })
+        .success,
+    ).toBe(true)
+    expect(
+      newCustomerSchema.safeParse({ ...valid, phone: '+1 202 555 0100', phoneCountryCode: 'FR' })
+        .success,
+    ).toBe(false)
+    expect(customerSchema.safeParse({ ...valid, phone: '+212600000000' }).success).toBe(true)
   })
 
   it('refuses a phone number with no digits at all', () => {

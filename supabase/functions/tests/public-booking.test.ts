@@ -100,7 +100,9 @@ const submission = (overrides: Record<string, unknown> = {}) => ({
   to: TO,
   fullName: 'Grace Hopper',
   email: 'grace@example.test',
-  phone: null,
+  phone: '+33 1 23 45 67 89',
+  phoneCountryCode: 'FR',
+  phoneE164: '+33123456789',
   note: null,
   estimatedDistance: null,
   honeypot: null,
@@ -261,7 +263,9 @@ describe('reading a submission', () => {
       to: TO,
       fullName: '  Grace Hopper  ',
       email: ' grace@example.test ',
-      phone: '  ',
+      phone: '  06 12 34 56 78  ',
+      phoneCountryCode: 'FR',
+      phoneE164: '+33612345678',
       note: '  Arriving late.  ',
       company: '',
       startedAt: NOW,
@@ -272,7 +276,9 @@ describe('reading a submission', () => {
         slug: 'atlas-cars',
         fullName: 'Grace Hopper',
         email: 'grace@example.test',
-        phone: null,
+        phone: '06 12 34 56 78',
+        phoneCountryCode: 'FR',
+        phoneE164: '+33612345678',
         note: 'Arriving late.',
       })
     }
@@ -289,6 +295,21 @@ describe('reading a submission', () => {
       const parsed = parseRequestBody(raw)
       expect(isError(parsed)).toBe(true)
     }
+  })
+
+  it('requires a valid country-qualified phone and rejects a number from another selected country', () => {
+    expect(isError(parseRequestBody({ ...submission(), phone: '', phoneCountryCode: 'FR' }))).toBe(
+      true,
+    )
+    expect(
+      isError(parseRequestBody({ ...submission(), phone: '06 12 34 56 78', phoneCountryCode: '' })),
+    ).toBe(true)
+    expect(
+      isError(
+        parseRequestBody({ ...submission(), phoneE164: '2025550100', phoneCountryCode: 'US' }),
+      ),
+    ).toBe(true)
+    expect(isError(parseRequestBody({ ...submission(), phoneE164: '+0' }))).toBe(true)
   })
 
   it('refuses a note or a name longer than the column will take', () => {
@@ -353,6 +374,11 @@ describe('serving a submission', () => {
     expect(decision.status).toBe(201)
     expect(decision.body).toEqual({ reference: 'REQ-ABCD2345' })
     expect(deps.created).toHaveLength(1)
+    expect(deps.created[0]).toMatchObject({
+      phone: '+33 1 23 45 67 89',
+      phoneCountryCode: 'FR',
+      phoneE164: '+33123456789',
+    })
   })
 
   it('rejects a submission whose honeypot is filled, without touching the database', async () => {

@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { AppError, toAppError } from '@/lib/supabase/errors'
+import { normalisePhoneE164 } from '@/lib/phone'
 import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import type {
   Customer,
@@ -316,6 +317,8 @@ interface CustomerWritePayload {
   company_name: string | null
   email: string | null
   phone: string | null
+  phone_country_code?: string | null
+  phone_e164?: string | null
   secondary_phone: string | null
   date_of_birth: string | null
   nationality_country_code: string | null
@@ -329,7 +332,14 @@ interface CustomerWritePayload {
   notes: string | null
 }
 
-function toRow(values: CustomerFormValues): CustomerWritePayload {
+function toRow(values: CustomerFormValues, allowLegacyPhone = false): CustomerWritePayload {
+  const phoneIdentity =
+    values.phone && values.phoneCountryCode
+      ? normalisePhoneE164(values.phone, values.phoneCountryCode)
+      : null
+  if (!allowLegacyPhone && (!values.phone || !phoneIdentity)) {
+    throw new AppError('validation', 'Choose the phone country and enter a valid number.')
+  }
   return {
     customer_type: values.customerType,
     first_name: values.firstName,
@@ -337,6 +347,8 @@ function toRow(values: CustomerFormValues): CustomerWritePayload {
     company_name: values.companyName,
     email: values.email,
     phone: values.phone,
+    phone_country_code: phoneIdentity?.countryCode ?? null,
+    phone_e164: phoneIdentity?.e164 ?? null,
     secondary_phone: values.secondaryPhone,
     date_of_birth: values.dateOfBirth,
     nationality_country_code: values.nationalityCountryCode,
@@ -354,14 +366,31 @@ function toRow(values: CustomerFormValues): CustomerWritePayload {
 export async function createCustomer(
   organizationId: string,
   values: CustomerFormValues,
+  source: 'manual' | 'import' = 'manual',
+  identityDecisions: readonly IdentityDifferentDecision[] = [],
 ): Promise<Customer> {
-  const { data, error } = await getSupabaseClient()
-    .from('customers')
-    .insert({ organization_id: organizationId, ...toRow(values) })
-    .select('*')
-    .single()
+  const row = toRow(values, source === 'import')
+  const { data, error } = await getSupabaseClient().rpc(
+    source === 'import'
+      ? ('customer_import_create' as never)
+      : ('customer_create_with_identity_decisions' as never),
+    {
+      p_organization_id: organizationId,
+      p_customer: row,
+      ...(source === 'manual'
+        ? {
+            p_decisions: identityDecisions.map((decision) => ({
+              matched_customer_id: decision.matchedCustomerId,
+              match_kind: decision.matchKind,
+              reason: decision.reason,
+            })),
+          }
+        : {}),
+    } as never,
+  )
 
   if (error) throw toAppError(error)
+  if (!data) throw new AppError('unknown', 'The customer could not be saved.')
   return data
 }
 
@@ -369,9 +398,10 @@ export async function updateCustomer(
   customerId: string,
   values: CustomerFormValues,
 ): Promise<Customer> {
+  const row = toRow(values, true)
   const { data, error } = await getSupabaseClient()
     .from('customers')
-    .update(toRow(values))
+    .update(row as never)
     .eq('id', customerId)
     .select('*')
     .single()
@@ -657,6 +687,12 @@ export interface DuplicateProbe {
     issuing_country?: string | null
   }[]
   readonly excludeCustomerId?: string | null
+}
+
+export interface IdentityDifferentDecision {
+  readonly matchedCustomerId: string
+  readonly matchKind: 'email' | 'phone'
+  readonly reason: string
 }
 
 /**

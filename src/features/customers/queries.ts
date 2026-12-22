@@ -12,6 +12,7 @@ import type { CustomerDocument } from '@/types/database'
 import {
   type CustomerEligibilityChange,
   type CustomerCreditInput,
+  type IdentityDifferentDecision,
   type CustomerQuery,
   type DuplicateProbe,
   applyCustomerCredit,
@@ -311,7 +312,10 @@ export function useCreateCustomer() {
   const client = useQueryClient()
 
   return useMutation({
-    mutationFn: (values: CustomerFormValues) => createCustomer(organization.id, values),
+    mutationFn: (input: {
+      values: CustomerFormValues
+      identityDecisions?: readonly IdentityDifferentDecision[]
+    }) => createCustomer(organization.id, input.values, 'manual', input.identityDecisions),
     onSuccess: () => invalidateCustomers(client, organization.id),
   })
 }

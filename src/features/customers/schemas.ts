@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { isCountryCode, isSupportedLocale } from '@/lib/i18n/regions'
+import { normalisePhoneE164 } from '@/lib/phone'
 
 import { normaliseDocumentNumber } from './identity'
 
@@ -32,7 +33,7 @@ const optionalEmail = z
   )
 
 /**
- * Phone validation stays deliberately loose.
+ * Legacy and import phone validation stays deliberately loose.
  *
  * Agencies serve visitors from anywhere and record numbers in whatever form the
  * customer gives. Enforcing one country's format would reject correct numbers;
@@ -103,6 +104,7 @@ export function buildCustomerSchema(todayIso: () => string = utcTodayIso) {
 
       email: optionalEmail,
       phone: optionalPhone('Phone'),
+      phoneCountryCode: optionalCountry,
       secondaryPhone: optionalPhone('Second phone'),
 
       dateOfBirth: optionalDate,
@@ -167,8 +169,28 @@ export function buildCustomerSchema(todayIso: () => string = utcTodayIso) {
 /** The schema the form and the CSV import use. */
 export const customerSchema = buildCustomerSchema()
 
+/** New manual records require a country-qualified phone; edits and imports keep legacy compatibility. */
+export const newCustomerSchema = customerSchema.superRefine((values, ctx) => {
+  if (!values.phone || !values.phoneCountryCode) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['phone'],
+      message: 'Enter a phone number and choose its country.',
+    })
+    return
+  }
+  if (!normalisePhoneE164(values.phone, values.phoneCountryCode)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['phone'],
+      message: 'Enter a valid phone number for the selected country.',
+    })
+  }
+})
+
 export type CustomerFormInput = z.input<typeof customerSchema>
 export type CustomerFormValues = z.output<typeof customerSchema>
+export type NewCustomerFormValues = z.output<typeof newCustomerSchema>
 
 export function emptyCustomerForm(): CustomerFormInput {
   return {
@@ -178,6 +200,7 @@ export function emptyCustomerForm(): CustomerFormInput {
     companyName: '',
     email: '',
     phone: '',
+    phoneCountryCode: '',
     secondaryPhone: '',
     dateOfBirth: '',
     nationalityCountryCode: '',

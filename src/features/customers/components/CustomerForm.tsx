@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 
 import {
@@ -18,11 +18,12 @@ import { SUPPORTED_LOCALES, listCountries } from '@/lib/i18n/regions'
 import {
   CUSTOMER_TYPE_OPTIONS,
   customerSchema,
+  newCustomerSchema,
   emptyCustomerForm,
   type CustomerFormInput,
   type CustomerFormValues,
 } from '../schemas'
-import { DuplicateWarning } from './DuplicateWarning'
+import { DuplicateWarning, type DifferentPersonDecision } from './DuplicateWarning'
 
 export interface CustomerFormProps {
   defaultValues?: CustomerFormInput
@@ -30,7 +31,9 @@ export interface CustomerFormProps {
   isSubmitting?: boolean
   /** Excluded from duplicate checks when editing, so a record cannot match itself. */
   currentCustomerId?: string
-  onSubmit: (values: CustomerFormValues) => void
+  /** Only manual creation enforces the country-qualified phone contract. */
+  mode?: 'create' | 'edit'
+  onSubmit: (values: CustomerFormValues, identityDecisions: DifferentPersonDecision[]) => void
   onCancel: () => void
 }
 
@@ -38,16 +41,15 @@ export interface CustomerFormProps {
  * The one customer form, used to add and to edit.
  *
  * Grouped the way a person is described rather than in column order, and
- * deliberately short: identification is not collected here. A customer is often
- * created before their passport is in hand — at the phone, taking a booking —
- * and a form that demands documents would make that impossible. Documents are
- * added on the profile, where a scan can be attached at the same time.
+ * deliberately short: new records require country-qualified contact details,
+ * while identification is added on the profile where a scan can be attached.
  */
 export function CustomerForm({
   defaultValues,
   submitLabel,
   isSubmitting = false,
   currentCustomerId,
+  mode = currentCustomerId ? 'edit' : 'create',
   onSubmit,
   onCancel,
 }: CustomerFormProps) {
@@ -60,19 +62,41 @@ export function CustomerForm({
     handleSubmit,
     formState: { errors },
   } = useForm<CustomerFormInput, unknown, CustomerFormValues>({
-    resolver: zodResolver(customerSchema),
+    resolver: zodResolver(mode === 'create' ? newCustomerSchema : customerSchema),
     defaultValues: defaultValues ?? emptyCustomerForm(),
   })
 
   const customerType = useWatch({ control, name: 'customerType' })
   const email = useWatch({ control, name: 'email' })
   const phone = useWatch({ control, name: 'phone' })
+  const [identityResolution, setIdentityResolution] = useState<{
+    decisions: DifferentPersonDecision[]
+    hasStrongMatch: boolean
+    unresolved: boolean
+  }>({ decisions: [], hasStrongMatch: false, unresolved: false })
+  const onResolutionChange = useCallback(
+    (decisions: DifferentPersonDecision[], hasStrongMatch: boolean, unresolved: boolean) =>
+      setIdentityResolution({ decisions, hasStrongMatch, unresolved }),
+    [],
+  )
   const isCompany = customerType === 'company'
 
   const submit = handleSubmit(
     (values) => {
+      if (mode === 'create' && identityResolution.hasStrongMatch) {
+        setFormError(
+          'A customer with the same identification already exists. Open that record instead of creating another.',
+        )
+        return
+      }
+      if (mode === 'create' && identityResolution.unresolved) {
+        setFormError(
+          'Review each matching customer. Confirm and explain every separate-person match before continuing.',
+        )
+        return
+      }
       setFormError(null)
-      onSubmit(values)
+      onSubmit(values, identityResolution.decisions)
     },
     () => setFormError('Some fields need attention. Check the highlighted entries below.'),
   )
@@ -87,6 +111,7 @@ export function CustomerForm({
         email={email ?? ''}
         phone={phone ?? ''}
         excludeCustomerId={currentCustomerId}
+        onResolutionChange={mode === 'create' ? onResolutionChange : undefined}
       />
 
       <Card>
@@ -149,12 +174,35 @@ export function CustomerForm({
       <Card>
         <CardHeader title="Contact" description="How the agency reaches this customer." />
         <CardBody>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Email" error={errors.email?.message}>
               <Input type="email" autoComplete="email" {...register('email')} />
             </Field>
 
-            <Field label="Phone" error={errors.phone?.message}>
+            <Field
+              label="Phone country"
+              error={errors.phoneCountryCode?.message}
+              required={mode === 'create'}
+            >
+              <Select
+                options={[
+                  { value: '', label: mode === 'create' ? 'Choose country' : 'Not recorded' },
+                  ...countries,
+                ]}
+                {...register('phoneCountryCode')}
+              />
+            </Field>
+
+            <Field
+              label="Phone"
+              error={errors.phone?.message}
+              required={mode === 'create'}
+              hint={
+                mode === 'create'
+                  ? 'The original entry is kept; matching uses its E.164 form.'
+                  : undefined
+              }
+            >
               <Input type="tel" autoComplete="tel" {...register('phone')} />
             </Field>
 
@@ -251,6 +299,7 @@ export function customerToFormInput(customer: {
   region?: string | null
   postal_code?: string | null
   country_code: string | null
+  phone_country_code?: string | null
   notes?: string | null
 }): CustomerFormInput {
   return {
@@ -260,6 +309,7 @@ export function customerToFormInput(customer: {
     companyName: customer.company_name ?? '',
     email: customer.email ?? '',
     phone: customer.phone ?? '',
+    phoneCountryCode: customer.phone_country_code ?? '',
     secondaryPhone: customer.secondary_phone ?? '',
     dateOfBirth: customer.date_of_birth ?? '',
     nationalityCountryCode: customer.nationality_country_code ?? '',
