@@ -22,7 +22,7 @@ import {
 } from '@/features/expenses/api'
 import { exportExpenses } from '@/features/expenses/export'
 import { useCsvExport } from '@/features/exports/useCsvExport'
-import { CategoryBreakdown } from '@/features/expenses/components/CategoryBreakdown'
+import { ExpenseBreakdown } from '@/features/expenses/components/ExpenseBreakdown'
 import { ExpenseCardList } from '@/features/expenses/components/ExpenseCardList'
 import { ExpenseSummaryStrip } from '@/features/expenses/components/ExpenseSummary'
 import { ExpenseTable } from '@/features/expenses/components/ExpenseTable'
@@ -30,7 +30,7 @@ import { ExpenseToolbar, type ExpenseFilters } from '@/features/expenses/compone
 import { ExpenseImportDialog } from '@/features/expenses/components/ExpenseImportDialog'
 import { ExpenseSettingsDialog } from '@/features/expenses/components/ExpenseSettingsDialog'
 import {
-  useCategoryBreakdown,
+  useExpenseBreakdown,
   useExpenseCategories,
   useExpenseList,
   useExpenseSummary,
@@ -69,6 +69,9 @@ export function ExpensesPage() {
   const [now] = useState(() => new Date())
   const [showSettings, setShowSettings] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  const [breakdownDimension, setBreakdownDimension] = useState<
+    'category' | 'allocation' | 'vendor'
+  >('category')
 
   const timeZone = organization.time_zone
   const locale = organization.locale
@@ -168,7 +171,7 @@ export function ExpensesPage() {
     )
 
   const summaryQuery = useExpenseSummary(period.from, period.to)
-  const breakdownQuery = useCategoryBreakdown(period.from, period.to)
+  const breakdownQuery = useExpenseBreakdown(period.from, period.to, breakdownDimension)
   const categoriesQuery = useExpenseCategories()
   const vendorsQuery = useExpenseVendors()
 
@@ -392,17 +395,44 @@ export function ExpensesPage() {
 
         {showBreakdown ? (
           <Card className="h-fit">
-            <CardHeader title="Where it went" description={period.label} />
+            <CardHeader title="Expense breakdown" description={period.label} />
             <CardBody>
-              <CategoryBreakdown
+              <ExpenseBreakdown
                 rows={breakdownQuery.data ?? []}
+                dimension={breakdownDimension}
+                period={period.label}
                 locale={locale}
                 isLoading={breakdownQuery.isPending}
-                activeCategoryId={filters.categoryId === '' ? null : filters.categoryId}
-                onSelect={(categoryId) =>
-                  changeFilters({
-                    categoryId: filters.categoryId === categoryId ? '' : categoryId,
-                  })
+                activeKey={
+                  breakdownDimension === 'category'
+                    ? filters.categoryId || null
+                    : breakdownDimension === 'vendor'
+                      ? filters.vendorId || null
+                      : filters.allocation === 'any'
+                        ? null
+                        : filters.allocation
+                }
+                onDimension={setBreakdownDimension}
+                onSelect={(row) => {
+                  const key = row.dimension_id ?? row.dimension_key ?? ''
+                  if (breakdownDimension === 'category')
+                    changeFilters({ categoryId: filters.categoryId === key ? '' : key })
+                  else if (breakdownDimension === 'vendor') {
+                    const vendorKey = row.dimension_id ?? '__no_supplier__'
+                    changeFilters({ vendorId: filters.vendorId === vendorKey ? '' : vendorKey })
+                  } else
+                    changeFilters({
+                      allocation: filters.allocation === key ? 'any' : (key as ExpenseAllocation),
+                    })
+                }}
+                onClear={() =>
+                  changeFilters(
+                    breakdownDimension === 'category'
+                      ? { categoryId: '' }
+                      : breakdownDimension === 'vendor'
+                        ? { vendorId: '' }
+                        : { allocation: 'any' },
+                  )
                 }
               />
             </CardBody>
