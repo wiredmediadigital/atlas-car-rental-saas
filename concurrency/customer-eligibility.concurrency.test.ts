@@ -180,11 +180,13 @@ describe('customer eligibility enforcement', () => {
       /Do not rent/,
     )
 
+    await owner.reset()
     const [existingCustomer] = await owner.query<{ id: string }>(
       `insert into public.customers (organization_id, first_name, last_name)
        values ($1, 'Existing', 'Commitment') returning id`,
       [fixture.organizationId],
     )
+    await owner.asUser(fixture.ownerId)
     const existingRental = await createDraftRental(owner, existingCustomer!.id, '5')
     await owner.query(`select public.rental_confirm($1)`, [existingRental])
     await owner.query(
@@ -207,10 +209,12 @@ describe('customer eligibility enforcement', () => {
     const [otherOrg] = await owner.query<{ id: string }>(
       `select id from public.create_organization('Other', 'US', 'USD', 'UTC', 'en')`,
     )
+    await owner.reset()
     const [otherCustomer] = await owner.query<{ id: string }>(
       `insert into public.customers (organization_id, first_name, last_name) values ($1, 'Other', 'Customer') returning id`,
       [otherOrg!.id],
     )
+    await owner.asUser(otherUser!.id)
     await expect(
       owner.query(
         `select public.customer_eligibility_transition($1, 'flagged', 'conduct', 'Cross tenant')`,

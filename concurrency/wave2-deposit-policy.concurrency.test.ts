@@ -255,7 +255,10 @@ describe('agency deposit requirement and checkout protection', () => {
     await session.reset()
     await session.asUser(fixture.ownerId)
     const refusedCheckout = await session
-      .query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [fixture.rentalId])
+      .query(
+        `select public.rental_check_out($1, 0, 60::smallint, null, '2029-03-01T09:00:00Z'::timestamptz)`,
+        [fixture.rentalId],
+      )
       .then(
         () => null,
         (error: { code?: string }) => error,
@@ -284,7 +287,10 @@ describe('agency deposit requirement and checkout protection', () => {
       [fixture.rentalId],
     )
     const unavailableCheckout = await session
-      .query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [fixture.rentalId])
+      .query(
+        `select public.rental_check_out($1, 0, 60::smallint, null, '2029-03-01T09:00:00Z'::timestamptz)`,
+        [fixture.rentalId],
+      )
       .then(
         () => null,
         (error: { code?: string }) => error,
@@ -295,9 +301,10 @@ describe('agency deposit requirement and checkout protection', () => {
       `select public.rental_cancel_deposit_release($1, 'Release cancelled for handover')`,
       [release!.id],
     )
-    await session.query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [
-      fixture.rentalId,
-    ])
+    await session.query(
+      `select public.rental_check_out($1, 0, 60::smallint, null, '2029-03-01T09:00:00Z'::timestamptz)`,
+      [fixture.rentalId],
+    )
 
     const afterCheckout = await session
       .query(`select public.rental_adjust_deposit_requirement($1, 12000, 'Too late', false)`, [
@@ -351,9 +358,10 @@ describe('agency deposit requirement and checkout protection', () => {
     await checkout.asUser(fixture.ownerId)
     let checkoutOutcome: { error?: { code?: string; message?: string }; success?: true } | undefined
     const checkoutResult = checkout
-      .query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [
-        concurrentRental!.id,
-      ])
+      .query(
+        `select public.rental_check_out($1, 0, 60::smallint, null, '2029-05-01T09:00:00Z'::timestamptz)`,
+        [concurrentRental!.id],
+      )
       .then(
         () => {
           checkoutOutcome = { success: true }
