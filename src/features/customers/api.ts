@@ -15,6 +15,7 @@ import type {
   CustomerUsageRow,
   RentalBoardEntry,
   TablesUpdate,
+  CustomerEligibilityState,
 } from '@/types/database'
 
 import { documentNumberKey } from './identity'
@@ -52,6 +53,20 @@ export interface CustomerPage {
   readonly page: number
   readonly pageSize: number
   readonly pageCount: number
+}
+
+export type CustomerEligibilityReasonCategory =
+  'safety' | 'conduct' | 'identity_verification' | 'documentation' | 'incident' | 'other'
+
+export interface CustomerEligibilityChange {
+  readonly customerId: string
+  readonly newState: CustomerEligibilityState
+  readonly reasonCategory: CustomerEligibilityReasonCategory
+  readonly reason: string
+  readonly confidentialExplanation?: string | null
+  readonly relatedRentalId?: string | null
+  readonly relatedIncidentId?: string | null
+  readonly reviewOn?: string | null
 }
 
 export const DEFAULT_PAGE_SIZE = 25
@@ -163,9 +178,24 @@ export async function fetchCustomers(query: CustomerQuery): Promise<CustomerPage
 
   if (error) throw toAppError(error)
 
+  const ids = (data ?? []).map((row) => row.customer_id)
+  const eligibilityById = new Map<string, CustomerEligibilityState>()
+  if (ids.length > 0) {
+    const { data: states, error: stateError } = await supabase
+      .from('customers')
+      .select('id, eligibility_state')
+      .in('id', ids)
+    if (stateError) throw toAppError(stateError)
+    for (const state of states ?? []) eligibilityById.set(state.id, state.eligibility_state)
+  }
+
+  const rows = (data ?? []).map((row) => ({
+    ...row,
+    eligibility_state: eligibilityById.get(row.customer_id),
+  }))
   const total = count ?? 0
   return {
-    rows: data ?? [],
+    rows,
     total,
     page,
     pageSize,
@@ -209,7 +239,74 @@ export async function fetchCustomer(customerId: string): Promise<CustomerDirecto
   if (error) throw toAppError(error)
   if (!data) throw new AppError('notFound', 'This customer could not be found.')
 
-  return data
+  const { data: eligibility, error: eligibilityError } = await getSupabaseClient()
+    .from('customers')
+    .select('eligibility_state')
+    .eq('id', customerId)
+    .maybeSingle()
+  if (eligibilityError) throw toAppError(eligibilityError)
+  if (!eligibility) throw new AppError('notFound', 'This customer could not be found.')
+  return { ...data, eligibility_state: eligibility.eligibility_state }
+}
+
+export async function transitionCustomerEligibility(
+  input: CustomerEligibilityChange,
+): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('customer_eligibility_transition', {
+    p_customer_id: input.customerId,
+    p_new_state: input.newState,
+    p_reason_category: input.reasonCategory,
+    p_reason: input.reason,
+    p_confidential_explanation: input.confidentialExplanation ?? null,
+    p_related_rental_id: input.relatedRentalId ?? null,
+    p_related_incident_id: input.relatedIncidentId ?? null,
+    p_review_on: input.reviewOn ?? null,
+  })
+  if (error) throw toAppError(error)
+}
+
+export async function reinstateCustomerEligibility(input: {
+  readonly customerId: string
+  readonly reasonCategory: CustomerEligibilityReasonCategory
+  readonly reason: string
+  readonly confidentialExplanation?: string | null
+}): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('customer_eligibility_reinstate', {
+    p_customer_id: input.customerId,
+    p_reason_category: input.reasonCategory,
+    p_reason: input.reason,
+    p_confidential_explanation: input.confidentialExplanation ?? null,
+  })
+  if (error) throw toAppError(error)
+}
+
+/**
+ * A manager's one-time, rental-and-person-specific approval for a Restricted
+ * customer. The database consumes it only when the rental is confirmed.
+ */
+export async function approveRestrictedCustomerCommitment(input: {
+  readonly rentalId: string
+  readonly customerId: string
+  readonly reason: string
+}): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('customer_eligibility_approve_commitment', {
+    p_rental_id: input.rentalId,
+    p_customer_id: input.customerId,
+    p_reason: input.reason.trim(),
+  })
+  if (error) throw toAppError(error)
+}
+
+export async function fetchPendingRestrictedApprovalCustomerIds(
+  rentalId: string,
+): Promise<string[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('customer_eligibility_commitment_approvals')
+    .select('customer_id')
+    .eq('rental_id', rentalId)
+    .is('consumed_at', null)
+  if (error) throw toAppError(error)
+  return [...new Set((data ?? []).map((row) => row.customer_id))]
 }
 
 interface CustomerWritePayload {

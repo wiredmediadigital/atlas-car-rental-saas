@@ -5,7 +5,7 @@ import {
   type ComplianceState,
   evaluateCompliance,
 } from '@/lib/compliance/expiry'
-import type { CustomerDirectoryEntry } from '@/types/database'
+import type { CustomerDirectoryEntry, CustomerEligibilityState } from '@/types/database'
 
 import { DRIVER_ELIGIBILITY_LABELS, type DriverEligibility, driverEligibility } from '../identity'
 
@@ -98,6 +98,29 @@ export function ArchivedBadge({ className }: { className?: string }) {
   return (
     <Badge tone="neutral" className={className}>
       Archived
+    </Badge>
+  )
+}
+
+const RENTAL_ELIGIBILITY_TONE: Record<CustomerEligibilityState, BadgeTone> = {
+  can_rent: 'positive',
+  flagged: 'caution',
+  restricted: 'critical',
+  do_not_rent: 'critical',
+}
+
+export function RentalEligibilityBadge({
+  state,
+  className,
+}: {
+  state: CustomerEligibilityState | undefined
+  className?: string
+}) {
+  if (!state || state === 'can_rent') return null
+  const label = state === 'do_not_rent' ? 'Do not rent' : state[0]!.toUpperCase() + state.slice(1)
+  return (
+    <Badge tone={RENTAL_ELIGIBILITY_TONE[state]} className={className}>
+      {label}
     </Badge>
   )
 }

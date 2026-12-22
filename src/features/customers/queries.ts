@@ -10,6 +10,7 @@ import { useOrganization } from '@/features/workspace/workspace-context'
 import type { CustomerDocument } from '@/types/database'
 
 import {
+  type CustomerEligibilityChange,
   type CustomerCreditInput,
   type CustomerQuery,
   type DuplicateProbe,
@@ -35,6 +36,8 @@ import {
   restoreCustomer,
   updateCustomer,
   updateCustomerNotes,
+  transitionCustomerEligibility,
+  reinstateCustomerEligibility,
 } from './api'
 import {
   deleteCustomerDocument,
@@ -329,6 +332,25 @@ export function useUpdateCustomerNotes(customerId: string) {
 
   return useMutation({
     mutationFn: (notes: string | null) => updateCustomerNotes(customerId, notes),
+    onSuccess: () => invalidateCustomers(client, organization.id),
+  })
+}
+
+export function useTransitionCustomerEligibility() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CustomerEligibilityChange) => transitionCustomerEligibility(input),
+    onSuccess: () => invalidateCustomers(client, organization.id),
+  })
+}
+
+export function useReinstateCustomerEligibility() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (input: Parameters<typeof reinstateCustomerEligibility>[0]) =>
+      reinstateCustomerEligibility(input),
     onSuccess: () => invalidateCustomers(client, organization.id),
   })
 }
