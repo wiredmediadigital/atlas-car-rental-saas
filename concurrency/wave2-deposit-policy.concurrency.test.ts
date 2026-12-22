@@ -107,9 +107,11 @@ describe('agency deposit requirement and checkout protection', () => {
     const [lead] = await session.query<{ id: string }>(
       `insert into public.booking_leads
          (organization_id, vehicle_id, reference, starts_at, ends_at, full_name, email,
+          phone, phone_country_code, phone_e164,
           currency, daily_rate_minor, billable_days, quoted_total_minor)
        values ($1,$2,'W2-LEAD-001','2029-06-01T09:00:00Z','2029-06-03T09:00:00Z',
-               'Deposit Policy Lead','lead@concurrency.invalid','USD',5000,2,10000)
+               'Deposit Policy Lead','lead@concurrency.invalid','2025550101','US','+12025550101',
+               'USD',5000,2,10000)
        returning id`,
       [fixture.organizationId, fixture.vehicleId],
     )
@@ -143,6 +145,7 @@ describe('agency deposit requirement and checkout protection', () => {
       `select public.rental_adjust_deposit_requirement($1, 0, 'Approved waiver', true)`,
       [rental!.id],
     )
+    await session.reset()
     const [waiver] = await session.query<{
       adjustment_kind: string
       required_minor: string
@@ -218,6 +221,7 @@ describe('agency deposit requirement and checkout protection', () => {
       `select public.rental_adjust_deposit_requirement($1, 18000, 'Approved deposit adjustment', false)`,
       [fixture.rentalId],
     )
+    await session.reset()
     const [audit] = await session.query<{
       previous_minor: string
       required_minor: string
@@ -339,12 +343,26 @@ describe('agency deposit requirement and checkout protection', () => {
     )
 
     await checkout.asUser(fixture.ownerId)
+    let checkoutOutcome: { error?: { code?: string; message?: string }; success?: true } | undefined
     const checkoutResult = checkout
       .query(`select public.rental_check_out($1, 0, 60, null, now())`, [concurrentRental!.id])
       .then(
-        () => null,
-        (error: { code?: string }) => error,
+        () => {
+          checkoutOutcome = { success: true }
+          return null
+        },
+        (error: { code?: string; message?: string }) => {
+          checkoutOutcome = { error }
+          return error
+        },
       )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    if (checkoutOutcome) {
+      const detail = checkoutOutcome.error
+        ? `${checkoutOutcome.error.code ?? 'error'}: ${checkoutOutcome.error.message ?? 'request refused'}`
+        : 'success'
+      throw new Error(`Checkout completed before the release transaction committed (${detail}).`)
+    }
     await world.waitUntilBlocked(watcher, checkout.pid)
     await holder.query('commit')
 

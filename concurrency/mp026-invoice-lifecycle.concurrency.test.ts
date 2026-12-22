@@ -562,8 +562,11 @@ describe('MP-026 credit and Void concurrency', () => {
       [rentalId],
     )
     await addCharge(setup, fixture.organizationId, rentalId, 1_000)
-    await setup.query(`update public.rentals set deposit_minor = 5000 where id = $1`, [rentalId])
     await setup.asUser(fixture.ownerId)
+    await setup.query(
+      `select public.rental_adjust_deposit_requirement($1::uuid, 5000, 'Concurrency fixture deposit', false)`,
+      [rentalId],
+    )
     await setup.query(`select public.rental_record_payment($1, 2000, 'inbound', 'rental_charge')`, [
       rentalId,
     ])
