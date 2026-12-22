@@ -255,7 +255,7 @@ describe('agency deposit requirement and checkout protection', () => {
     await session.reset()
     await session.asUser(fixture.ownerId)
     const refusedCheckout = await session
-      .query(`select public.rental_check_out($1, 0, 60, null, now())`, [fixture.rentalId])
+      .query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [fixture.rentalId])
       .then(
         () => null,
         (error: { code?: string }) => error,
@@ -284,7 +284,7 @@ describe('agency deposit requirement and checkout protection', () => {
       [fixture.rentalId],
     )
     const unavailableCheckout = await session
-      .query(`select public.rental_check_out($1, 0, 60, null, now())`, [fixture.rentalId])
+      .query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [fixture.rentalId])
       .then(
         () => null,
         (error: { code?: string }) => error,
@@ -295,7 +295,7 @@ describe('agency deposit requirement and checkout protection', () => {
       `select public.rental_cancel_deposit_release($1, 'Release cancelled for handover')`,
       [release!.id],
     )
-    await session.query(`select public.rental_check_out($1, 0, 60, null, now())`, [
+    await session.query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [
       fixture.rentalId,
     ])
 
@@ -345,7 +345,9 @@ describe('agency deposit requirement and checkout protection', () => {
     await checkout.asUser(fixture.ownerId)
     let checkoutOutcome: { error?: { code?: string; message?: string }; success?: true } | undefined
     const checkoutResult = checkout
-      .query(`select public.rental_check_out($1, 0, 60, null, now())`, [concurrentRental!.id])
+      .query(`select public.rental_check_out($1, 0, 60::smallint, null, now())`, [
+        concurrentRental!.id,
+      ])
       .then(
         () => {
           checkoutOutcome = { success: true }

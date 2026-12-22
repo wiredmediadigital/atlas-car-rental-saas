@@ -39,8 +39,8 @@ beforeAll(async () => {
        values ($1, 'Restricted', 'Driver') returning id
      )
      insert into public.organization_members (organization_id, user_id, role, status)
-     select $1, manager_user.id, 'manager'::public.org_role, 'active' from manager_user
-     union all select $1, staff_user.id, 'staff'::public.org_role, 'active' from staff_user
+     select $1, manager_user.id, 'manager'::public.org_role, 'active'::public.member_status from manager_user
+     union all select $1, staff_user.id, 'staff'::public.org_role, 'active'::public.member_status from staff_user
      returning (select id from manager_user) as manager_id,
                (select id from staff_user) as staff_id,
                (select id from restricted_customer) as restricted_id,
