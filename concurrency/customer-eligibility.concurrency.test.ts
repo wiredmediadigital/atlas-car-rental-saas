@@ -214,11 +214,17 @@ describe('customer eligibility enforcement', () => {
       `insert into public.customers (organization_id, first_name, last_name) values ($1, 'Other', 'Customer') returning id`,
       [otherOrg!.id],
     )
+    await owner.reset()
+    const [protectedCustomer] = await owner.query<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, 'Protected', 'Cross Tenant') returning id`,
+      [fixture.organizationId],
+    )
     await owner.asUser(otherUser!.id)
     const refusedCrossTenantChange = await owner
       .query(
         `select public.customer_eligibility_transition($1, 'flagged', 'conduct', 'Cross tenant')`,
-        [fixture.customerId],
+        [protectedCustomer!.id],
       )
       .then(
         () => null,
@@ -228,7 +234,7 @@ describe('customer eligibility enforcement', () => {
     await owner.reset()
     const [targetState] = await owner.query<{ eligibility_state: string }>(
       `select eligibility_state::text from public.customers where id = $1`,
-      [fixture.customerId],
+      [protectedCustomer!.id],
     )
     expect(targetState?.eligibility_state).toBe('can_rent')
     const [otherState] = await owner.query<{ eligibility_state: string }>(
