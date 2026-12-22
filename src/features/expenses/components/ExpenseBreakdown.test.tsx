@@ -20,6 +20,26 @@ const row = (overrides: Partial<ReportExpenseRow> = {}): ReportExpenseRow => ({
 })
 
 describe('ExpenseBreakdown', () => {
+  it('exposes tab and tabpanel relationships to assistive technology', () => {
+    render(
+      <ExpenseBreakdown
+        rows={[row()]}
+        dimension="category"
+        period="December 2026"
+        locale="en-US"
+        isLoading={false}
+        activeKey={null}
+        onDimension={vi.fn()}
+        onSelect={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    )
+    const categoryTab = screen.getByRole('tab', { name: 'Category' })
+    const panel = screen.getByRole('tabpanel')
+    expect(categoryTab).toHaveAttribute('aria-controls', panel.id)
+    expect(panel).toHaveAttribute('aria-labelledby', categoryTab.id)
+  })
+
   it('shows the authoritative period total and makes a group keyboard-operable as a button', () => {
     const onSelect = vi.fn()
     render(
@@ -91,6 +111,34 @@ describe('ExpenseBreakdown', () => {
     expect(screen.getByRole('button', { name: 'Clear breakdown filter' })).toBeTruthy()
     fireEvent.click(group)
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ dimension_id: null }))
+  })
+
+  it('keeps every ranked group available as a filter action', () => {
+    const onSelect = vi.fn()
+    const groups = Array.from({ length: 10 }, (_, index) =>
+      row({
+        dimension_id: `cat-${index + 1}`,
+        dimension_label: `Category ${index + 1}`,
+        gross_minor: (10 - index) * 100,
+      }),
+    )
+    render(
+      <ExpenseBreakdown
+        rows={groups}
+        dimension="category"
+        period="December 2026"
+        locale="en-US"
+        isLoading={false}
+        activeKey={null}
+        onDimension={vi.fn()}
+        onSelect={onSelect}
+        onClear={vi.fn()}
+      />,
+    )
+    const tenth = screen.getByRole('button', { name: /Category 10/ })
+    expect(tenth).toBeTruthy()
+    fireEvent.click(tenth)
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ dimension_id: 'cat-10' }))
   })
 
   it('supports arrow-key navigation between breakdown tabs', () => {
