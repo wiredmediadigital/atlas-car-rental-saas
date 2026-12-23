@@ -12,6 +12,8 @@
  * reversal, or that folds a refundable deposit into "paid", looks perfectly
  * fine on screen and is wrong in a way the customer finds first.
  */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -874,3 +876,43 @@ it('does not mark a selected migrated tax as missing line attribution', async ()
   expect(text).not.toContain('lineallocationunavailable')
   expect(text).not.toContain('taxablebase')
 }, 60_000)
+
+it('discloses the confirmed daily rate on a new invoice only', async () => {
+  const base = snapshot()
+  const priced = snapshot({
+    presentation: 'hire-unit-v1',
+    rental: { ...base.rental, daily_rate_minor: 10500 },
+    lines: [
+      {
+        kind: 'base_rental',
+        quantity: 4,
+        unit_amount_minor: 10500,
+        amount_minor: 42000,
+        description: '4 day hire',
+        is_taxable: true,
+      },
+    ],
+    totals: {
+      ...base.totals,
+      currency: 'USD',
+      subtotal_minor: 42000,
+      extras_minor: 0,
+      total_minor: 50400,
+      tax_minor: 8400,
+    },
+    payments_at_issue: { amount_paid_minor: 0, balance_due_minor: 50400, payment_status: 'unpaid' },
+  })
+  const pdf = await renderToBuffer(
+    await invoiceElement({
+      snapshot: priced,
+      documentNumber: 'INV-QA-60',
+      issuedAt: '2041-02-02T10:00:00.000Z',
+    }),
+  )
+  if (process.env.PEVVY_SYNTHETIC_PDFS)
+    writeFileSync(join(process.env.PEVVY_SYNTHETIC_PDFS, 'invoice.pdf'), pdf)
+  const text = compact(extractText(pdf))
+  for (const value of ['4days', '$105.00', '$420.00', '$84.00', '$504.00'])
+    expect(text).toContain(value)
+  expect(text).not.toContain('$65.00')
+}, 60000)

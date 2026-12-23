@@ -1,4 +1,4 @@
-import { Document, Font, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Document, Font, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 
 import { PRODUCT_BRAND } from '@/lib/config/brand'
 import { collectionPlace, returnPlace } from './places'
@@ -6,6 +6,9 @@ import { formatDate, formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import type { ContractSnapshot } from '@/types/database'
 
+import { energyLabel } from '@/features/vehicles/energy'
+import { dailyHireDisclosure } from './hire-disclosure'
+import type { RecordedSignature } from './contract-pdf'
 import { describeChargeLine } from './charge-description'
 import { describePricing, usageCaveat } from './distance-pricing'
 import { CHARGE_KIND_LABELS, formatTaxRate } from './pricing'
@@ -205,10 +208,11 @@ function contractTaxLabel(component: {
 }
 
 export interface ContractDocumentProps {
+  readonly signature?: RecordedSignature | undefined
   readonly snapshot: ContractSnapshot
 }
 
-export function ContractDocument({ snapshot }: ContractDocumentProps) {
+export function ContractDocument({ snapshot, signature }: ContractDocumentProps) {
   const { agency, vehicle, renter, drivers, rental, pricing, handover, terms, units } = snapshot
   const taxRegistrations = uniqueDocumentTaxRegistrations(contractTaxRows(pricing))
   const locale = agency.locale || 'en'
@@ -458,7 +462,13 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
             <View key={`${line.kind}-${index}`} style={styles.tableRow}>
               <Text style={styles.cellKind}>{CHARGE_KIND_LABELS[line.kind]}</Text>
               <Text style={styles.cellDescription}>
-                {describeChargeLine(line, pricing.currency)}
+                {dailyHireDisclosure(
+                  snapshot.presentation,
+                  pricing.currency,
+                  line,
+                  rental,
+                  pricingTerms?.pricing_model,
+                ) ?? describeChargeLine(line, pricing.currency)}
               </Text>
               <Text style={styles.cellQuantity}>{line.quantity}</Text>
               <Text style={styles.cellAmount}>{cash(line.amount_minor)}</Text>
@@ -530,7 +540,11 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
                     }
                   />
                   <Row
-                    label="Fuel"
+                    label={
+                      snapshot.presentation === 'hire-unit-v1'
+                        ? energyLabel(vehicle.fuel_type)
+                        : 'Fuel'
+                    }
                     value={
                       handover.pickup_fuel_percent === null
                         ? '—'
@@ -561,7 +575,11 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
                     }
                   />
                   <Row
-                    label="Fuel"
+                    label={
+                      snapshot.presentation === 'hire-unit-v1'
+                        ? energyLabel(vehicle.fuel_type)
+                        : 'Fuel'
+                    }
                     value={
                       handover.return_fuel_percent === null
                         ? '—'
@@ -595,20 +613,47 @@ export function ContractDocument({ snapshot }: ContractDocumentProps) {
           </View>
         ) : null}
 
-        <View style={styles.signatures}>
-          <View style={styles.signatureBox}>
-            <View style={styles.signatureLine}>
-              <Text style={styles.signatureLabel}>
-                Renter — {renter.display_name}, agreeing to the terms above
+        {signature ? (
+          <View
+            wrap={false}
+            style={{ marginTop: 20, padding: 10, borderWidth: 0.5, borderColor: muted }}
+          >
+            <Text style={{ fontSize: 10 }}>
+              Signed copy · {snapshot.contract_number} · Version {snapshot.version}
+            </Text>
+            <Text style={styles.signatureLabel}>
+              Rendered from the recorded signature and issued terms
+            </Text>
+            {signature.image ? (
+              <Image
+                src={signature.image}
+                style={{ width: 230, height: 60, objectFit: 'contain' }}
+              />
+            ) : (
+              <Text style={{ fontSize: 15, marginVertical: 8, fontFamily: 'Helvetica-Oblique' }}>
+                {signature.name}
               </Text>
+            )}
+            <Text>Signed by {signature.name}</Text>
+            <Text>Recorded {signature.timestamp}</Text>
+            {signature.counterparty ? <Text>Countersigned by {signature.counterparty}</Text> : null}
+          </View>
+        ) : (
+          <View style={styles.signatures} wrap={false}>
+            <View style={styles.signatureBox}>
+              <View style={styles.signatureLine}>
+                <Text style={styles.signatureLabel}>
+                  Renter — {renter.display_name}, agreeing to the terms above
+                </Text>
+              </View>
+            </View>
+            <View style={styles.signatureBox}>
+              <View style={styles.signatureLine}>
+                <Text style={styles.signatureLabel}>For {agency.name}</Text>
+              </View>
             </View>
           </View>
-          <View style={styles.signatureBox}>
-            <View style={styles.signatureLine}>
-              <Text style={styles.signatureLabel}>For {agency.name}</Text>
-            </View>
-          </View>
-        </View>
+        )}
 
         <View style={styles.footer} fixed>
           <Text style={styles.footerText}>
