@@ -183,7 +183,7 @@ export interface Quote {
   readonly taxBreakdown?: readonly {
     taxId: string
     displayName: string
-    ratePpm: number
+    ratePpm: number | null
     amountMinor: number
   }[]
   readonly totalMinor: number
@@ -319,7 +319,10 @@ export function quoteFromRows(
   rows: readonly RentalLineItem[],
   currency: string,
   taxRateBps: number,
-  taxFacts?: Pick<TaxDocumentFacts, 'total_tax_minor'> | null,
+  taxFacts?:
+    | (Pick<TaxDocumentFacts, 'total_tax_minor'> &
+        Partial<Pick<TaxDocumentFacts, 'legacy' | 'components'>>)
+    | null,
 ): Quote {
   const quote = quoteFromLines(
     rows.map((row) => ({
@@ -351,8 +354,28 @@ export function quoteFromRows(
 
   if (!taxFacts) return quote
 
+  // Preserve recorded rates and rounded amounts, including the unallocated
+  // historical portion. A partial breakdown must never name the whole tax.
+  const components = [...(taxFacts.legacy ? [taxFacts.legacy] : []), ...(taxFacts.components ?? [])]
+  const breakdown = components.flatMap((row, index) =>
+    row.tax_minor === null || !Number.isSafeInteger(row.tax_minor)
+      ? []
+      : [
+          {
+            taxId: `${row.tax_version_id ?? row.tax_id ?? 'legacy'}-${index}`,
+            displayName: row.display_name || row.tax_code || 'Tax',
+            ratePpm: row.rate_ppm,
+            amountMinor: row.tax_minor,
+          },
+        ],
+  )
+  const reconciles =
+    breakdown.length === components.length &&
+    breakdown.reduce((sum, row) => sum + row.amountMinor, 0) === taxFacts.total_tax_minor
   return {
     ...quote,
+    taxBreakdown: reconciles ? breakdown : [],
+    taxRateBps: 0,
     taxMinor: taxFacts.total_tax_minor,
     totalMinor: quote.totalMinor - quote.taxMinor + taxFacts.total_tax_minor,
   }

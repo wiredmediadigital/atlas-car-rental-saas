@@ -374,13 +374,16 @@ export function RentalDetailPage() {
           rental?.balance_due_minor,
         )
 
+  // Rental and tax facts refresh independently after a charge changes.
+  const recordedTaxes =
+    taxFactsQuery.data?.total_tax_minor === rental?.tax_minor ? taxFactsQuery.data : undefined
   const quote = useMemo(
     () =>
       quoteFromRows(
         lines,
         rental?.currency ?? organization.default_currency,
         rental?.tax_rate_bps ?? 0,
-        taxFactsQuery.data ?? { total_tax_minor: rental?.tax_minor ?? 0 },
+        recordedTaxes ?? { total_tax_minor: rental?.tax_minor ?? 0 },
       ),
     [
       lines,
@@ -388,7 +391,7 @@ export function RentalDetailPage() {
       rental?.tax_rate_bps,
       rental?.tax_minor,
       organization.default_currency,
-      taxFactsQuery.data,
+      recordedTaxes,
     ],
   )
 
@@ -644,7 +647,7 @@ export function RentalDetailPage() {
         depositHeldMinor={rental.deposit_held_minor}
         depositAppliedMinor={depositPosition.applied_minor}
         canViewCosts={canViewExpenses}
-        taxFacts={taxFactsQuery.data}
+        taxFacts={recordedTaxes}
       />
 
       {next && !state(next).available ? (

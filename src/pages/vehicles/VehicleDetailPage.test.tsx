@@ -416,13 +416,41 @@ describe('financials', () => {
     expect(screen.getByText('€2,345.67')).toBeInTheDocument()
     expect(screen.getByText('€10,000.00')).toBeInTheDocument()
 
-    expect(screen.getByText('Operating contribution')).toBeInTheDocument()
-    expect(screen.getByText(/A contribution, not a profit/)).toBeInTheDocument()
+    expect(screen.getByText('After direct costs')).toBeInTheDocument()
+    expect(screen.getByText(/does not measure profit/)).toBeInTheDocument()
     expect(screen.queryByText(/^Profit$/)).toBeNull()
 
-    expect(screen.getByText('12 contracts paid')).toBeInTheDocument()
+    expect(screen.getByText('12 contracts with activity')).toBeInTheDocument()
     expect(screen.getByText('4 costs recorded')).toBeInTheDocument()
     expect(screen.getByLabelText('Period')).toBeInTheDocument()
+  })
+
+  it('shows tax-inclusive settlements with internal transfers without calling them revenue', async () => {
+    const user = userEvent.setup()
+    state.operating = [
+      {
+        ...OPERATING,
+        currency: 'USD',
+        rental_revenue_minor: 21_095 + 4_000,
+        direct_expense_minor: 0,
+        vehicle_expense_minor: 0,
+        rental_expense_minor: 0,
+        operating_contribution_minor: 25_095,
+        rental_count: 1,
+        expense_count: 0,
+      },
+    ]
+    renderPage()
+    await user.click(within(tabStrip()).getByRole('tab', { name: 'Financials' }))
+    expect(screen.getByText('Rental settlements')).toBeInTheDocument()
+    expect(screen.getAllByText(/250[.,]95/)).toHaveLength(2)
+    expect(screen.getByText(/1 contract with activity/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /sales tax where charged, deposits applied to charges and customer account transfers/,
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^(Rental revenue|Operating contribution)$/)).toBeNull()
   })
 
   it('offers the acquisition and financing functionality in the same section', async () => {
