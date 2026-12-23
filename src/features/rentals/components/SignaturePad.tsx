@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui'
 
 export interface SignaturePadProps {
-  onChange: (blob: Blob | null) => void
+  onChange: (blob: Blob | null | undefined) => void
   label: string
 }
 
@@ -21,6 +21,7 @@ export interface SignaturePadProps {
 export function SignaturePad({ onChange, label }: SignaturePadProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const drawing = useRef(false)
+  const revision = useRef(0)
   const [hasInk, setHasInk] = useState(false)
 
   // The canvas is sized to its own device pixels so a signature is not a blurry
@@ -53,6 +54,7 @@ export function SignaturePad({ onChange, label }: SignaturePadProps) {
     if (!context) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drawing.current = true
+    revision.current++
     const { x, y } = position(event)
     context.beginPath()
     context.moveTo(x, y)
@@ -65,6 +67,7 @@ export function SignaturePad({ onChange, label }: SignaturePadProps) {
     const { x, y } = position(event)
     context.lineTo(x, y)
     context.stroke()
+    onChange(undefined)
     if (!hasInk) setHasInk(true)
   }
 
@@ -74,14 +77,19 @@ export function SignaturePad({ onChange, label }: SignaturePadProps) {
 
     const canvas = canvasRef.current
     if (!canvas) return
-    canvas.toBlob((blob) => onChange(blob), 'image/png')
-  }, [onChange])
+    if (!hasInk) return
+    const current = revision.current
+    canvas.toBlob((blob) => {
+      if (current === revision.current) onChange(blob ?? undefined)
+    }, 'image/png')
+  }, [onChange, hasInk])
 
   const clear = () => {
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
     if (!canvas || !context) return
     context.clearRect(0, 0, canvas.width, canvas.height)
+    revision.current++
     setHasInk(false)
     onChange(null)
   }

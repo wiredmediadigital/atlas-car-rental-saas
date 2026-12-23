@@ -7,6 +7,8 @@
  * inspected, and the text the agreement must legally carry is found inside the
  * decompressed content streams.
  */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToBuffer } from '@react-pdf/renderer'
 import { beforeAll, describe, expect, it } from 'vitest'
 
@@ -362,18 +364,7 @@ describe('the contract PDF', () => {
     expect(pdf.byteLength).toBeGreaterThan(2000)
   }, 30_000)
 
-  it('keeps calling the handover reading Fuel, even on an electric car', async () => {
-    /*
-     * An issued agreement is re-rendered from its snapshot every time anybody
-     * asks for the PDF again -- ContractPanel renders first and only uploads
-     * when `pdf_path` is still empty -- so a word changed in this document is a
-     * word changed in every agreement already signed, and the stored
-     * `pdf_sha256` would no longer describe the file the agency hands over.
-     * There is no template-version or issued-presentation mechanism to render
-     * old agreements the old way, and one is not worth building for a noun.
-     * The operational screens say "Battery" where it helps the desk; the legal
-     * document does not. Changing this line means answering that first.
-     */
+  it('preserves the original Fuel label in legacy electric snapshots', async () => {
     const electric = await render(
       snapshot({
         vehicle: { ...snapshot().vehicle, fuel_type: 'electric' },
@@ -388,5 +379,94 @@ describe('the contract PDF', () => {
   it('names the file the way an agency would file it', () => {
     expect(contractFileName(snapshot())).toBe('ATL-2028-00042.pdf')
     expect(contractFileName(snapshot({ version: 3 }))).toBe('ATL-2028-00042-v3.pdf')
+  })
+})
+
+describe('recorded agreement copies', () => {
+  const base = snapshot()
+  const revised = snapshot({
+    presentation: 'hire-unit-v1',
+    version: 2,
+    vehicle: { ...base.vehicle, make: 'Nissan', model: 'Leaf', fuel_type: 'electric' },
+    rental: {
+      ...base.rental,
+      billable_days: 4,
+      daily_rate_minor: 10500,
+      ends_at: '2028-04-07T09:00:00.000Z',
+    },
+    terms_pricing: {
+      pricing_model: 'daily',
+      base_charge_minor: 0,
+      distance_rate_minor: 0,
+      included_distance: 0,
+      distance_unit: 'km',
+      estimated_distance: null,
+      usage_based: false,
+    },
+    pricing: {
+      ...base.pricing,
+      currency: 'USD',
+      deposit_minor: 0,
+      subtotal_minor: 42000,
+      discount_minor: 0,
+      total_minor: 50400,
+      tax_minor: 8400,
+      line_items: [
+        {
+          kind: 'base_rental',
+          description: '4 day hire',
+          quantity: 4,
+          unit_amount_minor: 10500,
+          amount_minor: 42000,
+          is_taxable: true,
+        },
+      ],
+    },
+    handover: { ...base.handover, pickup_fuel_percent: 55 },
+  })
+  for (const mode of ['issued', 'typed', 'drawn']) {
+    it(
+      'renders the ' + mode + ' version with its own recorded terms',
+      async () => {
+        const sig =
+          mode === 'issued'
+            ? undefined
+            : {
+                name: 'QA Signer',
+                timestamp: '2028-04-03T10:00:00.000Z',
+                counterparty: 'QA Agent',
+                image:
+                  mode === 'drawn'
+                    ? 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAABQCAYAAABoMayFAAAEyUlEQVR4nO2d0XLqMAwFocOH5897hwdmKJc2OJGtc6Tdp06nNI5wNrKtOJcLAAAAAAAAAAAAAABAQa4XCbbvN78TaRsAVOVLU34AAPM9cws9BgCADPvJ1VW3gQyBASBaej+9IpoBIj8AmD+NlihA5v4AYIU7fk+oRDNAAIA50hMQINkfAORI7xkyQAAwld75tYIEAZL9jceLRSGozLZUesllMGPL1H15jRNxgUpsadJ75qp30lzo1EdCTTYJ6QnNAd5PkiHxUzzIjqEQ2/RFDCMBIjpiA/XZ5KWnUgjNXN9QhyFeoMpmJb0EAZL9EROoxSY3n3eErEJo2YBo3gw6xwt02EpIb7EA/9zxpVmpB/L7Px7Vv3N3tnLSyy6EtgvSutXdLlMFz+f54+eGfUORrbT0FgqwywUdsedhl9cC/BaPiufqwma7iGGWAdYJ3D7U9I3FA9bSV3qLBNi1wx8RX+Xsj6d/dEB6mYXQRS7o6C3+q94oqp6XG33m84QE+NFdv9AKcPRw1zkWd7joiL8HqwqhzS/oWeKrNvQl6/OIvXMfkxdgl4uARY7xWFTK+rNhPs+lELpYJ48SX4Xsb2SBo8uNcSZIT1yAlTs5Gd/xeFSQfRZIz7kQukgnD1/kMBZCRCxczjUL5vMMBVgx+5uR9bnK72gsKvWLmc8uI71qhdB/dBSHyfAjNX1VibwRuMbuEYNICSK9IgJ0EJrCXJ9b9jejzMeJGe1HesUE6N7JnyHr24/DGWk7y/71b8+s9rvGqB4z6gBNv8DZ8nPI/kKHuuI3xjPti8581fpBH04KUL2Tq2R9DnGaLb/Mizwq/iPz2mf+F7jWAZp9qZlDXpVYrahvXHmuU+btAla4Vb5vCBLg0Y6msmCySn5q2dD0eb5vv2HsSF9AepWIrAMUuKg/oftCx+r9+VSmET7dh/Hd3yO9qtzqzmkpyE8t+5s93A2ba5sgu5Fj3D+P9DoQVQdokDl1zvyynmOeVSpy5Bgjx2IX6y7c6md/WeJTyP5Wiu/TfrFSdpHHjjg+VCyEFu4UXeWnkMGMDiPffT6sLSLtAHMBOmV/XYe8GcPdt8I3LRFRaguoF0KfnH9ZdTHOPN4nx8867qo2uC8aqLUHBAXokP1lyy8D9Y1as4//aINK/SlUKYQW60AK8lud/anJT61PuLUPVnPzz/4UxLfXjtXHyrjQ1eWi3j5wKoQW6Uwq8lvVBkXxAZQWoGL2pyaC2UNfhbIWgHocKYQOekh+xsP2FSWgJnuANgJUy/4U5Tcr+0N8AGqF0EKSqZoBIT4AAQGqZH/K8ovM/pjnA1AuhM4orUB+abEHaCvA7OxPWXyRMNwFcCiEFikoVpHf2aEv4gNQ4CvnZdBHXjKjIr+zID8Ap0Lo5J1M1MR3NPtDfADiAsyY+3OX39nPqJ0jQB9uybsGG8kv+p2xLucH0EKAKruZqIphZOiL/ADcBPjyHlS2VBoH8QE4IbBVu3rm90n2h/gAGr8X+AzK4tuDx9cAnEkWoIP8fsv+yPoA3EkcArvKb/czBucFAHcSXhbkJAjnVz0CwIFH4WbwkIOTJJAfQHWMhLQaFjgAqoMA38ICB0AHEKDMS84BoOgcYAWQHwC0IntnbAAAAAAAALiE8Q87oP0G942quAAAAABJRU5ErkJggg=='
+                    : null,
+              }
+        const pdf = await renderToBuffer(await contractElement(revised, sig))
+        if (process.env.PEVVY_SYNTHETIC_PDFS)
+          writeFileSync(join(process.env.PEVVY_SYNTHETIC_PDFS, mode + '.pdf'), pdf)
+        const text = compact(extractText(pdf))
+        for (const value of [
+          'Battery',
+          '55%',
+          '4days',
+          '$105.00',
+          '$420.00',
+          '$84.00',
+          '$504.00',
+          'Version2',
+        ])
+          expect(text).toContain(value)
+        expect(text.includes('QASigner')).toBe(mode !== 'issued')
+        if (sig) {
+          expect(text).toContain(sig.timestamp)
+          expect(text).toContain('QAAgent')
+        }
+        expect(pdf.toString('latin1').includes('/Subtype /Image')).toBe(mode === 'drawn')
+      },
+      60000,
+    )
+  }
+  it('does not average retained hire or borrow the vehicle rate', async () => {
+    const fixed = await render({ ...revised, rental: { ...revised.rental, billable_days: 5 } })
+    expect(compact(extractText(fixed))).not.toContain('$105.00')
   })
 })

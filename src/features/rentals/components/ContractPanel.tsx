@@ -18,6 +18,7 @@ import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { RentalContract } from '@/types/database'
 
+import { hasSignature, issuedFile, signedCopy } from '../contract-evidence'
 import { contractFileName, renderContractPdf } from '../contract-pdf'
 import { useIssueContract, useRentalContracts, useSignContract } from '../queries'
 import { storeContractPdf, storeSignature } from '../storage'
@@ -71,12 +72,17 @@ export function ContractPanel({
    * be shown the same file later, and the checksum makes "is this the document
    * we issued?" answerable.
    */
-  const generate = async (contract: RentalContract, { download = true } = {}) => {
+  const generate = async (contract: RentalContract, { download = true, original = false } = {}) => {
     setGenerating(contract.id)
     try {
-      const blob = await renderContractPdf(contract.snapshot)
+      const signed = !original && hasSignature(contract)
+      const blob = signed
+        ? await signedCopy(contract)
+        : contract.pdf_path
+          ? await issuedFile(contract)
+          : await renderContractPdf(contract.snapshot)
 
-      if (!contract.pdf_path) {
+      if (!contract.pdf_path && contract.status === 'issued' && !signed) {
         await storeContractPdf({
           organizationId,
           rentalId,
@@ -91,7 +97,14 @@ export function ContractPanel({
         const url = URL.createObjectURL(blob)
         const anchor = document.createElement('a')
         anchor.href = url
-        anchor.download = contractFileName(contract.snapshot)
+        anchor.download = contractFileName(contract.snapshot).replace(
+          '.pdf',
+          signed
+            ? '-signed-copy.pdf'
+            : !contract.pdf_path && contract.status !== 'issued'
+              ? '-snapshot-copy.pdf'
+              : '.pdf',
+        )
         anchor.click()
         URL.revokeObjectURL(url)
       }
@@ -172,8 +185,8 @@ export function ContractPanel({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {contract.status !== 'superseded' && contract.status !== 'signed' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {contract.status === 'issued' && !hasSignature(contract) ? (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -190,8 +203,21 @@ export function ContractPanel({
                     onClick={() => void generate(contract)}
                     isLoading={generating === contract.id}
                   >
-                    PDF
+                    {hasSignature(contract)
+                      ? 'Signed copy'
+                      : !contract.pdf_path && contract.status !== 'issued'
+                        ? 'Snapshot copy'
+                        : 'PDF'}
                   </Button>
+                  {hasSignature(contract) && contract.pdf_path ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void generate(contract, { original: true })}
+                    >
+                      Issued PDF
+                    </Button>
+                  ) : null}
                 </div>
               </li>
             ))}
@@ -207,7 +233,7 @@ export function ContractPanel({
           rentalId={rentalId}
           onSign={async (input) => {
             await signContract.mutateAsync(input)
-            toast.success('Contract signed', 'The signed version is on file.')
+            toast.success('Contract signed', 'Signature recorded for this version.')
             setSigning(null)
           }}
           isPending={signContract.isPending}
@@ -240,15 +266,29 @@ function SignContractDialog({
   const toast = useToast()
   const [renterName, setRenterName] = useState(contract.snapshot.renter.display_name)
   const [agencyName, setAgencyName] = useState('')
-  const [signature, setSignature] = useState<Blob | null>(null)
+  const [signature, setSignature] = useState<Blob | null | undefined>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const [originalReady, setOriginalReady] = useState(false)
 
   const submit = async () => {
-    if (renterName.trim() === '') return
+    if (signature === undefined || renterName.trim() === '') return
 
     setIsSaving(true)
     try {
-      const path = signature ? await storeSignature(organizationId, rentalId, signature) : null
+      if (contract.pdf_path) await issuedFile(contract)
+      else if (!originalReady) {
+        await storeContractPdf({
+          organizationId,
+          rentalId,
+          contractId: contract.id,
+          version: contract.version,
+          bytes: await renderContractPdf(contract.snapshot),
+        })
+        setOriginalReady(true)
+      }
+      const path = signature
+        ? await storeSignature(organizationId, rentalId, signature, contract.id)
+        : null
       await onSign({
         contractId: contract.id,
         renterSignatureName: renterName.trim(),
@@ -277,7 +317,7 @@ function SignContractDialog({
               variant="primary"
               onClick={() => void submit()}
               isLoading={isPending || isSaving}
-              disabled={renterName.trim() === ''}
+              disabled={signature === undefined || renterName.trim() === ''}
             >
               Record signature
             </Button>

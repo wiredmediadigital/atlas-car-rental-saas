@@ -1458,6 +1458,8 @@ export async function signContract(input: SignContractInput): Promise<RentalCont
       agency_signature_name: input.agencySignatureName,
     })
     .eq('id', input.contractId)
+    .eq('status', 'issued')
+    .is('signed_at', null)
     .select()
     .single()
 

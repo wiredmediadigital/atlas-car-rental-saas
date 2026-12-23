@@ -18,17 +18,30 @@ import type { ContractSnapshot } from '@/types/database'
  * the element type cannot express that, so it is stated here once rather than
  * at every call site.
  */
+export interface RecordedSignature {
+  name: string
+  timestamp: string
+  counterparty: string | null
+  image: string | null
+}
 export async function contractElement(
   snapshot: ContractSnapshot,
+  signature?: RecordedSignature,
 ): Promise<ReactElement<DocumentProps>> {
   const { ContractDocument } = await import('./contract-document')
-  return createElement(ContractDocument, { snapshot }) as unknown as ReactElement<DocumentProps>
+  return createElement(ContractDocument, {
+    snapshot,
+    signature,
+  }) as unknown as ReactElement<DocumentProps>
 }
 
-export async function renderContractPdf(snapshot: ContractSnapshot): Promise<Blob> {
+export async function renderContractPdf(
+  snapshot: ContractSnapshot,
+  signature?: RecordedSignature,
+): Promise<Blob> {
   const [{ pdf }, element] = await Promise.all([
     import('@react-pdf/renderer'),
-    contractElement(snapshot),
+    contractElement(snapshot, signature),
   ])
   return pdf(element).toBlob()
 }

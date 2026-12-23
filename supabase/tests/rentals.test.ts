@@ -1062,13 +1062,17 @@ describe('contracts', () => {
   })
 
   it('records the PDF alongside the snapshot without touching it', async () => {
-    const { contractId } = await issuedContract()
+    const { contractId, rentalId } = await issuedContract()
+    const path = `${organizationId}/${rentalId}/contract-v1-abcdef123456.pdf`
+    await db.sql("insert into storage.objects(bucket_id,name) values ('rental-documents',$1)", [
+      path,
+    ])
     await db.sql(
       `update public.rental_contracts
           set pdf_path = $2, pdf_generated_at = now(), pdf_byte_size = 51234,
               pdf_sha256 = repeat('a', 64)
         where id = $1`,
-      [contractId, `${organizationId}/contract.pdf`],
+      [contractId, path],
     )
 
     const [row] = await db.sql<{ pdf_path: string; snapshot: Record<string, unknown> }>(
@@ -1077,6 +1081,50 @@ describe('contracts', () => {
     )
     expect(row?.pdf_path).toContain(organizationId)
     expect(row!.snapshot.agency).toBeDefined()
+    expect(row!.snapshot.presentation).toBe('hire-unit-v1')
+    await db.expectRejection(
+      () =>
+        db.sql("update public.rental_contracts set pdf_sha256=repeat('b',64) where id=$1", [
+          contractId,
+        ]),
+      /already recorded/i,
+    )
+    await db.sql("delete from storage.objects where bucket_id='rental-documents' and name=$1", [
+      path,
+    ])
+    expect(await db.sql('select name from storage.objects where name=$1', [path])).toHaveLength(1)
+  })
+
+  it('binds signature objects to the exact issued row and prevents a second signing', async () => {
+    const { contractId, rentalId } = await issuedContract()
+    const prefix = `${organizationId}/${rentalId}/signature-`
+    const suffix = `-${'a'.repeat(64)}-123456789abc.png`
+    const path = prefix + contractId + suffix
+    const sign = (image: string) =>
+      db.sql(
+        "update public.rental_contracts set status='signed', renter_signature_name='QA', renter_signature_path=$2 where id=$1",
+        [contractId, image],
+      )
+    await db.expectRejection(() => sign(path), /signature image/i)
+    await db.sql(
+      "insert into storage.objects(bucket_id,name) values ('rental-documents',$1),('rental-documents',$2)",
+      [path, prefix + rentalId + suffix],
+    )
+    await db.expectRejection(() => sign(prefix + rentalId + suffix), /signature image/i)
+    await sign(path)
+    await db.expectRejection(
+      () =>
+        db.sql("update public.rental_contracts set renter_signature_name='Another' where id=$1", [
+          contractId,
+        ]),
+      /append-only/i,
+    )
+    const [row] = await db.sql<{ signed_at: string; renter_signature_path: string }>(
+      'select signed_at,renter_signature_path from public.rental_contracts where id=$1',
+      [contractId],
+    )
+    expect(row?.signed_at).toBeTruthy()
+    expect(row?.renter_signature_path).toBe(path)
   })
 })
 
