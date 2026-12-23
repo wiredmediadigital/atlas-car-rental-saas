@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 1 dependency security remediation from certified candidate 476f6e1ab2cd1bfd436d03b000722ce2993398fa. Prior certified inventory was 304 files / 6237 tests. Adds five BrowserRouter regression cases for direct deep links, malformed public help paths, popstate route changes, signed-out protected-route redirects and insufficient-role direct navigation. No files were removed, skipped allowances remain empty, and existing assertions were retained.",
-  "files": 305,
-  "tests": 6242,
+  "_recordedFor": "Wave 1 UAT-01 adds four amendment parser tests in one file to 305 files and 6242 tests.",
+  "files": 306,
+  "tests": 6246,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }

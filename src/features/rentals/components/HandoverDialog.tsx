@@ -467,17 +467,12 @@ export function HandoverDialog({
           setErrors({ at: FUTURE_HANDOVER_MESSAGE })
           return
         }
-        let preview = previewQuote
-        if (!preview) {
-          const refreshed = await earlyPreview.refetch()
-          if (refreshed.error) {
-            // The server said why. Saying it is the whole of R4.1-12.
-            toast.error('Amendment preview unavailable', toErrorMessage(refreshed.error))
-            return
-          }
-          preview = refreshed.data
-        }
-        if (!preview?.quote_id) {
+        const preview = previewQuote
+        if (
+          earlyPreview.isFetching ||
+          acceptedQuoteToken !== quoteAcceptanceToken ||
+          !preview?.quote_id
+        ) {
           setErrors({
             at: 'The early-handover amendment could not be confirmed. Review the schedule and pricing preview.',
           })
