@@ -138,8 +138,6 @@ export function parseEarlyHandoverPreview(
   const q = parsed.data
   if (
     q.base_daily_rate_minor !== acceptedRate ||
-    q.original_subtotal_minor + q.original_tax_minor !== q.original_total_minor ||
-    q.revised_subtotal_minor + q.revised_tax_minor !== q.revised_total_minor ||
     q.original_tax_facts.total_tax_minor !== q.original_tax_minor ||
     q.revised_tax_facts.total_tax_minor !== q.revised_tax_minor ||
     q.original_settlement.rental_charges_minor !== q.original_total_minor ||
