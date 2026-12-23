@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Integrated Wave 2 commercial and Expenses candidate, based on corrected Wave 1. Prior Wave 2 commercial inventory was 309 files and 6277 tests. Expenses integration adds two files and 11 test declarations relative to corrected Wave 1; E5 closure safeguards add three new regression cases. The integrated inventory target is 311 files and 6291 tests, with no skipped files. Counts must be reconciled by the exact canonical run; failures remain visible and are not suppressed.",
-  "files": 311,
-  "tests": 6291,
+  "_recordedFor": "Temporary gate certification only. Preserved Wave 2 base 311 files and 6291 tests plus public-booking-maintenance-gate.test.ts with two tests.",
+  "files": 312,
+  "tests": 6293,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }
