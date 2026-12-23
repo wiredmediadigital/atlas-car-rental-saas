@@ -156,8 +156,10 @@ export function QuoteTotals({ quote, locale, depositMinor, taxLabel }: QuoteTota
         quote.taxBreakdown.map((tax) => (
           <div key={tax.taxId} className="flex justify-between gap-3">
             <dt className="text-ink-muted text-[0.8125rem]">
-              {tax.displayName} (
-              {(tax.ratePpm / 10_000).toLocaleString(locale, { maximumFractionDigits: 4 })}%)
+              {tax.displayName}
+              {typeof tax.ratePpm === 'number'
+                ? ` (${(tax.ratePpm / 10_000).toLocaleString(locale, { maximumFractionDigits: 4 })}%)`
+                : ''}
             </dt>
             <dd data-numeric="" className="text-ink text-[0.8125rem]">
               {cash(tax.amountMinor)}
@@ -167,7 +169,14 @@ export function QuoteTotals({ quote, locale, depositMinor, taxLabel }: QuoteTota
       ) : quote.taxRateBps > 0 || quote.taxMinor !== 0 ? (
         <div className="flex justify-between gap-3">
           <dt className="text-ink-muted text-[0.8125rem]">
-            {taxLabel || 'Tax'} {quote.taxRateBps > 0 ? `(${formatTaxRate(quote.taxRateBps)})` : ''}
+            {quote.taxBreakdown !== undefined ? (
+              'Total tax'
+            ) : (
+              <>
+                {taxLabel || 'Tax'}{' '}
+                {quote.taxRateBps > 0 ? `(${formatTaxRate(quote.taxRateBps)})` : ''}
+              </>
+            )}
           </dt>
           <dd data-numeric="" className="text-ink text-[0.8125rem]">
             {cash(quote.taxMinor)}

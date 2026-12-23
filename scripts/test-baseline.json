@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 1 UAT-01 adds four amendment parser tests in one file to 305 files and 6242 tests.",
-  "files": 306,
-  "tests": 6246,
+  "_recordedFor": "Wave 1 adds four parser checks and four tax presentation checks across two files to 305 files and 6242 tests.",
+  "files": 307,
+  "tests": 6250,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }
