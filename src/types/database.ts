@@ -3662,8 +3662,14 @@ export interface Database {
         // A distance line is written by the posting functions and by nothing
         // else — the guard refuses one from any other writer — so the role is
         // not offered to a client that could not post the line anyway.
-        // `revision_no` is the trigger's to keep: a client that set it would
-        // be overwritten on the way in, so it is not offered either.
+        // `revision_no` is the trigger's to keep -- but only on UPDATE.
+        // `app.bump_rental_line_item_revision` fires BEFORE UPDATE
+        // (20261128120000:78), so it would NOT overwrite a value supplied on an
+        // insert. Leaving it out of Insert is therefore the only thing keeping
+        // a client-chosen revision out, which is why it is left out rather than
+        // merely frozen. The browser holds no insert grant on this table in any
+        // case. (An earlier version of this comment said an inserted value
+        // would be overwritten. It would not.)
         Update: Updatable<
           RentalLineItemRow,
           | 'id'
