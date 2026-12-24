@@ -228,7 +228,7 @@ Both arise from the independent database review and neither can be settled from 
 1. **Legacy reserved rentals with an uncollected deposit.** File 1 installs a checkout guard that
    refuses `reserved → active` when the available deposit is below `deposit_minor`. It applies to
    **every** reserved rental, including ones confirmed before the migration. Run
-   `select count(*) from rentals where status = 'reserved' and deposit_minor > 0;` — a non-zero
+   the authoritative statement in `PEVVY_WAVE_2_STAGING_PREFLIGHT_20261224.md` §1 (**not** a bare `count(*)` of reserved rentals with `deposit_minor > 0` — that was a weaker query which ignores collected funds, funds committed to an authorized return, and waivers, and it produces false alarms) — a non-zero
    count means those rentals need a manager waive or adjustment before they can be handed over.
    **Severity depends entirely on that count**, which cannot be known from here.
 2. **Owner-role `BYPASSRLS`.** The two `FORCE RLS` tables are written only by `SECURITY DEFINER`

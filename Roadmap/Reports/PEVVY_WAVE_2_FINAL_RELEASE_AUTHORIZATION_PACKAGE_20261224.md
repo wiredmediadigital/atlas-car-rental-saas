@@ -247,9 +247,22 @@ Wave 1 surface is not in the delta at all.
 Each step carries its own stop condition. **Any failure halts at that step.**
 
 1. **Fresh owner authorization** naming both exact SHAs. Wave 1's authorization does not carry.
-   1b. **Run the two read-only staging compatibility checks** from manifest §7: the count of reserved
-   rentals carrying an uncollected deposit, and `rolbypassrls` on the owning role. Both are
-   `select`-only. Neither has been run; both can change the plan.
+   1b. **Run the two outstanding read-only staging checks**, verbatim from
+   `PEVVY_WAVE_2_STAGING_PREFLIGHT_20261224.md` §1 and §2. Both are `select`-only. **Neither has
+   been run, and both can change the plan.**
+
+   - **Deposit availability for existing reservations**, using `app.rental_deposit_position`.
+     **Do not substitute a count of `reserved` rentals with `deposit_minor > 0`** — that was the
+     weaker query an earlier revision proposed, and it does not establish an uncollected deposit.
+     It ignores funds already collected, funds committed to an authorized return, and waived
+     requirements, so it produces false alarms. A non-zero `would_be_blocked` means those
+     reservations cannot be handed over after the migrations until a manager waives or adjusts,
+     and their references belong in the window plan.
+   - **Owner-role `BYPASSRLS`** for `customer_identity_decisions` and `customer_import_sessions`.
+     The disposable-PostgreSQL rehearsal cannot answer this: its owner is a local superuser, which
+     masks a missing `BYPASSRLS` entirely. If the hosted owning role does not bypass RLS, opening
+     an import session fails — fail-closed, but it would fail during UAT.
+
 2. **Backup policy compliance and named recovery operator.** Staging policy is daily physical
    backups; `pitr_enabled` is **false**, so granularity is the daily backup and **Storage objects,
    Edge Functions and Auth configuration are not covered by it**.
