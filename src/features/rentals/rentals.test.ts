@@ -141,6 +141,140 @@ describe('quotes', () => {
     expect(quote.totalMinor).toBe(11498)
   })
 
+  /**
+   * The split between a discount and a reversal, which is the only thing
+   * `quoteFromRows` decides that `quoteFromLines` does not.
+   *
+   * THE DEFECT THESE PIN. The rows reaching this function come from
+   * `public.rental_line_item_deposits`, created as `select *` by
+   * 20261201100000 and therefore frozen without `distance_role`, which was
+   * added to the table two days later. `row.distance_role` arrived undefined
+   * on every row, so a distance settled below the estimate — the odometer
+   * disagreeing with a figure already billed — was reported to the agency as
+   * a discount it had agreed to give. `app.recalculate_rental_totals` keeps
+   * both settlement roles out of its discount figure, so the books never said
+   * that. The total is identical either way; the sentence the agency reads
+   * is not.
+   */
+  describe('a distance settlement is not a discount', () => {
+    const charge = (over: Partial<RentalLineItem> = {}): RentalLineItem =>
+      ({
+        kind: 'distance',
+        description: 'Distance settlement',
+        quantity: 1,
+        unit_amount_minor: 0,
+        amount_minor: 0,
+        is_taxable: true,
+        reverses_line_item_id: null,
+        distance_role: null,
+        ...over,
+      }) as RentalLineItem
+
+    it('counts a below-estimate reconciliation as a reversal', () => {
+      const quote = quoteFromRows(
+        [
+          charge({ kind: 'base_rental', description: 'Hire', amount_minor: 6000 }),
+          charge({ distance_role: 'estimate', amount_minor: 20000 }),
+          charge({ distance_role: 'reconciliation', amount_minor: -4000 }),
+        ],
+        'USD',
+        0,
+      )
+
+      expect(quote.reversalMinor).toBe(4000)
+      expect(quote.discountMinor).toBe(0)
+      expect(quote.totalMinor).toBe(22000)
+    })
+
+    it('counts a below-reading correction as a reversal too', () => {
+      // 20261203101000 added `correction` — a return reading put right after
+      // the fact. `app.recalculate_rental_totals` excludes it from the
+      // discount figure in the same breath as `reconciliation`, so this side
+      // must as well or the two disagree for the fourth role only.
+      const quote = quoteFromRows(
+        [
+          charge({ kind: 'base_rental', description: 'Hire', amount_minor: 6000 }),
+          charge({ distance_role: 'correction', amount_minor: -1500 }),
+        ],
+        'USD',
+        0,
+      )
+
+      expect(quote.reversalMinor).toBe(1500)
+      expect(quote.discountMinor).toBe(0)
+      expect(quote.totalMinor).toBe(4500)
+    })
+
+    it('counts an above-estimate reconciliation as an ordinary extra', () => {
+      const quote = quoteFromRows(
+        [
+          charge({ kind: 'base_rental', description: 'Hire', amount_minor: 6000 }),
+          charge({ distance_role: 'estimate', amount_minor: 20000 }),
+          charge({ distance_role: 'reconciliation', amount_minor: 4000 }),
+        ],
+        'USD',
+        0,
+      )
+
+      expect(quote.reversalMinor).toBe(0)
+      expect(quote.discountMinor).toBe(0)
+      expect(quote.extrasMinor).toBe(24000)
+      expect(quote.totalMinor).toBe(30000)
+    })
+
+    it('counts a settlement that came out level as neither', () => {
+      const quote = quoteFromRows(
+        [
+          charge({ kind: 'base_rental', description: 'Hire', amount_minor: 6000 }),
+          charge({ distance_role: 'estimate', amount_minor: 20000 }),
+          charge({ distance_role: 'reconciliation', amount_minor: 0 }),
+        ],
+        'USD',
+        0,
+      )
+
+      expect(quote.reversalMinor).toBe(0)
+      expect(quote.discountMinor).toBe(0)
+      expect(quote.totalMinor).toBe(26000)
+    })
+
+    it('still reports an agreed discount as a discount', () => {
+      // The classification must not swallow the real thing: a `discount` line
+      // is a commercial decision somebody made, and still reads as one.
+      const quote = quoteFromRows(
+        [
+          charge({ kind: 'base_rental', description: 'Hire', amount_minor: 6000 }),
+          charge({ kind: 'discount', description: 'Goodwill', amount_minor: -1000 }),
+        ],
+        'USD',
+        0,
+      )
+
+      expect(quote.discountMinor).toBe(1000)
+      expect(quote.reversalMinor).toBe(0)
+      expect(quote.totalMinor).toBe(5000)
+    })
+
+    it('counts a reversal line as a reversal whatever its role', () => {
+      const quote = quoteFromRows(
+        [
+          charge({ kind: 'base_rental', description: 'Hire', amount_minor: 6000 }),
+          charge({
+            kind: 'cleaning',
+            description: 'Reversal of valeting',
+            amount_minor: -2000,
+            reverses_line_item_id: '00000000-0000-0000-0000-000000000001',
+          }),
+        ],
+        'USD',
+        0,
+      )
+
+      expect(quote.reversalMinor).toBe(2000)
+      expect(quote.discountMinor).toBe(0)
+    })
+  })
+
   it('leaves an exempt line out of the tax base', () => {
     const quote = quoteFromLines(
       [baseRentalLine(2, 5000), line({ kind: 'other', amountMinor: 5000, isTaxable: false })],

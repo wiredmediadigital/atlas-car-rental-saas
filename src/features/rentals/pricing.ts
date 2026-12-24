@@ -337,16 +337,28 @@ export function quoteFromRows(
        * The column the database already keeps: a line that reverses another
        * names it. Nothing here guesses from the sign.
        *
-       * A distance reconciliation that came out BELOW the estimate is counted
-       * with the reversals too, and for the reason this field documents: it
-       * is a correction to a charge already recorded, not a discount somebody
-       * agreed. `app.recalculate_rental_totals` draws the same line, so the
-       * screen and the books report the same thing. The total is identical
-       * either way; what the agency is told about its own pricing is not.
+       * A distance line settled BELOW what was already billed is counted with
+       * the reversals too, and for the reason the column documents: it is a
+       * correction to a charge already recorded, not a discount somebody
+       * agreed. Both roles that can do that — `reconciliation` against an
+       * upfront estimate, and `correction` to a return reading put right
+       * afterwards — belong here, because `app.recalculate_rental_totals`
+       * excludes exactly those two from its discount figure. The total is
+       * identical either way; what the agency is told about its own pricing
+       * is not.
+       *
+       * The rows reaching this function come from
+       * `public.rental_line_item_deposits`, which until 20270114100000 was a
+       * frozen `select *` and did not return `distance_role` at all. Every
+       * below-estimate reconciliation therefore read as a discount on screen
+       * while the books called it something else. `fetchRentalLineItems` is
+       * the only caller; if a second projection is ever introduced it owes
+       * this field too.
        */
       isReversal:
         row.reverses_line_item_id !== null ||
-        (row.distance_role === 'reconciliation' && row.amount_minor < 0),
+        ((row.distance_role === 'reconciliation' || row.distance_role === 'correction') &&
+          row.amount_minor < 0),
     })),
     currency,
     taxRateBps,

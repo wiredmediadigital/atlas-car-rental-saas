@@ -1377,7 +1377,7 @@ type RentalLineItemRow = {
   /** Whether this line has an explicit DR-B2 tax selection decision. */
   tax_selection_recorded: boolean
   sort_order: number
-  /** For a distance line, which of the three it is. Null for every other kind. */
+  /** For a distance line, which kind it is. Null for every other kind of charge. */
   distance_role: RentalDistanceRole | null
   /**
    * The charge this line reverses, or null for an ordinary charge.
@@ -1389,6 +1389,18 @@ type RentalLineItemRow = {
   reverses_line_item_id: string | null
   /** Why the reversal was posted. Required on a reversal, null otherwise. */
   reversal_reason: string | null
+  /**
+   * How many times this charge has been financially restated. NOT NULL,
+   * default 0.
+   *
+   * Maintained entirely by `app.bump_rental_line_item_revision`, which raises
+   * it only when the amount, quantity, unit amount or tax treatment changes --
+   * renaming a line is not a revision. No client writes it, which is why it is
+   * absent from Insert and frozen on Update below. It is in the row type
+   * because `public.rental_line_item_deposits` returns it and a reader of that
+   * projection could not otherwise see it.
+   */
+  revision_no: number
   created_by: string | null
   created_at: string
   updated_at: string
@@ -1404,8 +1416,14 @@ export type RentalDistanceBilling = 'on_return' | 'upfront_estimate'
  * billed with the contract, and `reconciliation` is the difference settled
  * against it — so the effective distance charge is the pair added together,
  * and nothing anywhere adds the actual charge on top of the estimate.
+ *
+ * `correction` is the fourth, added to the enum by 20261203101000: a return
+ * reading put right after the fact. Like a reconciliation it can be negative
+ * without anybody having agreed a discount, and
+ * `app.recalculate_rental_totals` keeps both of them out of the discount
+ * bucket for that reason.
  */
-export type RentalDistanceRole = 'actual' | 'estimate' | 'reconciliation'
+export type RentalDistanceRole = 'actual' | 'estimate' | 'reconciliation' | 'correction'
 
 /**
  * What recording a return reading would do to the money.
@@ -3634,11 +3652,18 @@ export interface Database {
         Insert: Insertable<
           RentalLineItemRow,
           'organization_id' | 'rental_id' | 'description' | 'amount_minor',
-          'id' | 'currency' | 'distance_role' | 'tax_selection_recorded' | ManagedColumns
+          | 'id'
+          | 'currency'
+          | 'distance_role'
+          | 'tax_selection_recorded'
+          | 'revision_no'
+          | ManagedColumns
         >
         // A distance line is written by the posting functions and by nothing
         // else — the guard refuses one from any other writer — so the role is
         // not offered to a client that could not post the line anyway.
+        // `revision_no` is the trigger's to keep: a client that set it would
+        // be overwritten on the way in, so it is not offered either.
         Update: Updatable<
           RentalLineItemRow,
           | 'id'
@@ -3648,6 +3673,7 @@ export interface Database {
           | 'created_by'
           | 'distance_role'
           | 'tax_selection_recorded'
+          | 'revision_no'
           | ManagedColumns
         >
         Relationships: []
@@ -4014,6 +4040,19 @@ export interface Database {
         Row: RentalBoardDepositsRow
         Relationships: []
       }
+      /*
+       * Every column of `rental_line_items` plus the one derived figure.
+       *
+       * That is a claim about the view, not a restatement of the table. From
+       * 20261201100000 to 20270114100000 it was false: the view was created as
+       * `select l.*`, PostgreSQL froze the star at creation, and the two
+       * columns added to the table afterwards — `distance_role` and
+       * `tax_selection_recorded` — never reached a reader of this projection.
+       * The intersection below said otherwise and the compiler believed it.
+       * 20270114100000 names the columns, and
+       * supabase/tests/rental-line-item-deposits-contract.test.ts holds the
+       * two lists against each other on a replayed schema.
+       */
       rental_line_item_deposits: {
         Row: RentalLineItemRow & { deposit_applied_minor: number }
         Relationships: []

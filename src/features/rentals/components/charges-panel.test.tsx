@@ -34,6 +34,9 @@ function charge(over: Partial<RentalLineItemWithDeposit> = {}): RentalLineItemWi
     distance_role: null,
     reverses_line_item_id: null,
     reversal_reason: null,
+    // Trigger-maintained, and returned by the view: a charge nobody has
+    // restated is at revision 0.
+    revision_no: 0,
     created_by: null,
     created_at: '2026-11-20T10:00:00Z',
     updated_at: '2026-11-20T10:00:00Z',
