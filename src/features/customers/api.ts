@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
-import { AppError, toAppError } from '@/lib/supabase/errors'
+import { AppError, toAppError, type AppErrorKind } from '@/lib/supabase/errors'
 import { normalisePhoneE164 } from '@/lib/phone'
 import { collectForExport, type CollectedRows } from '@/lib/export/csv-export'
 import type {
@@ -39,6 +39,63 @@ export type RentalFilter = 'any' | 'active' | 'outstanding' | 'never'
 function isCustomerFunctionResponse(value: unknown): value is { customer: Customer } {
   return typeof value === 'object' && value !== null && 'customer' in value
 }
+
+/**
+ * Turns a failed `customer-phone-identity` invocation into the refusal the
+ * server actually made.
+ *
+ * Every failure used to arrive as one sentence -- "Check the phone country and
+ * number" -- regardless of what went wrong. A manager whose agency is billing
+ * restricted, a user who had not completed the second factor, and someone whose
+ * colleague had edited the same customer a moment earlier were all told to look
+ * at a phone number, on a screen where they may not have touched one. That is
+ * the same defect UAT-002 raised about constraint errors: being told that
+ * something is wrong and not what.
+ *
+ * The function already answers with a specific sentence and an HTTP status.
+ * supabase-js leaves that body unread on `error.context`, so it is read here
+ * and mapped to the error kind the rest of the app branches on.
+ */
+async function customerFunctionFailure(error: unknown, fallbackField?: string): Promise<AppError> {
+  const context: unknown = (error as { context?: unknown }).context
+
+  if (context instanceof Response) {
+    let message = ''
+    try {
+      const body: unknown = await context.json()
+      const text = (body as { error?: unknown } | null)?.error
+      if (typeof text === 'string' && text.trim() !== '') message = text.trim()
+    } catch {
+      // A body that cannot be read leaves the status to speak for itself.
+    }
+
+    const kind: AppErrorKind =
+      context.status === 403
+        ? 'permission'
+        : context.status === 409
+          ? 'conflict'
+          : context.status === 400
+            ? 'validation'
+            : context.status === 404
+              ? 'notFound'
+              : 'unknown'
+
+    return new AppError(kind, message === '' ? FUNCTION_FALLBACK_MESSAGE : message, {
+      code: String(context.status),
+      // Only a validation refusal belongs on a field; a permission or conflict
+      // refusal is about the request, not about what was typed.
+      field: kind === 'validation' ? fallbackField : undefined,
+    })
+  }
+
+  const raw = error instanceof Error ? error.message : ''
+  if (/failed to fetch|networkerror|load failed/i.test(raw)) {
+    return new AppError('network', 'Could not reach the server. Check your connection and retry.')
+  }
+  return new AppError('unknown', FUNCTION_FALLBACK_MESSAGE)
+}
+
+const FUNCTION_FALLBACK_MESSAGE = 'The customer could not be saved. Please try again.'
 
 export interface CustomerQuery {
   readonly organizationId: string
@@ -671,11 +728,9 @@ export async function createCustomer(
       },
     })
     const resultData: unknown = result.data
-    if (result.error || !isCustomerFunctionResponse(resultData)) {
-      throw new AppError(
-        'validation',
-        'The customer could not be saved. Check the phone country and number, then try again.',
-      )
+    if (result.error) throw await customerFunctionFailure(result.error, 'phone')
+    if (!isCustomerFunctionResponse(resultData)) {
+      throw new AppError('unknown', FUNCTION_FALLBACK_MESSAGE)
     }
     return resultData.customer
   }
@@ -708,11 +763,9 @@ export async function updateCustomer(
     },
   })
   const resultData: unknown = result.data
-  if (result.error || !isCustomerFunctionResponse(resultData)) {
-    throw new AppError(
-      'validation',
-      'The customer could not be saved. Check the phone country and number, then try again.',
-    )
+  if (result.error) throw await customerFunctionFailure(result.error, 'phone')
+  if (!isCustomerFunctionResponse(resultData)) {
+    throw new AppError('unknown', FUNCTION_FALLBACK_MESSAGE)
   }
   return resultData.customer
 }

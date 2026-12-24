@@ -203,12 +203,20 @@ export const newCustomerSchema = customerSchema.superRefine((values, ctx) => {
  * number is untouched, and refuses only a CHANGED number behind an established
  * identity:
  *
- *   phone untouched                       -> nothing is asked, pair or no pair
- *   phone emptied                         -> nothing is asked; this removes an
- *                                            identity rather than making one
- *   a country is chosen, with a number    -> the two have to agree
+ *   phone untouched, no country chosen    -> nothing is asked, pair or no pair
+ *   phone emptied on a LEGACY record      -> nothing is asked
+ *   phone emptied on a record WITH a pair -> refused; the server never drops an
+ *                                            established identity, so the form
+ *                                            says so rather than letting the
+ *                                            save fail at the boundary
+ *   a country is chosen, with a number    -> the two have to agree, whether or
+ *                                            not the number itself changed
  *   number changed on a record that
- *     already has an identity pair        -> the country has to be chosen
+ *     already has an identity pair        -> the country has to be chosen, and
+ *                                            the result has to be a DIFFERENT
+ *                                            number; re-spacing one that is
+ *                                            already validated is refused by
+ *                                            the server as a re-label
  *   number changed on a LEGACY record
  *     with no pair                        -> nothing is asked; a legacy number
  *                                            stays a legacy number
@@ -223,6 +231,14 @@ export interface PhoneIdentityContext {
   readonly originalPhone: string
   /** The record already carries a validated country-qualified identity pair. */
   readonly hasPhoneIdentity: boolean
+  /**
+   * The country that identity was declared under, when there is one.
+   *
+   * Only ever read from the stored record. It is never derived from the
+   * nationality, the address, the locale or the agency, for the reason given
+   * above: a guessed country produces a confidently wrong identity.
+   */
+  readonly originalPhoneCountryCode?: string
 }
 
 export function editCustomerSchema(context: PhoneIdentityContext) {
@@ -230,9 +246,36 @@ export function editCustomerSchema(context: PhoneIdentityContext) {
     const phone = (values.phone ?? '').trim()
     const original = context.originalPhone.trim()
     const country = values.phoneCountryCode ?? ''
+    const originalCountry = context.originalPhoneCountryCode ?? ''
 
-    // An untouched number, and a number being removed, ask nothing of anyone.
-    if (phone === '' || phone === original) return
+    if (phone === '') {
+      // Clearing the box used to pass here and fail at the server, which
+      // refuses to drop an established identity -- so the person was told to
+      // check a phone country on a form whose phone box they had just emptied.
+      if (context.hasPhoneIdentity) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['phone'],
+          message:
+            'This customer has a validated phone identity, which cannot be removed. Replace the number instead.',
+        })
+      }
+      return
+    }
+
+    // A country chosen against a number that did not change is still a
+    // declaration, and the server will still revalidate it. Check it here so
+    // a mismatch is marked on the box rather than returned as a refusal.
+    if (phone === original) {
+      if (country !== '' && !normalisePhoneE164(phone, country)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['phone'],
+          message: 'Enter a valid phone number for the selected country.',
+        })
+      }
+      return
+    }
 
     if (country === '') {
       if (context.hasPhoneIdentity) {
@@ -245,11 +288,29 @@ export function editCustomerSchema(context: PhoneIdentityContext) {
       return
     }
 
-    if (!normalisePhoneE164(phone, country)) {
+    const next = normalisePhoneE164(phone, country)
+    if (!next) {
       ctx.addIssue({
         code: 'custom',
         path: ['phone'],
         message: 'Enter a valid phone number for the selected country.',
+      })
+      return
+    }
+
+    // Re-spacing a number that is already validated reaches the server as a
+    // changed number behind an unchanged pair, which it refuses as a re-label
+    // because it cannot tell the two apart. Say so on the box.
+    if (
+      context.hasPhoneIdentity &&
+      originalCountry !== '' &&
+      next.e164 === normalisePhoneE164(original, originalCountry)?.e164
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['phone'],
+        message:
+          'This is the same number that is already validated. Leave it as it is, or enter a different number.',
       })
     }
   })
