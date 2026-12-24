@@ -942,6 +942,44 @@ describe('contracts', () => {
     return { rentalId: id, contractId: contract!.id }
   }
 
+  /**
+   * A signed agreement outlives the rental's deletability.
+   *
+   * rental_contracts cascades from rentals, and any manager may delete any
+   * rental whatever its status, so before 20270102130000 a manager could erase
+   * a signed agreement -- and, once nothing referenced them, the stored PDF and
+   * signature image became deletable too. Everything the evidence migration
+   * protects assumes the row is still there.
+   *
+   * An unsigned agreement is deliberately still deletable: a reservation raised
+   * in error must remain removable.
+   */
+  it('refuses to delete a rental once its agreement is signed, and allows it before', async () => {
+    const unsigned = await issuedContract()
+    await db.asUser(ownerId, (d) =>
+      d.sql(`delete from public.rentals where id=$1`, [unsigned.rentalId]),
+    )
+    expect(
+      await db.sql(`select id from public.rental_contracts where id=$1`, [unsigned.contractId]),
+    ).toHaveLength(0)
+
+    const signed = await issuedContract()
+    await db.sql(
+      `update public.rental_contracts set status='signed', renter_signature_name='Evidence Signer' where id=$1`,
+      [signed.contractId],
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (d) =>
+          d.sql(`delete from public.rentals where id=$1`, [signed.rentalId]),
+        ),
+      /signed agreement and cannot be deleted/i,
+    )
+    expect(
+      await db.sql(`select id from public.rental_contracts where id=$1`, [signed.contractId]),
+    ).toHaveLength(1)
+  })
+
   it('will not issue a contract for a draft', async () => {
     const id = await createRental()
     await db.expectRejection(

@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 1 UAT remediation integration. The amendment lineage (UAT-01, 03, 04) and the document lineage (UAT-02, 05, 06) were developed on separate branches, so neither baseline counted the other's tests; merging them accounts for six. The seventh is a database-level regression pinning the early handover preview's null tax collection for a non-taxed product, which is the UAT-01 root cause. 307 files and 6257 tests.",
+  "_recordedFor": "Wave 1 UAT remediation integration. The amendment lineage (UAT-01, 03, 04) and the document lineage (UAT-02, 05, 06) were developed on separate branches, so neither baseline counted the other's tests; merging them accounts for six. The seventh is a database-level regression pinning the early handover preview's null tax collection for a non-taxed product, which is the UAT-01 root cause. 307 files and 6257 tests. A further regression covers the signed-agreement delete guard added by 20270102130000, which an independent security review raised and a database probe confirmed. 307 files and 6258 tests.",
   "files": 307,
-  "tests": 6257,
+  "tests": 6258,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; a path here is a decision someone made and should be able to defend."
 }
