@@ -209,6 +209,7 @@ describe('editing a customer telephone', () => {
   const identified = editCustomerSchema({
     originalPhone: '06 12 34 56 78',
     hasPhoneIdentity: true,
+    originalPhoneCountryCode: 'MA',
   })
 
   it('asks nothing of an edit that leaves the number alone', () => {
@@ -243,8 +244,54 @@ describe('editing a customer telephone', () => {
     ).toBe(false)
   })
 
-  it('does not treat removing a number as establishing one', () => {
-    expect(identified.safeParse({ ...person, phone: '' }).success).toBe(true)
+  it('lets a legacy record drop a number it never validated', () => {
+    expect(legacy.safeParse({ ...person, phone: '' }).success).toBe(true)
+  })
+
+  /*
+   * These three pin the form to what the SERVER actually does, which is not
+   * what this schema used to assume.
+   *
+   * `customer_update_with_phone_identity` refuses to drop an established
+   * identity, and refuses a changed raw number behind an unchanged pair --
+   * 20270113110000_wave2_customer_edit_identity_boundary.sql:84-96. The schema
+   * used to wave both through, so the person got as far as pressing Save and
+   * was then told, by a message about a phone country, that something had gone
+   * wrong. Checking it here puts the sentence on the box instead.
+   */
+  it('refuses to drop an established identity, as the server does', () => {
+    const result = identified.safeParse({ ...person, phone: '' })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['phone'])
+  })
+
+  it('refuses a re-spacing of an already validated number, as the server does', () => {
+    const result = identified.safeParse({
+      ...person,
+      phone: '0612345678',
+      phoneCountryCode: 'MA',
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['phone'])
+  })
+
+  it('still accepts a genuinely different number for an established identity', () => {
+    expect(
+      identified.safeParse({ ...person, phone: '06 12 34 56 79', phoneCountryCode: 'MA' }).success,
+    ).toBe(true)
+  })
+
+  it('checks a country chosen against a number that did not change', () => {
+    const result = identified.safeParse({
+      ...person,
+      phone: '06 12 34 56 78',
+      phoneCountryCode: 'US',
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['phone'])
   })
 
   it('infers no country from nationality, address or language', () => {

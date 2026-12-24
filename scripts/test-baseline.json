@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Maintenance-gate successor: the Wave 2 application successor plus the public booking maintenance gate. Measured on CI run 51616244276 at fce789df -- six reconciled shards, 323 files on disk and 323 run, 6505 executed, 6505 passed, 0 failed, 0 pending, 0 todo. The figure is read off that one completed integrated run; it is not the sum of individual agent results. It is the application successor's measured 322/6503 plus exactly one file, supabase/functions/tests/public-booking-maintenance-gate.test.ts, and its 2 tests. THIS BRANCH IS NOT A PROMOTION TARGET: it carries a 5-line 503 entrypoint in place of the real public-booking function, and because it is a descendant of the application successor a fast-forward from staging would succeed silently. See DO-NOT-PROMOTE-THIS-BRANCH.md.",
-  "files": 323,
-  "tests": 6505,
+  "_recordedFor": "Maintenance-gate successor: the Wave 2 application successor plus the public booking maintenance gate. Provisional arithmetic pending the CI measurement that supersedes it: the application successor plus exactly one file, supabase/functions/tests/public-booking-maintenance-gate.test.ts, and its 2 tests. The previous pair was measured at 322/6503 and 323/6505 on CI runs 51669629119 and 51669636384. THIS BRANCH IS NOT A PROMOTION TARGET: it carries a 5-line 503 entrypoint in place of the real public-booking function, and because it is a descendant of the application successor a fast-forward from staging would succeed silently. See DO-NOT-PROMOTE-THIS-BRANCH.md.",
+  "files": 324,
+  "tests": 6514,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; this list records a deliberate exception."
 }

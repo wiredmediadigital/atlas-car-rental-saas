@@ -74,15 +74,21 @@ export function CustomerForm({
    * different person.
    */
   const originalPhone = defaultValues?.phone ?? ''
+  /*
+   * The country that number was declared under, read from the record and from
+   * nowhere else. It is what lets the form recognise a re-spacing of an
+   * already-validated number, which the server refuses.
+   */
+  const originalPhoneCountryCode = defaultValues?.phoneCountryCode ?? ''
 
   const resolver = useMemo(
     () =>
       zodResolver(
         mode === 'create'
           ? newCustomerSchema
-          : editCustomerSchema({ originalPhone, hasPhoneIdentity }),
+          : editCustomerSchema({ originalPhone, hasPhoneIdentity, originalPhoneCountryCode }),
       ),
-    [mode, originalPhone, hasPhoneIdentity],
+    [mode, originalPhone, hasPhoneIdentity, originalPhoneCountryCode],
   )
 
   const {
