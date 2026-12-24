@@ -44,6 +44,40 @@ authorization naming both exact SHAs**. Wave 1 acceptance does not transfer.
 > or verification fails, redeploy the **Wave 1** function archived at `8fcc1aca`. **Never deploy the
 > Wave 2 eleven-argument function against the Wave 1 database**, including as recovery.
 
+## The gate is the LAST thing removed - corrected ordering
+
+An earlier revision of this plan removed the maintenance gate immediately after deploying the Edge
+Functions, **before** the frontend was promoted. That would have reopened public booking to real
+visitors while the bundle Hostinger was still serving was the Wave 1 one.
+
+**The gate stays effective until all five of these hold, in order:**
+
+|     | Condition                                                                                                                                                                        |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | All **thirteen** migrations applied and verified; live ledger reads **233**                                                                                                      |
+| 2   | **`customer-phone-identity` deployed and verified** ACTIVE with `verify_jwt = true`                                                                                              |
+| 3   | The **exact application successor** promoted: `origin/staging` reads `a8335dec726c4915335d4735a4967beea394fe7b`                                                                  |
+| 4   | **Hostinger has completed its rebuild from the branch** (a local chunk name is not evidence)                                                                                     |
+| 5   | **Served frontend and staging configuration verified** - Wave 2 content present by string, assets served as JavaScript not the SPA fallback, Data API exposing **`public` only** |
+
+Only then is the real `public-booking` function deployed over the gate. That deployment **is** the
+reopening; there is no switch.
+
+## Data API isolation is NOT containment
+
+**Verified on staging, 2026-12-24, read-only:**
+
+| Path                                    | Status                                           |
+| --------------------------------------- | ------------------------------------------------ |
+| Database network restriction            | **`0.0.0.0/0` and `::/0`** - open to the world   |
+| SSL enforcement on the database         | **off**                                          |
+| Edge Functions holding the service role | **7 deployed**, all bypassing PostgREST entirely |
+
+Turning the Data API off stops PostgREST and **nothing else**. Containment during the window means,
+separately and all at once: Data API isolation, the gate answering 503 on the public surface, no
+unsequenced Edge Function deployment, and a drained-connection check before the migrations. Record
+each one on its own; never let one stand in for another.
+
 The authoritative step-by-step sequence is section 7 of
 `PEVVY_WAVE_2_FINAL_RELEASE_AUTHORIZATION_PACKAGE_20261224.md`, which supersedes the historical
 sequence below.

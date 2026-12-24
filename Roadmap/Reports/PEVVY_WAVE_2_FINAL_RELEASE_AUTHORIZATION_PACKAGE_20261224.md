@@ -155,14 +155,14 @@ contributes 17 tests. `config.toml:13` still reads `schemas = ["public", "graphq
 Substantially real and **database-enforced**, holding against raw PostgREST rather than relying on
 the UI.
 
-| Area                              | Verdict                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Automatic deposit policy**      | **PRESENT.** Agency default frozen at confirmation by trigger; manager adjust/waive RPC gated on role + billing + `reserved`-only + reason; checkout blocked by a **table** trigger (covers raw PostgREST); deposit liability partitioned by payment purpose; no retroactive backfill anywhere                                                                                      |
-| **Customer eligibility**          | **PRESENT.** Real four-value enum; `update (eligibility_state)` **revoked from every role including `service_role`**, so the RPC is the only path; DNR requires admin; commitment guard on **both** `rentals` and `rental_drivers`, re-checked in conversion; append-only event log; existing obligations explicitly preserved (guard fires only on _entry_ into reserved/active)   |
-| **International phone identity**  | **PRESENT**, with one gap in §6. Server-side E.164 validation plus DB check constraints plus triggers refusing any non-`service_role` write of the identity pair; duplicate detection is read-only and returns rows only — **no auto-merge construct exists anywhere**; every match path requires a recorded human decision in the repo's **only** `force row level security` table |
-| **Public booking and conversion** | **PRESENT.** Writes land in `booking_leads`, never a rental; conversion re-reads the vehicle `for share` and **re-prices from the vehicle, never from the lead**; availability re-checked; eligibility enforced twice; duplicate conversion serialized by `select … for update` before the status read                                                                              |
-| **Eligibility governance**        | **PARTIAL — see §6.** Management-only and audited hold; "protected reasons" is a six-value taxonomy, not a privileged classification; retention/legal-hold is explicitly owner-deferred in source                                                                                                                                                                                   |
-| **Expenses**                      | **PRESENT, but frontend-only.** The breakdown RPC is **pre-existing (August 2026)**; **none of the 11 Wave 2 migrations touches expenses.** Release notes must not present this as Wave 2 database work                                                                                                                                                                             |
+| Area                              | Verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Automatic deposit policy**      | **PRESENT.** Agency default frozen at confirmation by trigger; manager adjust/waive RPC gated on role + billing + `reserved`-only + reason; checkout blocked by a **table** trigger (covers raw PostgREST); deposit liability partitioned by payment purpose; no retroactive backfill anywhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **Customer eligibility**          | **PRESENT**, but **not for the reason an earlier revision of this document gave.** Real four-value enum. The migration's column-level `revoke update (eligibility_state)` **does nothing on its own**: `authenticated` holds a **table-level** UPDATE grant on `customers` (`20260813090600_rls.sql:67`) that a column revoke cannot undo, and `20270113110000:156` depends on that grant still being there. **The authoritative control is the trigger `customers_guard_eligibility_state`** (`20270104100000:101-134`), which refuses the UPDATE unless a matching unapplied `customer_eligibility_events` row exists in the same transaction written by the same actor -- and PostgREST cannot span transactions, so a direct client UPDATE cannot satisfy it. The insert guard (`:139-163`) refuses creating a customer in any state but `can_rent`. Those two, plus the in-RPC role checks, are what hold; DNR requires admin; commitment guard on **both** `rentals` and `rental_drivers`, re-checked in conversion; append-only event log; existing obligations explicitly preserved (guard fires only on _entry_ into reserved/active) |
+| **International phone identity**  | **PRESENT**, with one gap in §6. Server-side E.164 validation plus DB check constraints plus triggers refusing any non-`service_role` write of the identity pair; duplicate detection is read-only and returns rows only — **no auto-merge construct exists anywhere**; every match path requires a recorded human decision in the repo's **only** `force row level security` table                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Public booking and conversion** | **PRESENT.** Writes land in `booking_leads`, never a rental; conversion re-reads the vehicle `for share` and **re-prices from the vehicle, never from the lead**; availability re-checked; eligibility enforced twice; duplicate conversion serialized by `select … for update` before the status read                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Eligibility governance**        | **PARTIAL — see §6.** Management-only and audited hold; "protected reasons" is a six-value taxonomy, not a privileged classification; retention/legal-hold is explicitly owner-deferred in source                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| **Expenses**                      | **PRESENT, but frontend-only.** The breakdown RPC is **pre-existing (August 2026)**; **none of the 11 Wave 2 migrations touches expenses.** Release notes must not present this as Wave 2 database work                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ---
 
@@ -274,28 +274,83 @@ Each step carries its own stop condition. **Any failure halts at that step.**
     the dry run lists **exactly 13**, matching the manifest filenames and order, and no Wave 1 or
     unexpected migration.
 12. **Verify the ledger reads 233**, 0 missing, 0 divergent, 0 remote-only, and spot-check the new
-    protections: eligibility enum present, `update (eligibility_state)` revoked from all roles,
-    deposit freeze and checkout triggers installed, purge guard present.
-13. **Deploy the Wave 2 Edge Functions, in this order:**
-    a. **`customer-phone-identity`** first — the new slug. Staff customer create/update depends on
-    it and it has no legacy fallback.
-    b. **`public-booking`** second, from the **Wave 2** worktree. **This is what removes the gate.**
-    Sequencing matters: deploying `public-booking` before the migrations would break it against the
-    old schema; deploying it before `customer-phone-identity` reopens booking while customer
-    creation is still failing.
+    protections. **Verify the controls that actually enforce, not the column revoke:**
+
+    | Check                                        | What to confirm                                                                                                                 |
+    | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+    | `customers_guard_eligibility_state` trigger  | **present and enabled** on `public.customers`. This is the real eligibility control                                             |
+    | `customers_guard_eligibility_insert` trigger | present                                                                                                                         |
+    | The three eligibility RPCs                   | present, `prosecdef = true`, granted to `authenticated`                                                                         |
+    | `customer_eligibility_events`                | RLS enabled; **only** grant is SELECT to `authenticated`; the management-read policy exists                                     |
+    | Deposit freeze and checkout triggers         | `rentals_freeze_deposit_default`, `rentals_require_deposit_before_checkout`, `rentals_guard_frozen_deposit_requirement` present |
+    | Purge guard                                  | `app.wave2_eligibility_records_block_purge` present and not callable by `anon`, `authenticated` or `service_role`               |
+    | `FORCE RLS`                                  | set on `customer_identity_decisions` and `customer_import_sessions`                                                             |
+    | Eligibility enum                             | the four values present                                                                                                         |
+
+    **Do NOT record "`update (eligibility_state)` revoked from all roles" as a passing check.** It
+    is not true, it was never true, and treating it as a control hides the fact that the trigger is
+    the only thing standing between a client and that column.
+
+13. **Deploy `customer-phone-identity` ONLY** — the new slug. Staff customer create and update
+    depend on it and it has no legacy fallback. **Do not deploy `public-booking` yet.** Verify the
+    slug is ACTIVE and that its `verify_jwt` is `true`.
+
+    > **The gate stays up.** Replacing it is step 17, after the frontend is verified — see §7.0
+    > "Controlled reopening". An earlier revision of this plan removed the gate here, at step 13b,
+    > **before** the frontend was promoted. That would have reopened public booking to real
+    > visitors while the bundle still being served was the Wave 1 one.
+
 14. **Promote the frontend by non-force fast-forward to
     `a8335dec726c4915335d4735a4967beea394fe7b`** — the application successor, **never
-    `533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`**.
+    `533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`**. Verified possible: `origin/staging` is an
+    ancestor of the successor, so no force is needed and none is permitted.
 15. **Verify the served artifact by content**, not by chunk-name parity with a local build:
     Hostinger rebuilds from the branch. Confirm Wave 2 strings are served and assets return
     `application/x-javascript`, not the SPA fallback.
-16. **Restore access controls and public booking** only once database, functions and frontend are
-    all compatible. Restore the Data API to **`public` only** — never `app`, and do not add
-    `graphql_public` to "recover" booking.
-17. **Post-restoration reconciliation:** anonymous denied, `app` unreachable, auth restrictions,
-    storage policies, billing ledger, and a live public booking submission creating exactly one
-    lead.
-18. **Hand back for consolidated owner UAT.** Do not claim acceptance.
+16. **Restore access controls.** Restore the Data API to **`public` only** — never `app`, and do
+    not add `graphql_public` to "recover" booking. Confirm by probing the live endpoint: a request
+    with `Accept-Profile: app` must answer **`PGRST106`** with the hint
+    _"Only the following schemas are exposed: public"_.
+17. **Deploy the real `public-booking` function over the gate — the controlled reopening.** Only
+    after §7.0 conditions 1 to 5 all hold. From the **application successor** worktree, never the
+    gate worktree.
+18. **Post-restoration reconciliation:** anonymous denied (expect `42501 permission denied for
+table customers`, which is the verified pre-release behaviour), `app` unreachable, auth
+    restrictions, storage policies, billing ledger, and a live public booking submission creating
+    exactly one lead.
+19. **Hand back for consolidated owner UAT.** Do not claim acceptance.
+
+### 7.0 Controlled reopening — the gate is the LAST thing removed
+
+**The temporary maintenance gate remains effective until every one of these is true**, verified in
+order, with no overlap and no anticipation:
+
+|     | Condition                                              | How it is verified                                                                                                                                                            |
+| --- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **All thirteen migrations applied and verified**       | Live ledger reads **233**, 0 missing, 0 divergent, 0 remote-only, and the step 12 control table above passes                                                                  |
+| 2   | **`customer-phone-identity` deployed and verified**    | `supabase functions list` shows it **ACTIVE** with `verify_jwt = true`                                                                                                        |
+| 3   | **The exact application successor promoted**           | `origin/staging` reads `a8335dec726c4915335d4735a4967beea394fe7b` — never the gate SHA                                                                                        |
+| 4   | **Hostinger has completed its deployment**             | the host has finished rebuilding **from the branch**; a chunk name from a local build is not evidence, because Hostinger rebuilds                                             |
+| 5   | **Served frontend and staging configuration verified** | the served bundle carries Wave 2 content **by string**, assets return a JavaScript content type rather than the SPA HTML fallback, and the Data API exposes **`public` only** |
+
+**Only then**, as the final step, deploy the real `public-booking` function over the gate. That
+deployment is the reopening: there is no switch and no other way off the gate.
+
+### 7.0a Containment: the Data API is NOT the boundary
+
+**Do not treat Data API isolation as sufficient containment.** It stops PostgREST. It stops nothing
+else, and three of those "nothing else" paths are live on this project:
+
+| Path                                         | Why Data API isolation does not cover it                                                                                                                                                                                                        |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Edge Functions holding the service role**  | They connect with the service key and **bypass PostgREST entirely**. Seven functions are deployed on staging today. Turning the Data API off leaves every one of them able to read and write                                                    |
+| **Direct PostgreSQL connections**            | Verified on 2026-12-24: the project's database network restriction is **`0.0.0.0/0` and `::/0`** — open to the world — and **SSL enforcement is off**. Anyone holding database credentials can connect from anywhere regardless of the Data API |
+| **Scheduled jobs and external integrations** | The nightly closure workflow and the Stripe webhook reach the project by their own routes                                                                                                                                                       |
+
+Containment during the window therefore means, in addition to Data API isolation: **the gate
+answering 503 on the public surface**, no Edge Function deployment mid-migration other than the
+sequenced ones, and a drained connection check before step 11. Record each separately; do not let
+one stand in for the others.
 
 ### 7.1 Stale Wave 1 browser clients
 
@@ -339,13 +394,14 @@ reopening stage (step 13b) and never earlier.
 
 ### 7.2 Partial-failure handling
 
-| Failure point                     | Required response                                                                                                                                                                                                                                                                                       |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gate verification (step 6)        | **Redeploy the WAVE 1 function** (§7.3) — never Wave 2. Abandon the window. **No database change has occurred**                                                                                                                                                                                         |
-| Migration _n_ of 13 fails         | Postgres rolls back that migration only. The ledger sits at 220 + (n−1) — a **valid forward-only state**. **STOP.** Keep containment. **Do not re-run the set** — **eight of the thirteen** are non-idempotent and will fail on a second application. Reconcile the ledger and seek fresh authorization |
-| Function deployment fails         | **Keep the gate in place.** Do not promote the frontend. Public booking stays at 503, which is the designed safe state                                                                                                                                                                                  |
-| Frontend promotion or build fails | Database and functions are ahead of the bundle. Keep containment, fix forward                                                                                                                                                                                                                           |
-| Restoration verification fails    | Re-establish containment, preserve evidence, report. **No service reopening before verification passes**                                                                                                                                                                                                |
+| Failure point                                        | Required response                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gate verification (step 6)                           | **Redeploy the WAVE 1 function** (§7.3) — never Wave 2. Abandon the window. **No database change has occurred**                                                                                                                                                                                         |
+| Migration _n_ of 13 fails                            | Postgres rolls back that migration only. The ledger sits at 220 + (n−1) — a **valid forward-only state**. **STOP.** Keep containment. **Do not re-run the set** — **eight of the thirteen** are non-idempotent and will fail on a second application. Reconcile the ledger and seek fresh authorization |
+| `customer-phone-identity` deployment fails (step 13) | **Keep the gate in place.** Do not promote the frontend. Public booking stays at 503, which is the designed safe state. Staff customer create and edit stay broken until it deploys                                                                                                                     |
+| Frontend verification fails (§7.0 condition 5)       | **Do not deploy the real `public-booking`.** The gate stays up. Fix the frontend first; reopening on an unverified bundle is the failure this ordering exists to prevent                                                                                                                                |
+| Frontend promotion or build fails                    | Database and functions are ahead of the bundle. Keep containment, fix forward                                                                                                                                                                                                                           |
+| Restoration verification fails                       | Re-establish containment, preserve evidence, report. **No service reopening before verification passes**                                                                                                                                                                                                |
 
 **Never:** destructive rollback, `supabase migration repair`, backup restoration to undo a
 successful migration, or creating a recovery project — none without separate explicit authorization.

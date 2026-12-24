@@ -241,9 +241,21 @@ Both arise from the independent database review and neither can be settled from 
 
 ## 8. What this manifest does not establish
 
-- **That the 220 files equal what hosted staging has actually applied.** That is the reconciled
-  premise carried from the Wave 1 release, not something re-verified here; no remote command was
-  run in producing this document.
+- ~~That the 220 files equal what hosted staging has actually applied.~~ **This is now VERIFIED,
+  not assumed.** On 2026-12-24 a read-only `supabase migration list --linked` against staging
+  `yeklucfthspvejlkffln` was reconciled against the successor's file list:
+
+  |                                                  |                                         |
+  | ------------------------------------------------ | --------------------------------------- |
+  | Remote applied                                   | **220**                                 |
+  | In the boundary set but **not** applied remotely | **0**                                   |
+  | Applied remotely but **not** in the boundary set | **0**                                   |
+  | Remote rows with no local file anywhere          | **0**                                   |
+  | Pending                                          | **exactly the 13 in §2**, in that order |
+
+  The last applied migration is `20270102130000`. **The ledger is set-equal to the boundary with
+  zero divergence**, so the manifest no longer rests on a premise at this point.
+
 - Hosted role flags and hosted data, per §7.
 - Anything about applying these migrations. **They have not been applied, and this document does not
   authorize applying them.**
