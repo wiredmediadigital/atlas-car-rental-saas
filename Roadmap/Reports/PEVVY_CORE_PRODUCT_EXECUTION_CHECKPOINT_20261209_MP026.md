@@ -1,5 +1,28 @@
 # Core Product Execution Checkpoint — MP-026
 
+## ⚠ SUPERSEDED FOR CURRENT STATE - 2026-12-24 (night)
+
+This checkpoint is **historical**. The current execution state is
+`Roadmap/Handover/Claude/PEVVY_CURRENT_EXECUTION_CHECKPOINT_20261224.md`.
+
+In brief: **Wave 1 is accepted (D-1) and deployed** at `8fcc1aca481f5c697229f3020550224a174f1434`
+with 220 migrations applied. **Wave 2 is certified, independently reviewed and NOT deployed** -
+application successor `a8335dec726c4915335d4735a4967beea394fe7b` (CI 11/11, run 51676375340,
+323 files / 6,512 tests) and maintenance-gate successor
+`533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d` (CI 11/11, run 51676486929, 324 / 6,514), with
+**13 migrations pending** against staging's 220. Release is gated on a separate explicit
+authorization naming both exact SHAs.
+
+---
+
+## 2026-12-21 — Wave 1 locally certified candidates; staging authorization pending
+
+Wave 1 is implemented and technically certified on integrated C1-based candidate `0583840d3fa539ea22942ee8b1b92e547571e876` (`codex/wave1-integrated-c1`, clean candidate worktree). It is not on the shared staging branch and has not been deployed. Final evidence: 304/304 canonical files and 6,237/6,237 tests; inventory guard PASS; native PostgreSQL 8/8 concurrency files and 74/74 tests with 217-migration replay; TypeScript PASS; ESLint zero errors and 17 warnings in untouched files; format/whitespace PASS; guarded 222-file artifact SHA-256 `fa6ce65523151944fe4eddcab251acaa280878a3f233ce3207795f7aaab18f16`. The deployed C1 base remains `2c4def5666582f2edd61794f0aa58e9091ddb796` with 216 migrations; RNT-2026-00043 financial UAT passed for the demonstrated scenario, while formal C1 acceptance remains pending.
+
+Candidate introduces one forward-only deposit/lifecycle guard migration (`20270101100000_wave1_deposit_integrity.sql`, SHA-256 `2CEC8831B9C4CF1AB277238049E2892400C35D53D64A8497579BB553373BB996`). UX scope is responsive Optional Products cards, like-for-like invoice comparison, and an advisory four-stage Rental Details indicator. Webhook scope is regression tests only; historical staging 500 root cause remains unestablished. Exact source identity, screenshots, warnings, and final counts are in [Wave 1 implementation and certification](PEVVY_WAVE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT_20261221.md).
+
+Next: request a separate controlled staging release authorization for the A/B candidate, with the migration applied before frontend promotion and established isolation/recovery gates. Authenticated owner UAT is still required. Keep the high-severity billing webhook remediation separate. C1's demonstrated financial UAT is accepted only for that bounded scenario; this does not establish blanket Core security acceptance. F2, C2 deployment/activation, Marketing/Broker, and production remain outside this wave.
+
 ## 2026-12-19 (later) — Fleet candidate FROZEN; account closure environment isolation certified; TEAM_APP_URL resolved
 
 **The Fleet candidate is frozen at `0361ab2` and nothing from this wave entered it.** Its SHA was
@@ -71,11 +94,11 @@ function is deployed in.
 Supabase's secret listing returns a SHA-256 of each value. The algorithm was validated by hashing
 `SUPABASE_URL`, whose value was independently known, and matching the digest exactly. Then:
 
-| Secret | Established value | Verdict |
-|---|---|---|
-| `TEAM_APP_URL` | `https://quantum-lavenderblush-buffalo-97.hostingersite.com` | staging, exact |
-| `BILLING_APP_URL` | identical digest, so the same staging origin | staging |
-| `CLOSURE_OPERATOR_EMAIL` | `hello@pevvy.io` | as approved |
+| Secret                   | Established value                                            | Verdict        |
+| ------------------------ | ------------------------------------------------------------ | -------------- |
+| `TEAM_APP_URL`           | `https://quantum-lavenderblush-buffalo-97.hostingersite.com` | staging, exact |
+| `BILLING_APP_URL`        | identical digest, so the same staging origin                 | staging        |
+| `CLOSURE_OPERATOR_EMAIL` | `hello@pevvy.io`                                             | as approved    |
 
 No variant of `pevvy.io` matches. **A staging invitation, members email or leads link cannot
 direct anyone into production.** P8 is closed.
@@ -1253,3 +1276,227 @@ Six synthetic PDFs were generated through existing document components and text-
 Certification against the current candidate: canonical **276/276 files, 5,616/5,616 tests** and inventory guard PASS; native PostgreSQL concurrency **7/7 files, 49/49 tests** PASS; TypeScript PASS; ESLint 0 errors / 14 existing warnings; changed-file Prettier and whitespace PASS. Repository-wide format check still identifies five unrelated pre-existing files. Guarded staging artifact PASS: 216 files, SHA-256 `48842e0fe8f3b4dff2ead8d5028b31b4601ba1b40da34b7cbc3831b82459cf85`. Two R4.1 migrations are local and unapplied. The early-handover dialog now triggers quotes with formatted odometer values, but server quote/commit still uses vehicle catalogue repricing and lacks an editable operator-approved rate and full settlement preview; do not promote until implemented and recertified.
 
 No staging migration, remote push, deployment, hosted financial mutation or production access occurred. Authenticated integrated browser and actual database-backed PDF visual acceptance remain owner-approved staging UAT items. Prior deployed R4 remains the staging state. Marketing ON HOLD; WP8 GATED; DR-A deferred; production unauthorized. See the implementation report’s consolidated R4.1 register and migration checksums.
+
+## 2026-12-21 C1 recovery-clearance update
+
+Owner recovery readiness is established by direct Dashboard inspection, as summarized in the C1 release report: designated operator is the owner; seven completed physical backups, latest 2026-12-20 07:29:15 UTC; Restore to New Project available without subscription upgrade; estimated incremental compute $9.68/month, disk $0; no restore is authorized or tested. No Data API isolation or migration has occurred. Fresh release facts still needed are current Stripe delivery/no-payment-test status, absence of external/direct/service-role staging writers, and current Hostinger staging auto-deploy/recovery controls. C1 remains pending those operational confirmations and subsequent isolation/migration gates. The original assessment-only status paragraphs above are historical and superseded by owner approvals and this addendum.
+
+## 2026-12-21 — staging billing webhook delivery failures (new high-severity integrity finding; C1 held)
+
+### Owner-supplied Stripe evidence
+
+The owner inspected Stripe Dashboard in sandbox mode. Endpoint `PevvyStaging` is active, points at the approved staging project, subscribes to 14 event types, and reports a 100% error rate. Visible deliveries from December 17–18 include `invoice.paid` and `customer.subscription.updated`, each returning HTTP 500 with `{"ok":false}`. One selected December 18 event says all delivery attempts failed. This is owner-attested dashboard evidence; the event IDs and full delivery-attempt export were not supplied in this record.
+
+### Targeted deployed-function inspection
+
+A project-scoped read-only `supabase functions list` reports staging `billing-webhook` ACTIVE, version 4, `verify_jwt=false`, bundle `ezbr_sha256=f84cffd4fbe3dc1d40bf1a6b64369649efc27c9a8f924ff64a291a951b128b20`. A read-only `functions download` was stored outside Git at `E:\pevvy-evidence\20261220_CORE_SECURITY_STABILIZATION\billing-webhook-readonly-20261221`. Its entrypoint and relevant shared files hash-identically to the release worktree; the `index.ts` SHA-256 is `3c3527db88a855375c4408b26f620f182bc8604523e198180358f73429441919` and `_shared/billing-webhook-processing.ts` is `251ed4ba8137046aafb98b88ed295b32c7dbd9036bf414023f3663e3654e39c5`.
+
+The deployed handler verifies configuration/signature/mode before calling `processStripeEvent`. It calls `service.rpc('billing_claim_webhook_event', ...)` using the public schema wrapper, not `.schema('app')`. `processStripeEvent` claims the event before its processing `try` block. If the claim RPC errors, `claimEvent` throws and the outer handler returns exactly HTTP 500 `{"ok":false}`. Other exceptions can produce the same body if failure-ledger recording itself throws; failures after a successful claim can therefore also be represented. The normal structured domain-failure path returns a body including `outcome`, unlike the observed bare response.
+
+Staging catalog inspection confirms public wrapper functions for claim/finish/fail/apply-invoice/apply-subscription exist. `service_role` can execute them; `anon` and `authenticated` cannot. The wrapper functions are owned by `postgres`, SECURITY INVOKER, pinned `search_path=""`; the internal `app` functions are SECURITY DEFINER with the same pinned search path and are executable by `service_role`. Thus the private `app` schema being unexposed is not by itself the confirmed cause for deployed v4; the public wrappers intentionally preserve that boundary. No obvious wrapper-grant mismatch was found. This does not establish that runtime RPCs are succeeding.
+
+### Staging database evidence and limits
+
+A fresh read-only aggregate shows the webhook ledger has 8 rows total, 0 open, 0 failure-marked, maximum attempts 2, with the latest persisted row at `2026-12-08 16:49:27.648895+00`. The requested event-type/time-window aggregate has no rows for `invoice.paid` or `customer.subscription.updated` received from Dec 16 through Dec 20. The observed Dec 17–18 failures therefore have no corresponding records in this ledger window. This is consistent with failure before or while claiming/persisting the event, but without the Stripe event IDs and exact delivery timestamps it cannot be conclusively matched to those rows or exclude a persistence rollback/record-cleanup explanation.
+
+A separate aggregate shows one test-mode subscription projection, status `active`, `latest_invoice_status='paid'`, no payment-failure marker, and latest projected event/sync around `2026-12-20 04:48 UTC`. That is a current database snapshot, not proof it agrees with the Stripe objects or that the failed Dec 17–18 events were applied. Billing state may have been stale after those failures and may have been updated later through another path; exact staleness is **not verified**. The current database evidence does not establish an all-clear.
+
+### C1 release impact
+
+C1's certified migration only replaces `app.assign_invoice_number` and restates its execute grants. It does not change `billing-webhook`, the public wrapper contract, subscription/invoice projections or the webhook ledger. It contains no Edge Function change. However, the approved C1 isolation disables the Data API, which would make the webhook's public PostgREST RPCs unavailable during the isolation interval and could produce further 500 deliveries or retries. With a 100% endpoint error rate and incomplete current retry-state evidence, C1 remains **HELD BEFORE ISOLATION**. Do not disable the Data API, apply the migration, push or deploy until current delivery/retry status and competing-writer conditions are confirmed. Any billing-webhook remediation or billing-state reconciliation must be separate from the certified C1 candidate.
+
+### Classification
+
+- Finding: **STAGING BILLING WEBHOOK DELIVERY FAILURE / POSSIBLE BILLING PROJECTION STALENESS**.
+- Severity: **High**; staging billing state and the release isolation boundary are affected.
+- Confirmed: owner-reported 100% error rate and named failed deliveries; active deployed v4; deployed-source match to the C1 release checkout; response-code path in source; no ledger records since Dec 8 in the read-only aggregate.
+- Not established: exact failing RPC/exception, exact event-to-ledger correlation, whether current projection is stale relative to Stripe, whether the selected failure is terminal versus other deliveries still retrying, and external competing-writer state.
+- No event was resent; no billing record, webhook, function, Stripe setting, migration or deployment was mutated.
+
+## 2026-12-21 — supplemental Stripe event and C1 release gate
+
+Owner confirms Stripe test keys and no active payment processing or payment test. Automatic retry status is still unverified. A supplied sandbox subscription-update event was checked against staging read-only: no exact event ledger row; the supplied organization and subscription are absent from staging; the supplied legacy price key is absent from the current staging catalogue. The Stripe customer ID was not supplied, so customer mapping cannot be confirmed. Do not infer retry scheduling from `pending_webhooks=1` and do not classify the event as a staging billing mutation. Full identifiers are preserved only in the restricted evidence directory; the general assessment redacts them.
+
+Deployed v4 resolves tenants through the mapped Stripe customer ID and maps plans from exact Stripe price IDs; it does not trust event organization metadata or price nickname/lookup key. It fetches subscription state with its configured API request version and reads item-level period fields. Flexible billing is not explicitly handled as a separate branch. Generic HTTP 500 can arise from a claim failure before event persistence, but later failure paths can produce the same response. Root cause and source environment remain unestablished.
+
+Proposed narrow C1 isolation contingency: request explicit owner authorization to temporarily disable only the staging Stripe webhook endpoint if retry status cannot be confirmed; verify that endpoint is disabled, keep it contained only for the release window, restore Data API first, then re-enable and perform read-only projection reconciliation. This change is not authorized/performed and carries an event reconciliation gap. Until retry disposition and competing scheduler/direct/service-role writer conditions are confirmed, **C1 remains held before isolation**. A recent GitHub run-list read showed no in-progress staging workflow. The public staging site and robots file responded HTTP 200 with noindex/nofollow/noarchive HTML markers and Googlebot disallow; these observations do not verify Hostinger deployment settings or all external writers. Data API, Stripe configuration, migration and remote branch remain unchanged.
+
+Scheduler evidence refinement: the repository has a daily scheduled account-closure workflow on `main`; a recent scheduled run completed and its secret name is configured. Its Functions URL was compared without publishing the value and does not match the approved staging project URL. No function was invoked and no secret value was read. This narrows the repository workflow concern but does not establish its target/runtime effects or rule out other staging schedulers/writers. Hostinger control-plane settings remain unverified.
+
+## 2026-12-21 — C1 fresh preflight
+
+Fresh pre-isolation checks passed: clean C1 release checkout at exact candidate `2c4def5666582f2edd61794f0aa58e9091ddb796`; ancestry and remote staging baseline `6f9299d7c17cfe020484fac6dd0e5f514544fd7e` match; migration checksum matches; live history 215 applied through `20261230100000`, exactly one pending `20261231100000`, zero remote-only. Latest completed physical backup remains `2026-12-20T07:29:15.370Z`; PITR is off. Candidate diff is the three certified inventory/migration/test paths only.
+
+Data API is ON/public-only; a safe table request reached the API and returned anonymous privilege denial `42501`; `app` and `graphql_public` returned `PGRST106`. Auth reports signup disabled; anonymous sign-in remains owner-attested OFF. The expected pre-C1 invoice-number function is still postgres-owned SECURITY DEFINER with empty search path, authenticated execute only, and without the tenant/billing predicates the migration is intended to add. Three legitimate invoker callers remain. Current database sample: zero active other sessions, zero idle-in-transaction, seven other idle sessions; pg_cron/pg_net absent. No in-progress GitHub staging run. The daily account-closure workflow on `main` has a configured Functions URL that does not match the approved staging project. Other staging writers and Edge runtime inactivity cannot be completely established from invocation logs.
+
+Owner attests current Stripe test mode/no payment testing, no external scripts/cron to their knowledge, and Hostinger staging branch/automatic deployment/recovery settings. Owner has explicitly authorized temporary disablement of the staging PevvyStaging webhook and accepts the potential event gap. **Historical pre-isolation state; superseded by the 2026-12-21 execution addendum below.**
+
+## 2026-12-21 — C1 controlled execution status
+
+The exact certified C1 candidate `2c4def5666582f2edd61794f0aa58e9091ddb796` is now the authenticated remote `staging` SHA. Migration `20261231100000_invoice_number_authorization.sql` (SHA-256 `65903658f412dbec1b5657e5a0fb46f7deffa479456c60549180f97dd0556782`) advanced staging from 215 to 216 applied; latest is `20261231100000`; zero pending/remote-only. Independent function/privilege/guard checks passed. Fresh isolation drain was approximately 481 seconds with six interval and one final database snapshots showing zero active other sessions and zero idle-in-transaction sessions. Edge invocation logs are unavailable.
+
+GitHub Verify run `50732629590` passed for the exact source. Read-only hosted page/assets showed the staging project reference and indexing restrictions; no frontend source changed. Hostinger dashboard source-specific deployment record is not accessible here and is awaiting owner confirmation. Data API remains OFF pending owner restoration and independent readback. `PevvyStaging` disabled status is owner-attested, with no exact action timestamp. Do not mark staging reopened until independent restoration verification. C1 UAT remains pending; webhook remediation is separate and high severity; C2 deployment/activation remains unauthorized.
+
+## 2026-12-21 — C1 operational restoration verification
+
+Owner evidence now confirms Hostinger repository `atlas-car-rental-saas`, branch `staging`, status Completed and Current, displayed SHA prefix `2c4def56`, displayed timestamp `2026-12-21 00:05:49` with timezone unspecified. The independently verified full remote SHA is `2c4def5666582f2edd61794f0aa58e9091ddb796`; prefix matches. Owner confirms Data API ON. Independent public-client REST checks returned `42501` for an anonymous public table read and `PGRST106` for both `app` and `graphql_public`. Auth settings independently show `disable_signup=true` and `external.anonymous_users=false`; both signup and anonymous sign-in are disabled. Migration inventory is 216 local/remote matches, zero pending/remote-only/divergent. Home page and robots checks are HTTP 200, expected noindex markers remain, and Storage read endpoint is HTTP 200. Saved restricted evidence and checksums are recorded in the C1 report. **Current next gate:** owner re-enables only PevvyStaging and supplies its actual restoration time; then perform read-only webhook/billing reconciliation. No replay. C1 authenticated UAT remains pending; C2 is not started.
+
+## 2026-12-21 — C1 endpoint restoration and billing ledger follow-up
+
+Owner reports PevvyStaging enabled with the staging URL; exact saved timestamp was supplied as a placeholder and remains unknown. At 05:48:38.876524Z the ledger had 9 rows, none open or marked failed, max attempts 2; latest row was `invoice.paid` / `ignored_unknown_customer` at 04:07:07.650985Z. Since Dec 20 there was one such ignored event; it is not correlated to the isolation interval. A projection read at 05:49:55.317819Z found one test/active subscription, invoice status paid, no payment failure timestamp, latest projected event/sync Dec 20 04:48Z. The previous composite query displayed a false positive because it tested non-nullness of a boolean aggregate; corrected SQL shows zero payment-failure markers. The historical Stripe 500 failures remain unexplained and uncorrelated; projection-to-Stripe agreement is not established. The endpoint active state is owner-attested, not independently read from Stripe. No replay or mutation occurred. C1 UAT remains pending; next package is separate C2 integration/certification only, not deployment/activation.
+
+## 2026-12-21 — current C1/C2 execution checkpoint
+
+C1 invoice-number hardening is deployed at `2c4def5666582f2edd61794f0aa58e9091ddb796`; operational restoration checks are recorded. C1 authenticated owner UAT remains pending. Exact PevvyStaging disablement/restoration timestamps were not supplied; do not infer an isolation interval.
+
+C2 account-closure integration is a separate candidate at `00a03c81ac2565f8363d1beee1282e151c090bde`, based on C1. Exact GitHub Verify 50827545982 passed the full 304-file/6,230-test inventory, native PostgreSQL replay of 216 migrations and 8 concurrency files/69 tests, static analysis, and guarded build (222 files; SHA-256 `f281a748b0c0a9b00e61fbb8ae9723493d8985382d1c11d3fee136184a79faf3`). C2 adds no migration. Candidate is on `integration/c2-account-closure`; it has not been promoted to staging. No account closure, notice function, schedule or purge was activated.
+
+The C1 owner UAT guide is `PEVVY_C1_OWNER_UAT_GUIDE_20261221.md`. The staging billing-webhook HTTP 500 finding is high severity, unresolved and separate; the bounded plan is `PEVVY_BILLING_WEBHOOK_REMEDIATION_PLAN_20261221.md`. Next: C1 owner UAT may proceed without C2 deployment; any C2 deployment/activation and billing remediation require separate authorization. Marketing/Broker remain on hold; production unauthorized.
+
+## 2026-12-21 — C1 financial owner UAT and backend verification
+
+Owner completed authenticated financial UAT for `RNT-2026-00043`. Read-only staging database evidence reconciles INV-00054, CRN-00036 standalone concession, CRN-00037 replacement closure credit, INV-00055 concession carry, rental payment/refund, separate deposit collection/refund, and final $456 adjusted obligation / $456 net rental payments / $0 due / $0 held. C1 source remains `2c4def5666582f2edd61794f0aa58e9091ddb796`; linked staging migration inventory remains 216 through `20261231100000`, zero pending/remote-only/divergent.
+
+**Current qualification:** no formal C1 acceptance. Exact actor role-at-authorization remains disputed/unverified (one specialist found current owner membership; lead and another found no auth/membership row). The replacement warning mixes net and gross bases while its $48 delta is only valid on comparable bases. Owner-reported PDFs were content-reviewed but repeat credit-note binary hashes differ; rendered/database-backed PDF acceptance remains open. Known deposit authorization/integrity and Stripe webhook findings stay open and separate. See `PEVVY_C1_OWNER_UAT_AND_BACKEND_VERIFICATION_REPORT_20261221.md`. C2 remains certified but undeployed; no hosted mutation occurred in this verification.
+
+## 2026-12-21 C1 final acceptance reconciliation
+
+The owner financial UAT on RNT-2026-00043 passes for the demonstrated scenario: INV-00054 $528, standalone CRN-00036 $120 obligation reduction, $48 Vehicle Collection charge, CRN-00037 $408 replacement closure credit, INV-00055 $576 gross with concession carried once, adjusted obligation/net payments $456, due $0, and separate $300 deposit collection/refund ending at $0 held. No repeat of this financial sequence is requested absent a specific regression.
+
+The prior deposit-authorizer membership discrepancy is corrected: a query UUID transcription error caused the earlier empty result. The persisted actor matches an Auth user and active owner membership in the rental organization, with membership timestamps before authorization. This strongly supports historical authorization but is not complete event-sourced proof. Exact identifiers remain outside Git.
+
+F1 direct deposit-held write and F3/INS direct active-rental insertion are confirmed security/lifecycle defects; targeted isolated PGlite reproductions passed. F2 zero deposit on public lead conversion is confirmed behavior but remains policy-dependent, not a security bypass. No fixes were made. The proposed minimum package is a separately authorized forward-only F1/F3 guard correction and native PostgreSQL certification; F2 stays outside until policy approval.
+
+PDF binary immutability is unverified; owner reports equal extracted text but different checksums, and actual PDFs were not available for independent metadata/content comparison. The replacement warning’s $408 adjusted amount versus $576 gross amount with $48 difference is a confirmed presentation inconsistency. The responsive three-column Optional Products catalogue direction and warning correction are added to existing proposed UX planning only.
+
+Current C1 remains deployed, financial UAT scenario passed, formal acceptance pending. C2 remains certified but undeployed. Billing webhook failures remain a separate high-severity package. Marketing/Broker ON HOLD; production unauthorized. See PEVVY_C1_FINAL_ACCEPTANCE_RECONCILIATION_REPORT_20261221.md.
+
+## 2026-12-21 — Wave 1 conditional release gate and Wave 2 execution (historical, superseded below)
+
+The owner authorized conditional release of Wave 1 `0583840d3fa539ea22942ee8b1b92e547571e876`. During the required native derived-amount security check, a caller-set GUC trust gap was identified. Authenticated-role direct table UPDATE is denied by current grants in the full chain; however the service-role/direct update path and the overall exception design require the nested-trigger correction. Promotion was stopped before isolation. Local correction branch: `codex/wave1-derived-amount-guard`, worktree `E:\pevvy-wave1-guard-correction`; migration and regression certification are in progress. No staging changes were made. Exact-candidate remote CI for the original SHA was not present.
+
+Wave 2 Expenses candidate `c5b7593e33b3e0a49bee86c38a9d464d63c4e9a2` is separate and based on the Wave 1 source. Focused 19/19 and targeted gates pass, independent review found no financial semantic changes, full canonical verification and responsive visual evidence remain pending. Billing-webhook source identity is reconciled, but historical event failure cause is still unverified. This is not a runtime fix.
+
+At that time, the next work was to finish the local guard correction/native replay, independently review it and complete candidate certification. That work is complete as recorded in the later Wave 1 correction certification section. No production, Marketing, Broker, C2 deployment, webhook replay, billing mutation or F2 policy implementation is authorized.
+
+## 2026-12-21 — Wave 2 Expenses final evidence
+
+Final local candidate `62bfa429c346a92e3ea614e60357a7e7995dabb8`; canonical 304/304 files and 6,238/6,238 tests pass, inventory guard pass after baseline accounts for the one added assertion, TypeScript and full lint pass (0 errors/17 existing warnings), changed format/whitespace pass, and guarded build pass (222 files, SHA-256 `533fe5ba2c692903bfe4276a0b09b267084dbeb79255acdc89862bee2d4c9c0c`). Independent review found no financial behavior change. Responsive rendered evidence outstanding. No staging deployment.
+
+## 2026-12-21 — Wave 1 security blocker and local correction
+
+A differential disposable PostgreSQL 17 test confirmed that the original Wave 1 GUC exception could be spoofed under the service role: both derived obligation/payment columns changed through a direct rental UPDATE. Current table grants reject the same direct statement under `authenticated` with SQLSTATE 42501. No exposed PostgREST route was demonstrated. The correction is local only: branch `codex/wave1-derived-amount-guard`, candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa`; additional migration `20270102100000_wave1_nested_derived_guard.sql`, SHA-256 `EA094D95735E0A6B06ABBE77C03BF5DDE51794E1AE36B7DB876E92552EFF9833`. Native full-chain suite passes 9 files/75 tests over 218 migrations. Canonical tests on this exact candidate are still running, and no exact-candidate remote CI or staging release exists. This supersedes any current statement that candidate `0583840` can be promoted under its previous single-migration release inventory.
+
+## 2026-12-21 — Wave 1 correction certification complete / promotion held
+
+The prior canonical “running” status is superseded. Corrected Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` passed 304/304 canonical test files and 6,237/6,237 tests; inventory guard passed. Native PostgreSQL 17 full-chain replay/concurrency passed 9/9 files, 75/75 tests, 218 migrations. TypeScript, focused lint, changed formatting, whitespace and independent security review passed. Exact-candidate remote CI is not present. This local candidate has no new guarded artifact; the prior 222-file artifact was built from unsafe ancestor `0583840` and cannot be attributed to the corrected source. Release remains held before isolation until fresh exact-source authorization, exact-candidate remote CI and fresh operational gates are satisfied. No staging mutation or push occurred.
+
+Wave 2 Expenses remains local at `62bfa429c346a92e3ea614e60357a7e7995dabb8`; its own canonical run passed 304 files/6,238 tests, inventory guard, typecheck, lint and guarded build. It descends from the unsafe original Wave 1 source and must be integrated with the correction and recertified before any future promotion. Expenses responsive rendered evidence remains outstanding. Wave 1 Optional Products and four-stage lifecycle synthetic desktop/tablet/mobile screenshots exist under `E:\pevvy-wave1-integrated\e2e-artifacts\wave1-ux\`. Webhook investigation remains a separate high-severity package with no runtime fix or replay; historical event-specific root cause remains unverified.
+
+The corrected Wave 1 candidate was also built with the guarded staging build procedure: 222 files, SHA-256 `fa6ce65523151944fe4eddcab251acaa280878a3f233ce3207795f7aaab18f16`, same content hash as the prior build because the frontend source is unchanged. The build ran against the approved staging project with only browser-safe configuration; its temporary local environment file was removed. No artifact was deployed.
+
+## 2026-12-22 UTC — Wave 1 exact-SHA remote verification
+
+Candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` is published to the dedicated branch only, and exact GitHub Verify run `50955877998` passed. Canonical 304 files / 6,237 tests; native PostgreSQL 9 files / 75 tests; static analysis; and guarded build 222 files, approved staging project, artifact SHA-256 `f07561b532093da07d2804fb7d945031d45dff012ebe34af4ffdfa1b12a9e935` all passed. The exact staging branch remains at `2c4def5666582f2edd61794f0aa58e9091ddb796`. Read-only site check confirmed staging URL, project reference and browser-safe deployment; deployed Edge Function inventory, live migration parity, fresh backup/recovery, current writers/schedulers and Hostinger recovery controls remain unverified. No staging mutation occurred. Track A release remains held on those live operational gates and separate staging authorization.
+
+## 2026-12-22 — Wave 2 execution checkpoint
+
+Current package hashes, migration checksums and certification boundaries are recorded in `PEVVY_WAVE_2_COMMERCIAL_IMPLEMENTATION_AND_CERTIFICATION_REPORT_20261221.md`. W2-D commit `d3c551629d7ca3a23faa95b22dc53c36cf7a2b67` has focused 64/64 UI tests; native PostgreSQL/concurrency and guarded build are outstanding. W2-E/G commit `9aa99b97c02fa20de6bd7a2d67e2fb1a8114a340` has focused 32/32 tests, TypeScript/source checks, and independent source review; its two new scoped tables are unclassified for account closure under the explicitly deferred retention/deletion policy, so closure preflight remains fail-closed. W2-I is in implementation; W2-P remains lead-owned and not started. Expenses is separate at `c09b4291a6bced9e205c48e49d4ba7f31a766cb7`, focused 28/28, with final exact-candidate canonical/review pending. No staging or production deployment is authorized or claimed.
+
+## 2026-12-22 — Expenses exact-candidate certification checkpoint
+
+The corrected-lineage Expenses candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` completed 306/306 files and 6,247/6,247 tests without test failures. Only inventory guard exit is the expected lead-owned baseline mismatch (304/6,238 versus 306/6,247); baseline was not changed in the isolated worktree. TypeScript, scoped ESLint, formatting and whitespace pass. Seven screenshot states exist for populated desktop/tablet/mobile, 200% zoom and single-expense desktop/tablet/mobile. Guarded artifact and independent final review remain outstanding.
+
+Independent review of final Expenses source candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` found no material issue in ranking completeness, tab semantics, page-level URL filtering or inspected populated desktop/mobile/200% screenshot reconciliation. Mixed-currency visual behavior and five other screenshot states were not independently opened. Build guard remains unverified; no final artifact hash is claimed.
+
+A separate combined deposit/eligibility integration checkpoint now exists at `E:\pevvy-wave2-commercial-integrated`, branch `codex/wave2-commercial-integrated`, SHA `345b46e9896dcd6bf5ff636b779bfc33ca392ce0`. It is based on corrected Wave 1 and applies W2-D then W2-E migrations in timestamp order. Combined TypeScript and focused 34/34 deposit/eligibility tests pass. This is not final integrated certification; W2-I/P remain outstanding and no native PostgreSQL replay has been completed.
+
+The first combined D/E/I checkpoint `27e0861` passed TypeScript and 149/150 focused tests. One test fixture directly inserted a customer without the W2-I-required phone identity, and independent source review found that authenticated direct create/import/update paths could still forge normalized identity. The initial I commit `18dc416` is not certified; a server-authoritative write-path correction is being developed. No staging changes occurred.
+
+## 2026-12-22 — Wave 2 commercial integrated checkpoint
+
+Exact local candidate: `c47e81e4d20e19110690926fe414c5ef25eee398`, branch `codex/wave2-commercial-integrated`, based on corrected Wave 1 `476f6e1ab2cd1bfd436d03b000722ce2993398fa`. The integrated implementation covers owner-approved deposits, eligibility/DNR, telephone/identity, public lead conversion and eligibility governance. It has 228 ordered migrations; exact Wave 2 migration checksums are recorded in `PEVVY_WAVE_2_COMMERCIAL_IMPLEMENTATION_AND_CERTIFICATION_REPORT_20261221.md`.
+
+TypeScript, full ESLint (0 errors/17 warnings), changed formatting, Git whitespace and guarded staging build (225 files, SHA-256 `d3de72ea295ed6920fc9b13e941ecd1a435ddf7ba12ff33fde16c6e7d743f95c`) pass. Canonical inventory is 309 files/6,277 tests; all files ran, 6,246 passed and 31 failed across four account-closure files. The fail-closed closure preflight refuses three new eligibility/identity tables because agency-closure retention/deletion remains deferred. Native PostgreSQL/concurrency and responsive authenticated browser evidence are not verified. Full technical certification is therefore blocked. No Wave 2 staging migration, promotion, deployment or owner acceptance occurred.
+
+Next bounded requirement: resolve only the closure treatment of the three named tables (or authorize a compatible fail-closed design), then run affected closure tests, native PostgreSQL full-chain/concurrency and the remaining final certification gates. No commercial policy approval is outstanding. Marketing/Broker remain on hold; C2 remains separate; production remains unauthorized.
+
+## 2026-12-22 — separate release-candidate verification update
+
+The corrected Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` remains exact-SHA remote-certified by run `50955877998`; it is not promoted to staging. The separate Expenses candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` has now passed its guarded local staging build: 223 files, artifact content SHA-256 `1521f7450bd6b9422fbce1a789fe3b1a3111335eee7ac1798d6b9d8b8d21a6c5`, manifest SHA-256 `0FE5865FE94F8B81E8DAFE95E7F1F24C460E675244B218406478FD76FC77162E`; no deployment occurred. It retains 306/306 files and 6,247/6,247 test success, with inventory-baseline reconciliation still outstanding and seven synthetic screenshots at `E:\pevvy-wave2-expenses-corrected\e2e-artifacts\expenses-breakdown\`. Separate billing-webhook candidate `e991a52e42087e41b0051731d1da61f8705f0779` remains locally tested but undeployed; historical staging 500 root cause remains unverified.
+
+### 2026-12-22 — Expenses guarded build and responsive evidence completed
+
+Supersedes the prior “guarded build not verified” statement. Separate candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` built successfully for approved staging project `yeklucfthspvejlkffln`: 223 files, artifact content SHA-256 `1521f7450bd6b9422fbce1a789fe3b1a3111335eee7ac1798d6b9d8b8d21a6c5`, manifest SHA-256 `0FE5865FE94F8B81E8DAFE95E7F1F24C460E675244B218406478FD76FC77162E`. All seven retained populated/single synthetic screenshots across desktop, tablet, mobile and 200% zoom were visually reviewed. Build was local, not deployed. Candidate canonical run had zero test failures (306 files/6,247 tests), but the main inventory-baseline reconciliation remains outstanding. The missing `%VITE_APP_NAME%` substitution and large-chunk build warnings remain documented.
+
+## 2026-12-22 — current Wave 1 / Wave 2 checkpoint
+
+- **Wave 1:** corrected source `476f6e1ab2cd1bfd436d03b000722ce2993398fa`, exact Verify `50955877998`, passed. No staging release occurred. Current live migration parity and fresh recovery/writer/scheduler/Stripe/Hostinger gates remain unverified. Obtain a new consolidated release authorization before isolation.
+- **Wave 2:** integrated candidate `a1279822a1aa8a7330ccb4cee05a528431f0cbaa`, branch `integration/wave2-final-certification`, dedicated non-deployment remote branch. Exact Verify run `51091730008` is being reconciled; final outcome belongs in `PEVVY_WAVE_2_FINAL_INTEGRATION_AND_CERTIFICATION_REPORT_20261222.md`.
+- **E5:** owner-approved final purge classification is limited to the three eligibility/identity tables. No purge occurred. Existing architecture fails closed when an applicable retention/hold outcome cannot be determined.
+- **Expenses:** integrated; seven synthetic responsive states are retained in `E:\pevvy-wave2-expenses-corrected\e2e-artifacts\expenses-breakdown\`.
+- **Billing webhook:** separate candidate `e991a52e42087e41b0051731d1da61f8705f0779`; historical 500 root cause unverified; no replay or hosted mutation.
+- **Status:** Wave 2 policy-approved and integrated; technical certification is being reconciled against exact Verify; not deployed or owner accepted. C1 owner financial UAT evidence remains preserved; formal C1 acceptance pending. Production, account closure/purge, Marketing and Broker remain outside authorization.
+
+## 2026-12-22 — final exact-SHA certification result (supersedes pending-run wording)
+
+Exact candidate `a1279822a1aa8a7330ccb4cee05a528431f0cbaa` passed GitHub Verify run `51091730008`: 311/311 canonical files and 6,291/6,291 tests, inventory reconciliation PASS, full 229-migration disposable native PostgreSQL replay PASS, 11/11 native concurrency files and 86/86 tests PASS, static analysis and formatting/whitespace PASS, guarded staging build PASS (226 files; content SHA-256 `efd7eef33cbee2a64ba8304497dafadb477143dcf25feb9943dcad44626f9ea4`). CI manifest identifies project `yeklucfthspvejlkffln`. Wave 2 remains undeployed and owner UAT pending. Authenticated integrated browser verification is NOT VERIFIED because local Docker Desktop is unavailable; the synthetic screenshot set covers Expenses only. The full commercial authenticated UI scenarios remain in the consolidated owner UAT guide for a separately authorized staging release.
+
+## 2026-12-22 — Wave 1 release checkpoint (supersedes “fresh preflight required” wording)
+
+- Owner authorization for exact Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` and only two migrations is recorded and remains conditional on safety gates.
+- Fresh read-only evidence: staging source `2c4def5666582f2edd61794f0aa58e9091ddb796`; ledger 216/216 through `20261231100000`; zero pending/divergent/remote-only; candidate tree `7e425941213d53c4a2debb2d7b8d318cb56104b4`; exact-SHA Verify `50955877998` successful. The two Git-blob hashes are in the Wave 1 execution report.
+- **Release BLOCKED before isolation:** production dependency `react-router@7.18.2` is affected by the high-severity declarative/browser route-matching ReDoS. It is pre-existing, not introduced by Wave 1. The 37 Hostinger vulnerability notice is not itemized and does not reconcile to the 14 npm-audit entries. No dependency change is authorized by this release instruction.
+- Owner backup/Hostinger/Stripe/no-known-writer evidence is recorded as attestation. Current database snapshot at 18:44:14 UTC had zero other active transactions; scheduler tables/extensions are not visible, and Edge invocation logs are unavailable. A continuous writer/drain gate remains mandatory after the security blocker is resolved.
+- Data API/Stripe isolation: NOT STARTED. Drain: NOT STARTED. Migrations: none applied. Remote staging SHA unchanged. No restoration action applies.
+- Next executable step: owner supplies Hostinger alert detail and authorizes/declines a separate dependency remediation candidate. Do not disable Data API, disable Stripe, drain, migrate or promote before that blocker is resolved. Wave 2 remains a hard stop pending separate authorization.
+
+## 2026-12-22 — dependency security recertification checkpoint
+
+- Wave 1 final hardened candidate: `b111b7b1a5230f7c7219eebb3d966f2d11191858` (`codex/dependency-security-wave1`), Verify `51185958106`, 305 files/6,242 tests, native PostgreSQL 9/75, migration replay 218, guarded build 222 files / `384c06cdd6dcbfe9ae8232065e04d8ea8bc841005c42f25d8cfa020bf3534714`.
+- Wave 2 final hardened candidate: `b1065fcdd82c9ba0884eb5e725c869e4b19a4b57` (`codex/dependency-security-wave2`), Verify `51186159954`, 312 files/6,296 tests, native PostgreSQL 11/86, migration replay 229, guarded build 226 files / `cb8c89df5d21838fd078439d519c6e5415e234196b787d249f7777dfcb4de46e`.
+- Both exact-CI results pass. Full and production npm audits are zero. Six optional Linux libc selectors were restored from the original lock baseline in the final candidates and re-certified. The React Router, cross-spawn, parse5, minimatch, semver and lint-tool findings are cleared.
+- Staging source was read-only checked at `2c4def5666582f2edd61794f0aa58e9091ddb796`; no hosted operation occurred. Wave 1 remains BLOCKED BEFORE ISOLATION pending Hostinger's itemized 37 findings, exact builder Node minor, and fresh recovery/writer/scheduler/Stripe/release controls. The former source-specific authorization does not transfer. Wave 2 remains undeployed; separate deployment authorization is required.
+- Authenticated browser acceptance remains NOT VERIFIED. No production, C2 activation, purge, Stripe replay, Marketing or Broker work occurred.
+
+## 2026-12-22 — Owner deployment and acceptance priority
+
+Clear the [outstanding releases and acceptance queue](PEVVY_OUTSTANDING_FEATURE_DEPLOYMENT_AND_ACCEPTANCE_PLAN.md) before new major work. PEVVY Payments research, architecture and implementation are on hold until further authorization. Stripe Connect remains selected. Existing billing integrity remains a separate open incident.
+
+Staging remains C1 at 216 versions. Preserve bounded C1 and demonstrated financial PASS, with broader acceptance pending. Fleet is already in the lineage. Wave 1 b111b7b1a5230f7c7219eebb3d966f2d11191858 is certified and blocked before isolation on Hostinger and operational gates plus fresh exact-source authority. Wave 2 b1065fcdd82c9ba0884eb5e725c869e4b19a4b57 is certified, with local maintenance gate checks passed. It requires Wave 1 acceptance and separate release authority. Neither wave is deployed or accepted. C2 remains certified separately and inactive. No hosted changes authorized.
+
+## 22 December 2026 | Itemized security decision superseding earlier release instructions
+
+**Both waves blocked before isolation.** The [37-row review](PEVVY_HOSTINGER_37_FINDINGS_RECONCILIATION_20261222.md) supersedes requests for the itemized list and any inference of security clearance from npm. The owner supplied every item. Both certified locks retain jsdom → undici 7.30.1 with 19 affected rows including eight high. Seventeen rows are fixed and one Go advisory is inapplicable to the npm JavaScript path. The prior release targets remain preserved for evidence. No successor is approved yet.
+
+Request owner approval for the compatible Undici lock correction on separate successors and full recertification before requesting release authority. Confirm Hostinger build and bundled runtime versions, patch status, scan paths and revision. Refresh recovery, external schedules, writer containment and Stripe state during the actual window. No general release clearance, automatic patch or isolation now. Wave 1 acceptance must precede separate Wave 2 authorization. Payments and new product work stay deferred.
+
+## 22 December 2026 | Current successor decision
+
+Supersedes earlier requests for remediation approval and old application release targets. Owner approved the bounded fix and certification only. [Final certification and release packet](PEVVY_FINAL_SECURITY_REMEDIATION_AND_RELEASE_READINESS_REPORT_20261222.md) records both published successors. Wave 1 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2 passed Verify 51225313310. Wave 2 6bc89ad54ee7317aa237e51e628a4142f1f90adb passed Verify 51225313423. No inventory or migration changes. Undici 7.30.4 clears the 19 remaining npm rows. Neither successor is deployed or owner accepted. Wave 1 remains blocked before isolation on provider and operational evidence. Fresh exact-source authorization required. Wave 2 requires Wave 1 acceptance and separate clearance. Payments and new scope remain deferred.
+
+## 22 December 2026 EST | Controlled staging decision and pre-isolation checkpoint
+
+The owner explicitly authorized Wave 1 only, codex/undici-wave1 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, Verify 51225313310, project yeklucfthspvejlkffln. Authority covers the certified pair from 216 to 218, temporary staging Data API and if needed PevvyStaging sandbox isolation, non-force promotion and restoration. Supersedes earlier requests for fresh Wave 1 approval. **Authorized, held before isolation on current operational checks. Neither wave has been deployed or accepted.**
+
+Temporary owner risk acceptance applies only to this staging programme. Hostinger Node and embedded Undici version and backport verification, provider rescan, scanner revision, paths, workload and residual infrastructure uncertainty remain OPEN and deferred. Do not wait for support or reintroduce this gate solely for Wave 2. No exception for new material application vulnerabilities or production. All recovery and operational controls remain mandatory. No Payments, C2, purge, billing deployment, replay, Marketing or Broker activity.
+
+### Wave 1 | Current window cleared for owner-operated isolation, 23 December 2026 UTC
+
+The owner confirmed backup suitability and separate-project availability, an exclusive window with no known competing activity, sandbox PevvyStaging with no pending retries or active testing, and Hostinger staging branch, automatic deployment and recovery controls. These are owner attestations. The staging-only infrastructure deferral remains in force. Authorized target 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, Verify 51225313310. Certified, not yet deployed or accepted.
+
+At 02:46:16 UTC the linked project remained at 216 versions through 20261231100000. No other active transaction, prepared transaction, privileged client, enabled subscription or installed cron/net extension observed. Remote staging still 2c4def5666582f2edd61794f0aa58e9091ddb796. No GitHub run in progress. The two staged SQL payload hashes still match. Require continuous exclusive window, temporary PevvyStaging pause to prevent new automated deliveries during the API outage, then staging Data API OFF. Preserve public-only exposure and disabled signup and anonymous sign-in. Await saved-state evidence before beginning the independently timed drain. No isolation timestamp, migration, promotion or restoration recorded yet.
+
+### Wave 1 migration and promotion | 23 December 2026 UTC
+
+Owner confirmed sandbox PevvyStaging disabled, Data API saved OFF and exclusive window maintained. Exact operator toggle times unavailable. Independently observed REST 503/PGRST002 at 02:49:25 UTC and again 02:55:22 with Auth restrictions preserved. Eleven quiet linked database samples spanned 02:49:49.091979–02:56:39.244661 UTC (410.152682 seconds). Applied only 20270101100000 and 20270102100000 from the certified Git bytes. Verified 218/218 at 02:57:16. Non-force staging push started 02:57:55 from 2c4def5666582f2edd61794f0aa58e9091ddb796 to 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2. Full remote SHA confirmed. At promotion time the previous assets still served. Keep controls in place until hosting verification. UAT and formal acceptance pending. No Wave 2 authority.
+
+**Restoration checkpoint, 02:59 UTC.** Wave 1 served assets verified. New index-B5ab4tKN.js and index-BuaUd2P9.css, RentalDetailPage-sN5X8RLL.js containing lifecycle, catalogue and gross comparison markers, and env-B5obPimh.js with the approved project. Checked 19 asset responses and MIME types. Ordinary root, /rentals and /book/uat-preflight shell requests served the same entry with noindex. Entry, rental and environment asset hashes matched fresh requests. HTML retains nofollow/noarchive and robots rules were preserved. Scoped checks only. No whole-build equivalence claim. GitHub did not supply the Hostinger deployment record. Owner to confirm staging revision 6e202a1b Completed/Current and restore public-only Data API first. Keep Stripe paused until live API verification. Operational reopening, authenticated UAT and acceptance pending.
+
+## Wave 1 | 2026-12-23 03:02 UTC | Data API restored
+
+Owner confirmed Hostinger 6e202a1b Completed and Current. Independent checks passed for staging 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, 218/218 migrations, public-only REST, anonymous rental denial, signup and anonymous sign-in disabled, and 19 scoped hosted assets. PevvyStaging is owner-confirmed disabled and ready for sandbox reactivation only. Record Active status and restoration time, then reconcile the ledger read-only. No replay. Historical billing failures remain open. Authenticated UAT and formal acceptance pending. Wave 2 remains on hold.
+
+## Wave 1 deployment execution CLOSED | 2026-12-23 03:10 UTC | Owner UAT pending
+
+Implemented, certified, deployed and operationally restored on staging at 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2 (Verify 51225313310, 218/218). Owner confirmed PevvyStaging Active at the approved sandbox destination. No replay. Exact Stripe toggle times and current provider retry queue unavailable. Historical billing failures and the staging-only provider security deferral remain open. No authenticated acceptance inferred. Use the nine-case guide at the top of [the owner checklist](PEVVY_WAVE_1_WAVE_2_CONSOLIDATED_OWNER_ACTION_CHECKLIST_20261222.md). Preserve the demonstrated C1 financial PASS. Stop for owner acceptance. Wave 2 and all excluded operations remain unauthorized.

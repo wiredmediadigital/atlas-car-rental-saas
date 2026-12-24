@@ -1,5 +1,311 @@
 # Master roadmap
 
+## 2026-12-24 (night) - Wave 1 ACCEPTED; Wave 2 successors certified and independently reviewed (NOT DEPLOYED)
+
+**Wave 1 is formally accepted by the owner (decision D-1)** at
+`8fcc1aca481f5c697229f3020550224a174f1434`, deployed to staging, 220 migrations applied.
+
+**Wave 2 now has two certified successors**, replacing every earlier candidate:
+
+|            | Application                                        | Maintenance gate                               |
+| ---------- | -------------------------------------------------- | ---------------------------------------------- |
+| Commit     | **`a8335dec726c4915335d4735a4967beea394fe7b`**     | **`533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`** |
+| Branch     | `integration/wave2-successor`                      | `integration/wave2-gate-successor`             |
+| CI         | **11/11**, run 51676375340                         | **11/11**, run 51676486929                     |
+| Inventory  | **323 files / 6,512 tests**, 0 failed/pending/todo | **324 / 6,514**, same                          |
+| Migrations | **233** (13 pending against staging's 220)         | 233                                            |
+| Artifact   | 226 files, `8a20146777b8...`                       | **identical digest**                           |
+
+**The inventory was measured, never summed.** The first run on each successor was a _measurement_
+run and failed inventory reconciliation by design (runs 51616198495, 51616244276). Those failures
+are preserved as evidence and must not be described as green.
+
+**Owner decisions D-1 to D-4 are discharged.** Findings C, D, E, F, G, H, K and L are **closed**:
+types are now pinned to the migrated schema by a 30-test contract suite that replays all 233
+migrations; the CSV import runs inside a manager-opened, caller-scoped, expiring session, which is
+the server-side enforcement D-2 asked for; eligibility history has a management-only surface;
+deposit enforcement has a 24-test regression suite; and Wave 2 refusals now reach the screen as
+sentences naming the real reason.
+
+**Three independent reviews ran against the integrated successor** - security, database/RPC
+contract, and frontend/regression. Two confirmed MEDIUM findings on the legacy customer-edit path
+were **corrected in this candidate**: the edit form was promising two things the server refuses
+(clearing an established phone identity, and re-spacing an already-validated number), and every
+refusal from `customer-phone-identity` was arriving as one sentence about a phone country
+regardless of cause. The reviews also corrected a false premise in my own records - the three
+eligibility RPCs **are** `SECURITY DEFINER`, not invoker-rights as I had recorded.
+
+**Two confirmed pre-existing defects are registered, deliberately NOT folded in:**
+
+- **HIGH** - `rental_line_item_deposits` is a frozen `select l.*` view created before
+  `distance_role` and `tax_selection_recorded` existed, so neither is returned. A below-estimate
+  distance reconciliation is therefore never classified as a reversal on screen while the database
+  does count it that way. **Totals agree; the classification the screen reports does not.** Fixing
+  it needs a fourteenth migration and would mix a Wave 1 financial fix into a Wave 2 release.
+- **MEDIUM** - `plan_allows_public_booking` is called as a `public` RPC but exists only in `app`,
+  so it returns `PGRST202` and the plan entitlement gate for public booking is dead code. It fails
+  open, so nothing breaks. The fix is a `public` wrapper - **never schema exposure**.
+
+**Migration manifest published:** `PEVVY_WAVE_2_MIGRATION_MANIFEST_20261224.md` - 220 to 233, all
+thirteen with SHA-256 of exact Git bytes, a verified **disposable-PostgreSQL upgrade from the real
+220 boundary** (+95/-3 catalog delta, no grant to `anon` anywhere), and the correction that **8 of
+13 are non-idempotent**, not 2 of 11.
+
+**Status: nothing is deployed.** No migration applied to hosted staging, no Edge Function deployed,
+no branch promoted, no owner acceptance of Wave 2. Release is gated on a separate explicit
+authorization naming both exact SHAs.
+
+## 2026-12-24 (evening) — Wave 1 UAT complete and reconciled; Wave 2 release package prepared (NOT DEPLOYED)
+
+**Wave 1: all seven targeted checks PASS**, exercised as RNT-2026-00048 and RNT-2026-00049.
+Transaction-level reconciliation complete — the Fleet aggregate **$1,220.75** was reproduced exactly
+from the authoritative ledger across three rentals, RNT-2026-00044's previously accepted **$250.95**
+is preserved ($40.00 deposit applied + $210.95 direct), deposits merely held or returned are
+correctly excluded, and the $40.00 counts **once**. Invoice replacement nets to a single live
+invoice of $465.80 with **no additional concession**. The UAT-04 change is **presentation-only**,
+established by source diff rather than inferred: the entire Wave 1 migration delta is two new files
+with zero deletions, and `vehicle_operating_summary` appears **zero times** in it.
+**Wave 1 is technically ready for formal owner acceptance, which has not been given.**
+
+Backlog registered, out of scope: **BL-1** PDF pagination, **BL-2** immutable signed artifacts.
+
+**Wave 2 is certified and prepared, and three verified facts reshape its release design.**
+
+1. **The maintenance gate must never be promoted.** Its tree carries a **5-line 503 stub** where the
+   candidate has a 322-line function, and it is a _descendant_ of the candidate — promoting it would
+   leave public booking permanently at 503. The gate is deployed as an **Edge Function only**; the
+   promotion target is `1909b4a20d1a76932edc2a5031120c5c7169d2f7`.
+2. **The contract break is measured:** deployed Wave 1 calls `public_booking_create_lead` with **9**
+   arguments, Wave 2 with **11**, and `20270109100000` drops the 9-argument overload.
+3. **`customer-phone-identity` is a new slug never deployed** — without it every staff customer
+   create and update fails, so it must be deployed **before** `public-booking`.
+
+Commercial scope verified against implementation rather than roadmap prose, and it is
+database-enforced rather than UI theatre. Three findings need owner decisions: **"mandatory phone"
+is not enforced on the `customer_import_create` API path** (the policy is inert because `customers`
+lacks `force row level security`) — a product-rule gap, not a security hole; `database.ts` is not
+regenerated for Wave 2; and Wave 2 refusal messages are not mapped client-side, which will make
+correct blocks look like wrong error messages during UAT.
+
+Wave 2 remains gated on formal Wave 1 acceptance plus separate explicit authorization. Nothing
+deployed. Production untouched.
+
+## 2026-12-24 — WAVE 1 REMEDIATION DEPLOYED TO STAGING AND OPERATIONALLY RESTORED — TARGETED OWNER UAT PENDING
+
+Candidate **`8fcc1aca481f5c697229f3020550224a174f1434`** applied and promoted under explicit owner
+authorization. **Staging only. Production was never contacted. Owner acceptance is NOT claimed.**
+
+|                    |                                                         |
+| ------------------ | ------------------------------------------------------- |
+| Migrations applied | 04:14:22 - 04:14:35 UTC, exactly two                    |
+| Ledger             | **220 / 220**, 0 missing, 0 divergent, 0 remote-only    |
+| Promotion          | 04:16:03 UTC, non-force fast-forward `6e202a1..8fcc1ac` |
+| Drain              | 04:05:27 - 04:12:37 UTC, **430 s**                      |
+| Restoration        | Data API re-enabled, `public` the sole exposed schema   |
+
+**Writer containment was positive rather than inferred.** The scheduled closure job was shown to
+target **production** by its repository variable and its own run log; no other workflow has a cron;
+the Stripe webhook writes only billing tables; and **none of the ten Edge Functions references the
+tables these migrations lock**. That last point narrows the acknowledged Edge-runtime limitation
+from an accepted risk to a non-issue for this release.
+
+**Deployment was verified by content, after two of the lead's own checks proved invalid.** Hostinger
+rebuilds from the branch, so chunk-name parity with the certified artifact is not a valid test, and
+the served entry chunk legitimately never changed because the remediation altered route-level lazy
+chunks rather than the application shell. The remediated strings are present in the served bundle,
+the superseded wording is absent, and two chunks carry the same content hash as the certified
+artifact.
+
+**The new protections were then exercised live, unprompted.** A superseding agreement issued and
+signed minutes after restoration shows the presentation marker applied to the new version while the
+pre-migration version kept none, `signed_at` set server-side, a drawn signature image accepted, and
+no guard blocking the legitimate flow.
+
+**Financial preservation is reconciled, not asserted.** Pre-migration counts were not captured and
+that limitation is not retracted; instead the current totals (46 rentals, 100 invoices, 142
+payments) are strictly greater than every dated pre-release figure in the repository (40 rentals on
+2026-12-19, 88 invoices on 2026-12-20, 42 rentals on 2026-12-22), and both migrations were read to
+confirm they contain no deletion of data.
+
+Remaining: targeted owner UAT. Wave 2, the maintenance gate, C2, purge, billing webhook remediation
+and Stripe replay remain undeployed and unauthorized.
+
+## 2026-12-23 (evening) — Release authorization package, Wave 2 reconciliation, AI-00 and Wave 3 (ALL PREPARATION; NOTHING DEPLOYED)
+
+Five deliverables produced under the controlled release advancement program. **No migration was
+applied, no branch promoted, no configuration changed, no Edge Function deployed, no production
+access attempted.**
+
+### Wave 1 is ready for an owner release decision
+
+Candidate `8fcc1aca481f5c697229f3020550224a174f1434`, tree `0addb5d96e2cc71f6273da87f3a0e06cc46d5ea4`,
+220 migrations, 11/11 exact-SHA CI. The **live staging ledger was read** and reconciles exactly:
+**218 applied, 0 applied-but-absent-from-candidate, exactly 2 pending** — the two expected
+migrations, with contents and checksums read from source rather than inferred. `origin/staging` is
+an ancestor, so promotion is **non-force fast-forward eligible**.
+
+A first reading of that ledger appeared to show eight migrations applied to staging with no local
+counterpart. That was wrong: the Supabase CLI runs where the project is linked, which is the
+documentation worktree, whose branch is behind the release lineage, so the empty `local` column
+described that worktree rather than staging. Recorded because the wrong reading would have stopped
+a sound release.
+
+### The concurrency question is closed
+
+The reported "75 of 76" and the green certification are two different runs of **the same nine files
+and the same 76 tests**. The one failure was `ENOENT` writing debug instrumentation to a hard-coded
+`E:/` path recovered with a test from a Windows worktree — not an assertion failure and not a
+teardown error. Identical collection counts across both runs are the evidence that **nothing was
+skipped or excluded to reach green**. Two earlier positions are corrected: the "two cleanup errors"
+**did not reproduce**, and the `dropdb --force` hypothesis is **unsupported and was not
+implemented**.
+
+### Dependency clearance, verified directly
+
+`git diff origin/staging..8fcc1ac -- package.json package-lock.json` is **empty**, and react-router
+resolves to the patched **7.18.5**. The React Router remediation is therefore **already live on
+staging** and inherited — Wave 1 promotion carries no dependency change at all. Hostinger's
+provider-side items (build Node minor, embedded undici, post-fix rescan) remain genuinely
+unavailable and are recorded as such rather than assumed closed.
+
+### Document integrity, stated without overclaim
+
+Three of four capabilities exist: the original issued PDF, the recorded signature evidence, and the
+regenerated signed agreement. **An immutable stored signed PDF artifact does not exist**, is not
+claimed, and is recorded as a separate future enhancement. The rendered document discloses its own
+provenance on its face.
+
+### Wave 2 — three findings that change the deployment picture
+
+Candidate `1909b4a20d1a76932edc2a5031120c5c7169d2f7`, tree `617d3ba2adfb66fbe0117bd37c86dd3276c1dcbe`,
+231 migrations, 314 files / 6312 tests, 11/11 exact-SHA CI, Wave 1 lineage preserved.
+
+1. **The public booking maintenance gate is not in the Wave 2 candidate at all.** Deploying Wave 2
+   would not deploy the gate.
+2. **The gate's own exact-SHA CI failed** — run 51217507576, 9 of 11, failing inventory
+   reconciliation and the certification gate, because its commit left the test baseline at
+   311/6291. The existing coordinated deployment plan records it as "not pushed; no remote CI";
+   **both halves of that are wrong.**
+3. **It was cut from the wrong lineage** — its parent predates the Wave 1 remediation, so diffing it
+   against Wave 2 shows both Wave 1 migrations being removed.
+
+Certification was therefore completed on the correct lineage, **without modifying either frozen
+candidate**: branch `integration/wave2-maintenance-gate` carries the gate's three files onto
+`1909b4a` with the baseline corrected to 315/6314. The Wave 2 public booking suite still passes with
+the gate entrypoint in place. **The gate is certification only — it is not deployed.**
+
+The gate matters because `20270109100000_wave2_public_booking_wrapper_contract.sql` drops the old
+public wrapper while the deployed function still makes the old call. It has **no switch**: it
+replaces the function entrypoint wholesale, and the only way off it is deploying the real function
+over it. Its evidence is two in-process tests and **zero Edge runtime evidence**.
+
+### AI-00 — architecture and governance assessment
+
+Proposed only. Nothing implemented, no dependency, credential, migration or Edge Function added, and
+no data sent anywhere. Two documents specify the existing reusable architecture, provider options,
+seven capabilities (AI-01 Copilot through AI-07 controlled automation), the governance surface, and
+the smallest commercially useful MVP.
+
+Provider **list prices were verified against official documentation** and recorded in an appendix;
+every **usage** assumption remains illustrative. The verified spread between a small and a flagship
+model is roughly **40× on input**, which makes model routing the dominant cost lever rather than one
+option among several.
+
+Standing rule recorded: AI is never an authorization boundary, never a database administrator and
+never an authoritative financial calculator, and must never independently authorize financial
+adjustments, issue refunds, change eligibility, override availability, delete an account or alter a
+contractual obligation.
+
+### Wave 3 — implementation readiness
+
+Equipment catalogue expansion and vehicle duplication, specified without changing either frozen
+candidate. The blocking item is unchanged and remains **OD-1: the 75 canonical equipment
+identifiers are not decided**, and enum values are a one-way door. Verified in source: the public
+booking projection returns the equipment array **unfiltered**, so GPS tracking and Dash camera would
+be publicly readable the moment they exist and any withholding filter must live in the SQL function;
+and the CSV alias map is built with `Map.set()`, so duplicate labels **silently overwrite**.
+
+### Boundaries preserved
+
+Production unauthorized. C2 activation, account purge, billing webhook deployment and Stripe replay
+untouched. Marketing and Broker on hold. Wave 4, Vehicle Insights, Platform Admin and WP8
+authorization boundaries unchanged.
+
+## 2026-12-23 — Wave 1 owner UAT remediation integrated and Wave 2 reintegrated (local candidates, NOT deployed)
+
+Engineering ownership transferred to Claude Code. Two local candidates now exist and **neither is
+deployed, and neither is owner accepted**. A new deployment candidate requires separate owner
+authorization.
+
+|                      |                                                                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wave 1 remediation   | `integration/wave1-uat-remediation` — 220 migrations, ordered-name SHA-256 `c19bcdee9ef1388d16865f87eeac578b43bae39ba29f26c5a168decb36e711a4` |
+| Wave 2 reintegration | `integration/wave2-uat-remediation` — 231 migrations                                                                                          |
+| Deployed staging     | unchanged at `6e202a1b`, 218 applied                                                                                                          |
+
+**A stated premise was wrong and is corrected here.** The handover records that Wave 2 descends from
+Wave 1. It does not: Wave 2 and the Wave 1 UAT remediation both descend from the deployed staging
+baseline `6e202a1b` and diverged there. Integrating them is a real merge of two lineages. It
+resolved with a single conflict, in the test-count baseline, and migration ordering needed no
+reconciliation — the two remediation migrations are dated ahead of the Wave 2 sequence, giving an
+upgrade path of 218 applied → 2 document-evidence → 11 Wave 2 → 231.
+
+**All six UAT findings are implemented, tested and — for the three with a visible document — checked
+by eye in rendered PDFs.** UAT-01's root cause was reproduced against native PostgreSQL rather than
+inferred from source: the early handover preview coalesces the outer optional-products array but not
+the per-product tax aggregate, so a non-taxed product arrives as `"taxes": null`. The original
+historical RPC payload remains unavailable, so the mechanism is confirmed while the owner's specific
+payload is not, and that distinction is preserved in the report.
+
+**Integration exposed a live defect neither branch could see alone.** `dailyHireDisclosure` typed a
+Postgres numeric as `number`, and a string value fails the strict comparison on type, so the agreed
+daily rate silently did not print — the exact defect UAT-05 exists to fix. Shipping the branches
+separately would have delivered UAT-05 as fixed and intermittently not fixed.
+
+**An independent security review found a real hole, and it was confirmed by database probe rather
+than accepted on description.** `rental_contracts` cascades from `rentals`, any manager may delete
+any rental whatever its status, and no delete guard existed — so a manager could erase a signed
+agreement, after which the stored PDF and signature image were referenced by nothing and the new
+storage policies stopped protecting them too. Closed by `20270102130000`, which refuses deletion
+only once an agreement is actually signed. The account purge was verified unaffected, not assumed:
+it empties children before parents, and the closure suites pass unchanged.
+
+**One review finding was rejected on evidence.** The recommendation to reconcile the handover
+dialog's pre-tax figure against `subtotal_minor` would have introduced a false failure, because
+`subtotal_minor` is the hire subtotal (19500), not the pre-tax total (32000). The same assumption had
+already caused a genuine failure once, in a recovered test, and was corrected there.
+
+Three tests were corrected that could not have failed for the reason they claimed — including one
+that appeared to prove evidence deletion was blocked while running as the table owner, where the
+policy does not apply. Findings accepted but deliberately not acted on, being outside the six UAT
+items, are tabled in the remediation report for owner scheduling.
+
+Targeted owner retest guide completed at
+`Roadmap/Reports/PEVVY_WAVE_1_TARGETED_OWNER_RETEST_GUIDE_20261222.md`: two synthetic rentals
+covering all seven checks, and explicitly **not** asking the owner to repeat RNT-2026-00044, 00045
+or 00046.
+
+Production remains unauthorized. Marketing and Broker remain on hold. C2 activation, account purge,
+billing webhook deployment and Stripe replay remain out of scope and untouched.
+
+## 2026-12-21 — Wave 1 accelerated implementation (current local disposition)
+
+Wave 1 is implemented and locally technically certified on separate C1-based candidates; it is not deployed. The integrated application candidate is `0583840d3fa539ea22942ee8b1b92e547571e876` on `codex/wave1-integrated-c1`, with a clean candidate worktree. Final canonical verification: 304/304 test files, 6,237/6,237 tests, inventory guard PASS; native PostgreSQL 8/8 concurrency files and 74/74 tests with 217-migration replay; TypeScript PASS; ESLint 0 errors and 17 warnings in untouched files; formatting and whitespace PASS; guarded 222-file artifact SHA-256 `fa6ce65523151944fe4eddcab251acaa280878a3f233ce3207795f7aaab18f16`. Candidate branches and evidence are in [Wave 1 certification](../Reports/PEVVY_WAVE_1_IMPLEMENTATION_AND_CERTIFICATION_REPORT_20261221.md).
+
+The scope adds a forward migration restoring direct deposit-balance and rental-lifecycle write guards; a responsive Optional Products catalogue; like-for-like invoice replacement notice comparisons; an advisory four-stage rental indicator; and webhook contract tests. No webhook runtime fix is claimed: historical staging HTTP 500 root cause is still unestablished. F2 commercial deposit policy is not implemented. Separate owner authorization and controlled staging release are required before A/B promotion. C1's demonstrated financial UAT remains bounded, not blanket Core security acceptance. Marketing/Broker remain ON HOLD, C2 remains separate, and production remains unauthorized.
+
+## 2026-12-21 — C1 conditional release clearance and recovery gate (historical, superseded by later release evidence)
+
+This entry captured a pre-release state and is retained as history. It was superseded by the owner-authorized C1 deployment and restoration. The latest recorded deployed source is `2c4def5666582f2edd61794f0aa58e9091ddb796`, with 216 migrations through `20261231100000_invoice_number_authorization.sql`; release restoration completed with the documented observability qualifications. Authenticated financial UAT for RNT-2026-00043 passed for its demonstrated scenario, but formal C1 acceptance remains pending. Do not treat the old 215/one-pending statement below as current.
+
+The latest CLI-observed physical backup and owner-attested recovery terms remain historical evidence only. See the [C1 release report](../Reports/PEVVY_C1_INVOICE_HARDENING_STAGING_RELEASE_REPORT_20261220.md) for actual release chronology and qualifications. The owner separately approved C2 integration/certification; that does not authorize C2 deployment or account-closure activation. C3 evidence does not constitute a forensic all-clear.
+
+## 2026-12-20 — C1 invoice hardening release state (historical, superseded 2026-12-21)
+
+The owner restored staging Data API to the recorded `public`-only exposure setting. Read-only verification confirms public REST is reachable with expected anonymous privilege denial, while `app` and `graphql_public` return `PGRST106` and remain unexposed; signup and anonymous sign-in remain disabled. C1 remains **certified but not applied or promoted**: `integration/invoice-hardening` candidate `2c4def5666582f2edd61794f0aa58e9091ddb796`, staging baseline `6f9299d7c17cfe020484fac6dd0e5f514544fd7e`, 215 migrations applied and one pending `20261231100000_invoice_number_authorization.sql`. No fresh C1 release authorization has been supplied. The 431-second drain in the C1 report is historical and must be repeated after a new isolation window. Current backup inventory lists seven completed physical backups (latest `2026-12-20T07:29:15.370Z`, PITR off), but operator and separate-project restore readiness/costs need owner confirmation. Storage freeze is considered not applicable for this function-only migration, subject to owner acknowledgment.
+
+This factual update changes no commercial policy and authorizes no migration, push, deployment, scheduler or production access. Before C1, consolidate owner clearance, revalidate backup/recovery and competing writers, isolate Data API, perform a fresh drain, apply only the exact migration, verify function/security invariants, and then request exact non-force source promotion.
+
 ## 2026-12-19 (planning) — Edge Function quality gate: two routes measured, both lose
 
 **Planning only. Nothing implemented.**
@@ -15,8 +321,8 @@ Two obvious routes were **measured, not assumed**, and both fail:
   `Parsing error: … was not found by the project service`, because `projectService` needs the files
   inside a tsconfig. ESLint coverage and tsconfig coverage are one problem, not two.
 - **A tsconfig `paths` entry keyed on the `jsr:` specifier does not work** — `TS2307` in all ten
-  files. A clean program needed an ambient module declaration *plus* a deprecated `baseUrl` wildcard
-  *plus* a hand-written `Deno` shim — and it then checks against the **npm** supabase-js types rather
+  files. A clean program needed an ambient module declaration _plus_ a deprecated `baseUrl` wildcard
+  _plus_ a hand-written `Deno` shim — and it then checks against the **npm** supabase-js types rather
   than the jsr build the runtime loads, so it can be green while production is wrong.
 
 So `deno check` strictly dominates: a ten-line config, and it resolves `jsr:` natively.
@@ -41,7 +347,7 @@ introduced nothing.** Three were re-verified by hand here:
   message-leak path found. A raw constraint name or hint reaches an authenticated caller; a tenant
   member, not the public.
 
-Also recorded: `customer-messages` discards the error on its outcome write *after* a customer email
+Also recorded: `customer-messages` discards the error on its outcome write _after_ a customer email
 has been sent, which can allow a re-send; `billing-webhook`'s `resolveOrganization` still drops its
 error, leaving the tenant-column fix incomplete; and two HIGH false-success defects in `gps-provider`
 of the same shape as the `reconcile` bug — **not deployed**, so no live impact.
@@ -64,24 +370,23 @@ comment) — and it guards a setting `deno check` can never see.
 
 ---
 
-
 ## 2026-12-19 (certified, undeployed) — Invoice number allocation hardening
 
 `integration/invoice-hardening` at **`2c4def5666582f2edd61794f0aa58e9091ddb796`**, certified by remote
 run **50575306232**, eleven gates green, `require_staging_build=true`.
 
-| Field | Value | vs `6f9299d` |
-| --- | --- | --- |
-| Migrations | 216 · inventory `9d7e924c2bb0deaee12bfc54cfe78a4cef15f49e2a06348b2663c150625f6d20` | +1, hash changed as it must |
-| Test inventory | 303 files · 6,219 tests | +1 file, +21 cases |
-| Guarded build | 222 files · `f281a748b0c0a9b00e61fbb8ae9723493d8985382d1c11d3fee136184a79faf3` | **byte-identical** — a database-only change |
+| Field          | Value                                                                              | vs `6f9299d`                                |
+| -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------- |
+| Migrations     | 216 · inventory `9d7e924c2bb0deaee12bfc54cfe78a4cef15f49e2a06348b2663c150625f6d20` | +1, hash changed as it must                 |
+| Test inventory | 303 files · 6,219 tests                                                            | +1 file, +21 cases                          |
+| Guarded build  | 222 files · `f281a748b0c0a9b00e61fbb8ae9723493d8985382d1c11d3fee136184a79faf3`     | **byte-identical** — a database-only change |
 
 **Not deployed, and deliberately not covered by the `6f9299d` authorization.** It returns as a
 separate candidate.
 
 ### The obvious fix was wrong, and that is the finding
 
-The instruction given to the workstream was to *prefer* revoking `execute` from `authenticated`, on
+The instruction given to the workstream was to _prefer_ revoking `execute` from `authenticated`, on
 the reasoning that if every caller were `SECURITY DEFINER` the revoke would remove the surface and
 change nothing. **That reasoning was mine and it was wrong.** All three legitimate callers —
 `public.rental_invoice_issue`, `public.rental_credit_note_issue` and `public.rental_credit_allocate` —
@@ -137,7 +442,6 @@ in the dedicated CI job, which passed.
 
 ---
 
-
 ## 2026-12-19 (planning) — Account closure integration and two-phase MFA recovery proposals
 
 Both are **planning only**. Neither is implemented, and neither is authorized for implementation.
@@ -165,13 +469,13 @@ not addable.
 
 Exact arithmetic for the integration:
 
-| | Files | Tests |
-| --- | --- | --- |
-| `integration/master-roadmap` (closure) | 277 | 5,687 |
-| `integration/security-remediation` | 302 | 6,198 |
-| Test files unique to the closure lineage | **1** — `supabase/tests/closure-notice-environment.test.ts` | **11** cases |
-| Test files unique to the security lineage | 26 | — |
-| **Combined** | **303** | **6,209** |
+|                                           | Files                                                       | Tests        |
+| ----------------------------------------- | ----------------------------------------------------------- | ------------ |
+| `integration/master-roadmap` (closure)    | 277                                                         | 5,687        |
+| `integration/security-remediation`        | 302                                                         | 6,198        |
+| Test files unique to the closure lineage  | **1** — `supabase/tests/closure-notice-environment.test.ts` | **11** cases |
+| Test files unique to the security lineage | 26                                                          | —            |
+| **Combined**                              | **303**                                                     | **6,209**    |
 
 So the proposal is: merge the closure lineage into the security lineage, hand-resolve exactly one
 file to 303/6,209 with a full accounting, re-certify, and only then may the two closure Edge
@@ -182,7 +486,7 @@ schedule activation is authorized here.**
 
 The correction already shipped stops the lie. It does not remove the ordering defect: factors are
 deleted, and a later failure can still leave the trail missing. The durable fix is to make the
-*intent* survive the destructive step.
+_intent_ survive the destructive step.
 
 **The governing rule, and the reason for the design:** a record written before deletion must not
 assert that deletion happened. So the pending row records that an **authorized operation started** —
@@ -190,16 +494,16 @@ never that factors were removed.
 
 **Data model** — one new table, tenant-scoped, append-mostly:
 
-| Column | Purpose |
-| --- | --- |
-| `id` | the operation identifier; idempotency key for retries |
-| `organization_id` | null on the self path; set on the owner path |
-| `subject_user_id`, `actor_user_id` | who was reset, by whom |
-| `mode` | `self` \| `member` |
-| `state` | `pending` \| `completed` \| `failed` \| `unresolved` |
-| `factor_ids` | captured **before** deletion — opaque ids only |
-| `factors_expected`, `factors_removed` | expected at start; actual on settle |
-| `started_at`, `settled_at`, `failure_category`, `attempts` | lifecycle |
+| Column                                                     | Purpose                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------- |
+| `id`                                                       | the operation identifier; idempotency key for retries |
+| `organization_id`                                          | null on the self path; set on the owner path          |
+| `subject_user_id`, `actor_user_id`                         | who was reset, by whom                                |
+| `mode`                                                     | `self` \| `member`                                    |
+| `state`                                                    | `pending` \| `completed` \| `failed` \| `unresolved`  |
+| `factor_ids`                                               | captured **before** deletion — opaque ids only        |
+| `factors_expected`, `factors_removed`                      | expected at start; actual on settle                   |
+| `started_at`, `settled_at`, `failure_category`, `attempts` | lifecycle                                             |
 
 No recovery code, no factor secret and no authenticator material is stored — only opaque ids, counts
 and timestamps.
@@ -246,7 +550,6 @@ not happen.
 
 ---
 
-
 ## 2026-12-19 (planning) — DR-A architecture, grounded in what the code actually does
 
 **Planning only. Nothing implemented, nothing authorized.** The audit changed the shape of this
@@ -280,23 +583,23 @@ customer creation has to be an INSERT trigger on `public.customers`. The same is
 gate on rentals must also be a trigger, with the RPCs raising the friendly sentence first.
 
 **5. Telephone uniqueness does not exist, and that is a decision, not an oversight.**
-`20260814120100_customer_read_models.sql:249` says it outright: *"Contact details are a warning, not a
-bar — families and companies legitimately share a phone number."* The only `UNIQUE` on `customers` is
+`20260814120100_customer_read_models.sql:249` says it outright: _"Contact details are a warning, not a
+bar — families and companies legitimately share a phone number."_ The only `UNIQUE` on `customers` is
 `customers_tenant_key (id, organization_id)`; `customers_phone_idx` is a plain btree. **A hard
 telephone uniqueness constraint would contradict a documented product decision and is not proposed.**
 
 **6. There is already a hard identity anchor, and it is not the telephone.**
 `customer_documents_unique_number_idx` on `(organization_id, document_type,
 coalesce(issuing_country,'~~'), document_number_normalized)` — and its rationale says it
-*"deliberately spans archived customers too."* That is the strongest identity key PEVVY has, it is
+_"deliberately spans archived customers too."_ That is the strongest identity key PEVVY has, it is
 per-agency, and archiving cannot shake it off. **DR-A should hang its strong matching on this**, which
 also means fixing finding 2.
 
 **7. E.164 collides with an existing, reasoned decision.** `customers.phone_normalized` is a
 generated column doing `regexp_replace(coalesce(phone,''),'[^0-9]','','g')` — **digits only, never
 E.164**, and only over `phone`, never `secondary_phone`. There is no phone library in `package.json`.
-`src/features/customers/identity.ts:32–38` states why: *"guessing a country code would corrupt more
-numbers than it would tidy."* That reasoning is sound and the directive agrees with it — "do not
+`src/features/customers/identity.ts:32–38` states why: _"guessing a country code would corrupt more
+numbers than it would tidy."_ That reasoning is sound and the directive agrees with it — "do not
 blindly apply the agency's country calling code when the country context is ambiguous."
 
 The resolution is not to overturn it but to notice that **E.164 needs a country context, and mandatory
@@ -314,11 +617,11 @@ can be confident on.
   on other tables.
 - **Conversion creates no `customer_documents` row**, so a converted lead can never become a
   strong-match candidate later. The defect compounds itself.
-- **The name split is lossy.** It splits on the *last* space, so "Maria del Carmen Lopez" becomes
+- **The name split is lossy.** It splits on the _last_ space, so "Maria del Carmen Lopez" becomes
   first `Maria del Carmen`; a single-token name gets `last_name = NULL`. Two conversions of the same
   person who typed their name differently differ even in `display_name`.
 - **Two different leads from the same person convert concurrently with no contention.** The only lock
-  is `booking_leads FOR UPDATE`, which serialises two conversions *of the same lead* and nothing else.
+  is `booking_leads FOR UPDATE`, which serialises two conversions _of the same lead_ and nothing else.
   No advisory lock is reachable from this function. Any duplicate guard must take a lock keyed on the
   identity, not the lead — `app.lock_driver_commitment` is the existing pattern.
 - **A new refusal sentence needs an error mapping** or it is mis-reported.
@@ -342,8 +645,8 @@ do not copy its vehicle semantics.**
 **Identity resolution** extends `find_customer_duplicates` rather than replacing it: pass documents so
 the strong branch lives, add the E.164 key as a second weak signal beside the digits-only one, and
 return enough evidence for staff to decide. The decision stays with staff — the existing design note
-is right that *"deciding they are one person is a judgement a member of staff makes with the customer
-in front of them."* What changes is that on the conversion path an **unresolved** match blocks rather
+is right that _"deciding they are one person is a judgement a member of staff makes with the customer
+in front of them."_ What changes is that on the conversion path an **unresolved** match blocks rather
 than merely warns.
 
 **Enforcement** is two triggers and a revised RPC contract: an INSERT trigger on `public.customers`
@@ -359,14 +662,13 @@ retention is chosen.
 
 ### Residual limitation, stated rather than buried
 
-Telephone matching identifies a *number*, not a person. Someone who supplies an entirely different
+Telephone matching identifies a _number_, not a person. Someone who supplies an entirely different
 name, email and telephone will not be matched, and no amount of normalization changes that. Mandatory
 telephone raises the cost of evasion; it does not close it. SMS or OTP verification would prove
 control of the number and is explicitly out of scope here. Any claim that DR-A "prevents" a determined
 individual from re-registering would be false, and the proposal does not make it.
 
 ---
-
 
 ## 2026-12-19 (deployment) — Security remediation deployed to staging; closure functions held
 
@@ -391,11 +693,11 @@ Staging now carries **215** applied migrations with nothing pending.
 
 ### Edge Functions
 
-| Function | Version | verify_jwt | Status |
-| --- | --- | --- | --- |
-| `billing` | 6 → **7** | true | ACTIVE |
-| `billing-webhook` | 3 → **4** | false | ACTIVE |
-| `mfa-reset` | 2 → **3** | true | ACTIVE |
+| Function          | Version   | verify_jwt | Status |
+| ----------------- | --------- | ---------- | ------ |
+| `billing`         | 6 → **7** | true       | ACTIVE |
+| `billing-webhook` | 3 → **4** | false      | ACTIVE |
+| `mfa-reset`       | 2 → **3** | true       | ACTIVE |
 
 **`account-closure` and `account-closure-notice` remain NOT deployed**, as required. The live
 inventory confirms seven deployed functions and neither closure function among them.
@@ -446,7 +748,6 @@ expected consequence of fixing the webhook and not a new risk.
 
 ---
 
-
 ## 2026-12-19 (late night) — Schema exposure assessed, MFA ordering corrected, two lineages found diverged
 
 ### Certified: `integration/security-remediation` at `6f9299d`
@@ -461,8 +762,7 @@ changed source, not the old run reused. Two differences are worth recording beca
 evidence rather than bookkeeping: the **migration inventory hash is identical**, which proves the
 correction added no migration and altered none, and the **guarded build hash is byte-identical**,
 because the change lives entirely in `supabase/functions/`, which is not part of the frontend
-artifact. The baseline was reconciled centrally at 6186 + 12 = 6198 before the run, and CI returned
-6198.
+artifact. The baseline was reconciled centrally at 6186 + 12 = 6198 before the run, and CI returned 6198.
 
 Deployment manifest for owner approval: migration `20261230100000`, then `billing`,
 `billing-webhook` and `mfa-reset`. **`account-closure` and `account-closure-notice` are held** --
@@ -484,15 +784,15 @@ hypothesis with a mechanism, not a confirmed cause, and `CLAUDE.md` forbids runn
 
 Of the 68 `app` functions granted to `authenticated` (0 to `anon`, out of 259 total):
 
-| Class | Count | Reachable risk |
-| --- | --- | --- |
-| Returns `trigger` — Postgres refuses direct invocation | 9 | None, grants inert |
-| Pure arithmetic / enum mapping | 12 | None |
-| Identity-derived, answers only about the caller | 9 | None |
-| `security invoker` readers, RLS applies | 18 | None cross-tenant |
-| `security definer` mutators that re-derive the org **from the row** | 7 | None cross-tenant |
-| `security invoker` mutators, RLS applies | 2 | None cross-tenant |
-| **`security definer` with no authorization of its own** | **11** | **the risk class** |
+| Class                                                               | Count  | Reachable risk     |
+| ------------------------------------------------------------------- | ------ | ------------------ |
+| Returns `trigger` — Postgres refuses direct invocation              | 9      | None, grants inert |
+| Pure arithmetic / enum mapping                                      | 12     | None               |
+| Identity-derived, answers only about the caller                     | 9      | None               |
+| `security invoker` readers, RLS applies                             | 18     | None cross-tenant  |
+| `security definer` mutators that re-derive the org **from the row** | 7      | None cross-tenant  |
+| `security invoker` mutators, RLS applies                            | 2      | None cross-tenant  |
+| **`security definer` with no authorization of its own**             | **11** | **the risk class** |
 
 **One of the eleven mutates: `app.assign_invoice_number(uuid, invoice_kind)`.** Verified directly —
 `SECURITY DEFINER`, and its body contains no `has_min_role`, no `is_org_member`, no `auth.uid`, no
@@ -563,13 +863,12 @@ split at `5e4d1d3` and neither is an ancestor of the other. Verified:
     git merge-base --is-ancestor 08d0adf integration/follow-on-remediation -> NO
     git merge-base --is-ancestor 08d0adf integration/master-roadmap        -> YES
 
-So the **account closure environment isolation** safeguard (`08d0adf`, certified by run
-50508775380) — the one that stops a staging closure notice being mistaken for a production one — is
+So the **account closure environment isolation** safeguard (`08d0adf`, certified by run 50508775380) — the one that stops a staging closure notice being mistaken for a production one — is
 on neither staging nor the certified candidate. `git show 48ea50f:supabase/functions/_shared/closure-notice.ts`
 contains **zero** occurrences of `CLOSURE_NOTICE_ENVIRONMENT`.
 
 **Consequence for the release:** deploying `account-closure` and `account-closure-notice` from this
-candidate would ship them *without* that isolation. They are therefore held out of the deployment
+candidate would ship them _without_ that isolation. They are therefore held out of the deployment
 manifest, which is consistent with account closure remaining separately gated. The two lineages also
 both modify `account-closure-notice/index.ts`, so merging them is a deliberate security merge with a
 real conflict, not a fast-forward.
@@ -597,7 +896,6 @@ remain deferred.
 Neither is authorized and neither has been started.
 
 ---
-
 
 ## 2026-12-19 (night) — Follow-on remediation certified, not deployed
 
@@ -643,7 +941,6 @@ closure remains separately gated. **No production access occurred.**
 
 ---
 
-
 ## 2026-12-19 (late) — CORRECTION: the Edge Function breakage is a configuration regression with a date
 
 An earlier entry, and the integrity audit it summarised, described `billing`, `billing-webhook` and
@@ -661,7 +958,7 @@ server.')` with `on conflict do nothing`, and the **only** writer anywhere in th
 
 `public.billing_webhook_events` holds eight rows with both `received_at` and `processed_at`
 populated, dated 2026-11-24, 2026-11-25, 2026-12-05 and **2026-12-08**. `billing_claim_webhook_event`
-is a `.schema('app')` call and is the *first* store call on every webhook: had the schema been
+is a `.schema('app')` call and is the _first_ store call on every webhook: had the schema been
 unreachable, there would be no rows at all.
 
 `.schema('app')` has been in `billing` and `billing-webhook` since **2026-11-03** (`d22431e`).
@@ -708,7 +1005,6 @@ before the recording step that fails, so the factors are gone, the caller is tol
 `security_events` row is written.
 
 ---
-
 
 ## 2026-12-19 (evening) — Fleet UAT remediation promoted to staging; public booking works; Edge Function audit opened
 
@@ -770,10 +1066,10 @@ migrations and the same 299 files / 6,130 tests. Certified and deployed are the 
 Both UAT vehicles have **only completed contracts and nothing active or upcoming** — exactly the case
 the old tab reported as "No contracts booked":
 
-| Vehicle | Contracts |
-|---|---|
+| Vehicle                            | Contracts                                           |
+| ---------------------------------- | --------------------------------------------------- |
 | `DEMO-009` Mazda Mazda3 (Tenant A) | `RNT-2026-00002`, `RNT-2026-00011` — both completed |
-| `EV-DEMO-006` Volkswagen ID.4 | `RNT-2026-00041` — completed |
+| `EV-DEMO-006` Volkswagen ID.4      | `RNT-2026-00041` — completed                        |
 
 A second vehicle also plated `DEMO-009` exists in Tenant B with no contracts. The UAT fixture is the
 Tenant A one.
@@ -792,7 +1088,7 @@ Two findings were re-verified by hand rather than taken on trust:
    `{ok:true, state:'reconciled', applied:0}`. An operator reconciling a stuck subscription is told
    it worked. Wrappers alone would not fix this — the discarded error is a separate defect.
 2. **`mfa-reset` member path fails open, destructively.** `removeAllFactors` deletes every factor
-   through the GoTrue admin API and only *then* calls `record(removed)`, outside the catch. Recording
+   through the GoTrue admin API and only _then_ calls `record(removed)`, outside the catch. Recording
    goes through `.schema('app')` and throws, so the factors are gone, the caller is told the reset
    failed, and **no `security_events` row is written**. The audit trail of an MFA removal is lost.
 
@@ -812,7 +1108,6 @@ Account closure stays separately gated with `ACCOUNT_CLOSURE_RUNNER_SECRET` unto
 Integrity, DR-A and WP8 remain gated; Marketing on hold. **No production access occurred.**
 
 ---
-
 
 ## 2026-12-19 (later still) — Fleet promoted to staging; UAT remediation integrated; public booking root cause found
 
@@ -834,8 +1129,7 @@ The owner reported public booking not working. It is not the agency switch (Tena
 with two vehicles opted in — one available, one correctly excluded for maintenance), not routing
 (every path returns the app shell), and not a missing deployment (the function is ACTIVE).
 
-Every request answered **HTTP 503, including a slug that does not exist**, which should have been a
-404. That is the signature of a failure before slug resolution, and PostgREST named it:
+Every request answered **HTTP 503, including a slug that does not exist**, which should have been a 404. That is the signature of a failure before slug resolution, and PostgREST named it:
 
     PGRST106  Invalid schema: app
     hint:     Only the following schemas are exposed: public
@@ -886,7 +1180,7 @@ view or RPC, which is a migration and a separate decision.
 3. **"A fleet export imports back without being edited first" was overstated**, and the correction
    belongs in the record. Every export opens with a BOM and five provenance lines before the header,
    so `parseCsv` reads the banner as the header row. The certified pricing correction makes the
-   *values* round-trip and the tests prove that by stripping the banner. Handed straight to the
+   _values_ round-trip and the tests prove that by stripping the banner. Handed straight to the
    import dialog, a raw export still needs those rows deleted. Recorded, not quietly fixed: skipping
    arbitrary leading lines is a parser heuristic that deserves its own decision.
 
@@ -985,11 +1279,11 @@ function is deployed in.
 Supabase's secret listing returns a SHA-256 of each value. The algorithm was validated by hashing
 `SUPABASE_URL`, whose value was independently known, and matching the digest exactly. Then:
 
-| Secret | Established value | Verdict |
-|---|---|---|
-| `TEAM_APP_URL` | `https://quantum-lavenderblush-buffalo-97.hostingersite.com` | staging, exact |
-| `BILLING_APP_URL` | identical digest, so the same staging origin | staging |
-| `CLOSURE_OPERATOR_EMAIL` | `hello@pevvy.io` | as approved |
+| Secret                   | Established value                                            | Verdict        |
+| ------------------------ | ------------------------------------------------------------ | -------------- |
+| `TEAM_APP_URL`           | `https://quantum-lavenderblush-buffalo-97.hostingersite.com` | staging, exact |
+| `BILLING_APP_URL`        | identical digest, so the same staging origin                 | staging        |
+| `CLOSURE_OPERATOR_EMAIL` | `hello@pevvy.io`                                             | as approved    |
 
 No variant of `pevvy.io` matches. **A staging invitation, members email or leads link cannot
 direct anyone into production.** P8 is closed.
@@ -2435,3 +2729,170 @@ Read-only Storage version and bucket-list requests return HTTP 200; all three te
 | Production                                                   | **NOT AUTHORIZED**                                                                                                              | No production access.                                                                                                                                                                                                                                                                                              |
 
 This status supersedes the prior R4 interim `FINAL CERTIFICATION BLOCKED` label and R3 local blocker summary without changing accepted R1 staging or granting deployment authority. Five local migrations are pending against the owner-supplied 200-version staging baseline; their exact names and SHA-256 checksums are in the DR-D report. The R1 frontend is incompatible with the R4 database state. Any later separately authorized promotion must use the established isolation/recovery procedure and migration-first sequence; frontend rollback is not database rollback. Never rewrite historical financial rows.
+
+## 2026-12-21 C1 recovery-clearance update
+
+Owner recovery readiness is established by direct Dashboard inspection, as summarized in the C1 release report: designated operator is the owner; seven completed physical backups, latest 2026-12-20 07:29:15 UTC; Restore to New Project available without subscription upgrade; estimated incremental compute $9.68/month, disk $0; no restore is authorized or tested. The following execution addendum supersedes the earlier statement that no migration or isolation had occurred.
+
+## 2026-12-21 — C1 controlled release execution (current checkpoint)
+
+C1 migration `20261231100000_invoice_number_authorization.sql` is applied to the approved staging project; migration history is 216 applied through `20261231100000`, zero pending/remote-only. Exact certified source `2c4def5666582f2edd61794f0aa58e9091ddb796` is the authenticated remote staging SHA; GitHub Verify run `50732629590` passed. Independent function authorization checks and the fresh greater-than-400-second drain passed. Scoped hosted assets show the approved staging project and indexing restrictions. Hostinger source-specific deployment record confirmation is pending. Data API remains OFF pending owner restoration and independent readback; PevvyStaging disabled status is owner-attested with no precise timestamp. Formal C1 owner UAT remains pending. The earlier C1-held-before-isolation entries are historical. C2 integration/certification is next only after controlled restoration; account-closure deployment and activation remain unauthorized. The high-severity Stripe webhook failures are a separate remediation package. See the [C1 execution report](../Reports/PEVVY_C1_INVOICE_HARDENING_STAGING_RELEASE_REPORT_20261220.md).
+
+## 2026-12-21 — C1 post-deployment restoration update
+
+Owner Hostinger evidence now identifies `atlas-car-rental-saas` / `staging`, Completed and Current, SHA prefix `2c4def56` (displayed time `2026-12-21 00:05:49`, timezone unspecified); independent remote readback confirms the full candidate SHA. Data API is owner-confirmed ON and independent probes confirm public endpoint availability, expected anonymous denial, and `app`/`graphql_public` unexposed. Auth independently verifies signup disabled and `external.anonymous_users=false`. Migration parity remains 216 with zero pending/remote-only/divergent. Scoped home, robots and Storage reads pass. Only the PevvyStaging restoration and subsequent read-only webhook/billing reconciliation remain for operational restoration. C1 UAT is pending; C2 remains gated until restoration is finished.
+
+## 2026-12-21 — C1 restoration complete by owner report; reconciliation qualified
+
+Owner reports PevvyStaging re-enabled; the exact timestamp remains unknown because a placeholder was supplied, and Stripe endpoint status cannot be independently fetched in this session. Read-only reconciliation found 9 ledger rows, no open/failed rows, and one latest `invoice.paid` event classified `ignored_unknown_customer`; its relation to the isolation window is unknown. One test subscription remains active with paid latest invoice, no payment failure timestamp, and last projected event/sync Dec 20 04:48Z. Historical Stripe 500 failures remain unexplained; the database snapshot does not prove Stripe/projection consistency. A corrected query reports zero failure-marker rows; the prior Boolean serialization expression produced a false positive and is explicitly superseded. C1 owner UAT remains pending. Next package: C2 integration and certification as a separate candidate, with purge and schedules/functions inactive; no deployment or account-closure activation.
+
+## 2026-12-21 — C2 account-closure integration and certification
+
+C2 is **integrated and certified as a separate local/GitHub candidate**, not deployed or owner-accepted. Candidate `00a03c81ac2565f8363d1beee1282e151c090bde` is based on the deployed C1 source and preserves the C1 invoice-number authorization change. GitHub Verify run 50827545982 passed: 304/304 test files, 6,230/6,230 tests, native PostgreSQL replay of 216 migrations, 8 concurrency files/69 tests, static checks, and guarded staging build. C2 adds zero migrations. No staging deployment, Edge Function deployment, closure activation, schedule, or purge occurred. C1 authenticated owner UAT remains pending. The high-severity staging billing-webhook failures remain a separate work package. See the C2 report, independent review, billing plan, and C1 owner UAT guide under `Roadmap/Reports/`.
+
+## 2026-12-21 — C1 owner UAT evidence update
+
+The focused authenticated C1 financial workflow has been exercised by the owner and reconciled against read-only staging records for `RNT-2026-00043`. Financial results match: $120 standalone obligation reduction, replacement concession carried once, $456 adjusted obligation and net rental payments, $0 outstanding, and deposit separately refunded to $0 held. **C1 remains awaiting formal owner acceptance**, with historical actor-role evidence conflict, known deposit-security criteria and fresh database-backed PDF review still open. A mixed-basis replacement warning is a confirmed presentation defect. Details: `Roadmap/Reports/PEVVY_C1_OWNER_UAT_AND_BACKEND_VERIFICATION_REPORT_20261221.md`. C2 remains integrated/certified only, not deployed.
+
+## 2026-12-21 C1 final acceptance reconciliation
+
+C1 invoice authorization is deployed and the owner financial UAT scenario for RNT-2026-00043 passed backend reconciliation. Formal owner acceptance remains pending. Corrected read-only actor evidence strongly supports an active owner membership at authorization time; a prior empty result was caused by a mistyped query UUID. Historical role evidence is not a complete event-sourced audit.
+
+F1 derived deposit-held write and F3/INS direct active-rental insertion are confirmed technical defects; no implementation occurred. F2 public-conversion deposit default remains a policy-dependent functional gap, not an approved mandatory policy. The replacement warning’s mixed financial bases are a confirmed presentation defect. The Optional Products catalogue layout direction is proposed in existing UX planning. See the C1 final acceptance reconciliation report.
+
+C2 remains certified but undeployed. Billing webhook remediation remains separate and high severity. Marketing and Broker remain ON HOLD; production is unauthorized.
+
+## 2026-12-21 — Wave 1/2 execution status (historical addendum, superseded below)
+
+The Wave 1 original candidate `0583840d3fa539ea22942ee8b1b92e547571e876` is locally certified but no longer promotable under the current release attempt: a GUC-spoofable derived-value exception was identified, so release stopped before isolation. A new local correction branch is under testing. Exact-candidate remote CI for `0583840` was not found. No hosted mutation occurred.
+
+Wave 2 Expenses candidate `c5b7593e33b3e0a49bee86c38a9d464d63c4e9a2` is implemented in a separate worktree from the Wave 1 base. Focused 19/19 and targeted quality gates pass. Independent review found no financial semantic changes; rendered responsive certification and full canonical verification are pending. Neither candidate is staging-deployed or owner-accepted through this addendum. No additional commercial decisions are approved. See the dated Wave 1 staging report, Wave 2 report and owner decision package.
+
+## 2026-12-21 — Wave 2 Expenses final certification
+
+Final Expenses candidate `62bfa429c346a92e3ea614e60357a7e7995dabb8` is local and separate. Canonical 304/304 files and 6,238/6,238 tests pass; inventory guard passes after accounting for one intentionally added layout assertion. TypeScript passes; full ESLint has 0 errors and 17 existing warnings; formatting/whitespace pass. Guarded build: 222 files, SHA-256 `533fe5ba2c692903bfe4276a0b09b267084dbeb79255acdc89862bee2d4c9c0c`. Independent review found no data/financial behavior changes. Responsive visual evidence outstanding. Not deployed or owner-accepted.
+
+## 2026-12-21 — Wave 1 security reproduction and correction candidate (historical, superseded below)
+
+Differential disposable PostgreSQL 17 verification confirmed the GUC bypass on the original Wave 1 migration chain: a service-role direct rental UPDATE with caller-set payment/credit sync GUCs changed both derived obligation values. The authenticated direct table UPDATE was denied with 42501 by current grants. The existing deposit field guard still rejected direct service-role mutation. Staging release remains stopped before isolation.
+
+Local correction candidate: `476f6e1ab2cd1bfd436d03b000722ce2993398fa` on `codex/wave1-derived-amount-guard`, based on `0583840d3fa539ea22942ee8b1b92e547571e876`, adds `20270102100000_wave1_nested_derived_guard.sql` (SHA-256 `EA094D95735E0A6B06ABBE77C03BF5DDE51794E1AE36B7DB876E92552EFF9833`) and one native regression. Full disposable PostgreSQL replay/concurrency passes at 218 migrations, 9/9 files, 75/75 tests. TypeScript, targeted lint, format and whitespace pass. Corrected candidate canonical suite is still running; exact-candidate remote CI and any hosted release are not done. Original `0583840` plus its one-migration release inventory is no longer the proposed release candidate. No migration, push, deployment, financial mutation or dashboard change occurred.
+
+## 2026-12-21 — Wave 1 correction and Wave 2 current disposition
+
+Wave 1 corrected local source `476f6e1ab2cd1bfd436d03b000722ce2993398fa` is locally technically certified: canonical 304 files/6,237 tests and inventory guard pass; native PostgreSQL 9 files/75 tests across 218 migrations pass; TypeScript, focused lint, formatting, whitespace and independent review pass. It is **not staging-deployed**. The additional migration `20270102100000_wave1_nested_derived_guard.sql` (SHA-256 `EA094D95735E0A6B06ABBE77C03BF5DDE51794E1AE36B7DB876E92552EFF9833`) closes the confirmed service-role GUC spoofing path while preserving nested payment/credit trigger synchronization. Exact-candidate remote CI, fresh release authorization and live operational gates remain outstanding. No staging changes occurred.
+
+Wave 2 Expenses `62bfa429c346a92e3ea614e60357a7e7995dabb8` is locally certified with 304 files/6,238 tests, inventory guard, typecheck, lint and guarded build (222 files; SHA-256 `533fe5ba2c692903bfe4276a0b09b267084dbeb79255acdc89862bee2d4c9c0c`). It is presentation-only but based on the original unsafe Wave 1 ancestor; it must be integrated onto the corrected guard lineage and recertified before release consideration. Responsive Expenses visual evidence remains open. Synthetic Optional Products and rental-lifecycle desktop/tablet/mobile screenshots exist in the Wave 1 worktree. The webhook finding remains high-severity and separate; no runtime fix, replay or billing mutation occurred.
+
+The exact corrected Wave 1 checkout also passed the guarded staging build: 222 files, artifact SHA-256 `fa6ce65523151944fe4eddcab251acaa280878a3f233ce3207795f7aaab18f16`. It matches the prior asset hash because no frontend source changed in the guard correction. This does not change the remaining exact-candidate remote CI and release-authorization gates.
+
+## 2026-12-22 UTC — Wave 1 exact-SHA remote CI
+
+Corrected Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` is remote-certified by GitHub Verify run `50955877998`: 6/6 shards, 304 files, 6,237 tests; native PostgreSQL 9 files/75 tests; static analysis; guarded build 222 files with approved staging project and manifest SHA `f07561b532093da07d2804fb7d945031d45dff012ebe34af4ffdfa1b12a9e935`. It is on its dedicated candidate branch, not staging. The remote staging source remains `2c4def5666582f2edd61794f0aa58e9091ddb796`; read-only site pages/config are reachable. Live migration parity, current recovery/writer/scheduler and Hostinger recovery controls remain required.
+
+## 2026-12-21 — Wave 2 commercial policy approval and implementation authorization
+
+Owner approved W2-D automatic deposits, W2-E customer eligibility/DNR, W2-I international telephone/identity, W2-P public booking/conversion and W2-G eligibility data governance without changes. Local implementation, integration and certification are authorized; staging/production deployment is not. Deposit and eligibility foundations proceed in parallel on corrected Wave 1 lineage or a subsequently certified successor. Then implement phone/identity and one integrated lead-conversion contract. Lead owns shared rental creation/checkout/conversion integration, migration ordering, generated DB types and canonical test inventory. Agency-closure retention/deletion remains deferred; existing obligations remain fulfillable. Policy approval is not implementation or certification evidence.
+
+### 2026-12-22 — Wave 2 candidate progress (supersedes prior candidate details only)
+
+- **W2-D deposits:** local candidate `d3c551629d7ca3a23faa95b22dc53c36cf7a2b67`; migration `20270103100000_wave2_deposit_policy.sql` (`F724AD7C80CC92BB4C195B2E8635795E7B2A3CD0BCF98252BBA2283E3EE19C6B`). Focused UI 64/64. Native PostgreSQL/concurrency and final guarded build remain unverified.
+- **W2-E/W2-G eligibility:** local candidate `9aa99b97c02fa20de6bd7a2d67e2fb1a8114a340`; migration `20270104100000_wave2_customer_eligibility.sql` (`CD5A6C999169DA3CE5D09E5CF8DDB61228124A18517FF8793E3F7F5AEF077BDB`). Focused DB/UI 32/32, TypeScript and changed-source checks pass; independent review found no material issue in reviewed access and lifecycle paths. Closure remains fail-closed because its two new organization-scoped tables have no approved retention/deletion classification. Native PostgreSQL remains unverified.
+- **W2-I:** local implementation is active in `codex/wave2-identity`; candidate/testing/review pending. **W2-P:** lead-owned integrated conversion contract not yet implemented.
+- **Expenses:** separate candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7`; focused 28/28 and reviewer findings addressed; exact-candidate canonical run and final independent review pending. It is not part of the commercial candidate.
+
+The policy packages are approved; none of these candidates is deployed or owner accepted. Full integrated certification, native PostgreSQL, migration replay and guarded build remain required. Closure retention/deletion remains deferred; do not classify new tables by assumption.
+
+### 2026-12-22 — Expenses exact-candidate result
+
+Expenses `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` ran 306/306 files and 6,247/6,247 tests with zero test failures. The only nonzero check was the lead-owned inventory guard (recorded baseline 304/6,238; actual +2 files/+9 tests). No baseline was modified in the isolated Expenses worktree. TypeScript, targeted ESLint, formatting and whitespace pass. Synthetic screenshot evidence includes populated desktop/tablet/mobile, 200% zoom, and single-expense desktop/tablet/mobile; populated and single totals reconcile to $2,480 and $1,285. Build guard and independent final review remain pending; the candidate is local only.
+
+### 2026-12-22 — Deposit/eligibility integration checkpoint
+
+Local combined candidate `E:\pevvy-wave2-commercial-integrated`, branch `codex/wave2-commercial-integrated`, SHA `345b46e9896dcd6bf5ff636b779bfc33ca392ce0` descends from corrected Wave 1 and contains W2-D followed by W2-E. Its first two new migration versions are `20270103100000` and `20270104100000` (220 expected total through this checkpoint). Combined TypeScript and 34/34 focused tests pass. Native PostgreSQL, complete replay, full canonical suite, and guarded build remain outstanding. W2-I and W2-P are not integrated.
+
+## 2026-12-22 — Wave 2 commercial implementation status
+
+The owner-approved W2-D, W2-E, W2-I, W2-P and W2-G policies are implemented in local integrated candidate `c47e81e4d20e19110690926fe414c5ef25eee398` (`codex/wave2-commercial-integrated`), based on corrected Wave 1 `476f6e1ab2cd1bfd436d03b000722ce2993398fa`. Candidate inventory is 228 migrations. Detailed implementation, all ten migration checksums and evidence are in `Roadmap/Reports/PEVVY_WAVE_2_COMMERCIAL_IMPLEMENTATION_AND_CERTIFICATION_REPORT_20261221.md`.
+
+Status distinction: policy APPROVED; implementation INTEGRATED LOCALLY; full technical certification BLOCKED; staging DEPLOYMENT NOT AUTHORIZED; owner acceptance NOT PERFORMED. The canonical run executed 309 files/6,277 tests (6,246 pass, 31 fail) because closure preflight rejects three new eligibility/identity tables without an approved closure retention/deletion classification. That policy remains deferred. Native PostgreSQL concurrency and responsive authenticated browser evidence remain unverified. Do not infer deployment readiness or classify the tables for closure without the deferred governance decision.
+
+## 2026-12-22 — separate release-candidate verification update
+
+The corrected Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` remains exact-SHA remote-certified by run `50955877998`; it is not promoted to staging. The separate Expenses candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` has now passed its guarded local staging build: 223 files, artifact content SHA-256 `1521f7450bd6b9422fbce1a789fe3b1a3111335eee7ac1798d6b9d8b8d21a6c5`, manifest SHA-256 `0FE5865FE94F8B81E8DAFE95E7F1F24C460E675244B218406478FD76FC77162E`; no deployment occurred. It retains 306/306 files and 6,247/6,247 test success, with inventory-baseline reconciliation still outstanding and seven synthetic screenshots at `E:\pevvy-wave2-expenses-corrected\e2e-artifacts\expenses-breakdown\`. Separate billing-webhook candidate `e991a52e42087e41b0051731d1da61f8705f0779` remains locally tested but undeployed; historical staging 500 root cause remains unverified.
+
+### 2026-12-22 — Expenses guarded build and responsive evidence completed
+
+Supersedes the prior “guarded build not verified” statement. Separate candidate `c09b4291a6bced9e205c48e49d4ba7f31a766cb7` built successfully for approved staging project `yeklucfthspvejlkffln`: 223 files, artifact content SHA-256 `1521f7450bd6b9422fbce1a789fe3b1a3111335eee7ac1798d6b9d8b8d21a6c5`, manifest SHA-256 `0FE5865FE94F8B81E8DAFE95E7F1F24C460E675244B218406478FD76FC77162E`. All seven retained populated/single synthetic screenshots across desktop, tablet, mobile and 200% zoom were visually reviewed. Build was local, not deployed. Candidate canonical run had zero test failures (306 files/6,247 tests), but the main inventory-baseline reconciliation remains outstanding. The missing `%VITE_APP_NAME%` substitution and large-chunk build warnings remain documented.
+
+## 2026-12-22 — final Wave 2 integration candidate (current)
+
+Current candidate: `a1279822a1aa8a7330ccb4cee05a528431f0cbaa`, branch `integration/wave2-final-certification`, based on corrected Wave 1 `476f6e1ab2cd1bfd436d03b000722ce2993398fa`. It integrates the owner-approved Wave 2 commercial packages, Expenses breakdown and E5 final purge classification. The candidate contains 229 migrations. Exact-SHA GitHub Verify run `51091730008` is the current certification gate; its final result is in `Roadmap/Reports/PEVVY_WAVE_2_FINAL_INTEGRATION_AND_CERTIFICATION_REPORT_20261222.md`.
+
+Owner decision E5 approves final purge deletion for exactly `customer_eligibility_commitment_approvals`, `customer_eligibility_events` and `customer_identity_decisions`, subject to applicable legal retention and holds. This supersedes the earlier deferred classification of these three tables only. The implementation retains fail-closed purge when an E5 row exists because no applicable hold/retention resolver currently exists. No purge or account closure was executed. Wave 2 is not deployed or owner accepted. Wave 1 remains held for fresh staging release preflight and explicit authorization; its exact-source candidate certification is complete but live release gates remain outstanding. Billing webhook remediation remains a separate high-severity package.
+
+## 2026-12-22 — final exact-SHA certification result (supersedes pending-run wording)
+
+Exact candidate `a1279822a1aa8a7330ccb4cee05a528431f0cbaa` passed GitHub Verify run `51091730008`: 311/311 canonical files and 6,291/6,291 tests, inventory reconciliation PASS, full 229-migration disposable native PostgreSQL replay PASS, 11/11 native concurrency files and 86/86 tests PASS, static analysis and formatting/whitespace PASS, guarded staging build PASS (226 files; content SHA-256 `efd7eef33cbee2a64ba8304497dafadb477143dcf25feb9943dcad44626f9ea4`). CI manifest identifies project `yeklucfthspvejlkffln`. Wave 2 remains undeployed and owner UAT pending. Authenticated integrated browser verification is NOT VERIFIED because local Docker Desktop is unavailable; the synthetic screenshot set covers Expenses only. The full commercial authenticated UI scenarios remain in the consolidated owner UAT guide for a separately authorized staging release.
+
+## 2026-12-22 — Consolidated Wave 1 / Wave 2 staging sequencing (current preflight)
+
+The exact Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` and Wave 2 candidate `a1279822a1aa8a7330ccb4cee05a528431f0cbaa` remain distinct and separately certified. Read-only live staging verification now confirms source baseline `2c4def5666582f2edd61794f0aa58e9091ddb796`, 216/216 migrations through `20261231100000`, and no local-only, remote-only or divergent entries. Wave 1 requires exactly two migrations to reach 218; Wave 2 then requires 11 additional migrations to reach 229. Exact checksums and the live function inventory are in `PEVVY_WAVE_1_FINAL_RELEASE_READINESS_20261222.md` and `PEVVY_WAVE_2_COORDINATED_DEPLOYMENT_PLAN_20261222.md`.
+
+Wave 1 is technically certified but held for current recovery, writer/scheduler, Stripe delivery and Hostinger operational evidence plus separate release authorization. Wave 2 is technically certified but held for a separate release authorization and a coordinated migration/function/frontend rollout. The old public-booking Edge Function calls a database wrapper removed by Wave 2; the Wave 2 frontend is incompatible with the Wave 1 schema. A temporary public-booking maintenance gate is proposed before Wave 2 migration. PGlite rehearsal verified these contract differences; it is not authenticated browser evidence. The local gate candidate is `5bcc100630191ee428cccfd135ba8c630f707bbb`; it is not pushed, remotely certified or deployed.
+
+Owner release actions and the mandatory stop between the two waves are consolidated in `PEVVY_WAVE_1_WAVE_2_CONSOLIDATED_OWNER_ACTION_CHECKLIST_20261222.md`. No hosted mutation occurred. Wave 2, E5 purge/account closure, C2 activation, billing webhook remediation, Marketing, Broker and production remain outside this release authorization.
+
+## 2026-12-22 — Wave 1 authorized but blocked before isolation
+
+Supersedes earlier release-ready/preflight wording: owner has authorized exact Wave 1 candidate `476f6e1ab2cd1bfd436d03b000722ce2993398fa` and only the two certified migrations, conditional on all safety gates. Live ledger is 216/216, exact tree/checksums and CI are verified. The candidate lockfile contains production `react-router@7.18.2`; the app uses declarative browser routing affected by a high-severity route-matching ReDoS. This pre-existing issue is a material release blocker. Hostinger’s owner-reported 37 vulnerability notification is not itemized; repository lockfile audit reports 14 total entries, including 1 critical, 2 high, 11 moderate (2 package entries in production-only audit). No dependency fix or candidate mutation was made. No isolation, migration, staging promotion or deployment occurred. See the exact release execution report for independent/owner evidence separation and remaining actions.
+
+## 2026-12-22 — dependency security remediation
+
+The separate dependency-hardening workstream has final exact-SHA certified candidates: Wave 1 `b111b7b1a5230f7c7219eebb3d966f2d11191858` (Verify 51185958106) and Wave 2 `b1065fcdd82c9ba0884eb5e725c869e4b19a4b57` (Verify 51186159954). Full and production npm audits are zero; Wave 1 has 218 migrations and Wave 2 has 229, unchanged from their approved candidates. Both candidates remain undeployed and not owner accepted. Wave 1 release is BLOCKED BEFORE ISOLATION pending Hostinger vulnerability reconciliation, exact builder Node version and fresh operational gates; a new exact-source release authorization is required. Wave 2 retains its separate deployment boundary. See `Roadmap/Reports/PEVVY_DEPENDENCY_SECURITY_REMEDIATION_AND_RECERTIFICATION_REPORT_20261222.md`.
+
+## 2026-12-22 — Owner deployment and acceptance priority
+
+Clear the [outstanding releases and acceptance queue](../Reports/PEVVY_OUTSTANDING_FEATURE_DEPLOYMENT_AND_ACCEPTANCE_PLAN.md) before new major work. PEVVY Payments research, architecture and implementation are on hold until further authorization. Stripe Connect remains selected. Existing billing integrity remains a separate open incident.
+
+Staging remains C1 at 216 versions. Preserve bounded C1 and demonstrated financial PASS, with broader acceptance pending. Fleet is already in the lineage. Wave 1 b111b7b1a5230f7c7219eebb3d966f2d11191858 is certified and blocked before isolation on Hostinger and operational gates plus fresh exact-source authority. Wave 2 b1065fcdd82c9ba0884eb5e725c869e4b19a4b57 is certified, with local maintenance gate checks passed. It requires Wave 1 acceptance and separate release authority. Neither wave is deployed or accepted. C2 remains certified separately and inactive. No hosted changes authorized.
+
+## 22 December 2026 | Itemized security decision superseding earlier release instructions
+
+**Both waves blocked before isolation.** The [37-row review](../Reports/PEVVY_HOSTINGER_37_FINDINGS_RECONCILIATION_20261222.md) supersedes requests for the itemized list and any inference of security clearance from npm. The owner supplied every item. Both certified locks retain jsdom → undici 7.30.1 with 19 affected rows including eight high. Seventeen rows are fixed and one Go advisory is inapplicable to the npm JavaScript path. The prior release targets remain preserved for evidence. No successor is approved yet.
+
+Request owner approval for the compatible Undici lock correction on separate successors and full recertification before requesting release authority. Confirm Hostinger build and bundled runtime versions, patch status, scan paths and revision. Refresh recovery, external schedules, writer containment and Stripe state during the actual window. No general release clearance, automatic patch or isolation now. Wave 1 acceptance must precede separate Wave 2 authorization. Payments and new product work stay deferred.
+
+## 22 December 2026 | Current successor decision
+
+Supersedes earlier requests for remediation approval and old application release targets. Owner approved the bounded fix and certification only. [Final certification and release packet](../Reports/PEVVY_FINAL_SECURITY_REMEDIATION_AND_RELEASE_READINESS_REPORT_20261222.md) records both published successors. Wave 1 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2 passed Verify 51225313310. Wave 2 6bc89ad54ee7317aa237e51e628a4142f1f90adb passed Verify 51225313423. No inventory or migration changes. Undici 7.30.4 clears the 19 remaining npm rows. Neither successor is deployed or owner accepted. Wave 1 remains blocked before isolation on provider and operational evidence. Fresh exact-source authorization required. Wave 2 requires Wave 1 acceptance and separate clearance. Payments and new scope remain deferred.
+
+## 22 December 2026 EST | Controlled staging decision and pre-isolation checkpoint
+
+The owner explicitly authorized Wave 1 only, codex/undici-wave1 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, Verify 51225313310, project yeklucfthspvejlkffln. Authority covers the certified pair from 216 to 218, temporary staging Data API and if needed PevvyStaging sandbox isolation, non-force promotion and restoration. Supersedes earlier requests for fresh Wave 1 approval. **Authorized, held before isolation on current operational checks. Neither wave has been deployed or accepted.**
+
+Temporary owner risk acceptance applies only to this staging programme. Hostinger Node and embedded Undici version and backport verification, provider rescan, scanner revision, paths, workload and residual infrastructure uncertainty remain OPEN and deferred. Do not wait for support or reintroduce this gate solely for Wave 2. No exception for new material application vulnerabilities or production. All recovery and operational controls remain mandatory. No Payments, C2, purge, billing deployment, replay, Marketing or Broker activity.
+
+### Wave 1 resumption | 23 December 2026 UTC, 22 December local
+
+Owner reconfirmed staging-only authority for 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, Verify 51225313310, with prior provider risk exception unchanged. Live staging still 2c4def5666582f2edd61794f0aa58e9091ddb796 at 216 migrations. Linked CLI dry run from exact Git bytes selected only 20270101100000 and 20270102100000, no roles or seeds. No isolation, drain, application, promotion or restoration yet. Await current recovery-point suitability, continuous writer and scheduler freeze, Stripe and Hostinger deployment controls. No additional release approval required. Wave 1 UAT pending. Wave 2 remains held.
+
+### Wave 1 | Current window cleared for owner-operated isolation, 23 December 2026 UTC
+
+The owner confirmed backup suitability and separate-project availability, an exclusive window with no known competing activity, sandbox PevvyStaging with no pending retries or active testing, and Hostinger staging branch, automatic deployment and recovery controls. These are owner attestations. The staging-only infrastructure deferral remains in force. Authorized target 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, Verify 51225313310. Certified, not yet deployed or accepted.
+
+At 02:46:16 UTC the linked project remained at 216 versions through 20261231100000. No other active transaction, prepared transaction, privileged client, enabled subscription or installed cron/net extension observed. Remote staging still 2c4def5666582f2edd61794f0aa58e9091ddb796. No GitHub run in progress. The two staged SQL payload hashes still match. Require continuous exclusive window, temporary PevvyStaging pause to prevent new automated deliveries during the API outage, then staging Data API OFF. Preserve public-only exposure and disabled signup and anonymous sign-in. Await saved-state evidence before beginning the independently timed drain. No isolation timestamp, migration, promotion or restoration recorded yet.
+
+### Wave 1 migration and promotion | 23 December 2026 UTC
+
+Owner confirmed sandbox PevvyStaging disabled, Data API saved OFF and exclusive window maintained. Exact operator toggle times unavailable. Independently observed REST 503/PGRST002 at 02:49:25 UTC and again 02:55:22 with Auth restrictions preserved. Eleven quiet linked database samples spanned 02:49:49.091979–02:56:39.244661 UTC (410.152682 seconds). Applied only 20270101100000 and 20270102100000 from the certified Git bytes. Verified 218/218 at 02:57:16. Non-force staging push started 02:57:55 from 2c4def5666582f2edd61794f0aa58e9091ddb796 to 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2. Full remote SHA confirmed. At promotion time the previous assets still served. Keep controls in place until hosting verification. UAT and formal acceptance pending. No Wave 2 authority.
+
+**Restoration checkpoint, 02:59 UTC.** Wave 1 served assets verified. New index-B5ab4tKN.js and index-BuaUd2P9.css, RentalDetailPage-sN5X8RLL.js containing lifecycle, catalogue and gross comparison markers, and env-B5obPimh.js with the approved project. Checked 19 asset responses and MIME types. Ordinary root, /rentals and /book/uat-preflight shell requests served the same entry with noindex. Entry, rental and environment asset hashes matched fresh requests. HTML retains nofollow/noarchive and robots rules were preserved. Scoped checks only. No whole-build equivalence claim. GitHub did not supply the Hostinger deployment record. Owner to confirm staging revision 6e202a1b Completed/Current and restore public-only Data API first. Keep Stripe paused until live API verification. Operational reopening, authenticated UAT and acceptance pending.
+
+## Wave 1 | 2026-12-23 03:02 UTC | Data API restored
+
+Owner confirmed Hostinger 6e202a1b Completed and Current. Independent checks passed for staging 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2, 218/218 migrations, public-only REST, anonymous rental denial, signup and anonymous sign-in disabled, and 19 scoped hosted assets. PevvyStaging is owner-confirmed disabled and ready for sandbox reactivation only. Record Active status and restoration time, then reconcile the ledger read-only. No replay. Historical billing failures remain open. Authenticated UAT and formal acceptance pending. Wave 2 remains on hold.
+
+## Wave 1 deployment execution CLOSED | 2026-12-23 03:10 UTC | Owner UAT pending
+
+Implemented, certified, deployed and operationally restored on staging at 6e202a1bd2a538ef81a6bf9eb57a9cf3acf5d7b2 (Verify 51225313310, 218/218). Owner confirmed PevvyStaging Active at the approved sandbox destination. No replay. Exact Stripe toggle times and current provider retry queue unavailable. Historical billing failures and the staging-only provider security deferral remain open. No authenticated acceptance inferred. Use the nine-case guide at the top of [the owner checklist](../Reports/PEVVY_WAVE_1_WAVE_2_CONSOLIDATED_OWNER_ACTION_CHECKLIST_20261222.md). Preserve the demonstrated C1 financial PASS. Stop for owner acceptance. Wave 2 and all excluded operations remain unauthorized.

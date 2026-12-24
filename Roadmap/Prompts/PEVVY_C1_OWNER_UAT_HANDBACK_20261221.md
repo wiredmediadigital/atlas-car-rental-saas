@@ -1,0 +1,13 @@
+# PEVVY — C1 Owner Financial UAT Evidence Consolidation and Independent Backend Verification
+
+**Execution record:** 2026-12-21. Verification and documentation only.
+
+This saved handback directs independent read-only staging verification of the owner's authenticated financial UAT for `RNT-2026-00043`, reconciliation of exact invoice, credit, payment and deposit records, assessment of remaining acceptance gaps, and dated addenda to existing canonical records. It authorizes no application changes, migrations, deployment, production access, C2 activation, billing remediation, replay or further financial mutations.
+
+The owner evidence is the December 21, 2026 scenario summarized in `Roadmap/Reports/PEVVY_C1_OWNER_UAT_AND_BACKEND_VERIFICATION_REPORT_20261221.md`. The target staging project is `yeklucfthspvejlkffln`; deployed C1 source is `2c4def5666582f2edd61794f0aa58e9091ddb796`; expected migration inventory is 216 through `20261231100000`. Production project `ysnumxtzcgzyabrghxwq` remains unauthorized. Preserve existing dirty and untracked work.
+
+The owner-reported scenario covers original invoice `INV-00054`, standalone credit `CRN-00036`, added Vehicle Collection charge, replacement credit `CRN-00037`, replacement invoice `INV-00055`, a $500 simulated cash receipt, a separate $44 simulated rental refund, and separate $300 deposit collection/refund. The expected ending rental obligation and net rental payments are each $456, outstanding and held deposit are $0. The owner reviewed the supplied PDFs; repeat downloads of CRN-00036 had equal extracted text but different binary checksums.
+
+Verify persisted tenant, actor, documents, original-line credit allocations, provenance, payment classifications, authorization lifecycle, balances, current release source and migration parity. Prove general backend refusals from deployed definitions and existing certified tests; do not invoke mutation-capable operations against staging. Distinguish current snapshot checks from historical immutability evidence. Report the mixed-basis invoice warning (`$408` net invoiced, `$576` gross charges, `$48` stated difference) without implementing a fix. Preserve the Stripe webhook, deposit-security and policy issues, precise Stripe isolation timestamp gap, PDF byte-identity gap, and outstanding ordinary rental/customer/public booking acceptance. C2 stays certified but undeployed. Formal C1 acceptance requires explicit owner approval.
+
+The required report and dated addenda are listed in the report above. Keep UUIDs and raw query results in the restricted evidence directory only. Run Git whitespace validation; do not commit, push or deploy.
