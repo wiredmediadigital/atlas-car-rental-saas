@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 2 commercial work integrated with the Wave 1 owner UAT remediation. Wave 2 contributed 7 files and 54 tests over the 305/6242 base; the remediation contributed 2 files and 16 tests, being the document lineage's tests, the non-taxed early handover preview regression, and the signed-agreement delete guard. 314 files and 6312 tests, measured on a full run rather than summed.",
-  "files": 314,
-  "tests": 6312,
+  "_recordedFor": "Wave 2 commercial work, the Wave 1 owner UAT remediation, and the release-only public booking maintenance gate. The gate adds one test file and two tests over Wave 2's 314/6312. Its original commit left this file at 311/6291, which is why its own exact-SHA CI failed the inventory reconciliation and certification gate while all nine other jobs passed. 315 files and 6314 tests.",
+  "files": 315,
+  "tests": 6314,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; this list records a deliberate exception."
 }
