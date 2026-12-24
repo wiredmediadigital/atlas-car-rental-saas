@@ -155,12 +155,28 @@ begin
       'rental_line_item_deposits is not security_invoker -- it would read past the caller''s row level security.';
   end if;
 
+  -- Effective privilege, not a named grant. `role_table_grants` lists grants by
+  -- grantee, so a grant to PUBLIC -- which every role inherits -- does not
+  -- appear under 'anon' and would slip past a name lookup. The original
+  -- 20261201100000 had the same gap; an independent review of this migration
+  -- found it, and it is closed here rather than carried forward. A view takes
+  -- no PUBLIC grant by default, so this should never fire -- which is exactly
+  -- why it is cheap to assert.
+  if has_table_privilege('anon', 'public.rental_line_item_deposits', 'SELECT') then
+    raise exception
+      'anon can read rental_line_item_deposits. The revoke did not take, or a PUBLIC grant is reaching it.';
+  end if;
+
   if exists (
     select 1 from information_schema.role_table_grants
      where table_schema = 'public' and table_name = 'rental_line_item_deposits'
-       and grantee = 'anon'
+       and grantee in ('anon', 'PUBLIC')
   ) then
-    raise exception 'anon can read rental_line_item_deposits.';
+    raise exception 'rental_line_item_deposits carries a grant to anon or to PUBLIC.';
+  end if;
+
+  if not has_table_privilege('authenticated', 'public.rental_line_item_deposits', 'SELECT') then
+    raise exception 'authenticated cannot read rental_line_item_deposits.';
   end if;
 
   select string_agg(privilege_type, ', ' order by privilege_type)
