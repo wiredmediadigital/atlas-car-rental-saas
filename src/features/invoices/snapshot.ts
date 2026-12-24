@@ -133,6 +133,7 @@ export interface InvoicePaymentsAtIssue {
 }
 
 export interface InvoiceSnapshot {
+  presentation?: 'hire-unit-v1'
   document_version?: number
   captured_at?: string | null
   agency?: InvoiceAgency | null

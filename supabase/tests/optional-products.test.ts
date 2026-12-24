@@ -1649,6 +1649,56 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     expect(activeLine!.tax_minor).toBe(final!.billable_days * 200)
   }, 120_000)
 
+  /**
+   * UAT-01 root cause, pinned at the database boundary.
+   *
+   * `rental_early_handover_preview` builds `optional_products` with
+   * `coalesce(..., '[]'::jsonb)` on the OUTER array, but the per-product
+   * `taxes` sub-aggregate has no coalesce of its own. `jsonb_agg` over zero
+   * rows is SQL NULL, not an empty array, so a product carrying no tax rows
+   * reaches the browser as `"taxes": null` -- which is what produced
+   * "Cannot read properties of null (reading 'map')" when staff kept the
+   * agreed hire price on a rental holding a non-taxed Airport Delivery.
+   *
+   * The parser in `src/features/rentals/amendment-preview.ts` now treats that
+   * null as the legitimate "no tax rows" signal and normalizes it to `[]`,
+   * while still rejecting a malformed collection. This test pins the SQL side
+   * of that contract: if a later migration coalesces this sub-aggregate, or a
+   * refactor stops emitting the key, the mismatch surfaces here rather than as
+   * a blank page in front of an agency.
+   */
+  it('returns a null tax collection for a non-taxed product in the early handover preview', async () => {
+    const product = await createProduct({
+      name: 'Airport Delivery',
+      price: 5000,
+      basis: 'per_rental',
+    })
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    const endsAt = new Date(startsAt.getTime() + 3 * 24 * 60 * 60 * 1000)
+    const rentalId = await createRental({
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+      billableDays: 3,
+      products: [{ productId: product, price: 5000 }],
+    })
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [rentalId]),
+    )
+    const handoverAt = new Date(Date.now() - 60_000).toISOString()
+    const [quote] = await db.asUser(ownerId, (session) =>
+      session.sql<{
+        preview: { optional_products: { description: string; taxes: unknown }[] }
+      }>(
+        `select public.rental_early_handover_preview($1,$2::timestamptz,false,0,null,'Early handover',false,null) preview`,
+        [rentalId, handoverAt],
+      ),
+    )
+    const products = quote!.preview.optional_products
+    expect(products.length).toBeGreaterThan(0)
+    // The null is the contract, not an oversight to assert around.
+    expect(products[0]!.taxes).toBeNull()
+  })
+
   it('reprices pre-service per-day products through exact reversals and frozen facts after rescheduling', async () => {
     const product = await createProduct({
       name: 'Pre-service duration product',

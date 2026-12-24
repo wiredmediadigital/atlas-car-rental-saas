@@ -1,8 +1,8 @@
 {
   "_why": "How much the suite covers, written down. scripts/check-test-files-ran.mjs compares every run against this and fails on any difference, in either direction. Growth is fine; unaccounted growth is not. Update this file in the same commit that changes the suite.",
-  "_recordedFor": "Wave 2 commercial and Expenses candidate integrated with Wave 1 dependency security remediation. The prior certified Wave 2 candidate recorded 311 files / 6291 tests. The hardened Wave 1 ancestor adds one BrowserRouter test file and five cases. Expected integrated inventory is 312 files / 6296 tests, to be reconciled by exact-candidate CI. No test files are removed, skipped allowances remain empty, and existing assertions are retained.",
-  "files": 312,
-  "tests": 6296,
+  "_recordedFor": "Wave 2 commercial work integrated with the Wave 1 owner UAT remediation. Wave 2 contributed 7 files and 54 tests over the 305/6242 base; the remediation contributed 2 files and 16 tests, being the document lineage's tests, the non-taxed early handover preview regression, and the signed-agreement delete guard. 314 files and 6312 tests, measured on a full run rather than summed.",
+  "files": 314,
+  "tests": 6312,
   "filesAllowedToSkipEveryTest": [],
   "_filesAllowedToSkipEveryTest": "Paths, repository-relative with forward slashes, of test files whose every test is deliberately skipped. Empty is the right answer; this list records a deliberate exception."
 }

@@ -942,6 +942,44 @@ describe('contracts', () => {
     return { rentalId: id, contractId: contract!.id }
   }
 
+  /**
+   * A signed agreement outlives the rental's deletability.
+   *
+   * rental_contracts cascades from rentals, and any manager may delete any
+   * rental whatever its status, so before 20270102130000 a manager could erase
+   * a signed agreement -- and, once nothing referenced them, the stored PDF and
+   * signature image became deletable too. Everything the evidence migration
+   * protects assumes the row is still there.
+   *
+   * An unsigned agreement is deliberately still deletable: a reservation raised
+   * in error must remain removable.
+   */
+  it('refuses to delete a rental once its agreement is signed, and allows it before', async () => {
+    const unsigned = await issuedContract()
+    await db.asUser(ownerId, (d) =>
+      d.sql(`delete from public.rentals where id=$1`, [unsigned.rentalId]),
+    )
+    expect(
+      await db.sql(`select id from public.rental_contracts where id=$1`, [unsigned.contractId]),
+    ).toHaveLength(0)
+
+    const signed = await issuedContract()
+    await db.sql(
+      `update public.rental_contracts set status='signed', renter_signature_name='Evidence Signer' where id=$1`,
+      [signed.contractId],
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (d) =>
+          d.sql(`delete from public.rentals where id=$1`, [signed.rentalId]),
+        ),
+      /signed agreement and cannot be deleted/i,
+    )
+    expect(
+      await db.sql(`select id from public.rental_contracts where id=$1`, [signed.contractId]),
+    ).toHaveLength(1)
+  })
+
   it('will not issue a contract for a draft', async () => {
     const id = await createRental()
     await db.expectRejection(
@@ -1062,13 +1100,17 @@ describe('contracts', () => {
   })
 
   it('records the PDF alongside the snapshot without touching it', async () => {
-    const { contractId } = await issuedContract()
+    const { contractId, rentalId } = await issuedContract()
+    const path = `${organizationId}/${rentalId}/contract-v1-abcdef123456.pdf`
+    await db.sql("insert into storage.objects(bucket_id,name) values ('rental-documents',$1)", [
+      path,
+    ])
     await db.sql(
       `update public.rental_contracts
           set pdf_path = $2, pdf_generated_at = now(), pdf_byte_size = 51234,
               pdf_sha256 = repeat('a', 64)
         where id = $1`,
-      [contractId, `${organizationId}/contract.pdf`],
+      [contractId, path],
     )
 
     const [row] = await db.sql<{ pdf_path: string; snapshot: Record<string, unknown> }>(
@@ -1077,6 +1119,57 @@ describe('contracts', () => {
     )
     expect(row?.pdf_path).toContain(organizationId)
     expect(row!.snapshot.agency).toBeDefined()
+    expect(row!.snapshot.presentation).toBe('hire-unit-v1')
+    await db.expectRejection(
+      () =>
+        db.sql("update public.rental_contracts set pdf_sha256=repeat('b',64) where id=$1", [
+          contractId,
+        ]),
+      /already recorded/i,
+    )
+    // The restrictive storage policies are declared `to authenticated`, and a
+    // policy limited to that role does not constrain the owning role this
+    // harness connects as by default. Attempting the delete as the owner
+    // therefore demonstrated nothing about the protection -- it simply removed
+    // the row. The attempt has to be made as a signed-in user for the policy to
+    // be under test at all, and RLS refuses it by matching no rows rather than
+    // by raising, so the evidence is that the object is still there afterwards.
+    await db.asUser(ownerId, (d) =>
+      d.sql("delete from storage.objects where bucket_id='rental-documents' and name=$1", [path]),
+    )
+    expect(await db.sql('select name from storage.objects where name=$1', [path])).toHaveLength(1)
+  })
+
+  it('binds signature objects to the exact issued row and prevents a second signing', async () => {
+    const { contractId, rentalId } = await issuedContract()
+    const prefix = `${organizationId}/${rentalId}/signature-`
+    const suffix = `-${'a'.repeat(64)}-123456789abc.png`
+    const path = prefix + contractId + suffix
+    const sign = (image: string) =>
+      db.sql(
+        "update public.rental_contracts set status='signed', renter_signature_name='QA', renter_signature_path=$2 where id=$1",
+        [contractId, image],
+      )
+    await db.expectRejection(() => sign(path), /signature image/i)
+    await db.sql(
+      "insert into storage.objects(bucket_id,name) values ('rental-documents',$1),('rental-documents',$2)",
+      [path, prefix + rentalId + suffix],
+    )
+    await db.expectRejection(() => sign(prefix + rentalId + suffix), /signature image/i)
+    await sign(path)
+    await db.expectRejection(
+      () =>
+        db.sql("update public.rental_contracts set renter_signature_name='Another' where id=$1", [
+          contractId,
+        ]),
+      /append-only/i,
+    )
+    const [row] = await db.sql<{ signed_at: string; renter_signature_path: string }>(
+      'select signed_at,renter_signature_path from public.rental_contracts where id=$1',
+      [contractId],
+    )
+    expect(row?.signed_at).toBeTruthy()
+    expect(row?.renter_signature_path).toBe(path)
   })
 })
 

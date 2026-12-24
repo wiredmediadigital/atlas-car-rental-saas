@@ -332,7 +332,7 @@ export function VehicleFinancingPanel({
                   </span>
                 </Fact>
                 {cash ? (
-                  <Fact label="Cash after financing">
+                  <Fact label="After financing">
                     <span
                       data-numeric=""
                       className={cn(
@@ -343,7 +343,7 @@ export function VehicleFinancingPanel({
                       {formatMoney(cash.afterFinancingMinor, financing.currency, { locale })}
                     </span>
                     <span className="text-ink-subtle block text-[0.6875rem]">
-                      contribution less lender payments
+                      after direct costs and lender payments
                     </span>
                   </Fact>
                 ) : null}
@@ -352,13 +352,12 @@ export function VehicleFinancingPanel({
 
             {cash ? (
               <p className="text-ink-subtle border-line border-t pt-3 text-[0.75rem] leading-5">
-                Cash after financing is{' '}
+                After financing is{' '}
                 {formatMoney(cash.operatingContributionMinor, financing!.currency, { locale })}{' '}
-                contribution less{' '}
+                after direct costs, less{' '}
                 {formatMoney(cash.financingCashMinor, financing!.currency, { locale })} paid to the
-                lender. It is a <strong className="font-medium">cash</strong> figure for planning,
-                not profit: it has principal repayment in it, and depreciation, overhead and tax out
-                of it.
+                lender. Settlements may include sales tax and internal transfers. This comparison
+                includes principal repayments and excludes overhead and depreciation.
               </p>
             ) : financing && canViewOperating ? (
               /*
@@ -369,8 +368,8 @@ export function VehicleFinancingPanel({
                */
               <p className="text-ink-subtle border-line border-t pt-3 text-[0.75rem] leading-5">
                 {operatingRow
-                  ? `This agreement is in ${financing.currency} and this vehicle earns in ${operatingRow.currency}. The two are never combined — there is no exchange rate here, and one figure would be a guess.`
-                  : 'A cash-after-financing figure needs rental revenue or running costs over the same period, and none is recorded for this vehicle yet.'}
+                  ? `This agreement is in ${financing.currency} and this vehicle records settlements or costs in ${operatingRow.currency}. The two are never combined — there is no exchange rate here, and one figure would be a guess.`
+                  : 'This comparison needs rental settlements or running costs over the same period, and none is recorded for this vehicle yet.'}
               </p>
             ) : null}
           </>

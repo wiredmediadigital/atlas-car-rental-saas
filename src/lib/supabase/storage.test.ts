@@ -73,7 +73,7 @@ describe('sensitive uploads', () => {
           bytes: new Blob([PDF_BYTES], { type: 'application/pdf' }),
         }),
     ],
-    ['contract signature', () => storeSignature('org-1', 'rental-1', png())],
+    ['contract signature', () => storeSignature('org-1', 'rental-1', png(), 'contract-1')],
     [
       'condition photo',
       () =>

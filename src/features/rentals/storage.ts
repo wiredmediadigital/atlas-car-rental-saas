@@ -33,8 +33,10 @@ export function contractKey(organizationId: string, rentalId: string, version: n
   return `${organizationId}/${rentalId}/contract-v${version}-${randomSegment()}.pdf`
 }
 
-export function signatureKey(organizationId: string, rentalId: string): string {
-  return `${organizationId}/${rentalId}/signature-${randomSegment()}.png`
+export async function downloadDocument(path: string): Promise<Blob> {
+  const { data, error } = await getSupabaseClient().storage.from(RENTAL_BUCKET).download(path)
+  if (error) throw toAppError(error)
+  return data
 }
 
 export function conditionPhotoKey(
@@ -99,6 +101,13 @@ export async function storeContractPdf(input: StoreContractPdfInput): Promise<st
       pdf_sha256: checksum,
     })
     .eq('id', input.contractId)
+    .eq('organization_id', input.organizationId)
+    .eq('rental_id', input.rentalId)
+    .eq('version', input.version)
+    .eq('status', 'issued')
+    .is('pdf_path', null)
+    .select('id')
+    .single()
 
   if (metadataError) {
     // Do not leave an orphaned object behind if the metadata write is refused.
@@ -117,8 +126,10 @@ export async function storeSignature(
   organizationId: string,
   rentalId: string,
   png: Blob,
+  contractId: string,
 ): Promise<string> {
-  const path = signatureKey(organizationId, rentalId)
+  const digest = await sha256Hex(await png.arrayBuffer())
+  const path = `${organizationId}/${rentalId}/signature-${contractId}-${digest}-${randomSegment()}.png`
   const { error } = await getSupabaseClient().storage.from(RENTAL_BUCKET).upload(path, png, {
     contentType: 'image/png',
     cacheControl: SENSITIVE_FILE_CACHE_CONTROL,

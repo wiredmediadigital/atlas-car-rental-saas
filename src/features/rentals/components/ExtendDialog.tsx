@@ -110,7 +110,7 @@ export function ExtendDialog({
     setError(null)
 
     try {
-      const preview = previewQuery.data ?? (await previewQuery.refetch()).data
+      const preview = previewQuery.isError ? undefined : previewQuery.data
       if (!preview?.quote_id) {
         setError(
           'The current extension price could not be confirmed. Review the preview and try again.',
@@ -150,7 +150,10 @@ export function ExtendDialog({
               onClick={() => void submit()}
               isLoading={extend.isPending}
               disabled={
-                conflicts.length > 0 || previewQuery.isFetching || !previewQuery.data?.quote_id
+                conflicts.length > 0 ||
+                previewQuery.isError ||
+                previewQuery.isFetching ||
+                !previewQuery.data?.quote_id
               }
             >
               Extend
@@ -201,7 +204,7 @@ export function ExtendDialog({
               {toErrorMessage(previewQuery.error)} Refresh the date or try again before confirming.
             </Alert>
           ) : null}
-          {previewQuery.data ? (
+          {!previewQuery.isError && previewQuery.data ? (
             <section
               className="rounded-md border border-border p-3"
               aria-label="Extension financial preview"

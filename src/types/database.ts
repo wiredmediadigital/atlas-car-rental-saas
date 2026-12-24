@@ -909,6 +909,7 @@ type RentalRow = {
  * vehicle must not silently rewrite an agreement somebody already signed.
  */
 export type ContractSnapshot = {
+  presentation?: 'hire-unit-v1'
   issued_at: string
   version: number
   contract_number: string

@@ -91,7 +91,7 @@ export function VehicleCostPanel({
     <Card>
       <CardHeader
         title="Running costs"
-        description="What this vehicle earned and what it cost, side by side."
+        description="Rental settlements and direct costs for the selected period."
         actions={
           <div className="w-40">
             <Select
@@ -115,7 +115,7 @@ export function VehicleCostPanel({
             icon={ReceiptText}
             size="sm"
             title="Nothing recorded in this period"
-            description="Record what this car costs and its real economics follow from it."
+            description="No rental settlements or direct costs in this period."
             action={
               canRecord ? (
                 <ButtonLink
@@ -137,9 +137,9 @@ export function VehicleCostPanel({
 
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
                   <Figure
-                    label="Rental revenue"
+                    label="Rental settlements"
                     value={formatMoney(row.rental_revenue_minor, row.currency, { locale })}
-                    caption={`${row.rental_count} ${row.rental_count === 1 ? 'contract' : 'contracts'} paid`}
+                    caption={`${row.rental_count} ${row.rental_count === 1 ? 'contract' : 'contracts'} with activity`}
                   />
                   <Figure
                     label="Direct costs"
@@ -147,9 +147,9 @@ export function VehicleCostPanel({
                     caption={`${row.expense_count} ${row.expense_count === 1 ? 'cost' : 'costs'} recorded`}
                   />
                   <Figure
-                    label="Operating contribution"
+                    label="After direct costs"
                     value={formatMoney(row.operating_contribution_minor, row.currency, { locale })}
-                    caption="Revenue less direct costs"
+                    caption="Settlements less direct costs"
                     tone={row.operating_contribution_minor < 0 ? 'negative' : 'default'}
                   />
                 </dl>
@@ -165,8 +165,10 @@ export function VehicleCostPanel({
             ))}
 
             <p className="text-ink-subtle border-line border-t pt-3 text-[0.75rem] leading-4">
-              A contribution, not a profit. Agency overhead, this car’s financing and its
-              depreciation are all outside this figure.
+              Settlements include sales tax where charged, deposits applied to charges and customer
+              account transfers, less refunds and transfers out. Deposits held or returned are
+              excluded. The difference excludes overhead, financing and depreciation and does not
+              measure profit.
             </p>
           </div>
         )}

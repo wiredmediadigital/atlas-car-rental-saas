@@ -1,3 +1,15 @@
+import {
+  parseEarlyHandoverPreview,
+  parseRentalExtensionPreview,
+  type EarlyHandoverPreview,
+  type RentalExtensionPreview,
+} from './amendment-preview'
+export type {
+  EarlyHandoverPreview,
+  RentalExtensionPreview,
+  EarlyHandoverSettlement,
+  EarlyHandoverTaxFacts,
+} from './amendment-preview'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 import { collectForExport, EXPORT_ROW_LIMIT, type CollectedRows } from '@/lib/export/csv-export'
@@ -890,86 +902,6 @@ export async function checkOutRental(input: HandoverInput): Promise<Rental> {
   return firstRow(data)
 }
 
-export interface EarlyHandoverPreview {
-  readonly quote_id: string
-  readonly scheduled_start: string
-  readonly scheduled_end: string
-  readonly actual_handover_at: string
-  readonly original_billable_days: number
-  readonly revised_billable_days: number
-  readonly original_total_minor: number
-  readonly revised_total_minor: number
-  readonly financial_change_minor: number
-  readonly base_daily_rate_minor: number | null
-  readonly original_base_hire_minor: number
-  readonly revised_base_hire_minor: number
-  readonly original_subtotal_minor: number
-  readonly revised_subtotal_minor: number
-  readonly original_tax_minor: number
-  readonly revised_tax_minor: number
-  readonly currency: string
-  readonly original_tax_facts: EarlyHandoverTaxFacts
-  readonly revised_tax_facts: EarlyHandoverTaxFacts
-  readonly original_optional_products: readonly {
-    line_id: string
-    product_id: string
-    description: string
-    amount_minor: number
-    pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
-    unit_price_minor: number
-    quantity: number
-    billable_days: number
-  }[]
-  readonly original_settlement: EarlyHandoverSettlement
-  readonly revised_settlement: EarlyHandoverSettlement
-  readonly deposit_position: Readonly<Record<string, number | string>> | null
-  readonly credit_note_tax_facts: readonly {
-    document_number: string
-    gross_minor: number
-    tax_minor: number | null
-    tax_attribution: string | null
-    allocations: readonly {
-      description?: string
-      components?: readonly { display_name?: string; tax_minor: number }[]
-    }[]
-  }[]
-  readonly current_invoice: { invoice_id: string; document_number: string; status: string } | null
-  readonly invoice_guidance: string | null
-  readonly protection_accepted: boolean
-  readonly optional_products: readonly {
-    line_id: string
-    product_id: string
-    description: string
-    amount_minor: number
-    pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
-    unit_price_minor: number
-    quantity: number
-    billable_days: number
-    taxes: readonly { display_name: string; taxable_base_minor: number; tax_minor: number }[]
-  }[]
-}
-
-export interface EarlyHandoverTaxFacts {
-  readonly total_tax_minor: number
-  readonly allocation_available: boolean
-  readonly legacy: { display_name: string; taxable_base_minor: number; tax_minor: number } | null
-  readonly components: readonly {
-    tax_version_id: string
-    display_name: string
-    taxable_base_minor: number
-    tax_minor: number
-  }[]
-}
-
-export interface EarlyHandoverSettlement {
-  readonly rental_charges_minor: number
-  readonly customer_credit_minor: number
-  readonly adjusted_obligation_minor: number
-  readonly payments_minor: number
-  readonly outstanding_minor: number
-  readonly available_customer_credit_minor: number
-}
-
 export async function fetchEarlyHandoverPreview(input: {
   rentalId: string
   at: string
@@ -991,7 +923,7 @@ export async function fetchEarlyHandoverPreview(input: {
     p_base_daily_rate_minor: input.baseDailyRateMinor,
   })
   if (error) throw toAppError(error)
-  return data as unknown as EarlyHandoverPreview
+  return parseEarlyHandoverPreview(data, input.baseDailyRateMinor)
 }
 
 export async function checkInRental(input: HandoverInput): Promise<Rental> {
@@ -1090,41 +1022,6 @@ export async function extendRental(input: ExtendRentalInput): Promise<Rental> {
   return firstRow(data)
 }
 
-export interface RentalExtensionPreview {
-  readonly quote_id: string
-  readonly current_starts_at: string
-  readonly current_ends_at: string
-  readonly proposed_ends_at: string
-  readonly additional_billable_days: number
-  readonly current_total_minor: number
-  readonly revised_total_minor: number
-  readonly additional_hire_minor: number
-  readonly additional_gross_minor: number
-  readonly additional_products: readonly {
-    readonly line_id: string
-    readonly description: string
-    readonly amount_minor: number
-    readonly pricing_basis: 'per_day' | 'per_rental' | 'per_unit'
-    readonly unit_price_minor: number
-    readonly quantity: number
-    readonly billable_days: number
-    readonly taxes: readonly {
-      readonly display_name: string
-      readonly taxable_base_minor: number
-      readonly tax_minor: number
-    }[]
-  }[]
-  readonly currency: string
-  readonly additional_tax_facts: {
-    readonly total_tax_minor?: number
-    readonly components?: readonly {
-      readonly display_name: string
-      readonly tax_minor: number
-      readonly rate_ppm: number
-    }[]
-  }
-}
-
 export async function fetchRentalExtensionPreview(
   input: Omit<ExtendRentalInput, 'rentalId' | 'quoteId' | 'additionalDays'> & { rentalId: string },
 ): Promise<RentalExtensionPreview> {
@@ -1135,7 +1032,7 @@ export async function fetchRentalExtensionPreview(
     p_description: input.description ?? 'Extension',
   })
   if (error) throw toAppError(error)
-  return data as unknown as RentalExtensionPreview
+  return parseRentalExtensionPreview(data)
 }
 
 export async function substituteVehicle(rentalId: string, vehicleId: string): Promise<Rental> {
@@ -1458,6 +1355,8 @@ export async function signContract(input: SignContractInput): Promise<RentalCont
       agency_signature_name: input.agencySignatureName,
     })
     .eq('id', input.contractId)
+    .eq('status', 'issued')
+    .is('signed_at', null)
     .select()
     .single()
 
