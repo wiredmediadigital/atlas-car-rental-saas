@@ -54,8 +54,18 @@ export async function recordedSignature(c: RentalContract): Promise<RecordedSign
     if (blob.type !== 'image/png') unavailable()
     image = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader()
-      reader.onload = () => resolve(String(reader.result))
-      reader.onerror = () => reject(reader.error)
+      reader.onload = () => {
+        // readAsDataURL yields a string. Anything else means the read did not
+        // produce a data URL, and String()-ing it would hand react-pdf
+        // "[object ArrayBuffer]" as an image source -- a silent blank where the
+        // signature should be, which is the failure this whole file exists to
+        // prevent.
+        const result = reader.result
+        if (typeof result === 'string') resolve(result)
+        else reject(new Error('The signature image could not be read as a data URL.'))
+      }
+      reader.onerror = () =>
+        reject(reader.error ?? new Error('The signature image could not be read.'))
       reader.readAsDataURL(blob)
     })
   }
