@@ -1,5 +1,30 @@
 # Feature tracker
 
+## 2026-12-24 (late) - staging preflight and release-instruction corrections
+
+| Item                                 | Status                                                                                                     |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Certified candidates                 | **UNCHANGED** - `a8335de` / `533bd66`, both 11/11                                                          |
+| Live migration ledger                | **VERIFIED 220**, set-equal to the boundary, **0 divergent**, pending exactly 13. No longer a premise      |
+| `app` schema exposure                | **VERIFIED NOT EXPOSED** - `PGRST106`, "Only the following schemas are exposed: public"                    |
+| Anonymous tenant access              | **VERIFIED DENIED** - `42501 permission denied for table customers`                                        |
+| Wave 1 recovery source               | **VERIFIED byte-identical** to the deployed bundle, plus all four `_shared` deps                           |
+| Backups                              | **VERIFIED** 8 daily, latest 2026-12-24T07:29:14Z, **PITR off**                                            |
+| `origin/staging`                     | **VERIFIED `8fcc1aca`**; fast-forward to `a8335de` possible without force                                  |
+| Hostinger                            | **VERIFIED serving the Wave 1 build** (Wave 2 strings absent). Wave 2 is not live                          |
+| Edge Functions deployed              | **7 of 11.** `gps-provider`, `account-closure`, `account-closure-notice`, `customer-phone-identity` absent |
+| Database network restriction         | **`0.0.0.0/0` and `::/0`** - open. SSL enforcement **off**. Pre-existing                                   |
+| Deposit compatibility check          | **NOT COMPLETED** - needs arbitrary SQL. Statement supplied. No reimplementation substituted               |
+| Owner-role `BYPASSRLS`               | **NOT COMPLETED** - same cause. Fail-closed if wrong                                                       |
+| Reopening order                      | **CORRECTED** - the gate is now removed last, after the served frontend is verified                        |
+| Containment wording                  | **CORRECTED** - Data API isolation is explicitly not containment                                           |
+| `eligibility_state` revoke claim     | **CORRECTED** in three places, including a checklist step that verified the wrong control                  |
+| Residual findings register           | **PUBLISHED** - 15 findings, 4 evidence gaps                                                               |
+| Demoted-manager import window        | **RAISED to MEDIUM** as a residual privilege issue                                                         |
+| Public-booking entitlement fail-open | **Bounded remediation proposed** - `public` wrapper, never schema exposure                                 |
+| Documentation branch                 | **PUBLISHED** to `origin/docs/master-roadmap`; no CI triggered; secret scan clean                          |
+| Frozen financial view (R-3)          | **Separate remediation in progress** on `fix/rental-line-item-deposits-view`                               |
+
 ## 2026-12-24 (night) - Wave 1 ACCEPTED; Wave 2 successors certified and reviewed, not deployed
 
 | Item                                                  | Status                                                                                                                                                                      |

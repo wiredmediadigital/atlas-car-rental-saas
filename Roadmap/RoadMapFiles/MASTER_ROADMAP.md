@@ -1,5 +1,55 @@
 # Master roadmap
 
+## 2026-12-24 (late) - Read-only staging preflight done; release instructions corrected
+
+**Candidates unchanged and untouched:** application `a8335dec726c4915335d4735a4967beea394fe7b`,
+maintenance gate `533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`.
+
+**Verified live against staging, read-only:** the migration ledger reads **220** and is
+**set-equal to the successor's first 220 files with zero divergence** - this upgrades the manifest's
+boundary from a carried premise to an observed fact; the **`app` schema is not exposed**
+(`PGRST106` names `public` alone) and `anon` gets **`42501 permission denied`** on `customers`; the
+Wave 1 `public-booking` recovery source at `8fcc1aca` is **byte-identical** to what is deployed,
+with all four `_shared` dependencies matching; **8 daily backups**, latest 2026-12-24T07:29:14Z,
+**`pitr_enabled` false**; `origin/staging` is `8fcc1aca` and Hostinger serves the **Wave 1** build,
+confirmed by string rather than by chunk name.
+
+**Two preflight checks could NOT be completed** and are recorded as evidence gaps, not as passes:
+deposit availability for existing reservations, and owner-role `BYPASSRLS`. Both need arbitrary SQL
+this workspace cannot reach. **No local reimplementation was substituted** - the owner asked for the
+authoritative calculation, and a hand-rolled sum would be the drift the codebase already warns
+about. The exact read-only statements are in the preflight.
+
+**Three corrections to the release instructions:**
+
+1. **The maintenance gate is now the LAST thing removed.** An earlier revision removed it right
+   after the Edge Function deployments, **before** the frontend was promoted - which would have
+   reopened public booking to real visitors while Hostinger was still serving the Wave 1 bundle.
+   The gate now stays until migrations, `customer-phone-identity`, promotion, the Hostinger rebuild
+   and the served-bundle verification have all passed.
+2. **Data API isolation is no longer described as containment.** Verified: the database CIDR
+   allowlist is **`0.0.0.0/0` / `::/0`** and **SSL enforcement is off**, and seven service-role Edge
+   Functions bypass PostgREST entirely. Turning the Data API off stops PostgREST and nothing else.
+3. **The false claim that `update (eligibility_state)` is revoked from every role is removed** from
+   the commercial-scope section and, more importantly, from the release checklist step that would
+   have had an operator verify it as a passing control. `authenticated` holds a table-level UPDATE
+   grant a column revoke cannot undo. **The trigger `customers_guard_eligibility_state` is the real
+   control**, and it is sound; the checklist now verifies that instead.
+
+**Also found:** only **7 of 11** Edge Functions are deployed on staging. `gps-provider`,
+`account-closure` and `account-closure-notice` are absent, and three of those four were unrecorded.
+
+**Registered separately:** `PEVVY_RESIDUAL_FINDINGS_REGISTER_20261224.md` - fifteen residual
+findings with severity, boundary, disposition and production implications, plus four evidence gaps.
+The demoted-manager import window is **raised to MEDIUM** as a residual privilege issue. A bounded
+remediation is proposed for the public-booking entitlement fail-open, **using a `public` wrapper and
+never schema exposure**.
+
+**Documentation branch published** to `origin/docs/master-roadmap`, deliberately not under
+`integration/**` so it does not fire the ~10-job verify workflow. Secret scan found nothing.
+
+**Nothing is deployed.** No migration applied, no function deployed, no branch promoted.
+
 ## 2026-12-24 (night) - Wave 1 ACCEPTED; Wave 2 successors certified and independently reviewed (NOT DEPLOYED)
 
 **Wave 1 is formally accepted by the owner (decision D-1)** at

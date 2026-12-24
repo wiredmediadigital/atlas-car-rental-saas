@@ -1,5 +1,37 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-24 (late) - preflight results and the decisions they change
+
+**Nothing in this entry is an authorization.** Candidates unchanged: `a8335de` / `533bd66`.
+
+### Decisions these findings now inform
+
+| #   | Decision                                           | What the preflight changed                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Maintenance window** (D-5, open)                 | A duration is now **proposed: 90 minutes**, built from measured figures - the Wave 1 drain took 430 s, the thirteen migrations take 12.7 s of SQL, the Hostinger rebuild fitted the Wave 1 budget. **Public booking is down for the whole window**, because the gate now goes up first and comes down last. Schedule **shortly after 07:30 UTC**: PITR is off, so a window late in the day runs against a backup up to 24 hours old |
+| 2   | **Recovery operator** (open)                       | Unchanged, still needed                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 3   | **R-3 frozen financial view** (HIGH)               | Separate remediation now in progress on its own branch. **Recommendation stands: do not fold it into Wave 2**                                                                                                                                                                                                                                                                                                                       |
+| 4   | **R-2 public-booking entitlement** (MEDIUM)        | Bounded remediation **proposed in full**: a `public` wrapper with invoker rights, empty `search_path`, assertion block and tests. **Never schema exposure.** One further decision inside it: whether a genuine lookup failure should keep failing open                                                                                                                                                                              |
+| 5   | **R-1 demoted-manager import window**              | **Raised from LOW to MEDIUM** and elevated for review. Recommended fixed **before production**, not before this staging release. One predicate, but it needs a migration                                                                                                                                                                                                                                                            |
+| 6   | **R-14 open database CIDR and SSL off**            | **New.** `0.0.0.0/0` / `::/0` and SSL enforcement off, applied 2026-11-17. Pre-existing and not a Wave 2 change, but it is why Data API isolation cannot be called containment. **Narrowing the allowlist is your decision; no change was made**                                                                                                                                                                                    |
+| 7   | **R-13 four Edge Functions undeployed on staging** | **New.** `gps-provider` has never been deployed to staging, so any UAT touching vehicle tracking will fail there. Decide whether to deploy it before UAT or mark those scenarios out of scope                                                                                                                                                                                                                                       |
+
+### Two checks that must be run before the release is acted on
+
+Neither could be completed from this workspace, and **neither was approximated**:
+
+1. **Deposit availability for existing reservations.** Your correction was right - a count of
+   reserved rentals with `deposit_minor > 0` does **not** establish an uncollected deposit. The
+   authoritative statement, using `app.rental_deposit_position`, is in the preflight §1.
+2. **Owner-role `BYPASSRLS`** for the two `FORCE RLS` tables. Statement in preflight §2.
+
+### Status
+
+**Nothing is deployed.** Release remains gated on a separate explicit authorization naming both
+exact SHAs.
+
+---
+
 ## 2026-12-24 (night) - D-1 to D-6 discharged; ten decisions now outstanding
 
 **Recorded by:** Claude Code, lead integration controller. **Nothing in this entry is an
