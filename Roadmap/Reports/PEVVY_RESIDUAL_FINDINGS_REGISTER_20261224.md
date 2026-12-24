@@ -124,6 +124,35 @@ pattern `CLAUDE.md` already mandates and that `20261229100000` / `20261230100000
 | R-11 | LOW      | **`fetchLeads` ends in a double cast** (`as unknown as LeadQueryRow[]`), discarding all checking of the select string and the embedded `vehicles` relation                                                                                                                                                                                                                                                                           | Type safety                                          | `.returns<>()` or a runtime guard                                                                      | A rename in the select string compiles and fails at runtime as `undefined`                                                                                        |
 | R-12 | LOW      | **`RentalDistanceRole` omits `'correction'`**, added by `20261203101000:40`                                                                                                                                                                                                                                                                                                                                                          | Type contract                                        | Covered by the R-3 remediation                                                                         | —                                                                                                                                                                 |
 
+## 3a. R-3 update — remediated, certified, undeployed
+
+**`fix/rental-line-item-deposits-view` / `integration/financial-view-remediation`**, head
+`36d523de5044af2524d96acd9c5fb2b07829cc1c`, based on the certified Wave 2 application successor.
+Certified at `335162fd7e7ed6aad091ad33c2dac47f0be117c6`: **CI 11/11, 324 files / 6,530 tests, 0
+failed, 0 pending, 0 todo.** Independently reviewed by a different reviewer than the implementer —
+**verdict: would certify, no CRITICAL, no HIGH.** Two LOW review findings were fixed rather than
+registered. **Neither Wave 2 candidate was touched. No deployment is authorized and none occurred.**
+
+Full detail: `PEVVY_FINANCIAL_VIEW_REMEDIATION_20261224.md`.
+
+**R-12 (`RentalDistanceRole` missing `'correction'`) is closed by the same change.**
+
+### R-3a · The same defect had a second half I had missed
+
+`app.recalculate_rental_totals` excludes **both** `'reconciliation'` and `'correction'` from the
+discount bucket. `pricing.ts` named only `'reconciliation'`, so a negative `correction` line would
+have been misclassified as a discount **even after the view was fixed**. Verified against
+`20261211110000` directly. Both roles are now named.
+
+### New, found by the independent review — registered, NOT fixed
+
+| #    | Severity | Finding                                                                                                                                                                                                                                       | Why it is out of scope here                                                                                               |
+| ---- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| R-16 | LOW      | **Reversal of a discount diverges.** The reversal line is positive; the books net it against `discount_minor`, the screen leaves the discount at full value and puts the reversal into extras. **Totals agree, the discount figure does not** | Pre-existing, independent of the frozen view. Same class as R-3 but a different mechanism                                 |
+| R-17 | INFO     | **Reversal lines of positive originals** go to the screen's reversal bucket while the books fold them into extras or subtotal                                                                                                                 | Documented as deliberate in `quoteFromLines`. Flagged because it is not literally "the same classification"               |
+| R-18 | LOW      | **`public.rental_board_deposits` is structurally the same hazard** — `b.*` over `public.rental_board`. Currently safe only because `rental_board`'s last definition precedes it; extend that table and this view silently lags                | Found by the collateral sweep. Scope was deliberately not widened                                                         |
+| R-19 | INFO     | **PGlite cannot reproduce Supabase's default grants**, so the vitest posture test is close to vacuous for the "a drop reinstates ALL" scenario                                                                                                | The real proof is the in-migration assertion on the hosted push. That assertion was **hardened** in response, not relaxed |
+
 ## 4. New findings from the read-only staging preflight
 
 | #    | Severity                | Finding                                                                                                                                                                                              | Disposition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
