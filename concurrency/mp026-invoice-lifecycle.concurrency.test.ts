@@ -1501,4 +1501,66 @@ describe('MP-026 credit and Void concurrency', () => {
     await a.end()
     await b.end()
   })
+  it('keeps the untaxed Airport Delivery through a mixed-tax amendment and extension', async () => {
+    await setup.reset()
+    const agency = await seedFixture(setup, 'uat45')
+    await subscribeFixture(setup, agency.organizationId)
+    await setup.asUser(agency.ownerId)
+    const [tax] = await setup.query<{vat:string; gst:string}>(
+      `select public.organization_tax_create($1,'vat','VAT',200000,'VAT-UAT') vat,
+              public.organization_tax_create($1,'gst','GST',130000,'GST-UAT') gst`, [agency.organizationId])
+    const {vat,gst}=tax!
+    const day=86_400_000
+    const start = Date.now()+day/2
+    const [rental] = await setup.query<{id:string}>(`select id from public.rental_create_taxed(
+      $1,$2,$2,$3::timestamptz,$4::timestamptz,3,$5::uuid[],p_daily_rate_minor=>6500,p_confirm=>true)`,
+      [agency.vehicleId,agency.customerId,new Date(start).toISOString(),new Date(start+3*day).toISOString(),[vat]])
+    const id=rental!.id
+    for(const [name,basis,price,quantity,taxes] of [
+      ['Airport Delivery','per_rental',5000,1,[]],
+      ['Rear-facing Child Seat','per_unit',1500,2,[gst]],
+      ['Additional Driver','per_rental',3000,1,[gst,vat]],
+      ['Booster Seat','per_day',500,1,[vat]],
+    ] as const){
+      const [product]=await setup.query<{id:string}>(`select public.optional_product_create(
+        $1,$2,null,'other',$3::bigint,'USD',$4,'standard',$5::uuid[]) id`,[agency.organizationId,name,price,basis,[...taxes]])
+      await setup.query(`select public.rental_add_optional_product($1,$2,$3,$4,
+        array(select v.id from unnest($5::uuid[]) with ordinality t(id,n)
+              join public.organization_tax_versions v on t.id=v.tax_id where v.effective_to is null order by t.n),
+        gen_random_uuid())`,[id,product!.id,quantity,price,[...taxes]])
+    }
+    await setup.query(`select id from public.rental_invoice_issue($1,null)`,[id])
+    const [preview]=await setup.query<{q:{quote_id:string;original_total_minor:number;original_tax_minor:number;revised_total_minor:number;revised_tax_minor:number}}>(`select public.rental_early_handover_preview(
+      $1,now()-interval '1 minute',false,54375,60::smallint,null,true,null) q`,[id])
+    await import('node:fs').then(fs=>fs.writeFileSync('E:/pevvy-evidence/uat-1222/real-preview.json',JSON.stringify(preview!.q,null,2)))
+    expect(preview!.q).toMatchObject({
+      original_total_minor:37580, revised_total_minor:38180, financial_change_minor:600,
+      original_base_hire_minor:19500,revised_base_hire_minor:19500,original_subtotal_minor:19500,revised_subtotal_minor:19500,
+      original_tax_minor:5580,revised_tax_minor:5680,
+      revised_tax_facts:{components:expect.arrayContaining([expect.objectContaining({display_name:'GST',tax_minor:780}),expect.objectContaining({display_name:'VAT',tax_minor:4900})])},
+      optional_products:expect.arrayContaining([expect.objectContaining({description:'Airport Delivery',taxes:null,amount_minor:5000}),expect.objectContaining({description:expect.stringContaining('Booster Seat'),amount_minor:2000})])
+    })
+    // `subtotal_minor` is the HIRE subtotal, not net charges: it reads 19500 on
+    // both sides because the agreed hire price is preserved. An earlier draft of
+    // this test read it as base-plus-products and expected 32000/32500, which the
+    // RPC never promised. Net charges are therefore asserted where they are
+    // genuinely expressed -- total less tax -- so the $320.00 -> $325.00 movement
+    // in the UAT-01 scenario is still pinned, and only the Booster Seat (the one
+    // per-day item) moves it.
+    expect(preview!.q.original_total_minor - preview!.q.original_tax_minor).toBe(32000)
+    expect(preview!.q.revised_total_minor - preview!.q.revised_tax_minor).toBe(32500)
+    await setup.query(`select public.rental_early_handover_confirm($1)`,[preview!.q.quote_id])
+    const [committed]=await setup.query(`select r.total_minor::int gross,r.tax_minor::int tax,r.billable_days,
+      (c.snapshot->'pricing'->>'total_minor')::int agreement from public.rentals r join public.rental_contracts c on c.rental_id=r.id where r.id=$1`,[id])
+    expect(committed).toEqual({gross:38180,tax:5680,billable_days:4,agreement:38180})
+    const [replace]=await setup.query<{qid:string}>(`select public.rental_invoice_reissue_preview($1)->>'quote_id' qid`,[id])
+    const [issued]=await setup.query(`select total_minor::int gross from public.rental_invoice_reissue_confirm($1,'UAT additional day',gen_random_uuid(),$2)`,[id,replace!.qid])
+    expect(issued).toEqual({gross:38180})
+    const [extension]=await setup.query<{q:{quote_id:string}}>(`select public.rental_extension_preview($1,$2,6500,'UAT extension') q`,[id,new Date(start+4*day).toISOString()])
+    await import('node:fs').then(fs=>fs.writeFileSync('E:/pevvy-evidence/uat-1222/real-extension.json',JSON.stringify(extension!.q,null,2)))
+    expect(extension!.q).toMatchObject({additional_products:[{amount_minor:500}],revised_total_minor:46580})
+    await setup.query(`select public.rental_extension_confirm($1)`,[extension!.q.quote_id])
+    expect(await setup.query(`select total_minor::int gross,billable_days from public.rentals where id=$1`,[id])).toEqual([{gross:46580,billable_days:5}])
+    await setup.reset()
+  })
 })

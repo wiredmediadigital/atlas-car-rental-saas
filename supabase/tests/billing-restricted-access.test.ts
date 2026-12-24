@@ -649,11 +649,27 @@ describe('the gate, structurally', () => {
     expect(rows).toEqual([])
   })
 
-  it('is on every write policy of every tenant data table', async () => {
+  /**
+   * PERMISSIVE policies only. A RESTRICTIVE policy is ANDed with the rest, so it
+   * can narrow a write but can never grant one: an agency whose subscription has
+   * lapsed is still stopped by the permissive policy that carries the gate, no
+   * matter how many restrictive policies a table later grows. Requiring
+   * `billing_may_write` inside a restrictive policy would assert nothing, and
+   * writing it there would read as though the evidence rule only applied while
+   * the agency was paying -- which is the opposite of the intent.
+   *
+   * The distinction first mattered when `contract_evidence_added_after_issue`
+   * arrived on `rental_contracts`: the first restrictive write policy on any of
+   * these tables, and so the first thing this scan caught that was not a hole.
+   * The teeth are unchanged -- every policy that can GRANT a write still has to
+   * carry the gate.
+   */
+  it('is on every permissive write policy of every tenant data table', async () => {
     const rows = await db.sql<{ tablename: string; policyname: string }>(`
       select tablename, policyname from pg_policies
       where schemaname = 'public'
         and cmd <> 'SELECT'
+        and permissive = 'PERMISSIVE'
         and tablename in (
           'vehicles','vehicle_images','vehicle_documents','gps_unit_assignments',
           'customers','customer_documents',
