@@ -32,9 +32,13 @@ any scenario recorded there.
 
 Both are `select`-only and neither has been run:
 
-1. `select count(*) from rentals where status = 'reserved' and deposit_minor > 0;` - a non-zero
-   count means those legacy reserved rentals need a manager waive or adjustment before they can be
-   handed over, because the new checkout guard applies to every reserved rental.
+1. **Deposit availability for existing reservations.** Run the statement in
+   `PEVVY_WAVE_2_STAGING_PREFLIGHT_20261224.md` §1, which uses the authoritative
+   `app.rental_deposit_position`. **Do not substitute a count of reserved rentals with
+   `deposit_minor > 0`** - that was an earlier, weaker query, and it does not establish an
+   uncollected deposit because it ignores funds already collected, funds committed to an authorized
+   return, and waived requirements. A non-zero `would_be_blocked` means those reservations cannot
+   be handed over after the migrations until a manager waives or adjusts the requirement.
 2. `select rolbypassrls from pg_roles where rolname = 'postgres';` - the two `FORCE RLS` tables are
    written only by `SECURITY DEFINER` functions. If this were false, import-session opening would
    fail. Fail-closed, but it would fail visibly during UAT.

@@ -73,7 +73,7 @@ section 7.3 with a compatibility matrix; recovery uses the Wave 1 function archi
 ### Two read-only staging checks that may change the plan
 
 Neither can be settled from the repository, and both are `select`-only:
-`select count(*) from rentals where status = 'reserved' and deposit_minor > 0;` (legacy reserved
+~~`select count(*) from rentals where status = 'reserved' and deposit_minor > 0;`~~ **(SUPERSEDED on 2026-12-24 - this query is too weak and does not establish an uncollected deposit; use the `app.rental_deposit_position` statement in the staging preflight §1 instead)** (legacy reserved
 rentals would be blocked at handover by the new checkout guard until waived), and
 `select rolbypassrls from pg_roles where rolname = 'postgres';` (the two `FORCE RLS` tables are
 written only by definer functions).
