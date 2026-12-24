@@ -265,6 +265,54 @@ describe('the lifecycle', () => {
     expect(actionState('refund-deposit', rental({ depositHeldMinor: 1 })).available).toBe(true)
   })
 
+  /*
+   * W2-I. "Check out" was offered whatever the deposit position was, and the
+   * refusal came from app.require_deposit_before_rental_checkout with the
+   * customer at the counter. The database is still the rule; these cases are
+   * about what the screen offers before it gets there.
+   */
+  it('will not offer a handover while the required deposit is short', () => {
+    const state = actionState(
+      'check-out',
+      rental({ status: 'reserved', depositCheckoutShortfallMinor: 35_000 }),
+    )
+
+    expect(state.available).toBe(false)
+    expect(state.reason).toMatch(/collect the full required deposit/i)
+  })
+
+  it('offers the handover once nothing is outstanding on the deposit', () => {
+    expect(
+      actionState('check-out', rental({ status: 'reserved', depositCheckoutShortfallMinor: 0 }))
+        .available,
+    ).toBe(true)
+  })
+
+  it('gates nothing while the deposit position has not been read', () => {
+    /*
+     * A screen that does not know the figures must not invent a refusal. The
+     * database re-reads the position inside the checkout transaction, so a
+     * client that is merely uninformed is still refused there if it is wrong.
+     */
+    expect(actionState('check-out', rental({ status: 'reserved' })).available).toBe(true)
+    expect(
+      actionState(
+        'check-out',
+        rental({ status: 'reserved', depositCheckoutShortfallMinor: undefined }),
+      ).available,
+    ).toBe(true)
+  })
+
+  it('keeps the deposit shortfall out of every other action', () => {
+    const short = { depositCheckoutShortfallMinor: 35_000 } as const
+
+    expect(actionState('confirm', rental({ status: 'draft', ...short })).available).toBe(true)
+    expect(actionState('cancel', rental({ status: 'reserved', ...short })).available).toBe(true)
+    expect(actionState('record-payment', rental({ status: 'reserved', ...short })).available).toBe(
+      true,
+    )
+  })
+
   it('suggests the next thing the desk would do', () => {
     expect(primaryAction(rental())).toBe('confirm')
     expect(primaryAction(rental({ status: 'reserved' }))).toBe('check-out')

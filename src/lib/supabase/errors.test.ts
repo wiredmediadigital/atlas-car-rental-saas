@@ -603,3 +603,209 @@ describe('toAppError - DR-D early handover and driver availability', () => {
     expect(toErrorMessage(error)).toBe('Something went wrong. Please try again.')
   })
 })
+
+/**
+ * Wave 2 commercial refusals.
+ *
+ * Each case here is a sentence the database really raises, taken from
+ * 20270103100000 … 20270112100000, with the SQLSTATE it raises it under. The
+ * assertions are deliberately two-sided: the message has to be the specific
+ * one, AND it must not be the SQLSTATE fallback it used to fall through to —
+ * 23514's "Some of the values entered are not valid" and 42501's "You do not
+ * have permission to do that" are the two wrong answers this work exists to
+ * remove.
+ */
+describe('toAppError — Wave 2 commercial refusals', () => {
+  const refused = (code: string, message: string) =>
+    toAppError({ code, message, details: '', hint: '' })
+
+  it.each([
+    [
+      '23514',
+      'Collect the full required deposit before handing over the vehicle. 15000 of 50000 is currently available.',
+      'validation',
+      /collect the full required deposit/i,
+    ],
+    [
+      '23514',
+      'The deposit requirement can only be adjusted on a confirmed reservation before checkout.',
+      'conflict',
+      /before checkout/i,
+    ],
+    [
+      '23514',
+      'Enter a non-negative deposit amount within the supported monetary limit.',
+      'validation',
+      /zero or more/i,
+    ],
+    [
+      '23514',
+      'Select waive only when setting the requirement to zero.',
+      'validation',
+      /waiving a deposit sets the requirement to zero/i,
+    ],
+    [
+      '42501',
+      'Use the authorized deposit adjustment action and provide a reason.',
+      'permission',
+      /change deposit requirement/i,
+    ],
+    [
+      '42501',
+      'This customer is marked Do not rent. An owner or agency admin must reinstate the customer before a new rental commitment.',
+      'permission',
+      /marked do not rent/i,
+    ],
+    [
+      '42501',
+      'Manager approval is required for this Restricted customer before confirming the rental.',
+      'permission',
+      /a manager must approve the commitment/i,
+    ],
+    [
+      '42501',
+      'Only an owner or agency admin may reinstate a Do not rent customer.',
+      'permission',
+      /only an owner or agency administrator can reinstate/i,
+    ],
+    [
+      '42501',
+      'Manager access is required to change customer eligibility.',
+      'permission',
+      /only a manager, administrator or owner/i,
+    ],
+    [
+      '23514',
+      'Select a reason category and record a reason.',
+      'validation',
+      /choose a reason category and write a reason/i,
+    ],
+    [
+      '23505',
+      'A manager approval is already recorded for this customer and rental.',
+      'conflict',
+      /already recorded/i,
+    ],
+    [
+      '22023',
+      'A country-qualified phone is required for a new customer.',
+      'validation',
+      /a new customer needs a telephone number/i,
+    ],
+    [
+      '22023',
+      'Choose a valid phone country.',
+      'validation',
+      /choose the country this telephone number belongs to/i,
+    ],
+    [
+      '40001',
+      'A contact match changed. Refresh the customer check and review again.',
+      'conflict',
+      /refresh the customer check/i,
+    ],
+    [
+      '23514',
+      'This agency has multiple active taxes; select the applicable taxes before converting this booking request.',
+      'validation',
+      /choose which taxes apply/i,
+    ],
+  ] as const)('maps the %s refusal "%s"', (code, message, kind, expected) => {
+    const error = refused(code, message)
+
+    expect(error.kind).toBe(kind)
+    expect(error.message).toMatch(expected)
+    expect(error.message).not.toMatch(/values entered are not valid/i)
+    expect(error.message).not.toMatch(/you do not have permission to do that/i)
+    expect(error.message).not.toBe('Something went wrong. Please try again.')
+  })
+
+  it('sends a refused import to a manager rather than back to the spreadsheet', () => {
+    /*
+     * The database's own sentence opens "A country-qualified phone is
+     * required", which on its own reads as a data problem and sends somebody
+     * away to find telephone numbers they do not have. What is missing is a
+     * manager's authorization, and that is what the screen has to say.
+     */
+    const error = refused(
+      '42501',
+      'A country-qualified phone is required. Have a manager authorize a customer import before adding records without one.',
+    )
+
+    expect(error.kind).toBe('permission')
+    expect(error.message).toMatch(/manager/i)
+    expect(error.message).toMatch(/authoriz/i)
+    expect(error.message).not.toMatch(/you do not have permission to do that/i)
+  })
+
+  it.each([
+    [
+      '42501',
+      'Only a manager can authorize a customer import.',
+      /only a manager, administrator or owner/i,
+    ],
+    [
+      '23514',
+      'Give a reason between 3 and 500 characters for this import.',
+      /between three and 500 characters/i,
+    ],
+    [
+      '23514',
+      'An import authorization lasts between 1 and 480 minutes.',
+      /one minute and eight hours/i,
+    ],
+    ['42501', 'That customer import authorization was not found.', /could not be found/i],
+  ] as const)('maps the import authorization refusal "%s"', (code, message, expected) => {
+    const error = refused(code, message)
+
+    expect(error.message).toMatch(expected)
+    expect(error.message).not.toMatch(/values entered are not valid/i)
+    expect(error.message).not.toMatch(/you do not have permission to do that/i)
+  })
+
+  it('puts the phone refusals on the box they belong to', () => {
+    expect(refused('22023', 'A valid country-qualified phone number is required.').field).toBe(
+      'phone',
+    )
+    expect(refused('22023', 'Choose a valid phone country.').field).toBe('phoneCountryCode')
+    expect(refused('23514', 'Provide a reason between 3 and 1000 characters.').field).toBe('reason')
+    expect(
+      refused('23514', 'Give a reason between 3 and 500 characters for this import.').field,
+    ).toBe('reason')
+  })
+
+  it('does not accuse somebody who edited a legacy customer record', () => {
+    const error = refused(
+      '42501',
+      'Phone identity must be validated through the customer workflow.',
+    )
+
+    expect(error.message).toMatch(/saved through the customer form/i)
+    expect(error.message).not.toMatch(/invalid|wrong|incorrect|not allowed/i)
+  })
+
+  it('never repeats a recorded eligibility reason back to the screen', () => {
+    /*
+     * The database does not put the reason or the confidential management
+     * explanation in these sentences, and neither does this layer. The guard is
+     * here because the one way that could change is somebody deciding a refusal
+     * would be more helpful with the reason in it — and the reason is readable
+     * by managers only.
+     */
+    const error = refused(
+      '42501',
+      'This customer is marked Do not rent. An owner or agency admin must reinstate the customer before a new rental commitment.',
+    )
+
+    expect(error.message).not.toMatch(/confidential/i)
+    expect(error.message).not.toMatch(/explanation/i)
+  })
+
+  it('leaves an unrecognised Wave 2 failure on the generic fallback', () => {
+    const error = refused('XX000', 'deadlock detected on relation 16432')
+
+    expect(error.kind).toBe('unknown')
+    expect(error.message).toBe('Something went wrong. Please try again.')
+    expect(error.message).not.toContain('16432')
+  })
+})

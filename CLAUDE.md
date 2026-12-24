@@ -67,6 +67,41 @@ setup:site` verifies every local function is deployed and ACTIVE.
   authorization functions, migrations and payment logic are out of scope for setup and
   rebranding.
 
+## Never infer a schema shape — read the DDL
+
+`src/types/database.ts` is **hand-authored**, not generated. Its own header says it mirrors
+`supabase/migrations/*.sql` exactly, and that word _exactly_ is the whole contract: nothing checks
+it at build time, so a wrong type compiles perfectly and lies to every call site that trusts it.
+
+**Before adding or editing any row type, RPC `Args` or `Returns`, open the migration and read the
+`create table` or `create function` statement.** Do not copy the shape of a neighbouring type, do
+not infer it from the feature it belongs to, and do not reconstruct it from how the code uses it.
+
+This is written down because it has already happened here. Three row types were added by pattern-
+matching against adjacent tables rather than reading their DDL, and all three were wrong in three
+different ways at once:
+
+- **Omitted columns** — `event_kind` on `customer_eligibility_events`, `match_kind` on
+  `customer_identity_decisions`. Both are `not null` with a CHECK constraint, so code written
+  against the type could not even see the column it had to supply.
+- **Wrong nullability** — `previous_state`, `matched_customer_id`, `decided_by` and `opened_by` were
+  typed nullable when every one of them is `not null`. This is the dangerous direction: the compiler
+  forces callers to handle a `null` that cannot occur, and null-guards accumulate around a
+  non-existent case.
+- **Invented columns** — `decided_by` and `decided_at` on an events table whose real columns are
+  `actor_id` and `created_at`, plus a `created_at` on two tables that have none. A select naming
+  those columns fails at runtime, in production, against a type that said it was fine.
+
+The failure mode generalises past this file. **Absence from a narrow search is not absence of
+behaviour**, and a shape that looks like its neighbours is not evidence that it _is_ like its
+neighbours. The same mistake earlier in this repository's history produced a "missing" UAT
+remediation that was present all along, under a helper rather than a literal, and a trigger reported
+as absent because the search was scoped to a column list the trigger did not use.
+
+**When a hand-authored type is unavoidable, pin it with a test** that compares the real catalog —
+column names, nullability, enum values — against the declared expectation, so drift fails a suite
+rather than a customer's request. Prefer generated types wherever practical.
+
 ## Checking work
 
 - `npm run verify` — format, lint, typecheck, unit + database tests (PGlite), build.

@@ -115,7 +115,11 @@ import { useOrganization, usePermission, useRole } from '@/features/workspace/wo
 import { collectionPlace, returnPlace } from '@/features/rentals/places'
 import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
-import { EMPTY_DEPOSIT_POSITION, refundRoute } from '@/features/rentals/deposits'
+import {
+  EMPTY_DEPOSIT_POSITION,
+  checkoutDepositReadiness,
+  refundRoute,
+} from '@/features/rentals/deposits'
 import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { useRentalTaxDocumentFacts } from '@/features/taxes/queries'
 
@@ -434,12 +438,26 @@ export function RentalDetailPage() {
   const isFinalized =
     rental.status !== 'draft' || rental.amount_paid_minor !== 0 || rental.deposit_held_minor !== 0
 
+  /*
+   * W2-I. The same comparison app.require_deposit_before_rental_checkout makes,
+   * so the desk learns the deposit is short before the customer is standing
+   * there — not from the refusal. The gate is only applied once the position
+   * has actually been read; while it is loading the screen knows nothing and
+   * refuses nothing, and the database refuses a stale browser either way.
+   */
+  const checkoutDeposit = checkoutDepositReadiness(depositPosition)
+  const depositBlocksCheckout =
+    depositQuery.isSuccess && rental.status === 'reserved' && !checkoutDeposit.isSatisfied
+
   const snapshot = {
     status: rental.status,
     hasPrimaryDriver: drivers.some((driver) => driver.driver_role === 'primary'),
     returnedAt: rental.returned_at,
     depositHeldMinor: rental.deposit_held_minor,
     balanceDueMinor: rental.balance_due_minor,
+    depositCheckoutShortfallMinor: depositQuery.isSuccess
+      ? checkoutDeposit.shortfallMinor
+      : undefined,
   }
 
   const state = (action: RentalAction) => actionState(action, snapshot)
@@ -678,6 +696,32 @@ export function RentalDetailPage() {
       {next && !state(next).available ? (
         <Alert tone="caution" title={`Cannot ${ACTION_LABELS[next].toLowerCase()} yet`}>
           {state(next).reason}
+        </Alert>
+      ) : null}
+
+      {/*
+        W2-I. "Check out" used to be offered whatever the deposit position was,
+        and the refusal arrived from the database with the customer at the
+        counter. The action is withheld and the three figures that decide it are
+        named here instead, because "collect the deposit first" without an
+        amount is another thing for the desk to go and work out.
+      */}
+      {depositBlocksCheckout ? (
+        <Alert
+          tone="caution"
+          title="Collect the deposit before handing the vehicle over"
+          actions={
+            canRecordPayment ? (
+              <Button size="sm" variant="secondary" onClick={() => setPayment('deposit')}>
+                Collect deposit
+              </Button>
+            ) : null
+          }
+        >
+          {money(checkoutDeposit.requiredMinor)} is required and{' '}
+          {money(checkoutDeposit.availableMinor)} is available, leaving{' '}
+          {money(checkoutDeposit.shortfallMinor)} outstanding. A manager can adjust or waive the
+          requirement instead.
         </Alert>
       ) : null}
 

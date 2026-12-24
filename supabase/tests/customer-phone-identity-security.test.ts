@@ -177,8 +177,33 @@ describe('customer phone identity write boundary', () => {
     ).rejects.toThrow(/permission/i)
   })
 
+  it('refuses an unauthorized staff member the lenient import path entirely', async () => {
+    // Finding D: this RPC is SECURITY DEFINER on a table that is not FORCE RLS,
+    // so the `phone_e164 is not null` check in the customers_insert policy never
+    // ran for it. It is refused now at the boundary that does run. The full
+    // privilege model is asserted in customer-import-authorization.test.ts.
+    await db.asUser(staffId, (session) =>
+      session.expectRejection(
+        () =>
+          session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
+            organizationId,
+            JSON.stringify(validCustomer('Unauthorized')),
+          ]),
+        /country-qualified phone is required/i,
+      ),
+    )
+  })
+
   it('ignores forged normalized identity on legacy imports while retaining raw input', async () => {
-    const [imported] = await db.asUser(staffId, (session) =>
+    // The agency's owner authorizes the historical import first. What the
+    // import then does with a forged country/E.164 pair is unchanged.
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.customer_import_session_open($1, $2, 60)`, [
+        organizationId,
+        'Migrating the historical customer book',
+      ]),
+    )
+    const [imported] = await db.asUser(ownerId, (session) =>
       session.sql<{
         phone: string | null
         phone_country_code: string | null

@@ -273,6 +273,12 @@ describe('nothing in the schema can bypass RLS', () => {
       'customer_eligibility_reinstate',
       'customer_eligibility_transition',
       'customer_import_create',
+      // The lenient historical import is authorized per agency, for a short
+      // window, by a manager with a reason. Both entry points establish tenant
+      // membership and manager role themselves before touching the record, and
+      // the close path reports another agency's authorization as not found.
+      'customer_import_session_close',
+      'customer_import_session_open',
       'customer_last_returned_at',
       'customer_update_with_phone_identity',
       'customer_usage',

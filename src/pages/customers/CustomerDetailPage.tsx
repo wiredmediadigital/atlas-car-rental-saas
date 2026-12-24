@@ -422,6 +422,14 @@ export function CustomerDetailPage() {
             submitLabel="Save changes"
             isSubmitting={update.isPending}
             currentCustomerId={customer.customer_id}
+            /*
+              The profile reads these two from the customer row because the
+              list view does not carry them. Without them the edit form showed
+              "Not recorded" against the phone country of a customer who has a
+              validated identity, and correcting that person's number was
+              refused by the server with nothing on screen to say why.
+            */
+            hasPhoneIdentity={customer.has_phone_identity}
             onSubmit={handleUpdate}
             onCancel={() => setIsEditing(false)}
           />

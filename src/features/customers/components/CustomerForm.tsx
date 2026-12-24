@@ -17,7 +17,7 @@ import { SUPPORTED_LOCALES, listCountries } from '@/lib/i18n/regions'
 
 import {
   CUSTOMER_TYPE_OPTIONS,
-  customerSchema,
+  editCustomerSchema,
   newCustomerSchema,
   emptyCustomerForm,
   type CustomerFormInput,
@@ -33,6 +33,16 @@ export interface CustomerFormProps {
   currentCustomerId?: string
   /** Only manual creation enforces the country-qualified phone contract. */
   mode?: 'create' | 'edit'
+  /**
+   * Whether the record being edited already carries a validated
+   * country-qualified telephone identity.
+   *
+   * It decides one thing and nothing else: whether CHANGING the number obliges
+   * the person to choose a country. A legacy customer -- no identity pair --
+   * keeps an editable legacy number, so an agency is never made to remediate
+   * telephone data in order to correct an address.
+   */
+  hasPhoneIdentity?: boolean
   onSubmit: (values: CustomerFormValues, identityDecisions: DifferentPersonDecision[]) => void
   onCancel: () => void
 }
@@ -50,11 +60,30 @@ export function CustomerForm({
   isSubmitting = false,
   currentCustomerId,
   mode = currentCustomerId ? 'edit' : 'create',
+  hasPhoneIdentity = false,
   onSubmit,
   onCancel,
 }: CustomerFormProps) {
   const [formError, setFormError] = useState<string | null>(null)
   const countries = useMemo(() => listCountries(), [])
+
+  /*
+   * The number the record opened with. An edit is measured against it, so an
+   * UNTOUCHED telephone never obliges anyone to re-declare anything -- not a
+   * country, and not that a long-standing shared family number belongs to a
+   * different person.
+   */
+  const originalPhone = defaultValues?.phone ?? ''
+
+  const resolver = useMemo(
+    () =>
+      zodResolver(
+        mode === 'create'
+          ? newCustomerSchema
+          : editCustomerSchema({ originalPhone, hasPhoneIdentity }),
+      ),
+    [mode, originalPhone, hasPhoneIdentity],
+  )
 
   const {
     control,
@@ -62,7 +91,7 @@ export function CustomerForm({
     handleSubmit,
     formState: { errors },
   } = useForm<CustomerFormInput, unknown, CustomerFormValues>({
-    resolver: zodResolver(mode === 'create' ? newCustomerSchema : customerSchema),
+    resolver,
     defaultValues: defaultValues ?? emptyCustomerForm(),
   })
 
@@ -107,10 +136,22 @@ export function CustomerForm({
 
       {/* Contact details are a hint, never a bar: families and companies
           legitimately share a phone number. */}
+      {/*
+        Only the PRIMARY telephone is matched on. The second number is a hotel,
+        a colleague or next of kin -- someone else's number by definition --
+        and matching on it would manufacture duplicates out of a shared
+        reception desk. The server agrees: find_customer_duplicates reads
+        phone_normalized and phone_e164 and never secondary_phone.
+
+        `excludeCustomerId` keeps a record from matching itself; without it
+        every edit opens on a warning that this customer may already be this
+        customer.
+      */}
       <DuplicateWarning
         email={email ?? ''}
         phone={phone ?? ''}
         excludeCustomerId={currentCustomerId}
+        canRecordSeparatePerson={mode === 'create'}
         onResolutionChange={mode === 'create' ? onResolutionChange : undefined}
       />
 
@@ -183,6 +224,11 @@ export function CustomerForm({
               label="Phone country"
               error={errors.phoneCountryCode?.message}
               required={mode === 'create'}
+              hint={
+                mode === 'edit' && hasPhoneIdentity
+                  ? 'Choose the country again if you change the number.'
+                  : undefined
+              }
             >
               <Select
                 options={[

@@ -105,6 +105,15 @@ async function seed(agency: Agency): Promise<Seeded> {
     ],
   )
 
+  // The authorization that permitted a historical customer import. Tenant-owned
+  // provenance, so it leaves with the agency.
+  await db.sql(
+    `insert into public.customer_import_sessions
+       (organization_id, reason, opened_by, expires_at)
+     values ($1, 'Historical customer book migration', $2, now() + interval '1 hour')`,
+    [org, agency.owner],
+  )
+
   const vehicle = await one<{ id: string }>(
     `insert into public.vehicles (organization_id, make, model, registration_plate, currency, daily_rate_minor)
      values ($1, 'Peugeot', '208', 'AB-123-CD', 'EUR', 5000) returning id`,

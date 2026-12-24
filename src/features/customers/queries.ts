@@ -28,6 +28,7 @@ import {
   fetchCustomerRentals,
   fetchCustomerActiveRentalReturnedAt,
   fetchCustomerLastReturnedAt,
+  fetchCustomerEligibilityHistory,
   fetchCustomerUsage,
   fetchCustomers,
   fetchFinancialSummary,
@@ -82,6 +83,20 @@ export const customerKeys = {
     ['organization', organizationId, 'customers', 'finance', customerId] as const,
   duplicates: (organizationId: string, probe: unknown) =>
     ['organization', organizationId, 'customers', 'duplicates', probe] as const,
+  /*
+   * The confidential flag is part of the key. Two roles asking about the same
+   * customer are asking two different questions, and a manager's answer must
+   * never be served from the cache to a session that is not entitled to it.
+   */
+  eligibilityHistory: (organizationId: string, customerId: string, includeConfidential: boolean) =>
+    [
+      'organization',
+      organizationId,
+      'customers',
+      'eligibility-history',
+      customerId,
+      includeConfidential,
+    ] as const,
 }
 
 /**
@@ -337,6 +352,36 @@ export function useUpdateCustomerNotes(customerId: string) {
   return useMutation({
     mutationFn: (notes: string | null) => updateCustomerNotes(customerId, notes),
     onSuccess: () => invalidateCustomers(client, organization.id),
+  })
+}
+
+/**
+ * The management eligibility record for one customer, read-only.
+ *
+ * W2-C. `enabled` is the role decision made once by the caller: an ordinary
+ * member of staff does not ask. That is a courtesy to the server rather than a
+ * control -- the RLS policy on `customer_eligibility_events` would answer an
+ * unauthorized session with nothing -- but a screen that asks for what it may
+ * not have and then hides the answer has already sent it to the browser.
+ */
+export function useCustomerEligibilityHistory(
+  customerId: string | undefined,
+  options: { enabled: boolean; includeConfidential: boolean },
+) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: customerKeys.eligibilityHistory(
+      organization.id,
+      customerId ?? 'none',
+      options.includeConfidential,
+    ),
+    queryFn: () =>
+      fetchCustomerEligibilityHistory(customerId!, {
+        includeConfidential: options.includeConfidential,
+      }),
+    enabled: options.enabled && Boolean(customerId),
+    staleTime: 30_000,
   })
 }
 

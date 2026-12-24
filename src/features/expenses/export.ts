@@ -6,7 +6,7 @@ import {
   type ExportContext,
   type ExportFile,
 } from '@/lib/export/csv-export'
-import type { ExpenseLedgerEntry } from '@/types/database'
+import type { ExpenseAllocation, ExpenseLedgerEntry } from '@/types/database'
 
 /**
  * Taking the expense ledger out of the product.
@@ -115,4 +115,57 @@ export function exportExpenses(
   ])
 
   return buildExportFile(context, 'expenses', 'Expenses', HEADERS, body)
+}
+
+/**
+ * What the export's "Showing" line says it is showing.
+ *
+ * W2-G. The export already narrows correctly — the rows in the file are the
+ * rows on the screen — but its header described only the period, the search,
+ * the allocation, the currency and the status. Open a breakdown by category,
+ * click Tyres, export: the file held tyre costs and said nothing about tyres.
+ * Three weeks later nobody can tell that file from an unfiltered one, and the
+ * usual way that ends is somebody adding two exports together.
+ *
+ * So the category and the supplier are named here too. Names, not identifiers:
+ * a UUID in a header line tells an accountant nothing, and this file is read by
+ * people who have never seen the product. A category or supplier that has since
+ * been archived is no longer in the lists the screen holds, and the sentence
+ * says the filter was there rather than silently dropping it.
+ *
+ * This changes no column and no total. It is the sentence above them.
+ */
+export interface ExpenseFilterContext {
+  readonly from: string
+  readonly to: string
+  readonly search: string
+  readonly categoryId: string
+  readonly categoryName: string | null
+  readonly vendorId: string
+  readonly vendorName: string | null
+  readonly allocation: ExpenseAllocation | 'any'
+  readonly currency: string
+  readonly status: ExpenseStatusFilter
+}
+
+export type ExpenseStatusFilter = 'recorded' | 'voided' | 'all'
+
+const STATUS_PHRASES: Readonly<Record<ExpenseStatusFilter, string>> = {
+  all: 'recorded and voided',
+  voided: 'voided only',
+  recorded: 'recorded only',
+}
+
+/** A filter that is set but whose subject is no longer in the agency's lists. */
+const UNNAMED = 'not listed'
+
+export function expenseFilterLabel(filter: ExpenseFilterContext): string {
+  const parts = [`${filter.from} to ${filter.to}`]
+  if (filter.search) parts.push(`matching "${filter.search}"`)
+  if (filter.categoryId) parts.push(`category ${filter.categoryName ?? UNNAMED}`)
+  if (filter.vendorId) parts.push(`supplier ${filter.vendorName ?? UNNAMED}`)
+  if (filter.allocation !== 'any') parts.push(`allocation ${filter.allocation}`)
+  if (filter.currency) parts.push(filter.currency)
+  parts.push(STATUS_PHRASES[filter.status])
+  return `Expenses ${parts.join(', ')}`
 }

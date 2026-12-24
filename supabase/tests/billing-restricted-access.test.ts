@@ -75,6 +75,34 @@ async function seedCast(): Promise<Cast> {
   }
 }
 
+/**
+ * Records a customer the way the product does: the customer-phone-identity Edge
+ * Function validates the number against the chosen country and then calls this
+ * service-role RPC with the signed-in actor. The RPC rechecks the actor's
+ * active membership, role and the billing write gate before it writes, so a
+ * restricted agency is refused here exactly as it would be at PostgREST.
+ */
+function recordCustomer(actorId: string, organizationId: string, details: Record<string, unknown>) {
+  return db.asServiceRole(actorId, (session) =>
+    session.sql<{ id: string }>(
+      `select (public.customer_create_with_phone_identity(
+         $1, true, $2, $3::jsonb, '[]'::jsonb
+       )).id`,
+      [
+        actorId,
+        organizationId,
+        JSON.stringify({
+          customer_type: 'individual',
+          phone: '06 12 34 56 78',
+          phone_country_code: 'FR',
+          phone_e164: '+33612345678',
+          ...details,
+        }),
+      ],
+    ),
+  )
+}
+
 /** Puts the deployment into a configured state, the way the billing service would. */
 async function configurePlatform(organizationId: string): Promise<void> {
   await db.sql(`select app.billing_report_platform_state(true, 'test', 'Stripe is configured.')`)
@@ -231,16 +259,11 @@ describe('a restricted agency', () => {
         [cast.organizationId, `PLATE-${seq}`],
       ),
     )
-    await db.asUser(cast.staff, (session) =>
-      session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
-        cast.organizationId,
-        JSON.stringify({
-          first_name: 'Past',
-          last_name: 'Customer',
-          email: `past-${seq}@example.test`,
-        }),
-      ]),
-    )
+    await recordCustomer(cast.staff, cast.organizationId, {
+      first_name: 'Past',
+      last_name: 'Customer',
+      email: `past-${seq}@example.test`,
+    })
     await restrict()
   })
 
@@ -285,20 +308,13 @@ describe('a restricted agency', () => {
   })
 
   it('cannot create a customer', async () => {
-    await db.asUser(cast.staff, (session) =>
-      session.expectRejection(
-        () =>
-          session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
-            cast.organizationId,
-            JSON.stringify({
-              first_name: 'New',
-              last_name: 'Customer',
-              email: `new-${seq}@example.test`,
-            }),
-          ]),
-        /no active subscription/i,
-      ),
-    )
+    await expect(
+      recordCustomer(cast.staff, cast.organizationId, {
+        first_name: 'New',
+        last_name: 'Customer',
+        email: `new-${seq}@example.test`,
+      }),
+    ).rejects.toThrow(/no active subscription/i)
   })
 
   it('cannot change a vehicle it already has', async () => {
@@ -602,16 +618,11 @@ describe('an agency whose card just failed', () => {
   })
 
   it('carries on working', async () => {
-    await db.asUser(cast.staff, (session) =>
-      session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
-        cast.organizationId,
-        JSON.stringify({
-          first_name: 'Still',
-          last_name: 'Working',
-          email: `pastdue-${seq}@example.test`,
-        }),
-      ]),
-    )
+    await recordCustomer(cast.staff, cast.organizationId, {
+      first_name: 'Still',
+      last_name: 'Working',
+      email: `pastdue-${seq}@example.test`,
+    })
     const rows = await db.asUser(cast.staff, (session) =>
       session.sql(`select id from public.customers where organization_id = $1`, [
         cast.organizationId,
@@ -625,16 +636,9 @@ describe('an agency whose card just failed', () => {
     await applySubscription(cast.organizationId, 'unpaid')
     expect(await accessState(cast.owner)).toBe('restricted')
 
-    await db.asUser(cast.staff, (session) =>
-      session.expectRejection(
-        () =>
-          session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
-            cast.organizationId,
-            JSON.stringify({ first_name: 'No', last_name: 'Longer' }),
-          ]),
-        /no active subscription/i,
-      ),
-    )
+    await expect(
+      recordCustomer(cast.staff, cast.organizationId, { first_name: 'No', last_name: 'Longer' }),
+    ).rejects.toThrow(/no active subscription/i)
   })
 })
 
@@ -800,6 +804,14 @@ describe('the gate, structurally', () => {
       // service and resolving a legacy restriction both ask
       // app.billing_require_write, because those put a car back on hire.
       'vehicle_take_off_road',
+      // Closing an authorized customer import only ever removes a permission:
+      // it is how a manager ends the window early, and it can create nothing.
+      // Gating it on the subscription would mean a restricted agency could not
+      // withdraw an exception it had already granted, which is the wrong way
+      // round. Opening one DOES ask app.billing_require_write, because that is
+      // the call that permits a write. The reason is written in the header of
+      // 20270113100000, which added both.
+      'customer_import_session_close',
     ]
 
     /*

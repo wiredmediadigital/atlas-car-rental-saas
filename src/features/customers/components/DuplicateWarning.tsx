@@ -26,6 +26,17 @@ export interface DuplicateWarningProps {
   excludeCustomerId?: string | undefined
   /** Copy shown above the candidate list. */
   title?: string
+  /**
+   * Whether this screen can act on a match by declaring a different person.
+   *
+   * False while an EXISTING record is being edited, where the warning is
+   * information and nothing else. A long-standing shared telephone number
+   * still matches the neighbours it has always matched, and offering the
+   * confirm-and-explain controls there asks somebody correcting an address to
+   * re-make a decision the agency already made -- and makes the screen look as
+   * though the save depends on it, which it does not.
+   */
+  canRecordSeparatePerson?: boolean
   onResolutionChange?: (
     decisions: DifferentPersonDecision[],
     hasStrongMatch: boolean,
@@ -51,6 +62,7 @@ export function DuplicateWarning({
   documents = [],
   excludeCustomerId,
   title = 'This might already be one of your customers',
+  canRecordSeparatePerson = true,
   onResolutionChange,
 }: DuplicateWarningProps) {
   const [resolutions, setResolutions] = useState<
@@ -101,9 +113,11 @@ export function DuplicateWarning({
   return (
     <Alert tone={hasStrongMatch ? 'caution' : 'info'} title={title}>
       <p className="mb-2">
-        {hasStrongMatch
-          ? 'A customer with the same identification already exists. Open it instead of creating a second record.'
-          : 'These customers share contact details. If one is the same person, open that record. To create a separate record, confirm the difference and record a short reason.'}
+        {!canRecordSeparatePerson
+          ? 'These customers share contact details with this record. Nothing has to be done about it here.'
+          : hasStrongMatch
+            ? 'A customer with the same identification already exists. Open it instead of creating a second record.'
+            : 'These customers share contact details. If one is the same person, open that record. To create a separate record, confirm the difference and record a short reason.'}
       </p>
 
       <ul className="space-y-1.5">
@@ -118,7 +132,7 @@ export function DuplicateWarning({
             </Link>
             <span className="text-[0.75rem]">{match.match_reason}</span>
             {match.archived_at ? <Badge tone="neutral">Archived</Badge> : null}
-            {match.match_strength !== 'strong' ? (
+            {canRecordSeparatePerson && match.match_strength !== 'strong' ? (
               <div className="basis-full pl-6">
                 <label className="flex items-center gap-2 text-xs">
                   <input

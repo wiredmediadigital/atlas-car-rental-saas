@@ -228,13 +228,33 @@ export async function fetchCustomerCountries(organizationId: string): Promise<st
 }
 
 /**
+ * One customer, with the two facts the profile needs that the list view has no
+ * business carrying.
+ *
+ * `public.customer_directory` is a LIST read model and was never widened for
+ * either of these, so both come from the row itself. Without them the edit
+ * form opened with "Not recorded" against the phone country of a customer who
+ * HAS a validated identity, and a member of staff correcting that person's
+ * number was refused by the Edge Function with no indication that a country
+ * had to be chosen.
+ *
+ * `has_phone_identity` rather than the E.164 value: the screen only has to
+ * know whether an identity exists, and a normalized identifier that nothing
+ * displays does not belong in the browser.
+ */
+export interface CustomerProfile extends CustomerDirectoryEntry {
+  readonly phone_country_code: string | null
+  readonly has_phone_identity: boolean
+}
+
+/**
  * One customer.
  *
  * An id from another agency and an id that does not exist produce the same
  * error. Distinguishing them would confirm that an identifier belongs to
  * somebody, which is exactly the leak a deep link must not have.
  */
-export async function fetchCustomer(customerId: string): Promise<CustomerDirectoryEntry> {
+export async function fetchCustomer(customerId: string): Promise<CustomerProfile> {
   const { data, error } = await getSupabaseClient()
     .from('customer_directory')
     .select('*')
@@ -244,14 +264,30 @@ export async function fetchCustomer(customerId: string): Promise<CustomerDirecto
   if (error) throw toAppError(error)
   if (!data) throw new AppError('notFound', 'This customer could not be found.')
 
-  const { data: eligibility, error: eligibilityError } = await getSupabaseClient()
+  /*
+   * `phone_country_code` and `phone_e164` were added by 20270105100000 and are
+   * not in the generated type snapshot yet, so this one read goes through the
+   * same narrow local shape the eligibility history uses rather than loosening
+   * the typed client everywhere else.
+   */
+  const client = getSupabaseClient() as unknown as UntypedTableClient
+  const { data: row, error: rowError } = await client
     .from('customers')
-    .select('eligibility_state')
+    .select('eligibility_state, phone_country_code, phone_e164')
     .eq('id', customerId)
     .maybeSingle()
-  if (eligibilityError) throw toAppError(eligibilityError)
-  if (!eligibility) throw new AppError('notFound', 'This customer could not be found.')
-  return { ...data, eligibility_state: eligibility.eligibility_state }
+  if (rowError) throw toAppError(rowError)
+  if (typeof row !== 'object' || row === null) {
+    throw new AppError('notFound', 'This customer could not be found.')
+  }
+
+  const fields = row as Record<string, unknown>
+  return {
+    ...data,
+    eligibility_state: eligibilityState(fields, 'eligibility_state'),
+    phone_country_code: nullableText(fields, 'phone_country_code'),
+    has_phone_identity: nullableText(fields, 'phone_e164') !== null,
+  }
 }
 
 export async function transitionCustomerEligibility(
@@ -300,6 +336,187 @@ export async function approveRestrictedCustomerCommitment(input: {
     p_reason: input.reason.trim(),
   })
   if (error) throw toAppError(error)
+}
+
+/**
+ * The management record of how a customer's rental eligibility got where it is.
+ *
+ * W2-C. `customer_eligibility_events` has been written since the eligibility
+ * work shipped and read by nothing: every decision -- who flagged a customer,
+ * why, what the status was before, which rental or incident it came from --
+ * was recorded and then invisible, which is a worse position than not
+ * recording it. A manager taking a case over could see "Restricted" and
+ * nothing else.
+ *
+ * READ-ONLY, AND APPEND-ONLY IN THE DATABASE. There is no update and no delete
+ * here or in the schema; a correction is another event.
+ *
+ * AUTHORIZATION. The table grants SELECT to `authenticated` and then narrows
+ * it with an RLS policy to `app.has_min_role(organization_id, 'manager')`, so
+ * this returns nothing at all to ordinary staff -- the server is the gate.
+ * `includeConfidential` is the second half of the same decision: a caller not
+ * entitled to the confidential management explanation does not ASK for the
+ * column. Requesting what a role cannot have and then hiding it in the browser
+ * is how a field ends up in a network tab.
+ *
+ * Bounded on purpose. A customer with years of history is not a page anyone
+ * reads to the end, and an unbounded select is a slow screen in the one agency
+ * that has the most of it.
+ */
+export const ELIGIBILITY_HISTORY_LIMIT = 50
+
+export interface CustomerEligibilityHistoryEntry {
+  readonly id: string
+  readonly eventKind: 'status_change' | 'reinstatement'
+  readonly previousState: CustomerEligibilityState
+  readonly newState: CustomerEligibilityState
+  readonly reasonCategory: CustomerEligibilityReasonCategory
+  readonly reason: string
+  /** Management-only. Null when withheld, and absent from the request itself. */
+  readonly confidentialExplanation: string | null
+  readonly relatedRentalReference: string | null
+  readonly relatedIncidentReference: string | null
+  readonly reviewOn: string | null
+  readonly actorId: string
+  readonly createdAt: string
+}
+
+/*
+ * `customer_eligibility_events` is not in the generated database type snapshot
+ * yet, so this read is kept behind a narrow local shape -- the same treatment
+ * `adjustDepositRequirement` gives its RPC -- rather than loosening the typed
+ * client for everything else. Rows arrive `unknown` and are read field by
+ * field below, because an un-narrowed cast asserts a shape nobody checked.
+ */
+interface UntypedRowsResult {
+  data: unknown
+  error: unknown
+}
+
+interface UntypedSelectBuilder extends PromiseLike<UntypedRowsResult> {
+  eq: (column: string, value: string) => UntypedSelectBuilder
+  order: (column: string, options: { ascending: boolean }) => UntypedSelectBuilder
+  limit: (count: number) => UntypedSelectBuilder
+  maybeSingle: () => PromiseLike<UntypedRowsResult>
+}
+
+interface UntypedTableClient {
+  from: (table: string) => { select: (columns: string) => UntypedSelectBuilder }
+}
+
+function text(row: Record<string, unknown>, key: string): string {
+  const value = row[key]
+  return typeof value === 'string' ? value : ''
+}
+
+function nullableText(row: Record<string, unknown>, key: string): string | null {
+  const value = row[key]
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+const ELIGIBILITY_STATES: readonly CustomerEligibilityState[] = [
+  'can_rent',
+  'flagged',
+  'restricted',
+  'do_not_rent',
+]
+
+function eligibilityState(row: Record<string, unknown>, key: string): CustomerEligibilityState {
+  const value = row[key]
+  return ELIGIBILITY_STATES.find((state) => state === value) ?? 'can_rent'
+}
+
+const REASON_CATEGORIES: readonly CustomerEligibilityReasonCategory[] = [
+  'safety',
+  'conduct',
+  'identity_verification',
+  'documentation',
+  'incident',
+  'other',
+]
+
+function reasonCategory(row: Record<string, unknown>): CustomerEligibilityReasonCategory {
+  const value = row.reason_category
+  return REASON_CATEGORIES.find((category) => category === value) ?? 'other'
+}
+
+/** The columns asked for, which is where the authorization decision shows. */
+const ELIGIBILITY_HISTORY_COLUMNS =
+  'id, event_kind, previous_state, new_state, reason_category, reason, related_rental_id, related_incident_id, review_on, actor_id, created_at'
+
+export async function fetchCustomerEligibilityHistory(
+  customerId: string,
+  options: { includeConfidential: boolean },
+): Promise<CustomerEligibilityHistoryEntry[]> {
+  const client = getSupabaseClient() as unknown as UntypedTableClient
+  const columns = options.includeConfidential
+    ? ELIGIBILITY_HISTORY_COLUMNS + ', confidential_explanation'
+    : ELIGIBILITY_HISTORY_COLUMNS
+
+  const { data, error } = await client
+    .from('customer_eligibility_events')
+    .select(columns)
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .limit(ELIGIBILITY_HISTORY_LIMIT)
+
+  if (error) throw toAppError(error)
+
+  const rows = (Array.isArray(data) ? data : []).filter(
+    (row): row is Record<string, unknown> => typeof row === 'object' && row !== null,
+  )
+  if (rows.length === 0) return []
+
+  // References are resolved separately rather than embedded: both foreign keys
+  // are composite (id, organization_id), and a reference is a label the desk
+  // recognises where a UUID is not.
+  const relatedIds = (key: string): string[] => [
+    ...new Set(rows.map((row) => nullableText(row, key)).filter((id): id is string => id !== null)),
+  ]
+
+  const [rentalReferences, incidentReferences] = await Promise.all([
+    referenceMap('rentals', relatedIds('related_rental_id')),
+    referenceMap('incidents', relatedIds('related_incident_id')),
+  ])
+
+  return rows.map((row) => ({
+    id: text(row, 'id'),
+    eventKind:
+      row.event_kind === 'reinstatement' ? ('reinstatement' as const) : ('status_change' as const),
+    previousState: eligibilityState(row, 'previous_state'),
+    newState: eligibilityState(row, 'new_state'),
+    reasonCategory: reasonCategory(row),
+    reason: text(row, 'reason'),
+    confidentialExplanation: options.includeConfidential
+      ? nullableText(row, 'confidential_explanation')
+      : null,
+    relatedRentalReference:
+      rentalReferences.get(nullableText(row, 'related_rental_id') ?? '') ?? null,
+    relatedIncidentReference:
+      incidentReferences.get(nullableText(row, 'related_incident_id') ?? '') ?? null,
+    reviewOn: nullableText(row, 'review_on'),
+    actorId: text(row, 'actor_id'),
+    createdAt: text(row, 'created_at'),
+  }))
+}
+
+/** id to human reference, for the rentals and incidents an event points at. */
+async function referenceMap(
+  table: 'rentals' | 'incidents',
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map<string, string>()
+
+  const { data, error } = await getSupabaseClient()
+    .from(table)
+    .select('id, reference')
+    .in('id', [...ids])
+
+  // A reference that cannot be read leaves the event showing without a label
+  // rather than failing the whole history: the event is the record, and the
+  // reference is a convenience on top of it.
+  if (error) return new Map<string, string>()
+  return new Map((data ?? []).map((row) => [row.id, row.reference]))
 }
 
 export async function fetchPendingRestrictedApprovalCustomerIds(
@@ -365,6 +582,72 @@ function toRow(values: CustomerFormValues, allowLegacyPhone = false): CustomerWr
     country_code: values.countryCode,
     notes: values.notes,
   }
+}
+
+/**
+ * The manager authorization a bulk customer import now runs inside.
+ *
+ * W2-D. `public.customer_import_create` writes customers with no
+ * country-qualified telephone identity, which is the one exception to a rule
+ * the rest of the product enforces everywhere. The exception is now explicit
+ * and time-boxed: a manager opens an authorization with a reason, each
+ * imported row consumes it, and it is closed when the run ends. Without an
+ * open authorization every row is refused.
+ *
+ * The session is NOT passed to `customer_import_create`. The database claims
+ * it from the caller's own open window, which is why the import has to be run
+ * by the person who authorized it -- a staff member cannot import under a
+ * manager's window. The screen is built for that, and says so, rather than for
+ * a delegation nobody has approved.
+ */
+export const IMPORT_SESSION_MINUTES = 60
+
+export interface CustomerImportSession {
+  readonly id: string
+}
+
+/*
+ * These two RPCs arrived with 20270113100000 and are not in the generated type
+ * snapshot yet. The cast is kept narrow and local rather than loosening the
+ * typed client; both call sites are here.
+ */
+interface UntypedRpcClient {
+  rpc: (functionName: string, args: Record<string, unknown>) => PromiseLike<UntypedRowsResult>
+}
+
+export async function openCustomerImportSession(
+  organizationId: string,
+  reason: string,
+  minutes: number = IMPORT_SESSION_MINUTES,
+): Promise<CustomerImportSession> {
+  const client = getSupabaseClient() as unknown as UntypedRpcClient
+  const { data, error } = await client.rpc('customer_import_session_open', {
+    p_organization_id: organizationId,
+    p_reason: reason.trim(),
+    p_minutes: minutes,
+  })
+
+  if (error) throw toAppError(error)
+
+  // `Array.isArray` narrows `unknown` to `any[]`, so the element type is
+  // restated here rather than inherited.
+  const row: unknown = Array.isArray(data) ? (data as readonly unknown[])[0] : data
+  const id =
+    typeof row === 'object' && row !== null
+      ? nullableText(row as Record<string, unknown>, 'id')
+      : null
+  if (id === null) {
+    throw new AppError('unknown', 'The import could not be authorized. Try again.')
+  }
+  return { id }
+}
+
+export async function closeCustomerImportSession(sessionId: string): Promise<void> {
+  const client = getSupabaseClient() as unknown as UntypedRpcClient
+  const { error } = await client.rpc('customer_import_session_close', {
+    p_session_id: sessionId,
+  })
+  if (error) throw toAppError(error)
 }
 
 export async function createCustomer(

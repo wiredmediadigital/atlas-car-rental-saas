@@ -188,6 +188,73 @@ export const newCustomerSchema = customerSchema.superRefine((values, ctx) => {
   }
 })
 
+/**
+ * What an EDIT may be asked for, which is not what a new record is asked for.
+ *
+ * The country-qualified phone contract exists to stop a new identity being
+ * minted from an ambiguous number. It is not a reason to hold an agency's
+ * existing records hostage: most of them predate it, several legitimately
+ * share a landline, and a member of staff correcting an address or a licence
+ * expiry on one of them is doing ordinary work.
+ *
+ * So this demands a country only where one is genuinely being established or
+ * changed, which is exactly where the server demands it too -- the
+ * customer-phone-identity function preserves an existing pair when the raw
+ * number is untouched, and refuses only a CHANGED number behind an established
+ * identity:
+ *
+ *   phone untouched                       -> nothing is asked, pair or no pair
+ *   phone emptied                         -> nothing is asked; this removes an
+ *                                            identity rather than making one
+ *   a country is chosen, with a number    -> the two have to agree
+ *   number changed on a record that
+ *     already has an identity pair        -> the country has to be chosen
+ *   number changed on a LEGACY record
+ *     with no pair                        -> nothing is asked; a legacy number
+ *                                            stays a legacy number
+ *
+ * NOTHING HERE INFERS A COUNTRY. Not from nationality, not from the address,
+ * not from the preferred language, not from where the agency is. A guessed
+ * country produces a confidently wrong E.164 identity, which is worse than an
+ * absent one, so an unchosen country stays unchosen.
+ */
+export interface PhoneIdentityContext {
+  /** The telephone number on the record when the form was opened. */
+  readonly originalPhone: string
+  /** The record already carries a validated country-qualified identity pair. */
+  readonly hasPhoneIdentity: boolean
+}
+
+export function editCustomerSchema(context: PhoneIdentityContext) {
+  return customerSchema.superRefine((values, ctx) => {
+    const phone = (values.phone ?? '').trim()
+    const original = context.originalPhone.trim()
+    const country = values.phoneCountryCode ?? ''
+
+    // An untouched number, and a number being removed, ask nothing of anyone.
+    if (phone === '' || phone === original) return
+
+    if (country === '') {
+      if (context.hasPhoneIdentity) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['phoneCountryCode'],
+          message: 'Choose the country for the new number.',
+        })
+      }
+      return
+    }
+
+    if (!normalisePhoneE164(phone, country)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['phone'],
+        message: 'Enter a valid phone number for the selected country.',
+      })
+    }
+  })
+}
+
 export type CustomerFormInput = z.input<typeof customerSchema>
 export type CustomerFormValues = z.output<typeof customerSchema>
 export type NewCustomerFormValues = z.output<typeof newCustomerSchema>

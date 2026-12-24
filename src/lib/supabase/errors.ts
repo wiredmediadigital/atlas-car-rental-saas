@@ -262,6 +262,315 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
     'notFound',
   ],
   [/booking request could not be found/i, 'That booking request could not be found.', 'notFound'],
+  /*
+   * Wave 2 commercial refusals (20270103100000 … 20270112100000).
+   *
+   * The same defect as the booking block above, found again across the deposit
+   * policy, customer eligibility and phone identity work: the database raises a
+   * precise sentence, nothing matches it here, and the SQLSTATE fallback answers
+   * instead. A desk told to collect a deposit before handing over a car was
+   * reading "Some of the values entered are not valid. Check the highlighted
+   * fields" (23514) over a form with nothing highlighted, and every eligibility
+   * refusal — a Do not rent customer, a Restricted customer awaiting manager
+   * approval, a reinstatement only an owner may make — arrived as 42501's "You
+   * do not have permission to do that", which is untrue of all three.
+   *
+   * WHAT THESE SENTENCES MAY NOT CARRY. Eligibility history is management-only
+   * by RLS, so no message here repeats a recorded reason, a confidential
+   * management explanation, a customer's details or anything about another
+   * agency. The database does not put them in these sentences and neither does
+   * this layer: every message below is written here, not echoed, and says only
+   * what the person in front of the screen has to do next. Anything
+   * unrecognised keeps the generic fallback, which is the safe end of the
+   * trade.
+   *
+   * Nor may they accuse. Editing a legacy customer whose telephone predates
+   * country-qualified identity is ordinary work, not a mistake, and the phone
+   * entries say where a number is validated rather than suggesting the person
+   * got one wrong.
+   */
+  [
+    /collect the full required deposit before handing over the vehicle/i,
+    'Collect the full required deposit before handing the vehicle over. The deposit panel shows what is required, what is available and what is still outstanding.',
+    'validation',
+  ],
+  [
+    /the deposit requirement cannot be changed after handover or outside a confirmed reservation/i,
+    'The deposit requirement can only be changed on a confirmed reservation, before the vehicle is handed over.',
+    'conflict',
+  ],
+  [
+    /use the authorized deposit adjustment action and provide a reason/i,
+    'Change the deposit requirement through "Change deposit requirement", which records the manager and the reason with it.',
+    'permission',
+  ],
+  [
+    /the deposit requirement can only be adjusted on a confirmed reservation before checkout/i,
+    'The deposit requirement can only be adjusted on a confirmed reservation, before checkout.',
+    'conflict',
+  ],
+  [
+    /enter a non-negative deposit amount within the supported monetary limit/i,
+    'Enter a deposit amount of zero or more, within the supported range.',
+    'validation',
+  ],
+  [
+    /select waive only when setting the requirement to zero/i,
+    'Waiving a deposit sets the requirement to zero. Either waive it or enter the new amount, not both.',
+    'validation',
+  ],
+  [
+    /the deposit requirement already has that amount/i,
+    'The deposit requirement is already that amount.',
+    'validation',
+  ],
+  [
+    /provide a reason between 3 and 1000 characters/i,
+    'Give a reason of at least three characters, and no more than 1000.',
+    'validation',
+    'reason',
+  ],
+  [
+    /use the authorized customer eligibility action to change this status/i,
+    'Rental eligibility is changed from the customer’s eligibility panel, which records who decided and why.',
+    'permission',
+  ],
+  [
+    /customer eligibility must start as can rent/i,
+    'A new customer starts as Can rent. Change the status afterwards from the eligibility panel.',
+    'validation',
+  ],
+  [
+    /manager access is required to change customer eligibility/i,
+    'Only a manager, administrator or owner can change rental eligibility.',
+    'permission',
+  ],
+  [
+    /use the reinstatement action to restore can rent status/i,
+    'Use "Reinstate customer" to restore Can rent.',
+    'validation',
+  ],
+  [
+    /a do not rent status can only be changed by an owner or agency admin/i,
+    'Only an owner or agency administrator can change a Do not rent status, and only by reinstating the customer.',
+    'permission',
+  ],
+  [
+    /owner or agency admin access is required to set do not rent/i,
+    'Only an owner or agency administrator can set Do not rent.',
+    'permission',
+  ],
+  [
+    /only an owner or agency admin may reinstate a do not rent customer/i,
+    'Only an owner or agency administrator can reinstate a Do not rent customer.',
+    'permission',
+  ],
+  [
+    /manager access is required to reinstate this customer/i,
+    'Only a manager, administrator or owner can reinstate a customer.',
+    'permission',
+  ],
+  [
+    /select a reason category and record a reinstatement reason/i,
+    'Choose a reason category and write a reinstatement reason. Both are kept in the management record.',
+    'validation',
+    'reason',
+  ],
+  [
+    /select a reason category and record a reason/i,
+    'Choose a reason category and write a reason. Both are kept in the management record.',
+    'validation',
+    'reason',
+  ],
+  [
+    /related rental not found in this agency/i,
+    'That related rental is not in this agency. Choose another, or leave it blank.',
+    'notFound',
+  ],
+  [
+    /related incident not found in this agency/i,
+    'That related incident is not in this agency. Choose another, or leave it blank.',
+    'notFound',
+  ],
+  [
+    /customer is already marked can rent/i,
+    'This customer is already marked Can rent.',
+    'validation',
+  ],
+  [
+    /a draft, reserved, or active rental is required/i,
+    'An approval can only be recorded against a draft, reserved or active rental.',
+    'validation',
+  ],
+  [
+    /manager access is required to approve a restricted customer commitment/i,
+    'Only a manager, administrator or owner can approve a Restricted customer for a rental.',
+    'permission',
+  ],
+  [
+    /only a restricted customer requires commitment approval/i,
+    'Only a Restricted customer needs a commitment approval.',
+    'validation',
+  ],
+  [
+    /record the reason for approving this restricted customer commitment/i,
+    'Write the reason for approving this Restricted customer. It is kept in the management record.',
+    'validation',
+    'reason',
+  ],
+  [
+    /a manager approval is already recorded for this customer and rental/i,
+    'A manager approval is already recorded for this customer on this rental. Confirm the rental to use it.',
+    'conflict',
+  ],
+  [
+    /a manager or higher must provide a reason to approve this restricted customer/i,
+    'A manager must give a reason to approve this Restricted customer for a new rental.',
+    'permission',
+  ],
+  [
+    /manager approval is required for this restricted customer/i,
+    'This customer is Restricted. A manager must approve the commitment before the rental is confirmed.',
+    'permission',
+  ],
+  [
+    /an approval reason is accepted only for a restricted customer/i,
+    'An approval reason applies only to a Restricted customer.',
+    'validation',
+  ],
+  [
+    /marked do not rent/i,
+    'This customer is marked Do not rent. An owner or agency administrator must reinstate them before a new rental commitment.',
+    'permission',
+  ],
+  [
+    /this customer has an eligibility record\. archive the profile/i,
+    'This customer has eligibility history, which is kept. Archive the profile instead of deleting it.',
+    'conflict',
+  ],
+  [
+    /phone identity must be validated through the customer workflow/i,
+    'Telephone details are saved through the customer form, which checks the number against the country chosen for it.',
+    'permission',
+  ],
+  [
+    /booking telephone identity must be validated through the approved booking workflow/i,
+    'Booking telephone details are saved through the booking form, which checks the number against the country chosen for it.',
+    'permission',
+  ],
+  [
+    /a country-qualified phone is required for a new customer/i,
+    'A new customer needs a telephone number and the country it belongs to. Existing records can be edited without one.',
+    'validation',
+    'phone',
+  ],
+  [
+    /a validated country-qualified telephone is required to create a new customer/i,
+    'Creating a customer from this request needs a telephone number with its country. Select an existing customer instead, or have the number validated first.',
+    'validation',
+  ],
+  /*
+   * The bulk import authorization (20270113100000). A customer imported from a
+   * spreadsheet has no country-qualified telephone identity, which is the one
+   * exception to a rule the rest of the product enforces everywhere, and the
+   * exception is now an explicit, reasoned, time-boxed manager authorization.
+   *
+   * This refusal in particular must NOT read as a data problem. "A
+   * country-qualified phone is required" on its own would send the person back
+   * to their spreadsheet to add telephone numbers they do not have, when what
+   * is actually missing is a manager.
+   */
+  [
+    /have a manager authorize a customer import/i,
+    'Importing a customer list without telephone numbers needs a manager’s authorization. A manager, administrator or owner has to run the import themselves.',
+    'permission',
+  ],
+  [
+    /only a manager can authorize a customer import/i,
+    'Only a manager, administrator or owner can authorize a customer import.',
+    'permission',
+  ],
+  [
+    /give a reason between 3 and 500 characters for this import/i,
+    'Give a reason for this import, between three and 500 characters. It is kept with the authorization.',
+    'validation',
+    'reason',
+  ],
+  [
+    /an import authorization lasts between 1 and 480 minutes/i,
+    'An import authorization can last between one minute and eight hours.',
+    'validation',
+  ],
+  [
+    /that customer import authorization was not found/i,
+    'That import authorization could not be found. It may have been closed already, or it belongs to somebody else.',
+    'notFound',
+  ],
+  [
+    /a valid country-qualified phone number is required/i,
+    'Enter a telephone number and choose the country it belongs to.',
+    'validation',
+    'phone',
+  ],
+  [
+    /choose a valid phone country/i,
+    'Choose the country this telephone number belongs to.',
+    'validation',
+    'phoneCountryCode',
+  ],
+  [
+    /a separate-person decision needs a supported match and a reason/i,
+    'Each separate-person decision needs the customer it refers to and a short reason.',
+    'validation',
+  ],
+  [
+    /a contact match changed|a separate-person decision no longer matches/i,
+    'The matching customers changed while this was open. Refresh the customer check and review the matches again.',
+    'conflict',
+  ],
+  [
+    /a possible customer match needs review/i,
+    'A possible match needs review. Select the existing customer, or record why this is a different person.',
+    'validation',
+  ],
+  [
+    /different-person decisions apply only when creating a separate customer/i,
+    'Separate-person decisions apply only while a new customer is being created. Clear them to use the existing customer.',
+    'validation',
+  ],
+  [
+    /review customer identity matches before conversion/i,
+    'Review the possible customer matches before converting this request.',
+    'validation',
+  ],
+  [
+    /multiple active taxes; select the applicable taxes/i,
+    'This agency has more than one active tax. Choose which taxes apply before converting this request.',
+    'validation',
+  ],
+  [
+    /sign in with an agency account to convert this request/i,
+    'Sign in with an agency account to convert this request.',
+    'auth',
+  ],
+  [/a verified staff session is required/i, 'Verify your second factor, then try again.', 'auth'],
+  [
+    /you do not have permission to import customers/i,
+    'Your role cannot import customers into this agency.',
+    'permission',
+  ],
+  [
+    /you do not have permission to add customers/i,
+    'Your role cannot add customers to this agency.',
+    'permission',
+  ],
+  [
+    /you do not have permission to edit customers/i,
+    'Your role cannot edit customers in this agency.',
+    'permission',
+  ],
+  [/customer (?:was )?not found/i, 'That customer could not be found in this agency.', 'notFound'],
+  [/\brental not found\./i, 'That rental could not be found in this agency.', 'notFound'],
   [
     /rentals_no_vehicle_overlap/i,
     'This vehicle is already committed to another contract that overlaps these dates. Choose a different vehicle or adjust the period.',

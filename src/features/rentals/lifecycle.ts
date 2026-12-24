@@ -113,6 +113,18 @@ export interface RentalSnapshot {
   readonly returnedAt: string | null
   readonly depositHeldMinor: number
   readonly balanceDueMinor: number
+  /**
+   * What is still to be collected before the vehicle may be handed over, as
+   * `checkoutDepositReadiness` derives it from the authoritative deposit
+   * position.
+   *
+   * Left out when the position has not been read, and a snapshot without it
+   * gates nothing: a screen that does not know the figures must not invent a
+   * refusal. W2-I. This mirrors `app.require_deposit_before_rental_checkout`,
+   * it does not replace it — the database re-reads the position inside the
+   * checkout transaction, so a stale browser is still refused there.
+   */
+  readonly depositCheckoutShortfallMinor?: number | undefined
 }
 
 export const ACTION_PERMISSIONS: Readonly<Record<RentalAction, Permission>> = {
@@ -148,6 +160,9 @@ export function actionState(action: RentalAction, rental: RentalSnapshot): Renta
 
     case 'check-out':
       if (rental.status !== 'reserved') return no('Confirm the reservation first.')
+      if ((rental.depositCheckoutShortfallMinor ?? 0) > 0) {
+        return no('Collect the full required deposit before handing the vehicle over.')
+      }
       return ok
 
     case 'check-in':

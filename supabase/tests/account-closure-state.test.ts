@@ -114,16 +114,30 @@ async function stateOf(): Promise<string> {
   return row!.s
 }
 
+/**
+ * Records a customer the way the product does: the customer-phone-identity Edge
+ * Function calls this service-role RPC with the signed-in actor, and the RPC
+ * rechecks that actor's membership, role and the closure/billing write gate
+ * before it writes. A closed agency is refused here exactly as it would be.
+ */
 async function insertCustomerAsOwner(): Promise<unknown> {
-  return db.asUser(owner, (session) =>
-    session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
-      organizationId,
-      JSON.stringify({
-        first_name: 'Some',
-        last_name: 'Customer',
-        email: `c-${seq}-${Math.random()}@example.test`,
-      }),
-    ]),
+  return db.asServiceRole(owner, (session) =>
+    session.sql(
+      `select public.customer_create_with_phone_identity($1, true, $2, $3::jsonb, '[]'::jsonb)`,
+      [
+        owner,
+        organizationId,
+        JSON.stringify({
+          customer_type: 'individual',
+          first_name: 'Some',
+          last_name: 'Customer',
+          email: `c-${seq}-${Math.random()}@example.test`,
+          phone: '06 12 34 56 78',
+          phone_country_code: 'FR',
+          phone_e164: '+33612345678',
+        }),
+      ],
+    ),
   )
 }
 

@@ -10,6 +10,7 @@ import {
   type DepositPosition,
   type DepositSettlement,
   bindingApplyLimit,
+  checkoutDepositReadiness,
   refundRoute,
 } from './deposits'
 
@@ -366,5 +367,71 @@ describe('refundRoute', () => {
 
   it('pays an authorization even when several are waiting', () => {
     expect(refundRoute(3)).toBe('settle-authorization')
+  })
+})
+
+/*
+ * W2-I. The same comparison app.require_deposit_before_rental_checkout makes:
+ * `available_minor` against the rental's frozen requirement. The trigger stays
+ * the rule — these cases exist so the screen stops offering a handover the
+ * database is certain to refuse, and so the figures it quotes are the ones the
+ * refusal would have been about.
+ */
+describe('checkoutDepositReadiness', () => {
+  it('lets a rental with no deposit requirement go out', () => {
+    const readiness = checkoutDepositReadiness(position())
+
+    expect(readiness.isSatisfied).toBe(true)
+    expect(readiness.shortfallMinor).toBe(0)
+  })
+
+  it('blocks a handover while the deposit is short, and says by how much', () => {
+    const readiness = checkoutDepositReadiness(
+      position({ required_minor: 50_000, collected_minor: 15_000, available_minor: 15_000 }),
+    )
+
+    expect(readiness.isSatisfied).toBe(false)
+    expect(readiness.requiredMinor).toBe(50_000)
+    expect(readiness.availableMinor).toBe(15_000)
+    expect(readiness.shortfallMinor).toBe(35_000)
+  })
+
+  it('lets the handover through once the full deposit is available', () => {
+    const readiness = checkoutDepositReadiness(
+      position({ required_minor: 50_000, collected_minor: 50_000, available_minor: 50_000 }),
+    )
+
+    expect(readiness.isSatisfied).toBe(true)
+    expect(readiness.shortfallMinor).toBe(0)
+  })
+
+  it('measures against what is AVAILABLE, not what was collected', () => {
+    /*
+     * Money authorized for release is committed to the customer and cannot
+     * also stand behind this handover. The trigger reads available_minor, and
+     * reading collected_minor here would let the screen offer a checkout the
+     * database then refuses — the defect, with the sides swapped.
+     */
+    const readiness = checkoutDepositReadiness(
+      position({
+        required_minor: 50_000,
+        collected_minor: 50_000,
+        held_minor: 50_000,
+        release_pending_minor: 20_000,
+        available_minor: 30_000,
+      }),
+    )
+
+    expect(readiness.isSatisfied).toBe(false)
+    expect(readiness.shortfallMinor).toBe(20_000)
+  })
+
+  it('treats more deposit than required as satisfied, never as a negative shortfall', () => {
+    const readiness = checkoutDepositReadiness(
+      position({ required_minor: 10_000, collected_minor: 25_000, available_minor: 25_000 }),
+    )
+
+    expect(readiness.isSatisfied).toBe(true)
+    expect(readiness.shortfallMinor).toBe(0)
   })
 })

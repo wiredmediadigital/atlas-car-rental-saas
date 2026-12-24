@@ -619,11 +619,12 @@ describe('requests recorded before the page knew the other four models', () => {
     // Historical requests without a validated telephone remain convertible
     // when staff explicitly reuses an existing agency customer. They cannot
     // create a new customer from an unvalidated legacy phone value.
-    const [existingCustomer] = await db.asUser(ownerId, (session) =>
-      session.sql<{ id: string }>(`select (public.customer_import_create($1, $2::jsonb)).id`, [
-        organizationId,
-        JSON.stringify({ first_name: 'Old', last_name: 'Request', email: 'old@example.test' }),
-      ]),
+    // A customer the agency already had before the phone identity rule, seeded
+    // the way history left one rather than created through a current path.
+    const [existingCustomer] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name, email)
+       values ($1, 'Old', 'Request', 'old@example.test') returning id`,
+      [organizationId],
     )
     const [converted] = await db.asUser(ownerId, (session) =>
       session.sql<{ rental_id: string }>(

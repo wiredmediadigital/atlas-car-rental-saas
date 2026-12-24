@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { AppError, toAppError } from '@/lib/supabase/errors'
+import type { BookingLeadRow, ConvertBookingLeadArgs, Json } from '@/types/database'
 
 /** The statuses a lead moves through. Mirrors public.booking_lead_status. */
 export type LeadStatus = 'new' | 'contacted' | 'converted' | 'declined' | 'lapsed'
@@ -29,35 +30,46 @@ export interface Lead {
   createdAt: string
 }
 
-interface LeadRow {
-  id: string
-  reference: string
-  status: LeadStatus
-  vehicle_id: string
-  starts_at: string
-  ends_at: string
-  full_name: string
-  email: string
-  phone: string | null
-  phone_country_code: string | null
-  phone_e164: string | null
-  note: string | null
-  currency: string
-  daily_rate_minor: number
-  billable_days: number
-  quoted_total_minor: number
-  converted_rental_id: string | null
-  created_at: string
+/**
+ * The shape this query actually returns.
+ *
+ * It is deliberately NOT `BookingLeadRow`: the select names a subset of the
+ * columns and embeds the vehicle, so the full row type would both overstate
+ * what arrives and lack `vehicles`. Picking from the shared contract keeps the
+ * two tied together -- rename or drop a column there and this stops compiling,
+ * which is the whole point of having one authoritative schema contract.
+ */
+type LeadQueryRow = Pick<
+  BookingLeadRow,
+  | 'id'
+  | 'reference'
+  | 'status'
+  | 'vehicle_id'
+  | 'starts_at'
+  | 'ends_at'
+  | 'full_name'
+  | 'email'
+  | 'phone'
+  | 'phone_country_code'
+  | 'phone_e164'
+  | 'note'
+  | 'currency'
+  | 'daily_rate_minor'
+  | 'billable_days'
+  | 'quoted_total_minor'
+  | 'converted_rental_id'
+  | 'created_at'
+> & {
   vehicles: { make: string; model: string } | { make: string; model: string }[] | null
 }
 
-function vehicleLabel(row: LeadRow): string {
+function vehicleLabel(row: LeadQueryRow): string {
   const vehicle = Array.isArray(row.vehicles) ? row.vehicles[0] : row.vehicles
   if (vehicle === null || vehicle === undefined) return 'Vehicle'
   return `${vehicle.make} ${vehicle.model}`
 }
 
-function toLead(row: LeadRow): Lead {
+function toLead(row: LeadQueryRow): Lead {
   return {
     id: row.id,
     reference: row.reference,
@@ -102,7 +114,7 @@ export async function fetchLeads(organizationId: string): Promise<Lead[]> {
     .order('created_at', { ascending: true })
 
   if (error) throw toAppError(error)
-  return ((data ?? []) as unknown as LeadRow[]).map(toLead)
+  return ((data ?? []) as unknown as LeadQueryRow[]).map(toLead)
 }
 
 export async function setLeadStatus(leadId: string, status: LeadStatus): Promise<void> {
@@ -172,7 +184,17 @@ export interface ConvertedLead {
 }
 
 /** Corrections staff make on the way through. Everything is optional. */
-export interface CustomerOverrides {
+/**
+ * Declared as a type alias rather than an interface on purpose.
+ *
+ * This value is sent as the `p_customer_overrides` jsonb argument, whose
+ * contract type is `Json`. TypeScript gives a type alias an implicit index
+ * signature and an interface none, so an interface here is not assignable to
+ * `Json` and the call site needs a cast -- the sort of cast that later hides a
+ * genuine mismatch. The alias keeps the argument checked against the real RPC
+ * contract instead.
+ */
+export type CustomerOverrides = {
   first_name?: string
   last_name?: string
   email?: string
@@ -182,6 +204,78 @@ export interface CustomerOverrides {
     match_kind: 'email' | 'phone'
     reason: string
   }[]
+}
+
+export interface ConvertLeadOptions {
+  existingCustomerId?: string | null
+  restrictedApprovalReason?: string | null
+}
+
+/**
+ * The exact argument set to send `public.convert_booking_lead`.
+ *
+ * W2-F. PostgREST resolves an overloaded function by the SET OF ARGUMENT NAMES
+ * in the body, and this function has three signatures in
+ * 20270107100000_wave2_booking_conversion.sql:
+ *
+ *   (p_lead_id, p_customer_overrides)
+ *   (p_lead_id, p_customer_overrides, p_base_tax_ids)
+ *   (p_lead_id, p_customer_overrides, p_base_tax_ids,
+ *    p_existing_customer_id, p_restricted_approval_reason)
+ *
+ * None of the three carries a default for p_base_tax_ids, so an argument set
+ * that drops it while keeping p_existing_customer_id and
+ * p_restricted_approval_reason matches NO overload and comes back as PGRST202
+ * — "could not find the function in the schema cache" — in front of a member
+ * of staff holding a booking request. That set is what a conditional spread
+ * over p_base_tax_ids alone produced. It was unreachable only because the one
+ * caller always passes taxes, which is a property of a caller rather than of
+ * this function.
+ *
+ * So the choice is made once, here, and only two sets can ever leave:
+ *
+ *   taxes not supplied AND no conversion option  → the two-argument overload,
+ *     which lets the database resolve a single active tax itself.
+ *   anything else → the five-argument overload, with p_base_tax_ids explicitly
+ *     null when the caller supplied no selection. Null is what the function
+ *     already reads as "no selection": with more than one active tax it
+ *     refuses and asks for the taxes, which is the correct refusal rather than
+ *     a silently different price.
+ *
+ * Dropping the options to reach the shorter overload is never an answer: an
+ * ignored p_existing_customer_id would create a SECOND customer record for a
+ * person the desk had just picked off the list.
+ */
+export function convertBookingLeadArgs(
+  leadId: string,
+  overrides: CustomerOverrides,
+  taxIds: readonly string[] | null | undefined,
+  options: ConvertLeadOptions,
+): ConvertBookingLeadArgs {
+  const existingCustomerId = options.existingCustomerId ?? null
+  const restrictedApprovalReason = options.restrictedApprovalReason ?? null
+  /*
+   * `overrides` is cast once, here, and only on this field.
+   *
+   * `CustomerOverrides.identity_decisions` is a `readonly` array, and `Json`'s
+   * array member is mutable, so the two are not assignable even though the
+   * value serialises to jsonb perfectly well. The cast is confined to the
+   * payload field at the serialisation boundary; it does NOT widen the argument
+   * object, so the three-overload discrimination below is still fully checked
+   * -- which is the part that was hiding a PGRST202 before.
+   */
+  const base = { p_lead_id: leadId, p_customer_overrides: overrides as Json }
+
+  if (taxIds === undefined && existingCustomerId === null && restrictedApprovalReason === null) {
+    return base
+  }
+
+  return {
+    ...base,
+    p_base_tax_ids: taxIds === undefined ? null : [...(taxIds ?? [])],
+    p_existing_customer_id: existingCustomerId,
+    p_restricted_approval_reason: restrictedApprovalReason,
+  }
 }
 
 /**
@@ -196,15 +290,12 @@ export async function convertLead(
   leadId: string,
   overrides: CustomerOverrides = {},
   taxIds?: readonly string[] | null,
-  options: { existingCustomerId?: string | null; restrictedApprovalReason?: string | null } = {},
+  options: ConvertLeadOptions = {},
 ): Promise<ConvertedLead> {
-  const { data, error } = await getSupabaseClient().rpc('convert_booking_lead', {
-    p_lead_id: leadId,
-    p_customer_overrides: overrides as never,
-    ...(taxIds === undefined ? {} : { p_base_tax_ids: [...(taxIds ?? [])] }),
-    p_existing_customer_id: options.existingCustomerId ?? null,
-    p_restricted_approval_reason: options.restrictedApprovalReason ?? null,
-  })
+  const { data, error } = await getSupabaseClient().rpc(
+    'convert_booking_lead',
+    convertBookingLeadArgs(leadId, overrides, taxIds, options),
+  )
 
   if (error) throw toAppError(error)
   const row = data?.[0]

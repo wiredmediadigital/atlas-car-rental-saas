@@ -583,6 +583,24 @@ verify_jwt = false
 [functions.mfa-reset]
 verify_jwt = true
 
+# The customer phone identity boundary. Called only by a signed-in member of an
+# agency, so verify_jwt stays on and an unauthenticated request is rejected
+# before the function runs. It is pinned here rather than left to the platform
+# default because this function is the only way a country-qualified phone
+# identity is minted: libphonenumber-js validates the number against the country
+# the user chose, and the two database functions it then calls are granted to
+# service_role alone.
+#
+# The platform check is not trusted by itself. The function requires a Bearer
+# token, calls auth.getUser(), requires aal2 read from the verified JWT, and
+# rechecks active membership and role under the caller's own token before the
+# service client reads any customer row; the database functions recheck tenant
+# role and billing a second time before writing, and refuse an actor outside the
+# agency. A country is never inferred from nationality, address, locale or the
+# agency — an unanswered country means the edit is refused, not guessed.
+[functions.customer-phone-identity]
+verify_jwt = true
+
 # The customer-message sender is called by a scheduler, not a signed-in user.
 # verify_jwt is off for the same reason as the account-closure runner above:
 # this project's API keys are the sb_publishable_ / sb_secret_ format, which are
@@ -603,3 +621,12 @@ verify_jwt = true
 # protect anybody is a guard that will be off on the day it matters.
 [functions.customer-messages]
 verify_jwt = false
+
+# The GPS integration boundary. Its own header documents the order it depends
+# on — "Supabase verifies the caller's JWT before this code runs", then the
+# caller is resolved under their own token, and only then does the service-role
+# client appear. That first step was an inherited platform default rather than a
+# stated one; it is pinned here so the dependency is written down where the
+# deployment reads it. The value is unchanged.
+[functions.gps-provider]
+verify_jwt = true

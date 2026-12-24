@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ExpenseLedgerEntry, ExpenseSummaryRow } from '@/types/database'
 
+import { expenseFilterLabel } from './export'
 import {
   ALLOCATION_LABELS,
   allocationIsComplete,
@@ -615,5 +616,71 @@ describe('a ledger entry', () => {
 
   it('is editable while it is an ordinary recorded cost', () => {
     expect(canEdit(entry)).toBe(true)
+  })
+})
+
+/**
+ * W2-G. The export narrowed correctly and then described itself incompletely:
+ * a file taken from the "Tyres" slice of the breakdown looked, once it left
+ * the product, exactly like an unfiltered one. The usual way that ends is two
+ * exports being added together.
+ */
+describe('what an expense export says it is showing', () => {
+  const base = {
+    from: '2026-10-01',
+    to: '2026-10-31',
+    search: '',
+    categoryId: '',
+    categoryName: null,
+    vendorId: '',
+    vendorName: null,
+    allocation: 'any' as const,
+    currency: '',
+    status: 'recorded' as const,
+  }
+
+  it('keeps the sentence it always had when nothing is narrowed', () => {
+    expect(expenseFilterLabel(base)).toBe('Expenses 2026-10-01 to 2026-10-31, recorded only')
+  })
+
+  it('names the category the breakdown narrowed to', () => {
+    expect(
+      expenseFilterLabel({ ...base, categoryId: 'category-1', categoryName: 'Tyres' }),
+    ).toContain('category Tyres')
+  })
+
+  it('names the supplier', () => {
+    expect(
+      expenseFilterLabel({ ...base, vendorId: 'vendor-1', vendorName: 'Atlas Pneus' }),
+    ).toContain('supplier Atlas Pneus')
+  })
+
+  it('says a filter was applied even when its subject is no longer listed', () => {
+    /*
+     * An archived category is not in the lists the screen holds, and dropping
+     * the mention would describe a narrowed file as an unfiltered one — the
+     * defect, reappearing on the one filter most likely to be forgotten.
+     */
+    const label = expenseFilterLabel({ ...base, categoryId: 'archived-1', categoryName: null })
+
+    expect(label).toContain('category not listed')
+  })
+
+  it('carries every narrowing at once, in a readable order', () => {
+    expect(
+      expenseFilterLabel({
+        ...base,
+        search: 'tyre',
+        categoryId: 'category-1',
+        categoryName: 'Tyres',
+        vendorId: 'vendor-1',
+        vendorName: 'Atlas Pneus',
+        allocation: 'vehicle',
+        currency: 'MAD',
+        status: 'all',
+      }),
+    ).toBe(
+      'Expenses 2026-10-01 to 2026-10-31, matching "tyre", category Tyres, supplier Atlas Pneus, allocation vehicle, MAD, recorded and voided',
+    )
   })
 })

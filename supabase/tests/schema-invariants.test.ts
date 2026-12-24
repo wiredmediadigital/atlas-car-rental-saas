@@ -564,12 +564,29 @@ describe('role-based permissions', () => {
     const staff = await signUp(db, { email: 'staff@invariants.test' })
     await addMember(db, organizationId, staff.userId, 'staff')
 
-    await db.asUser(staff.userId, async (session) => {
-      await session.sql(`select public.customer_import_create($1, $2::jsonb)`, [
-        organizationId,
-        JSON.stringify({ first_name: 'Walk', last_name: 'In' }),
-      ])
+    // Recording a customer goes through the customer-phone-identity Edge
+    // Function, which validates the number against the chosen country and then
+    // calls this service-role RPC with the staff actor. The lenient import RPC
+    // is an authorized historical path, not the way a walk-in is recorded.
+    await db.asServiceRole(staff.userId, (session) =>
+      session.sql(
+        `select public.customer_create_with_phone_identity($1, true, $2, $3::jsonb, '[]'::jsonb)`,
+        [
+          staff.userId,
+          organizationId,
+          JSON.stringify({
+            customer_type: 'individual',
+            first_name: 'Walk',
+            last_name: 'In',
+            phone: '06 12 34 56 78',
+            phone_country_code: 'FR',
+            phone_e164: '+33612345678',
+          }),
+        ],
+      ),
+    )
 
+    await db.asUser(staff.userId, async (session) => {
       await session.expectRejection(
         () =>
           session.sql(

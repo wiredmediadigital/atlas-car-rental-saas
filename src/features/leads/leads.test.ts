@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { overlappingLeadIds, type Lead } from './api'
+import { convertBookingLeadArgs, overlappingLeadIds, type Lead } from './api'
 
 let counter = 0
 
@@ -91,5 +91,93 @@ describe('flagging two people asking for the same car', () => {
   it('finds nothing in an empty queue or a queue of one', () => {
     expect(overlappingLeadIds([]).size).toBe(0)
     expect(overlappingLeadIds([lead()]).size).toBe(0)
+  })
+})
+
+/**
+ * W2-F. public.convert_booking_lead has three overloads and PostgREST picks
+ * between them by the SET OF ARGUMENT NAMES in the body. An argument set that
+ * matches none of them is a PGRST202 at the counter, with a booking request in
+ * hand — so the only question these cases ask is whether every set this can
+ * emit is one the database actually has.
+ */
+describe('the argument set sent to convert_booking_lead', () => {
+  const OVERLOADS: readonly (readonly string[])[] = [
+    ['p_lead_id', 'p_customer_overrides'],
+    ['p_lead_id', 'p_customer_overrides', 'p_base_tax_ids'],
+    [
+      'p_lead_id',
+      'p_customer_overrides',
+      'p_base_tax_ids',
+      'p_existing_customer_id',
+      'p_restricted_approval_reason',
+    ],
+  ]
+
+  const matchesAnOverload = (args: Record<string, unknown>) =>
+    OVERLOADS.some(
+      (overload) =>
+        overload.length === Object.keys(args).length && overload.every((name) => name in args),
+    )
+
+  it('names a real overload for every combination a caller can produce', () => {
+    const taxChoices = [undefined, null, [], ['tax-1'], ['tax-1', 'tax-2']] as const
+    const optionChoices = [
+      {},
+      { existingCustomerId: 'customer-1' },
+      { restrictedApprovalReason: 'Reviewed by the duty manager' },
+      { existingCustomerId: 'customer-1', restrictedApprovalReason: 'Reviewed' },
+      { existingCustomerId: null, restrictedApprovalReason: null },
+    ]
+
+    for (const taxIds of taxChoices) {
+      for (const options of optionChoices) {
+        const args = convertBookingLeadArgs('lead-1', {}, taxIds, options)
+        expect(matchesAnOverload(args), JSON.stringify({ taxIds, options, args })).toBe(true)
+      }
+    }
+  })
+
+  it('uses the short overload only when there is nothing else to say', () => {
+    expect(Object.keys(convertBookingLeadArgs('lead-1', {}, undefined, {}))).toEqual([
+      'p_lead_id',
+      'p_customer_overrides',
+    ])
+  })
+
+  it('never drops a chosen customer to reach a shorter overload', () => {
+    /*
+     * The failure this guards is worse than the PGRST202 it replaces: an
+     * ignored p_existing_customer_id creates a SECOND customer record for a
+     * person the desk had just picked off the list.
+     */
+    const args = convertBookingLeadArgs('lead-1', {}, undefined, {
+      existingCustomerId: 'customer-1',
+    })
+
+    expect(args.p_existing_customer_id).toBe('customer-1')
+    expect('p_base_tax_ids' in args).toBe(true)
+    expect(args.p_base_tax_ids).toBeNull()
+  })
+
+  it('keeps the selected taxes exactly as the caller gave them', () => {
+    expect(convertBookingLeadArgs('lead-1', {}, ['tax-1', 'tax-2'], {}).p_base_tax_ids).toEqual([
+      'tax-1',
+      'tax-2',
+    ])
+    expect(convertBookingLeadArgs('lead-1', {}, null, {}).p_base_tax_ids).toEqual([])
+  })
+
+  it('passes the identity decisions through untouched', () => {
+    const overrides = {
+      first_name: 'Amina',
+      identity_decisions: [
+        { matched_customer_id: 'customer-9', match_kind: 'phone' as const, reason: 'Her sister' },
+      ],
+    }
+
+    expect(convertBookingLeadArgs('lead-1', overrides, ['tax-1'], {}).p_customer_overrides).toBe(
+      overrides,
+    )
   })
 })

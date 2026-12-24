@@ -212,3 +212,45 @@ export function bindingApplyLimit(limits: ApplyLimits): BindingLimit {
   if (ceilingMinor === balance) return { limit: 'balance', ceilingMinor }
   return { limit: 'charge', ceilingMinor }
 }
+
+/**
+ * Whether the deposit lets this reservation be handed over.
+ *
+ * W2-I. `app.require_deposit_before_rental_checkout` refuses the move from
+ * reserved to active when `available_minor` is short of the rental's frozen
+ * `deposit_minor`. THAT TRIGGER REMAINS THE RULE. Nothing here loosens it, and
+ * a browser holding a stale position still has its checkout refused by the
+ * database, which re-reads the figures inside the transaction.
+ *
+ * This exists for the other half of the problem: the screen offered "Check out"
+ * with no hint that the deposit was short, the operator pressed it in front of
+ * the customer, and the refusal was the first mention of money. Reading the
+ * same two figures the trigger reads lets the desk collect the deposit before
+ * the keys are in anyone's hand.
+ *
+ * `available_minor`, not `collected_minor`: deposit money authorized for
+ * release is committed elsewhere and cannot also stand behind this handover,
+ * which is exactly the comparison the trigger makes.
+ */
+export interface CheckoutDepositReadiness {
+  /** Nothing stands in the way of a handover as far as the deposit goes. */
+  readonly isSatisfied: boolean
+  readonly requiredMinor: number
+  readonly availableMinor: number
+  /** What has still to be collected before the vehicle can go out. */
+  readonly shortfallMinor: number
+}
+
+export function checkoutDepositReadiness(position: DepositPosition): CheckoutDepositReadiness {
+  const requiredMinor = Math.max(position.required_minor, 0)
+  const availableMinor = Math.max(position.available_minor, 0)
+
+  // A rental with no deposit requirement is never blocked, which is the
+  // `new.deposit_minor > 0` arm of the trigger.
+  if (requiredMinor === 0) {
+    return { isSatisfied: true, requiredMinor, availableMinor, shortfallMinor: 0 }
+  }
+
+  const shortfallMinor = Math.max(requiredMinor - availableMinor, 0)
+  return { isSatisfied: shortfallMinor === 0, requiredMinor, availableMinor, shortfallMinor }
+}

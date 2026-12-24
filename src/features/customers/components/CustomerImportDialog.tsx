@@ -2,12 +2,28 @@ import { useMutation } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 
-import { Alert, Badge, Button, Dialog, DialogContent, Select, useToast } from '@/components/ui'
-import { useOrganization } from '@/features/workspace/workspace-context'
+import {
+  Alert,
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Field,
+  Select,
+  Textarea,
+  useToast,
+} from '@/components/ui'
+import { useOrganization, useRole } from '@/features/workspace/workspace-context'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import { cn } from '@/lib/utils/cn'
 
-import { createCustomer, createCustomerDocument, fetchCustomers } from '../api'
+import {
+  closeCustomerImportSession,
+  createCustomer,
+  createCustomerDocument,
+  fetchCustomers,
+  openCustomerImportSession,
+} from '../api'
 import {
   CUSTOMER_IMPORT_FIELDS,
   type ColumnMapping,
@@ -36,9 +52,20 @@ export interface CustomerImportDialogProps {
 interface ImportOutcome {
   imported: number
   failed: { line: number; name: string; message: string }[]
+  /**
+   * Set when the run finished but the authorization could not be closed. The
+   * window expires on its own, so this is a note rather than a failure -- but
+   * an authorization left open is a fact somebody should be told, not one
+   * swallowed on the way out of a `finally`.
+   */
+  authorizationCloseFailure: string | null
 }
 
 const MAX_ROWS = 500
+
+/** The audit justification the database requires, and its bounds. */
+const MIN_IMPORT_REASON = 3
+const MAX_IMPORT_REASON = 500
 
 /**
  * Bulk customer import from a spreadsheet.
@@ -61,6 +88,16 @@ export function CustomerImportDialog(props: CustomerImportDialogProps) {
 
 function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) {
   const organization = useOrganization()
+  /*
+   * W2-D. A bulk import now runs inside an explicit, time-boxed manager
+   * authorization, and the database claims that authorization from the
+   * CALLER'S OWN open window -- so a member of staff cannot import under a
+   * manager's. Rather than let somebody map fifty columns and then watch fifty
+   * rows fail one by one, the screen says who can do this before a file is
+   * chosen.
+   */
+  const role = useRole()
+  const canAuthorizeImport = role === 'owner' || role === 'admin' || role === 'manager'
   const toast = useToast()
   const client = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -71,6 +108,7 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
   const [mapping, setMapping] = useState<ColumnMapping<CustomerImportFieldKey>>({})
   const [existingKeys, setExistingKeys] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null)
 
   const validation = useMemo(() => {
@@ -84,6 +122,7 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
     setMapping({})
     setFileName('')
     setError(null)
+    setReason('')
     setOutcome(null)
   }
 
@@ -148,63 +187,93 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
     setStep('map')
   }
 
+  const importRows = async (rows: CustomerImportRow[], result: ImportOutcome): Promise<void> => {
+    // Sequential on purpose: a parallel burst would race the identifier
+    // uniqueness index against itself and make failures harder to attribute.
+    for (const row of rows) {
+      if (!row.values) continue
+
+      try {
+        const customer = await createCustomer(organization.id, row.values.customer, 'import')
+
+        // Documents go through the same schema as one typed into the form,
+        // so an imported passport is validated and normalised identically.
+        for (const document of [
+          row.values.identityDocument
+            ? {
+                documentType: row.values.identityDocument.documentType,
+                documentNumber: row.values.identityDocument.documentNumber,
+                issuingCountry: row.values.identityDocument.issuingCountry ?? '',
+                issuedOn: '',
+                expiresOn: row.values.identityDocument.expiresOn ?? '',
+                licenseClasses: '',
+                notes: '',
+              }
+            : null,
+          row.values.driverLicense
+            ? {
+                documentType: 'driver_license' as const,
+                documentNumber: row.values.driverLicense.documentNumber,
+                issuingCountry: row.values.driverLicense.issuingCountry ?? '',
+                issuedOn: '',
+                expiresOn: row.values.driverLicense.expiresOn ?? '',
+                licenseClasses: '',
+                notes: '',
+              }
+            : null,
+        ]) {
+          if (!document) continue
+          const parsed = customerDocumentSchema.safeParse(document)
+          if (parsed.success) {
+            await createCustomerDocument(organization.id, customer.id, parsed.data)
+          }
+        }
+
+        result.imported += 1
+      } catch (cause) {
+        result.failed.push({
+          line: row.line,
+          name: row.identifier,
+          message: toErrorMessage(cause),
+        })
+      }
+    }
+  }
+
+  /*
+   * One run of the import, inside one authorization.
+   *
+   * W2-D. public.customer_import_create writes customers with no
+   * country-qualified telephone identity -- the one exception to a rule the
+   * rest of the product enforces everywhere -- and now refuses every row
+   * unless the caller has an open, reasoned, time-boxed manager
+   * authorization. So the window is opened before the first row and closed
+   * after the last, whatever happened in between.
+   *
+   * If it cannot be OPENED, no row is attempted. Fifty identical refusals tell
+   * the person nothing the first one did not, and a row that half-succeeded
+   * would leave documents attached to customers that were never created.
+   */
   const runImport = useMutation({
     mutationFn: async (rows: CustomerImportRow[]): Promise<ImportOutcome> => {
-      const result: ImportOutcome = { imported: 0, failed: [] }
+      const result: ImportOutcome = { imported: 0, failed: [], authorizationCloseFailure: null }
+      const session = await openCustomerImportSession(organization.id, reason.trim())
 
-      // Sequential on purpose: a parallel burst would race the identifier
-      // uniqueness index against itself and make failures harder to attribute.
-      for (const row of rows) {
-        if (!row.values) continue
-
+      try {
+        await importRows(rows, result)
+      } finally {
+        // In a finally, so a run that threw part-way through still gives the
+        // authorization back rather than leaving it open for an hour.
         try {
-          const customer = await createCustomer(organization.id, row.values.customer, 'import')
-
-          // Documents go through the same schema as one typed into the form,
-          // so an imported passport is validated and normalised identically.
-          for (const document of [
-            row.values.identityDocument
-              ? {
-                  documentType: row.values.identityDocument.documentType,
-                  documentNumber: row.values.identityDocument.documentNumber,
-                  issuingCountry: row.values.identityDocument.issuingCountry ?? '',
-                  issuedOn: '',
-                  expiresOn: row.values.identityDocument.expiresOn ?? '',
-                  licenseClasses: '',
-                  notes: '',
-                }
-              : null,
-            row.values.driverLicense
-              ? {
-                  documentType: 'driver_license' as const,
-                  documentNumber: row.values.driverLicense.documentNumber,
-                  issuingCountry: row.values.driverLicense.issuingCountry ?? '',
-                  issuedOn: '',
-                  expiresOn: row.values.driverLicense.expiresOn ?? '',
-                  licenseClasses: '',
-                  notes: '',
-                }
-              : null,
-          ]) {
-            if (!document) continue
-            const parsed = customerDocumentSchema.safeParse(document)
-            if (parsed.success) {
-              await createCustomerDocument(organization.id, customer.id, parsed.data)
-            }
-          }
-
-          result.imported += 1
+          await closeCustomerImportSession(session.id)
         } catch (cause) {
-          result.failed.push({
-            line: row.line,
-            name: row.identifier,
-            message: toErrorMessage(cause),
-          })
+          result.authorizationCloseFailure = toErrorMessage(cause)
         }
       }
 
       return result
     },
+
     onSuccess: async (result) => {
       setOutcome(result)
       setStep('result')
@@ -250,7 +319,11 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
               <Button
                 variant="primary"
                 isLoading={runImport.isPending}
-                disabled={importable.length === 0}
+                disabled={
+                  importable.length === 0 ||
+                  !canAuthorizeImport ||
+                  reason.trim().length < MIN_IMPORT_REASON
+                }
                 onClick={() => runImport.mutate(importable)}
               >
                 Import {importable.length} {importable.length === 1 ? 'customer' : 'customers'}
@@ -275,6 +348,20 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
 
         {step === 'choose' ? (
           <div className="space-y-4">
+            {/*
+              Said before a file is chosen, not after fifty rows have been
+              refused one at a time. The authorization belongs to the person
+              who opens it, so a manager has to run the import themselves --
+              which is a thing to state plainly rather than let somebody
+              discover.
+            */}
+            {!canAuthorizeImport ? (
+              <Alert tone="caution" title="A manager has to run a bulk import">
+                Importing a customer list needs a manager&rsquo;s authorization, and the
+                authorization belongs to whoever opens it. Ask a manager, an administrator or the
+                owner to run this import. Customers can still be added one at a time.
+              </Alert>
+            ) : null}
             <div className="border-line-strong rounded-lg border border-dashed p-8 text-center">
               <FileSpreadsheet className="text-ink-subtle mx-auto size-8" aria-hidden="true" />
               <p className="text-ink mt-3 text-[0.875rem] font-medium">Choose a CSV file</p>
@@ -298,6 +385,7 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
                 <Button
                   variant="primary"
                   leadingIcon={<Upload />}
+                  disabled={!canAuthorizeImport}
                   onClick={() => fileInputRef.current?.click()}
                 >
                   Select file
@@ -353,6 +441,33 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
                   </label>
                 ))}
               </div>
+            </section>
+
+            {/*
+              The reason is the audit justification kept with the
+              authorization, so it is asked for rather than invented. A
+              hard-coded sentence would record that every import was done "by
+              the import screen", which is the control defeating itself.
+            */}
+            <section>
+              <Field
+                label="Why this import is authorized"
+                required
+                error={
+                  reason.length > 0 && reason.trim().length < MIN_IMPORT_REASON
+                    ? 'Give at least three characters.'
+                    : undefined
+                }
+                hint="Kept with the manager authorization this import runs under."
+              >
+                <Textarea
+                  rows={2}
+                  maxLength={MAX_IMPORT_REASON}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  placeholder="For example: migrating the list from the old booking system."
+                />
+              </Field>
             </section>
 
             <section>
@@ -438,6 +553,13 @@ function ImportDialogContent({ open, onOpenChange }: CustomerImportDialogProps) 
                 ? 'They are on file now and ready to put on a contract.'
                 : 'Everything that could be imported has been. Fix the rows below and import them again.'}
             </Alert>
+
+            {outcome.authorizationCloseFailure ? (
+              <Alert tone="caution" title="The import authorization is still open">
+                {outcome.authorizationCloseFailure} It expires on its own; a manager can also open a
+                new one, which supersedes it.
+              </Alert>
+            ) : null}
 
             {outcome.failed.length > 0 ? (
               <ul className="divide-line border-line divide-y rounded-lg border">

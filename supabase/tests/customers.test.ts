@@ -455,14 +455,34 @@ describe('identifier uniqueness', () => {
 
 describe('role enforcement', () => {
   it('lets staff read, create and update customers and their identification', async () => {
+    // A staff member's authority is enough to create a customer. The path that
+    // does it is the customer-phone-identity Edge Function, which validates the
+    // number against the chosen country and then calls this service-role RPC
+    // with the staff actor; the lenient import RPC is no longer a create path.
+    const [created] = await db.asServiceRole(agencyA.staffId, (session) =>
+      session.sql<{ id: string }>(
+        `select (public.customer_create_with_phone_identity(
+           $1, true, $2, $3::jsonb, '[]'::jsonb
+         )).id`,
+        [
+          agencyA.staffId,
+          agencyA.organizationId,
+          JSON.stringify({
+            customer_type: 'individual',
+            first_name: 'Walk',
+            last_name: 'In',
+            phone: '06 12 34 56 78',
+            phone_country_code: 'FR',
+            phone_e164: '+33612345678',
+          }),
+        ],
+      ),
+    )
+
     await db.asUser(agencyA.staffId, async (session) => {
       const rows = await session.sql(`select id from public.customers`)
       expect(rows.length).toBeGreaterThan(0)
 
-      const [created] = await session.sql<{ id: string }>(
-        `select (public.customer_import_create($1, $2::jsonb)).id`,
-        [agencyA.organizationId, JSON.stringify({ first_name: 'Walk', last_name: 'In' })],
-      )
       await session.sql(
         `insert into public.customer_documents (organization_id, customer_id, document_type, document_number)
          values ($1, $2, 'passport', 'STAFF-ADDED-1')`,

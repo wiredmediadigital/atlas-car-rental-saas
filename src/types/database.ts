@@ -470,7 +470,7 @@ type VehicleRow = {
  * the only columns a client ever sets are the status and, at conversion, the
  * two pointers.
  */
-type BookingLeadRow = {
+export type BookingLeadRow = {
   id: string
   organization_id: string
   vehicle_id: string
@@ -482,10 +482,39 @@ type BookingLeadRow = {
   full_name: string
   email: string
   phone: string | null
+  /**
+   * The server-validated telephone identity, as established at the public
+   * booking Edge boundary (20270105100000, 20270106150000).
+   *
+   * Readable by any member, but not writable from the browser: the
+   * `booking_leads_phone_identity_write_guard` trigger refuses an INSERT
+   * carrying either value, and refuses an UPDATE that changes either of them
+   * -- or that changes `phone` once an identity exists -- from any role other
+   * than `postgres`/`service_role`. The column grants alone would let
+   * `authenticated` write them, so the pair is kept out of Insert and frozen
+   * in Update: a type that offered them would describe a write that cannot
+   * happen. Null on every lead taken before the boundary existed, and
+   * deliberately never backfilled -- no country can be inferred from a bare
+   * number.
+   */
+  phone_country_code: string | null
+  phone_e164: string | null
   note: string | null
   /** The price as it was quoted, frozen. The rental is priced fresh at conversion. */
   currency: string
   daily_rate_minor: number
+  /**
+   * The rest of the quoted pricing shape, defaulted by the database
+   * (`pricing_model` to 'daily', the minor amounts and `included_distance` to
+   * 0, `distance_unit` to 'km') and constrained together by the
+   * `booking_leads_pricing_shape` check.
+   */
+  pricing_model: RentalPricingModel
+  base_charge_minor: number
+  distance_rate_minor: number
+  included_distance: number
+  distance_unit: string
+  estimated_distance: number | null
   billable_days: number
   quoted_total_minor: number
   converted_customer_id: string | null
@@ -510,6 +539,81 @@ type VehicleDocumentRow = {
   updated_at: string
 }
 
+/**
+ * One recorded eligibility decision. Append-only: there is no UPDATE or DELETE
+ * grant and no policy permitting either, and the state-change trigger refuses
+ * the customer UPDATE unless a matching unapplied row exists in the same
+ * transaction, so a status change without an audit row cannot happen.
+ *
+ * `confidential_explanation` is management-only at the database boundary, not
+ * merely hidden in the interface.
+ */
+type CustomerEligibilityEventRow = {
+  id: string
+  organization_id: string
+  customer_id: string
+  event_kind: 'status_change' | 'reinstatement'
+  previous_state: CustomerEligibilityState
+  new_state: CustomerEligibilityState
+  reason_category:
+    'safety' | 'conduct' | 'identity_verification' | 'documentation' | 'incident' | 'other'
+  reason: string
+  confidential_explanation: string | null
+  related_rental_id: string | null
+  related_incident_id: string | null
+  review_on: string | null
+  /**
+   * The actor is kept as a bare audit identifier with no foreign key, so that
+   * deleting an Auth account later cannot be blocked by, or quietly erase, the
+   * record of who made a decision.
+   */
+  actor_id: string
+  created_at: string
+  applied_at: string | null
+}
+
+/**
+ * An explicit human decision that two similar customers are, or are not, the
+ * same person. The only table in the schema carrying `force row level
+ * security`, because the decision is the evidence: it is written solely by the
+ * two security-definer identity RPCs, each of which re-verifies the match
+ * before recording anything.
+ */
+type CustomerIdentityDecisionRow = {
+  id: string
+  organization_id: string
+  customer_id: string
+  matched_customer_id: string
+  match_kind: 'email' | 'phone'
+  /** Constrained to this single value: only a negative finding is recorded. */
+  decision: 'different_person'
+  reason: string
+  decided_by: string
+  decided_at: string
+}
+
+/**
+ * A time-boxed, manager-opened authorization for a historical customer import.
+ *
+ * It exists because `customer_import_create` is a SECURITY DEFINER function
+ * granted to `authenticated`, writing to a table that does not FORCE row level
+ * security -- so the insert runs as the table owner and the RLS policy
+ * requiring a phone identity never applies to it. Without an authorization an
+ * ordinary staff member could create phone-less customers at will, which is
+ * exactly the rule the import is allowed to set aside. The session makes that
+ * exception deliberate, attributable, scoped and expiring.
+ */
+type CustomerImportSessionRow = {
+  id: string
+  organization_id: string
+  reason: string
+  opened_by: string
+  opened_at: string
+  expires_at: string
+  closed_at: string | null
+  imported_count: number
+}
+
 type CustomerRow = {
   id: string
   organization_id: string
@@ -522,6 +626,17 @@ type CustomerRow = {
   email: string | null
   phone: string | null
   secondary_phone: string | null
+  /**
+   * The normalized primary phone identity, and the country it was declared
+   * under. They move together or not at all: the check constraint
+   * `customers_phone_identity_pair` refuses one without the other, and
+   * `app.guard_customer_phone_identity_write()` refuses any write to either
+   * from a role other than the service role. Null on every legacy record, and
+   * deliberately never backfilled -- nothing in Postgres can infer a country
+   * from a bare number, so inventing one would be fabricating identity.
+   */
+  phone_e164: string | null
+  phone_country_code: string | null
   date_of_birth: string | null
   /** Nationality, distinct from the address country. */
   nationality_country_code: string | null
@@ -3228,6 +3343,55 @@ type ClosureColumns =
   | 'purge_started_at'
   | 'closed_at'
 
+/**
+ * The argument sets `public.convert_booking_lead` actually has.
+ *
+ * W2-F. 20270107100000 creates THREE separate functions, and PostgREST picks
+ * between them by the set of argument names in the request body. Only one of
+ * them carries a default (`p_customer_overrides`, on the two-argument form),
+ * so an argument set that merely looks plausible matches nothing and returns
+ * PGRST202 -- "could not find the function in the schema cache" -- in front of
+ * a member of staff holding a booking request.
+ *
+ * Verified against a replay of all 233 migrations: of the sixteen combinations
+ * a single all-optional interface would admit, exactly these four resolve.
+ * `{p_lead_id, p_base_tax_ids}`, `{p_lead_id, p_existing_customer_id}`,
+ * `{p_lead_id, p_customer_overrides, p_existing_customer_id}` and the
+ * four-argument set that drops `p_restricted_approval_reason` all fail. A flat
+ * optional shape is what hid that, so the overloads are spelled out instead,
+ * with `?: never` members so an argument object assembled elsewhere is
+ * rejected too and not only a fresh literal.
+ */
+export type ConvertBookingLeadArgs =
+  | {
+      p_lead_id: string
+      p_customer_overrides?: Json
+      p_base_tax_ids?: never
+      p_existing_customer_id?: never
+      p_restricted_approval_reason?: never
+    }
+  | {
+      p_lead_id: string
+      p_customer_overrides: Json
+      p_base_tax_ids: string[] | null
+      p_existing_customer_id?: never
+      p_restricted_approval_reason?: never
+    }
+  | {
+      p_lead_id: string
+      p_customer_overrides: Json
+      p_base_tax_ids: string[] | null
+      p_existing_customer_id: string | null
+      p_restricted_approval_reason: string | null
+    }
+
+/**
+ * The booking lead telephone identity, writable only by the service role.
+ * `booking_leads_phone_identity_write_guard` (20270106150000) raises 42501 on
+ * any other role's attempt, so neither Insert nor Update may offer them.
+ */
+type BookingLeadPhoneIdentityColumns = 'phone_country_code' | 'phone_e164'
+
 type GeneratedRentalColumns =
   'balance_due_minor' | 'payment_status' | 'amount_paid_minor' | 'customer_obligation_credit_minor'
 
@@ -3364,6 +3528,27 @@ export interface Database {
         Update: never
         Relationships: []
       }
+      customer_eligibility_events: {
+        Row: CustomerEligibilityEventRow
+        // Append-only. Written only by the eligibility RPCs, never by a client.
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      customer_identity_decisions: {
+        Row: CustomerIdentityDecisionRow
+        // Written only by the identity RPCs, which re-verify the match first.
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      customer_import_sessions: {
+        Row: CustomerImportSessionRow
+        // Opened and closed through RPCs so the authorization is attributable.
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       rentals: {
         Row: RentalRow
         Insert: Insertable<
@@ -3409,7 +3594,10 @@ export interface Database {
           | 'daily_rate_minor'
           | 'billable_days'
           | 'quoted_total_minor',
-          'id' | 'reference' | 'status' | ManagedColumns
+          // The phone identity pair is refused on INSERT by
+          // `booking_leads_phone_identity_write_guard` for every role but
+          // `postgres`/`service_role`, so it is not offered here at all.
+          'id' | 'reference' | 'status' | BookingLeadPhoneIdentityColumns | ManagedColumns
         >
         // Staff work the queue; the conversion function writes the two
         // pointers. Nothing a client sends may restate what the renter asked
@@ -3428,8 +3616,15 @@ export interface Database {
           | 'note'
           | 'currency'
           | 'daily_rate_minor'
+          | 'pricing_model'
+          | 'base_charge_minor'
+          | 'distance_rate_minor'
+          | 'included_distance'
+          | 'distance_unit'
+          | 'estimated_distance'
           | 'billable_days'
           | 'quoted_total_minor'
+          | BookingLeadPhoneIdentityColumns
           | ManagedColumns
         >
         Relationships: []
@@ -4164,14 +4359,55 @@ export interface Database {
         Args: { p_organization_id: string }
         Returns: boolean | null
       }
-      convert_booking_lead: {
+      rental_adjust_deposit_requirement: {
         Args: {
-          p_lead_id: string
-          p_customer_overrides?: Json
-          p_base_tax_ids?: string[] | null
-          p_existing_customer_id?: string | null
-          p_restricted_approval_reason?: string | null
+          p_rental_id: string
+          p_required_minor: number
+          p_reason: string
+          p_waive?: boolean
         }
+        Returns: RentalRow
+      }
+      customer_import_session_open: {
+        Args: {
+          p_organization_id: string
+          p_reason: string
+          p_minutes?: number
+        }
+        Returns: CustomerImportSessionRow
+      }
+      customer_import_session_close: {
+        Args: { p_session_id: string }
+        Returns: CustomerImportSessionRow
+      }
+      customer_import_create: {
+        Args: {
+          p_organization_id: string
+          p_customer: Json
+        }
+        Returns: CustomerRow
+      }
+      /**
+       * Service role only, and listed here for completeness rather than for a
+       * browser to call: 20270105100000 grants EXECUTE to `postgres` and
+       * `service_role` and to nothing else, so `authenticated` reaching for it
+       * gets a 42501, not a customer. Its successors
+       * `customer_create_with_phone_identity` and
+       * `customer_update_with_phone_identity` are in the same position and are
+       * deliberately absent, as is `public_booking_create_lead`; those three
+       * are reached through their Edge Functions. Nothing in `src/` calls this
+       * one.
+       */
+      customer_create_with_identity_decisions: {
+        Args: {
+          p_organization_id: string
+          p_customer: Json
+          p_decisions?: Json
+        }
+        Returns: CustomerRow
+      }
+      convert_booking_lead: {
+        Args: ConvertBookingLeadArgs
         Returns: { customer_id: string; rental_id: string }[]
       }
       rental_apply_deposit: {

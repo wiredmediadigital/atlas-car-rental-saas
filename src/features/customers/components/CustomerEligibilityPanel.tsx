@@ -22,8 +22,11 @@ import { useOrganization } from '@/features/workspace/workspace-context'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 
+import { useTeamMembers } from '@/features/team/queries'
+
 import type { CustomerEligibilityReasonCategory } from '../api'
 import { useReinstateCustomerEligibility, useTransitionCustomerEligibility } from '../queries'
+import { CustomerEligibilityHistory } from './CustomerEligibilityHistory'
 
 const LABELS: Record<CustomerEligibilityState, string> = {
   can_rent: 'Can rent',
@@ -103,6 +106,15 @@ export function CustomerEligibilityPanel({
 
   const isManager = role === 'owner' || role === 'admin' || role === 'manager'
   const canDeclareDnr = role === 'owner' || role === 'admin'
+  /*
+   * W2-C. Names for the actor ids on the history, fetched only for a role that
+   * can see the history at all. The directory is readable by every member and
+   * the cache is shared with the Team screen.
+   */
+  const teamQuery = useTeamMembers(isManager)
+  const actorNames = new Map(
+    (teamQuery.data ?? []).map((member) => [member.user_id, member.display_name]),
+  )
   const canReinstate = isManager && (state !== 'do_not_rent' || canDeclareDnr)
   const options = [
     ...(state !== 'flagged' ? [{ value: 'flagged', label: 'Flagged' }] : []),
@@ -219,6 +231,21 @@ export function CustomerEligibilityPanel({
               Reinstate customer
             </Button>
           ) : null}
+
+          {/*
+            W2-C. Management only, and the server agrees: the RLS policy on
+            customer_eligibility_events answers an ordinary member of staff
+            with nothing. Staff keep the operational status above, which is
+            what the counter needs, without the reasoning behind it.
+          */}
+          <CustomerEligibilityHistory
+            customerId={customerId}
+            canViewHistory={isManager}
+            canViewConfidential={isManager}
+            actorNames={actorNames}
+            locale={organization.locale}
+            timeZone={organization.time_zone}
+          />
         </CardBody>
       </Card>
 

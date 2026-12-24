@@ -20,7 +20,7 @@ import {
   type ExpenseSort,
   type ExpenseStatusFilter,
 } from '@/features/expenses/api'
-import { exportExpenses } from '@/features/expenses/export'
+import { expenseFilterLabel, exportExpenses } from '@/features/expenses/export'
 import { useCsvExport } from '@/features/exports/useCsvExport'
 import { ExpenseBreakdown } from '@/features/expenses/components/ExpenseBreakdown'
 import { ExpenseCardList } from '@/features/expenses/components/ExpenseCardList'
@@ -197,20 +197,31 @@ export function ExpensesPage() {
 
   const listQuery = useExpenseList({ ...currentFilter, page })
 
-  const filterLabel = useMemo(() => {
-    const parts = [`${period.from} to ${period.to}`]
-    if (filters.search) parts.push(`matching "${filters.search}"`)
-    if (filters.allocation !== 'any') parts.push(`allocation ${filters.allocation}`)
-    if (filters.currency) parts.push(filters.currency)
-    parts.push(
-      filters.status === 'all'
-        ? 'recorded and voided'
-        : filters.status === 'voided'
-          ? 'voided only'
-          : 'recorded only',
-    )
-    return `Expenses ${parts.join(', ')}`
-  }, [filters, period.from, period.to])
+  /*
+   * W2-G. The category and the supplier narrow the export exactly as the
+   * period does, so the header has to name them too — a file exported from
+   * the "Tyres" slice of the breakdown used to be indistinguishable from an
+   * unfiltered one once it left the product.
+   */
+  const filterLabel = useMemo(
+    () =>
+      expenseFilterLabel({
+        from: period.from,
+        to: period.to,
+        search: filters.search,
+        categoryId: filters.categoryId,
+        categoryName:
+          (categoriesQuery.data ?? []).find((category) => category.id === filters.categoryId)
+            ?.name ?? null,
+        vendorId: filters.vendorId,
+        vendorName:
+          (vendorsQuery.data ?? []).find((vendor) => vendor.id === filters.vendorId)?.name ?? null,
+        allocation: filters.allocation,
+        currency: filters.currency,
+        status: filters.status,
+      }),
+    [categoriesQuery.data, filters, period.from, period.to, vendorsQuery.data],
+  )
 
   const { exportNow, isExporting } = useCsvExport({
     fetchRows: useCallback(

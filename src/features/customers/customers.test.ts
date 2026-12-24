@@ -20,6 +20,7 @@ import {
   customerDocumentSchema,
   customerSchema,
   newCustomerSchema,
+  editCustomerSchema,
   emptyCustomerForm,
 } from './schemas'
 
@@ -190,6 +191,72 @@ describe('customer validation', () => {
   it('refuses a country that is not a real ISO code', () => {
     expect(customerSchema.safeParse({ ...valid, nationalityCountryCode: 'ZZ' }).success).toBe(false)
     expect(customerSchema.safeParse({ ...valid, nationalityCountryCode: 'ma' }).success).toBe(true)
+  })
+})
+
+/**
+ * The telephone identity contract, where it binds and where it does not.
+ *
+ * Mandatory country-qualified capture is for a new or changed identity. An
+ * agency whose records predate it must still be able to correct an address on
+ * one of them, and the schema is where that line is drawn rather than in a
+ * component that one screen could forget to use.
+ */
+describe('editing a customer telephone', () => {
+  const person = { ...emptyCustomerForm(), firstName: 'Amina', lastName: 'Benali' }
+
+  const legacy = editCustomerSchema({ originalPhone: '06 00 11 22 33', hasPhoneIdentity: false })
+  const identified = editCustomerSchema({
+    originalPhone: '06 12 34 56 78',
+    hasPhoneIdentity: true,
+  })
+
+  it('asks nothing of an edit that leaves the number alone', () => {
+    expect(legacy.safeParse({ ...person, phone: '06 00 11 22 33', city: 'Fes' }).success).toBe(true)
+    expect(
+      identified.safeParse({ ...person, phone: '06 12 34 56 78', phoneCountryCode: '' }).success,
+    ).toBe(true)
+  })
+
+  it('asks nothing of a record that has no telephone at all', () => {
+    const empty = editCustomerSchema({ originalPhone: '', hasPhoneIdentity: false })
+    expect(empty.safeParse({ ...person, city: 'Fes' }).success).toBe(true)
+  })
+
+  it('asks for the country when an established identity number changes', () => {
+    const result = identified.safeParse({ ...person, phone: '06 12 34 56 79' })
+
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0]?.path).toEqual(['phoneCountryCode'])
+  })
+
+  it('leaves a legacy number editable without a country', () => {
+    expect(legacy.safeParse({ ...person, phone: '06 00 11 22 44' }).success).toBe(true)
+  })
+
+  it('makes a chosen country and the number agree', () => {
+    expect(
+      legacy.safeParse({ ...person, phone: '06 00 11 22 44', phoneCountryCode: 'MA' }).success,
+    ).toBe(true)
+    expect(
+      legacy.safeParse({ ...person, phone: '+1 202 555 0100', phoneCountryCode: 'MA' }).success,
+    ).toBe(false)
+  })
+
+  it('does not treat removing a number as establishing one', () => {
+    expect(identified.safeParse({ ...person, phone: '' }).success).toBe(true)
+  })
+
+  it('infers no country from nationality, address or language', () => {
+    const parsed = legacy.parse({
+      ...person,
+      phone: '06 00 11 22 44',
+      nationalityCountryCode: 'MA',
+      countryCode: 'MA',
+      preferredLocale: 'fr',
+    })
+
+    expect(parsed.phoneCountryCode).toBeNull()
   })
 })
 
