@@ -1089,9 +1089,16 @@ describe('contracts', () => {
         ]),
       /already recorded/i,
     )
-    await db.sql("delete from storage.objects where bucket_id='rental-documents' and name=$1", [
-      path,
-    ])
+    // The restrictive storage policies are declared `to authenticated`, and a
+    // policy limited to that role does not constrain the owning role this
+    // harness connects as by default. Attempting the delete as the owner
+    // therefore demonstrated nothing about the protection -- it simply removed
+    // the row. The attempt has to be made as a signed-in user for the policy to
+    // be under test at all, and RLS refuses it by matching no rows rather than
+    // by raising, so the evidence is that the object is still there afterwards.
+    await db.asUser(ownerId, (d) =>
+      d.sql("delete from storage.objects where bucket_id='rental-documents' and name=$1", [path]),
+    )
     expect(await db.sql('select name from storage.objects where name=$1', [path])).toHaveLength(1)
   })
 
