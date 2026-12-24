@@ -221,8 +221,23 @@ assertion was hardened rather than relaxed.
 The measured figure matched the arithmetic baseline exactly, so the provisional entry was confirmed
 by measurement rather than merely assumed.
 
-`36d523de5044af2524d96acd9c5fb2b07829cc1c` adds the two review fixes above. It changes no test
-count, so the 324/6,530 baseline stands; its own exact-SHA run is recorded in the handback.
+### Final certified head
+
+|                      |                                                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------- |
+| **Certified commit** | **`36d523de5044af2524d96acd9c5fb2b07829cc1c`**                                                     |
+| CI run               | **51689290292 — 11/11 jobs green**                                                                 |
+| Canonical inventory  | **324 / 324 files, 6,530 executed, 6,530 passed**, 0 failed, 0 pending, 0 todo, `reconciled: true` |
+
+This head adds the two independent-review fixes. It changes no test count, so the measured
+324/6,530 baseline stands unchanged — confirmed by measurement on this SHA as well as on
+`335162f`.
+
+**The hardened assertion was exercised, not merely written.** The _PostgreSQL concurrency and full
+migration replay_ job passed on this commit, which replays all 234 migrations including this one's
+`do $verify$` block. So `has_table_privilege('anon', …)` runs without erroring — the `anon` role
+exists in the harness — and does **not** fire, which is the expected outcome for a view that takes
+no `PUBLIC` grant by default.
 
 ## 7. What was NOT done
 
