@@ -71,6 +71,32 @@ async function earlyHandoverRental(
   return { rentalId: rental!.id, vehicleId: assignedVehicleId }
 }
 
+/**
+ * Capture a raw RPC payload for inspection, when somebody asks for it.
+ *
+ * These payloads are genuinely useful to read by hand -- the null tax
+ * collection behind UAT-01 is far easier to believe when you can see it -- but
+ * writing them is instrumentation, not an assertion. An earlier draft wrote to
+ * a hard-coded `E:/...` path, which worked on the machine it was written on and
+ * failed the Linux CI runner with ENOENT, turning a passing scenario into a red
+ * build for a reason that had nothing to do with the behaviour under test.
+ *
+ * So the directory is opt-in via PEVVY_CONCURRENCY_EVIDENCE, matching how the
+ * PDF suites gate their artifacts, and a failure to write is never allowed to
+ * fail the test.
+ */
+async function writeEvidence(name: string, payload: unknown): Promise<void> {
+  const dir = process.env.PEVVY_CONCURRENCY_EVIDENCE
+  if (!dir) return
+  try {
+    const [fs, path] = await Promise.all([import('node:fs'), import('node:path')])
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, name), JSON.stringify(payload, null, 2))
+  } catch {
+    // Instrumentation must never decide whether the scenario passed.
+  }
+}
+
 describe('MP-026 credit and Void concurrency', () => {
   it('reconciles a standalone concession across unpaid, part-paid, paid, and surplus settlements on PostgreSQL', async () => {
     const cases = [
@@ -1564,12 +1590,7 @@ describe('MP-026 credit and Void concurrency', () => {
       $1,now()-interval '1 minute',false,54375,60::smallint,null,true,null) q`,
       [id],
     )
-    await import('node:fs').then((fs) =>
-      fs.writeFileSync(
-        'E:/pevvy-evidence/uat-1222/real-preview.json',
-        JSON.stringify(preview!.q, null, 2),
-      ),
-    )
+    await writeEvidence('real-preview.json', preview!.q)
     expect(preview!.q).toMatchObject({
       original_total_minor: 37580,
       revised_total_minor: 38180,
@@ -1638,12 +1659,7 @@ describe('MP-026 credit and Void concurrency', () => {
       `select public.rental_extension_preview($1,$2,6500,'UAT extension') q`,
       [id, new Date(start + 4 * day).toISOString()],
     )
-    await import('node:fs').then((fs) =>
-      fs.writeFileSync(
-        'E:/pevvy-evidence/uat-1222/real-extension.json',
-        JSON.stringify(extension!.q, null, 2),
-      ),
-    )
+    await writeEvidence('real-extension.json', extension!.q)
     expect(extension!.q).toMatchObject({
       additional_products: [{ amount_minor: 500 }],
       revised_total_minor: 46580,
