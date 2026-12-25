@@ -58,6 +58,9 @@ vi.mock('@/features/taxes/components/TaxConfigurationPanel', () => ({
 vi.mock('@/features/settings/components/RentalPoliciesSection', () => ({
   RentalPoliciesSection: () => null,
 }))
+vi.mock('@/features/settings/components/ProtectionWaiversSection', () => ({
+  ProtectionWaiversSection: () => null,
+}))
 vi.mock('@/features/notifications/components/NotificationPreferences', () => ({
   NotificationPreferences: () => null,
 }))
@@ -146,7 +149,7 @@ describe('SettingsPage sections', () => {
      * `hidden` section is out of the accessibility tree and has no name to
      * match on — which is the point of hiding it.
      */
-    for (const id of ['taxes', 'optional-products', 'contract']) {
+    for (const id of ['taxes', 'optional-products', 'protection', 'contract']) {
       const section = document.getElementById(`settings-${id}`)
       expect(section).not.toBeNull()
       expect(section).not.toBeVisible()
@@ -154,7 +157,7 @@ describe('SettingsPage sections', () => {
   })
 
   it('falls back to General for a hash naming no section', () => {
-    renderSettings('owner', '#protection')
+    renderSettings('owner', '#insurance')
     expect(screen.getByRole('region', { name: 'General' })).toBeVisible()
   })
 

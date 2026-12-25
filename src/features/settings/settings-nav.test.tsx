@@ -42,7 +42,7 @@ describe('the settings section table', () => {
   })
 
   it('falls back to General for a hash naming nothing', () => {
-    expect(resolveSectionId('#protection', 'owner')).toBe('general')
+    expect(resolveSectionId('#insurance', 'owner')).toBe('general')
     expect(resolveSectionId('#', 'owner')).toBe('general')
     expect(resolveSectionId('', 'owner')).toBe('general')
     expect(resolveSectionId('#../../etc', 'owner')).toBe('general')
@@ -80,21 +80,43 @@ describe('the settings section table', () => {
     ])
     expect(groups.map((group) => group.sections.map((section) => section.label))).toEqual([
       ['General', 'Regional', 'Branding'],
-      ['Rental policies', 'Taxes', 'Optional products', 'Contract terms', 'Booking page'],
+      [
+        'Rental policies',
+        'Taxes',
+        'Optional products',
+        'Protection & waivers',
+        'Contract terms',
+        'Booking page',
+      ],
       ['Notifications', 'Security'],
       ['Close account', 'About'],
     ])
   })
 
   /*
-   * Protection & waivers is approved but not built: there is no agency-level
-   * protection configuration in the schema, and an empty settings section is
-   * worse than a missing one. This test is here so adding it is a deliberate
-   * act with a failing test attached, rather than something that slips in.
+   * Protection & waivers was deliberately absent while there was no schema
+   * behind it, and this test asserted that absence so adding it would be a
+   * deliberate act with a failing test attached. The schema landed, so the
+   * assertion is inverted rather than deleted: the section is now pinned the
+   * way the other twelve are.
+   *
+   * It sits between Optional products and Contract terms because a protection
+   * package IS an optional product, and what it covers is the sentence before
+   * the contract wording that governs it.
    */
-  it('does not yet offer Protection & waivers', () => {
-    expect(SECTION_IDS).not.toContain('protection')
-    expect(resolveSectionId('#protection', 'owner')).toBe('general')
+  it('offers Protection & waivers, between Optional products and Contract terms', () => {
+    expect(SECTION_IDS).toContain('protection')
+    expect(resolveSectionId('#protection', 'owner')).toBe('protection')
+
+    const operations = visibleGroups('owner').find((group) => group.label === 'Rental operations')
+    const labels = operations?.sections.map((section) => section.label) ?? []
+    expect(labels.indexOf('Protection & waivers')).toBe(labels.indexOf('Optional products') + 1)
+    expect(labels.indexOf('Contract terms')).toBe(labels.indexOf('Protection & waivers') + 1)
+  })
+
+  it('gives every role the protection section, as it does the rest of the catalogue', () => {
+    // Reading it takes no more than reading Taxes; changing it is `canEdit`.
+    for (const role of ALL_ROLES) expect(isSectionVisible('protection', role)).toBe(true)
   })
 
   it('drops Administration to About alone below administrator', () => {
@@ -156,7 +178,13 @@ describe('the settings rail', () => {
      * section present in only one of them is reachable on only one of them,
      * which is the failure this asserts against.
      */
-    for (const label of ['Rental policies', 'Taxes', 'Optional products', 'Contract terms']) {
+    for (const label of [
+      'Rental policies',
+      'Taxes',
+      'Optional products',
+      'Protection & waivers',
+      'Contract terms',
+    ]) {
       expect(screen.getAllByRole('button', { name: new RegExp(`^${label}`) })).toHaveLength(2)
     }
   })
@@ -177,6 +205,7 @@ describe('the settings rail', () => {
       'Rental policies',
       'Taxes',
       'Optional products',
+      'Protection & waivers',
       'Contract terms',
       'Booking page',
       'Notifications',

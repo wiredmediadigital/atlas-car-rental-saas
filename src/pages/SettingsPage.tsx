@@ -10,6 +10,7 @@ import { AboutSection } from '@/features/settings/components/AboutSection'
 import { AgencyProfileForm } from '@/features/settings/components/AgencyProfileForm'
 import { BookingPageCard } from '@/features/settings/components/BookingPageCard'
 import { LogoUploader } from '@/features/settings/components/LogoUploader'
+import { ProtectionWaiversSection } from '@/features/settings/components/ProtectionWaiversSection'
 import { RentalPoliciesSection } from '@/features/settings/components/RentalPoliciesSection'
 import { SecurityCard } from '@/features/settings/components/SecurityCard'
 import { SettingsNav } from '@/features/settings/components/SettingsNav'
@@ -173,6 +174,15 @@ export function SettingsPage() {
             description="Extras staff can add to a hire, with their prices and the taxes that apply to them."
           >
             <OptionalProductsSection canEdit={canEdit} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="protection"
+            isActive={isActive('protection')}
+            title="Protection & waivers"
+            description="How each protection package is classified, the excess the renter keeps, what it covers and the vehicles it applies to."
+          >
+            <ProtectionWaiversSection canEdit={canEdit} />
           </SettingsSection>
 
           <SettingsSection

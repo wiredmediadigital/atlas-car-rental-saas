@@ -88,12 +88,35 @@ it sits beside Contract terms rather than inside it:
   charges are untaxed.
 - **Optional products** holds the extras staff can add to a hire, each with a
   price, a pricing basis and the taxes that apply to it.
+- **Protection & waivers** configures the optional products that are protection
+  packages — the ones whose lifecycle is set to full-duration protection. A
+  package is created, named, priced and taxed under Optional products; this
+  section adds what makes it protection: how it is classified, the excess the
+  renter keeps, the conditions and exclusions you write for it, which vehicles
+  it applies to, and whether it is offered at checkout at all.
+
+**A package is not offered until you say so.** A package can be fully described
+and still never reach a customer: the switch is separate, and until it is on,
+staff cannot sell the package and the database refuses a hire that claims they
+did. The section says which state each package is in rather than leaving you to
+infer it.
+
+{{productName}} is not an insurer and does not assume an agency is licensed to
+act as one. A damage or theft waiver is a contractual agreement between the
+agency and the renter; liability and personal accident cover are usually
+regulated insurance products that only a licensed seller may offer. Classifying
+a package records what the agency says it sells — it is not advice that it may
+be sold. No excess, condition or exclusion is ever supplied or suggested: every
+word a renter reads is one the agency wrote.
 
 The deposit is split across two of these on purpose. The _amount_ is a number
 the product acts on, so it is a rental policy; the _clause_ explaining when it
 is taken and when it comes back is a term of the contract, so it stays in
-Contract terms. The same is true of damage: the structured side is a product,
-the wording is a clause.
+Contract terms. Damage splits the same way, in three places rather than two:
+the package is an optional product, its coverage conditions and exclusions are
+per-package text under Protection & waivers, and the damage clause printed on
+every contract stays under Contract terms. The first two describe one thing a
+customer may buy; the last is the agency's wording for every hire.
 
 Two things to be clear about:
 

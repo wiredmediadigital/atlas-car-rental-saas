@@ -19,6 +19,7 @@ export const SECTION_IDS = [
   'rental-policies',
   'taxes',
   'optional-products',
+  'protection',
   'contract',
   'booking',
   'notifications',
@@ -71,12 +72,11 @@ const GROUPS: readonly GroupDefinition[] = [
       { id: 'taxes', label: 'Taxes' },
       { id: 'optional-products', label: 'Optional products' },
       /*
-       * Protection & waivers belongs here, between Optional products and
-       * Contract terms. It is deliberately absent rather than stubbed: there is
-       * no agency-level protection configuration in the schema yet, and an
-       * empty settings section is worse than a missing one. Adding it later is
-       * an id in SECTION_IDS above and one row here.
+       * Between Optional products and Contract terms on purpose: a protection
+       * package is an optional product, and what it covers is the sentence
+       * before the contract wording that governs it.
        */
+      { id: 'protection', label: 'Protection & waivers' },
       { id: 'contract', label: 'Contract terms' },
       /*
        * Publishing the fleet and its prices is a decision about the business,

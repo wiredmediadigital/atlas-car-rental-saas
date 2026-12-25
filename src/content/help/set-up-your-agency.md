@@ -64,13 +64,18 @@ then the full terms and conditions and a one-line footer.
 Each clause prints as its own paragraph, in that order, and an empty one is left
 out rather than printed blank.
 
-Three neighbouring sections are worth a look at the same time, because a first
+Four neighbouring sections are worth a look at the same time, because a first
 hire usually needs them: **Taxes**, where the agency's tax rates and
 registration numbers are entered; **Optional products**, for the extras staff
-can add to a hire; and **Rental policies**, which holds the default security
-deposit. Those are configuration rather than wording — the deposit _amount_ is
+can add to a hire; **Rental policies**, which holds the default security
+deposit; and **Protection & waivers**, if the agency sells a damage waiver or
+similar. Those are configuration rather than wording — the deposit _amount_ is
 a rental policy, while the clause that explains the deposit to the renter is a
 contract term.
+
+If you do sell protection, note that configuring a package is not the same as
+offering it: a package reaches customers only once it is switched on at
+checkout, and staff cannot sell one that is not.
 
 {{productName}} supplies no legal text. There is no template and no default
 wording: the terms are the agency's own, written by it or by its lawyer.
