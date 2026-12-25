@@ -699,6 +699,72 @@ describe('checkout cannot leave the decision unrecorded', () => {
     expect(row).toMatchObject({ status: 'active', protection_decision: 'not_recorded' })
   })
 
+  it('exempts only the simulation, never a real transition by any route', async () => {
+    const offered = await signUp(db, {
+      email: 'protection-simulation@example.test',
+      fullName: 'Simulation Agency',
+      organizationName: 'Simulation Agency',
+      currency: 'USD',
+    })
+    const org = offered.organizationId!
+    const product = await createProtection({
+      name: 'Offered at checkout',
+      organization: org,
+      actor: offered.userId,
+    })
+    await db.asUser(offered.userId, (session) =>
+      session.sql(
+        `select public.optional_product_set_protection_configuration(
+           $1, null, 'damage_waiver', null, null, null, null, true)`,
+        [product],
+      ),
+    )
+    const { id } = await createRental({
+      organization: org,
+      actor: offered.userId,
+      startsAt: '2020-05-01T09:00:00Z',
+      endsAt: '2020-05-04T09:00:00Z',
+    })
+    await db.asUser(offered.userId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [id]),
+    )
+
+    // The ordinary check-out RPC.
+    await db.expectRejection(
+      () =>
+        db.asUser(offered.userId, (session) =>
+          session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [id]),
+        ),
+      /Record the protection decision before handing the vehicle over/i,
+    )
+
+    // A direct status write, which is why this is a trigger and not a check
+    // inside the RPC. The handover facts are supplied so the older lifecycle
+    // guard is satisfied and this guard is the one under test, rather than
+    // passing for a reason that has nothing to do with protection.
+    await db.expectRejection(
+      () =>
+        db.sql(
+          `update public.rentals
+              set status = 'active', picked_up_at = now(), pickup_odometer = 100
+            where id = $1`,
+          [id],
+        ),
+      /Record the protection decision before handing the vehicle over/i,
+    )
+
+    // And the marker cannot be asserted by a caller to get past either: the
+    // only thing that sets it is the preview's own rolled-back subtransaction.
+    await db.expectRejection(
+      () =>
+        db.asUser(offered.userId, async (session) => {
+          await session.sql(`select set_config('app.r4_handover_simulation', 'on', true)`)
+          return session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [id])
+        }),
+      /Record the protection decision before handing the vehicle over/i,
+    )
+  })
+
   it('refuses handover once protection is offered at checkout, and accepts a recorded decision', async () => {
     const offered = await signUp(db, {
       email: 'protection-checkout@example.test',
@@ -805,20 +871,33 @@ describe('recording a decision does not invalidate an outstanding amendment quot
          $1::uuid, clock_timestamp(), false, 500,
          null::smallint, null::text, false, null::bigint) as preview`
 
-    // The preview simulates the whole handover, check-out included, so the
-    // decision has to exist before a quote can even be taken. The desk records
-    // it first; it cannot be left until the confirmation.
+    // The quote comes first, before the customer has answered, and it prices a
+    // handover rather than performing one. A desk must be able to take it with
+    // nothing recorded.
+    const [firstQuote] = await db.asUser(owner.userId, (session) =>
+      session.sql<{ preview: { quote_id: string; revised_total_minor: number } }>(preview, [id]),
+    )
+    expect(firstQuote!.preview.quote_id).toBeTruthy()
+    expect(typeof firstQuote!.preview.revised_total_minor).toBe('number')
+    // Simulating a handover records nothing, and leaks no exemption past the
+    // subtransaction that rolled back.
+    expect((await decisionOf(id)).protection_decision).toBe('not_recorded')
     await db.expectRejection(
-      () => db.asUser(owner.userId, (session) => session.sql(preview, [id])),
+      () =>
+        db.asUser(owner.userId, (session) =>
+          session.sql(`select public.rental_early_handover_confirm($1)`, [
+            firstQuote!.preview.quote_id,
+          ]),
+        ),
       /Record the protection decision before handing the vehicle over/i,
     )
+
     await db.asUser(owner.userId, (session) =>
       session.sql(`select public.rental_record_protection_decision($1, 'declined', $2)`, [
         id,
         product,
       ]),
     )
-
     const [quote] = await db.asUser(owner.userId, (session) =>
       session.sql<{ preview: { quote_id: string } }>(preview, [id]),
     )

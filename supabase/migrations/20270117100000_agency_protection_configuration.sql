@@ -634,6 +634,24 @@ begin
      or old.status = 'active'::public.rental_status then
     return new;
   end if;
+  -- A quote is not a handover. `rental_early_handover_preview` simulates the
+  -- whole check-out inside a subtransaction it always rolls back, and
+  -- demanding a recorded decision in order to SIMULATE one confuses the quote
+  -- with the act it quotes. Worse, the only way a desk could satisfy it is by
+  -- writing the customer's decision -- with a staff member's name and a server
+  -- timestamp against it -- the moment a dropdown changes, for a handover that
+  -- may never happen. What is recorded has to be the decision that was
+  -- actually made.
+  --
+  -- The marker is set inside that simulation and nowhere else, and it cannot
+  -- outlive it: PostgreSQL reverts a transaction-local GUC when the
+  -- subtransaction that set it aborts, and this simulation always aborts. The
+  -- real transition is never exempt -- not through
+  -- rental_early_handover_confirm, not through the ordinary check-out, and not
+  -- through a direct status write, because this is a trigger.
+  if coalesce(current_setting('app.r4_handover_simulation', true), '') = 'on' then
+    return new;
+  end if;
   if new.protection_decision <> 'not_recorded' then
     return new;
   end if;
@@ -658,6 +676,42 @@ drop trigger if exists rentals_require_protection_decision_before_checkout on pu
 create trigger rentals_require_protection_decision_before_checkout
 before update of status on public.rentals
 for each row execute function app.require_protection_decision_before_rental_checkout();
+
+-- The simulation marker, set on the one statement that simulates the handover.
+-- The preview calls `rental_check_out` with PERFORM; the confirmation assigns
+-- its result, so this anchor exists in the preview and in nothing else.
+do $simulation_marker$
+declare
+  v_definition text;
+  v_before text;
+begin
+  v_definition := pg_get_functiondef(
+    'public.rental_early_handover_preview(uuid,timestamptz,boolean,integer,smallint,text,boolean,bigint)'::regprocedure
+  );
+  v_before := v_definition;
+  v_definition := replace(
+    v_definition,
+    '    PERFORM public.rental_check_out(r.id,p_odometer,p_fuel_percent,p_notes,p_handover_at);',
+    '    PERFORM set_config(''app.r4_handover_simulation'',''on'',true);' || E'\n' ||
+    '    PERFORM public.rental_check_out(r.id,p_odometer,p_fuel_percent,p_notes,p_handover_at);'
+  );
+  if v_definition = v_before
+     or position('''app.r4_handover_simulation'',''on''' in v_definition) = 0 then
+    raise exception 'The early-handover simulation marker could not be bound to the preview; refusing partial migration.';
+  end if;
+  -- It has to be the simulation it is bound to, and the rollback has to remain.
+  if position('R4_SIM_ROLLBACK' in v_definition) = 0 then
+    raise exception 'The early-handover preview no longer rolls its simulation back; refusing partial migration.';
+  end if;
+  execute v_definition;
+
+  -- And the confirmation must not carry it.
+  if position('app.r4_handover_simulation'
+       in pg_get_functiondef('public.rental_early_handover_confirm(uuid)'::regprocedure)) > 0 then
+    raise exception 'The early-handover confirmation carries the simulation marker; refusing partial migration.';
+  end if;
+end;
+$simulation_marker$;
 
 -- -----------------------------------------------------------------------------
 -- 8. Recording a decision that is not an acceptance.
