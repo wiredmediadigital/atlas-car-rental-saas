@@ -1,5 +1,47 @@
 # Feature tracker
 
+## 2026-12-25 - Track A complete; a certification lesson worth keeping
+
+### Track A - Settings architecture - COMPLETE (development only, not deployed)
+
+Two commits on `integration/agency-settings-protection`: **`1ebabeb`** (the reorganization) and
+**`c8be8e0`** (the rejected-deposit message). Twelve files, all its own, staged explicitly by path.
+`scripts/test-baseline.json` untouched, as instructed - the lead reconciles the inventory at
+integration from a real run.
+
+| | |
+| --- | --- |
+| Navigation | Four groups: Agency / Rental operations / Preferences & security / Administration |
+| Split out of Contract terms | Taxes, Optional products, Rental policies (the Wave 2 deposit default) |
+| Kept in Contract terms | **All seven clause fields.** "Policies" renamed **"Contractual policy clauses"** |
+| `SettingsPage.tsx` | **588 -> 251 lines**; largest new file 355. Nothing near the 800 ceiling |
+| Tests in its files | **6 -> 34** |
+| Deep links | All nine legacy hashes still resolve; unknown falls back to General |
+| Protection & waivers | **Still unbuilt and unlisted**, per the owner's rule against nonfunctional controls. `sections.ts` carries the integration point and a test asserts the id is absent, so adding it later is deliberate |
+
+**Two judgements worth recording, because both were the harder choice.** It caught that
+`npm run verify 2>&1 | tail -60` reports `tail`'s exit code rather than npm's, and re-measured
+instead of reporting the convenient zero. And asked to fix a padding expression, it found the
+removal *was* the fix and left the code alone rather than editing it to look changed.
+
+### A certification lesson - concurrent test runs starve the workers
+
+Track A's full-suite run produced **four `Timeout waiting for worker to respond` errors**, and one
+of them **dropped `src/pages/SettingsPage.test.tsx` out of the report entirely**. Re-run alone it
+passed 10/10.
+
+The cause is contention: `vite.config.ts` already caps workers to a quarter of the cores because
+PGlite exhausts memory, and three agents were running suites in one worktree at once.
+
+**The gate holds, and this was checked rather than assumed.** `scripts/check-test-files-ran.mjs`
+exists for exactly this: its own header names the case *"a worker can fail to start, taking its
+file out of the run, while vitest still exits 0"*, and `findMissingTestFiles` fails the run. So the
+canonical inventory **cannot silently under-report**.
+
+**The operational rule that follows:** the integrated certification run happens with **no agent
+active and nothing else running**. A measured count taken while tracks are working is not a
+measurement.
+
 ## 2026-12-25 - window revised to tonight; preflight refreshed; exposure presented
 
 | Item | Status |
