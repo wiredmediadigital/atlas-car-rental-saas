@@ -201,6 +201,14 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, $3, 0)`,
     [org, product.id, tax.id],
   )
+  // The applicability list hangs off both the product and the vehicle, so it
+  // has to be purged before either of them.
+  await db.sql(
+    `insert into public.optional_product_vehicles
+       (organization_id, optional_product_id, vehicle_id, created_by)
+     values ($1, $2, $3, $4)`,
+    [org, product.id, vehicle.id, agency.owner],
+  )
   await db.sql(
     `insert into public.rental_line_item_optional_products
        (line_item_id, organization_id, rental_id, selection_id, product_id,

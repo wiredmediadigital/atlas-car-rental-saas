@@ -18,6 +18,24 @@
 
 export type Json = string | number | boolean | null | { [key: string]: Json } | Json[]
 
+/**
+ * How an agency describes a protection package it sells.
+ *
+ * A waiver is the agency waiving its own recovery right and is not insurance.
+ * This records what the agency says it sells; Pevvy is never the insurer or
+ * the waiver provider.
+ */
+export type ProtectionClassification =
+  | 'damage_waiver'
+  | 'theft_waiver'
+  | 'liability_cover'
+  | 'roadside_assistance'
+  | 'personal_accident'
+  | 'other'
+
+/** What is on file about protection for a rental. See RentalRow. */
+export type ProtectionDecision = 'accepted' | 'declined' | 'not_applicable' | 'not_recorded'
+
 export type OptionalProductListRow = {
   id: string
   organization_id: string
@@ -33,6 +51,19 @@ export type OptionalProductListRow = {
   tax_version_ids: string[]
   tax_names: string[]
   tax_rates_ppm: number[]
+  /**
+   * Protection configuration. Every field is null until an agency sets it: no
+   * coverage, excess or wording is defaulted or generated for anybody.
+   */
+  package_group: string | null
+  protection_classification: ProtectionClassification | null
+  customer_excess_minor: number | null
+  coverage_conditions: string | null
+  coverage_exclusions: string | null
+  display_order: number | null
+  offered_at_checkout: boolean | null
+  /** Empty means the product applies to every vehicle in the agency. */
+  vehicle_ids: string[]
 }
 
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'staff'
@@ -1010,6 +1041,37 @@ type RentalRow = {
    * can write it. A fact a client could set is a fact nobody can rely on.
    */
   no_show_at: string | null
+  /**
+   * What is on file about protection for this rental.
+   *
+   * `not_recorded` is the default for every rental that predates the
+   * capability and is never written by a new checkout: it exists so history
+   * can say that nothing is known. `not_applicable` means none was offered or
+   * eligible, and is deliberately a different value from `declined` so the two
+   * are told apart by reading this column rather than by guessing from the
+   * absence of a charge. `declined` is only ever written by an explicit staff
+   * action and is never backfilled.
+   *
+   * Outside the column-level update grant and guarded by a trigger: it follows
+   * the protection actually recorded on the rental, or
+   * public.rental_record_protection_decision. A client cannot set it.
+   */
+  protection_decision: ProtectionDecision
+  /** Server timestamp. Never a customer signature. */
+  protection_decision_at: string | null
+  protection_decision_by: string | null
+  /**
+   * The package the decision concerns. Null on an accepted rental means more
+   * than one protection selection is recorded and no single package can be
+   * attributed -- the legacy multi-protection shape -- or that the package has
+   * since been deleted.
+   */
+  protection_package_id: string | null
+  /**
+   * The commercial terms frozen when the decision was recorded. Frozen once
+   * per selection, so a later catalogue edit cannot restate what was agreed.
+   */
+  protection_terms: Json | null
   completed_at: string | null
   created_by: string | null
   created_at: string
@@ -3395,6 +3457,23 @@ type BookingLeadPhoneIdentityColumns = 'phone_country_code' | 'phone_e164'
 type GeneratedRentalColumns =
   'balance_due_minor' | 'payment_status' | 'amount_paid_minor' | 'customer_obligation_credit_minor'
 
+/**
+ * The recorded protection decision and its provenance.
+ *
+ * 20270117100000 added these columns after 20261118100000 enumerated the
+ * rental columns `authenticated` may update, so no client write privilege
+ * reaches them, and a trigger refuses the write even if a later migration
+ * re-runs that grant. They follow the protection recorded on the rental, or
+ * public.rental_record_protection_decision. A type that offered them would be
+ * describing a write that cannot happen.
+ */
+type ProtectionDecisionColumns =
+  | 'protection_decision'
+  | 'protection_decision_at'
+  | 'protection_decision_by'
+  | 'protection_package_id'
+  | 'protection_terms'
+
 export interface Database {
   public: {
     Tables: {
@@ -3560,16 +3639,20 @@ export interface Database {
           | 'tax_contract_v2'
           | 'tax_default_ids'
           | GeneratedRentalColumns
+          | ProtectionDecisionColumns
           | ManagedColumns
         >
         // `distance_billing` is decided by the database when the rental is
         // created and frozen afterwards: `authenticated` holds UPDATE on the
         // rental's columns one at a time and that one is not among them, so a
         // type that offered it would be describing a write that cannot happen.
+        // The protection decision columns are outside that grant for the same
+        // reason, and are additionally refused by a trigger.
         Update: Updatable<
           RentalRow,
           | 'id'
           | 'organization_id'
+          | ProtectionDecisionColumns
           | 'reference'
           | 'created_by'
           | 'distance_billing'
@@ -5012,6 +5095,43 @@ export interface Database {
       }
       optional_product_archive: { Args: { p_product_id: string }; Returns: undefined }
       optional_product_restore: { Args: { p_product_id: string }; Returns: undefined }
+      /**
+       * Protection configuration for an existing product. Administrator only.
+       * Every argument is nullable and clears the field when null: nothing is
+       * defaulted, and no coverage wording or excess is ever generated.
+       */
+      optional_product_set_protection_configuration: {
+        Args: {
+          p_product_id: string
+          p_package_group: string | null
+          p_protection_classification: ProtectionClassification | null
+          p_customer_excess_minor: number | null
+          p_coverage_conditions: string | null
+          p_coverage_exclusions: string | null
+          p_display_order: number | null
+          p_offered_at_checkout: boolean | null
+        }
+        Returns: undefined
+      }
+      /** Replaces the applicability list. An empty array means the whole fleet. */
+      optional_product_set_vehicles: {
+        Args: { p_product_id: string; p_vehicle_ids: string[] }
+        Returns: undefined
+      }
+      /**
+       * Records a protection decision that is not an acceptance, before
+       * handover. Acceptance follows from selling the protection product, so
+       * it is refused here. The terms are resolved from the catalogue and the
+       * rental; nothing commercial is taken from the caller.
+       */
+      rental_record_protection_decision: {
+        Args: {
+          p_rental_id: string
+          p_decision: Exclude<ProtectionDecision, 'accepted'>
+          p_offered_product_id?: string | null
+        }
+        Returns: RentalRow
+      }
       optional_product_list: {
         Args: { p_organization_id: string }
         Returns: OptionalProductListRow[]

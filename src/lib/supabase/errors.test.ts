@@ -143,15 +143,59 @@ describe('toAppError — Auth', () => {
 })
 
 describe('Optional Product lifecycle refusals', () => {
+  // 20261224100000 moved commitment from the clock to actual handover and
+  // rewrote this sentence with it. The assertion used to quote the retired
+  // wording, so it passed while the live sentence reached the desk as the
+  // generic 23514 fallback. It quotes what the database raises now.
   it('explains locked protection as a lifecycle rule', () => {
     expect(
       toErrorMessage({
         code: '23514',
-        message: 'Full-duration protection is locked after rental commencement.',
+        message: 'Full-duration protection is locked after the vehicle has been handed over.',
       }),
     ).toBe(
-      'Vehicle protection must be agreed before the rental commences and cannot be added or removed after it starts.',
+      'Protection cannot be removed once the vehicle has been handed over. A manager can correct a charge that was posted in error.',
     )
+  })
+
+  it('explains the refusal to add protection after handover', () => {
+    for (const raw of [
+      'Protection must be accepted before rental commencement.',
+      'Protection can only be selected before rental commencement.',
+      'Insurance charges must be agreed before rental commencement.',
+    ]) {
+      expect(toErrorMessage({ code: '23514', message: raw })).toBe(
+        'Protection has to be agreed before the vehicle is handed over, so it can no longer be added to this rental.',
+      )
+    }
+  })
+
+  it('explains a second protection selection as a choice between packages', () => {
+    expect(
+      toErrorMessage({
+        code: '23505',
+        message:
+          'This rental already has protection. Remove the protection it has before adding a different one.',
+      }),
+    ).toBe(
+      'This rental already has protection. Remove the protection it has before adding a different package.',
+    )
+  })
+
+  it('names the protection decision rather than highlighting a field that does not exist', () => {
+    expect(
+      toErrorMessage({
+        code: '23514',
+        message: 'Record the protection decision before handing the vehicle over.',
+      }),
+    ).toBe('Record whether the customer is taking protection before handing the vehicle over.')
+    expect(
+      toErrorMessage({
+        code: '23514',
+        message:
+          'Protection acceptance is recorded by adding the protection product to the rental, not by recording a decision.',
+      }),
+    ).toBe('Add the protection product to the rental to record that the customer accepted it.')
   })
 
   it('explains committed standard product refusal without exposing SQL details', () => {
@@ -161,6 +205,98 @@ describe('Optional Product lifecycle refusals', () => {
         message: 'This Optional Product is committed because its service has begun.',
       }),
     ).toBe('This product is committed and cannot be removed after service has started.')
+  })
+})
+
+/**
+ * The defect this file has now been patched for three times is not any one
+ * missing sentence. It is that a sentence can be added to a migration, or
+ * reworded in one, with nothing anywhere noticing that the desk stopped being
+ * told what happened.
+ *
+ * So this reads the migrations rather than a list kept by hand: every
+ * protection refusal the database can raise has to map to something other than
+ * a SQLSTATE fallback. A new one fails here, on the day it is written.
+ */
+describe('every protection refusal in the migration tree reaches the desk', () => {
+  const GENERIC = [
+    'Some of the values entered are not valid. Check the highlighted fields.',
+    'That record already exists.',
+    'You do not have permission to do that.',
+    'Something went wrong. Please try again.',
+  ]
+
+  // Read through the bundler rather than the filesystem: this suite runs in a
+  // browser-like environment with no node globals.
+  const MIGRATIONS: Record<string, string> = import.meta.glob(
+    '../../../supabase/migrations/*.sql',
+    { query: '?raw', import: 'default', eager: true },
+  )
+
+  function protectionSentences(): string[] {
+    const found = new Set<string>()
+    // Only a refusal that carries a SQLSTATE can reach a person. The bare
+    // `raise exception` in a migration's own assertion block aborts `db push`
+    // in front of whoever is applying it, and has no desk to reach.
+    const RAISE = /raise exception\s+'([^']*)'[^;]*?using\s+errcode/gis
+    for (const sql of Object.values(MIGRATIONS)) {
+      // Patch migrations carry their replacement bodies as SQL string
+      // literals, so a sentence introduced by one appears only with its quotes
+      // doubled. The second pass un-escapes those; between them every raise in
+      // the tree is read in its plain form.
+      for (const text of [sql, sql.replace(/''/g, "'")]) {
+        for (const match of text.matchAll(RAISE)) {
+          const sentence = match[1]!
+          if (/protection/i.test(sentence) || /insurance (?:charges|products)/i.test(sentence)) {
+            found.add(sentence)
+          }
+        }
+      }
+    }
+    return [...found].sort()
+  }
+
+  it('reads the migration tree it is checking', () => {
+    expect(Object.keys(MIGRATIONS).length).toBeGreaterThanOrEqual(230)
+  })
+
+  it('finds the protection refusals, so the check is not silently reading nothing', () => {
+    const sentences = protectionSentences()
+    expect(sentences.length).toBeGreaterThanOrEqual(20)
+    // One raised plainly, one that only exists inside a patch migration's
+    // replacement body: both forms have to be read, or the check has a blind
+    // spot exactly where new refusals are written.
+    expect(sentences).toContain('Protection must be accepted before rental commencement.')
+    expect(sentences).toContain(
+      'Full-duration protection is locked after the vehicle has been handed over.',
+    )
+    expect(sentences).toContain(
+      'This rental already has protection. Remove the protection it has before adding a different one.',
+    )
+  })
+
+  it('distinguishes the two refusals that share an opening clause', () => {
+    expect(
+      toErrorMessage({
+        code: '23514',
+        message:
+          'This rental already has protection. Remove the protection it has before recording a different decision.',
+      }),
+    ).toBe(
+      'Protection is on this rental, so it is already accepted. Remove it before recording a different decision.',
+    )
+  })
+
+  it('maps every one of them', () => {
+    const unmapped = protectionSentences().filter((sentence) => {
+      // The code a refusal carries does not change whether it is mapped: a
+      // constraint message is matched on the text. Both of the codes these
+      // refusals use are checked so neither fallback can hide one.
+      const byCheck = toErrorMessage({ code: '23514', message: sentence })
+      const byUnique = toErrorMessage({ code: '23505', message: sentence })
+      return GENERIC.includes(byCheck) || GENERIC.includes(byUnique)
+    })
+    expect(unmapped).toEqual([])
   })
 })
 
