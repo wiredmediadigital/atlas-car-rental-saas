@@ -157,57 +157,80 @@ Every step has a stop condition. **Any failure halts at that step.** Steps 1–6
 successful migration, creating a recovery project, replaying events, or improvising a production
 operation.
 
-## 7. RESOLVING THE RESTORATION ORDER — the conflict this directive asked me to settle
+## 7. CORRECTION — the containment claim, and the restoration order
 
-The requested sequence deploys the real `public-booking` at step 10 "while maintaining effective
-containment against premature booking writes", and restores access controls at step 13.
+### 7.1 I was wrong about the transport. Verified 2026-12-25.
 
-**Data API isolation cannot be that containment, and this is verified, not theoretical.**
-`public-booking` is an Edge Function holding the **service role**. It connects directly and
-**bypasses PostgREST entirely**. Turning the Data API off stops PostgREST and nothing else — and the
-database's own network restriction is `0.0.0.0/0` with SSL enforcement off, so there is no second
-barrier either. **The moment the real function is ACTIVE, a visitor can create a booking lead**,
-whatever the Data API is doing.
+An earlier revision of this directive stated that `public-booking` "holds the **service role**,
+connects directly and **bypasses PostgREST entirely**", and concluded that Data API isolation could
+not contain it. **That was inferred from the service-role credential, not from the code, and it is
+wrong.** The owner was right to challenge it.
 
-So the step-10 intent needs a control that actually gates the function. There are exactly two:
+**What the code actually does.** Every one of the eleven Edge Functions builds its client the same
+way:
 
-### Option 1 — the agency switch is the containment _(honours the requested order)_
+```ts
+createClient(Deno.env.get('SUPABASE_URL'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), …)
+```
 
-Before step 10, turn the staging agency's **public booking switch off**. Deploy the real function at
-step 10 and verify it from the staff side. Turn the switch back on at **step 13c**, after the
-frontend is verified.
+`jsr:@supabase/supabase-js@2`. **No function imports a PostgreSQL driver** — no `deno-postgres`,
+no `npm:pg`, no `npm:postgres`. Verified across all eleven.
 
-- Public booking is genuinely closed between steps 10 and 13c, because the page is per-agency
-  opt-in and every vehicle opt-in defaults to off.
-- Costs one extra hosted write at each end, inside an authorized window.
-- Honours the requested ordering exactly.
+`supabase-js` sends `.from()` and `.rpc()` as **HTTP requests to `SUPABASE_URL/rest/v1/`** — that is
+**PostgREST**. `public-booking` reaches the database only through `.rpc()`:
+`public_booking_agency`, `public_booking_vehicles`, `public_booking_create_lead`,
+`public_booking_lead_notice`.
 
-### Option 2 — the gate stays up until the frontend is verified _(simplest, fewest moving parts)_
+**The service-role key bypasses RLS, not PostgREST.** PostgREST authenticates the key and sets the
+database role from it. If PostgREST is not answering, the call does not reach the database at all.
 
-Keep the maintenance gate through steps 10–12 and deploy the real `public-booking` as **step 13a**,
-immediately before restoring access. The gate's 503 is the containment, and it is the one
-configuration that is safe against **both** the Wave 1 and Wave 2 schemas.
+### 7.2 What this changes
 
-- No extra hosted write, no reliance on a settings flag being correct.
-- The public surface is never open onto a system whose frontend is still Wave 1.
-- Departs from the requested order by moving one step later.
+| Claim                                                     | Corrected status                                                                                                                                                                     |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| "Edge Functions bypass PostgREST"                         | **FALSE.** All database access is through PostgREST                                                                                                                                  |
+| "Data API isolation cannot contain `public-booking`"      | **FALSE.** Disabling the Data API **does** stop every Edge Function's database reads and writes                                                                                      |
+| "The open database CIDR means there is no second barrier" | **STILL TRUE**, and unaffected. Anyone holding database credentials can connect directly from any address, and SSL is not enforced. That path is not contained by Data API isolation |
 
-**Recommendation: Option 2**, with Option 1 as an acceptable alternative if the step-10 position
-matters. Option 2 fails safe by default; Option 1 fails safe only if the switch was genuinely off,
-which is one more thing to verify under time pressure. **Either way the ordering below is fixed:**
+**Two services are NOT contained by Data API isolation**, because they are not PostgREST:
 
-### The restoration order
+| Surface           | Used by                                                                                                  | Effect during isolation                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Storage**       | `public-booking` calls `service.storage.from(bucket).createSignedUrls(...)` for logos and vehicle photos | Still works. It reads object metadata; it writes nothing to the database |
+| **Auth / GoTrue** | `mfa-reset` (deployed) and `account-closure` (not deployed on staging) use `auth.admin`                  | Still works. Auth operations, not booking or financial writes            |
 
-| Order   | Action                                                                                                      | Why it is here                                                                                                                                                    |
-| ------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **13a** | Deploy the real `public-booking` _(Option 2)_, or confirm it is already deployed and contained _(Option 1)_ | The database, the identity function and the frontend are all Wave 2 by now                                                                                        |
-| **13b** | **Restore the Data API to `public` only**                                                                   | Never `app`. Do not add `graphql_public` to "recover" booking. Confirm by probe: `Accept-Profile: app` must answer `PGRST106` with the hint naming `public` alone |
-| **13c** | Re-enable the agency public booking switch _(Option 1 only)_                                                | Last, so the public surface opens onto a verified system                                                                                                          |
-| **13d** | Restore any remaining access controls established at step 4                                                 | —                                                                                                                                                                 |
+**Net effect: containment is stronger than the previous revision claimed, not weaker.** Data API
+isolation is a genuine barrier for every database writer that goes through PostgREST, which is all
+of them. It is still not a _complete_ barrier, for the direct-connection and Storage/Auth reasons
+above — so it is recorded as one control among several, which is what step 4 asks for.
 
-**Data API restoration comes after the function deployment, not before.** Restoring it first would
-reopen the authenticated staff surface while the public entrypoint was still mid-change, which is
-the inverse of the ordering that makes each step verifiable on its own.
+### 7.3 Restoration Option 2 — the owner's choice, and why it still stands
+
+The owner has selected **Option 2**, and it remains the right call even though my original argument
+for it was partly wrong.
+
+The sound reason for Option 2 is **frontend compatibility, not containment**. Between the
+migrations and the frontend promotion, the browser bundle Hostinger serves is still Wave 1. A lead
+created in that window could not be converted by a stale Wave 1 client, because conversion calls
+`convert_booking_lead` with the Wave 1 signature while the database has moved to the Wave 2 one.
+Keeping the gate until the frontend is verified means the public surface never opens onto a system
+whose frontend has not caught up.
+
+> For the record: the owner's original step-10 instinct — deploy the real function early, contained
+> — would in fact have been contained by Data API isolation. My objection to it was based on a
+> false premise. Option 2 is still the safer ordering, for the reason above.
+
+### 7.4 The restoration order, as authorized
+
+| Order   | Action                                                                                                                                                                                                                  |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **13a** | **Deploy the real Wave 2 `public-booking`**, from the application successor worktree. Confirm deployment identity, ACTIVE status and `verify_jwt = false` (matching `config.toml:546-547`)                              |
+| **13b** | **Restore the Data API to `public` only.** Never `app`, never `graphql_public`. Confirm by probe: `Accept-Profile: app` must answer `PGRST106` with the hint naming `public` alone                                      |
+| **13c** | **Restore the remaining approved controls** established at step 4                                                                                                                                                       |
+| **13d** | **Verify stale Wave 1 clients fail safely** — a stale bundle calling the 9-argument `public_booking_create_lead` or the old `convert_booking_lead` must be refused cleanly, with **no partial write and no corruption** |
+
+**Never expose `app` or `graphql_public` as a recovery measure.** A booking page answering 503 is
+not a reason to move a tenant boundary.
 
 ## 8. Step-8 control verification table
 

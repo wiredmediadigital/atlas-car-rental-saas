@@ -1,5 +1,37 @@
 # Master roadmap
 
+## 2026-12-25 - Conditional Wave 2 authorization received. NOT STARTED: the backup gate fails.
+
+**D-15 conditional exact-SHA authorization given** for `a8335dec726c4915335d4735a4967beea394fe7b`
+and `533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`, window **2026-12-25 14:00-15:30 UTC / 09:00-10:30
+EST**, restoration **Option 2**, recovery operator the owner personally, remediation order
+**D-7 -> D-9 -> D-8**.
+
+**No hosted mutation has begun, and none may.** At 00:36 UTC on 2026-12-25 there is **no COMPLETED
+physical backup dated 2026-12-25** - the live list holds zero for that date and the latest is
+2026-12-24T07:29:14Z, 17.1 hours old. The daily backup lands about 07:29 UTC. **Mandatory
+pre-mutation gate 1 fails**, and gate 2, the owner present as operator, cannot hold at 19:36 EST on
+2026-12-24 for an 09:00 EST window. Gate 4, Stripe endpoint state, is outstanding with the owner.
+
+**A material correction, which the owner forced.** I had claimed Edge Functions "bypass PostgREST
+entirely" because they hold the service role, and concluded Data API isolation could not contain
+`public-booking`. **Verified against the code: false.** All eleven use
+`supabase-js createClient(SUPABASE_URL, SERVICE_ROLE_KEY)` and reach the database only via
+`.from()` and `.rpc()`, which are HTTP calls to PostgREST; **none imports a PostgreSQL driver**. The
+service-role key bypasses **RLS**, not PostgREST. **Data API isolation therefore does contain every
+Edge Function's database access** - containment is stronger than my documents said. The open CIDR
+with SSL unenforced remains a genuine uncovered path, as do Storage and Auth/GoTrue. Corrected in
+the execution directive, the deployment plan and the residual findings register.
+
+**Migration identifiers reserved and verified unused:** D-9 `20270115100000`, D-8 `20270116100000`;
+both occur zero times across every ref. Sequencing only - no implementation authorized.
+
+**UAT corrected for a real deposit.** A new precondition **P6** requires a positive agency default
+of **$300**, because the compatibility check returned `with_requirement: 0` - at a zero default the
+freeze trigger freezes nothing, the checkout guard never fires, and the deposit scenarios would
+report PASS without exercising anything. **Zero-requirement compatibility is not proof of
+positive-deposit enforcement.**
+
 ## 2026-12-25 - Owner decisions D-7 to D-14 recorded; execution directive prepared. NOT AUTHORIZED
 
 **All three candidates verified unchanged with remote parity:** application

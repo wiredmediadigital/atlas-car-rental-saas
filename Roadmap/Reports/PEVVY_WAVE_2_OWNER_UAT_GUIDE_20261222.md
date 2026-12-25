@@ -126,7 +126,11 @@ Further boundaries that apply throughout:
 | P4     | TOTP enforced; every test account enrolled                             | The phone-identity function refuses a session below AAL2. The mapped sentence is `Verify your second factor, then try again.`                                                                                                   | Sign in once per account                                                                                                                                                                                                                   |
 | P5     | Project ref in `supabase/.temp/project-ref` equals the staging project | Guard against running on the wrong tenant                                                                                                                                                                                       | `npm run setup:check`                                                                                                                                                                                                                      |
 
+| **P6** | **A POSITIVE agency default security deposit is configured** — owner-directed **$300.00**, or an equivalent documented amount | The pre-release check found **0 of 12** reserved rentals carry a deposit requirement, so the agency default is currently **0**. At zero the freeze trigger freezes nothing and the checkout guard never fires, and **W2-01, W2-02 and W1-R3 all pass by doing nothing**. **Zero-requirement compatibility is not proof of positive-deposit enforcement** | Agency → Settings → Contract terms → Policies → `Default security deposit` = **300**, `Save terms` |
+
 If **P2 fails, stop.** Every customer-facing scenario below will fail for the wrong reason.
+
+If **P6 is not set, the deposit scenarios are meaningless** — they will report PASS without exercising anything. Set it before W2-01.
 
 ### 1.2 Accounts
 
@@ -236,6 +240,28 @@ Each row's preconditions are produced by the rows above it. Running out of order
 
 **Preconditions.** P0–P5. A vehicle free for three future windows. CUST-A exists as a pre-Wave-2
 `Can rent` record.
+
+> ### ⚠ P6 — SET A POSITIVE AGENCY DEFAULT DEPOSIT BEFORE ANYTHING ELSE IN THIS SCENARIO
+>
+> **Owner-directed: `$300.00`** in the synthetic staging agency (or an equivalent documented test
+> amount, recorded in the result sheet if it differs).
+>
+> **Why this is a precondition and not a step.** The pre-release compatibility check returned
+> `reserved_total: 12` with **`with_requirement: 0`** — not one existing reservation carries a
+> deposit requirement, which means the staging agency's default is currently **0**. With a zero
+> default, `app.freeze_rental_deposit_default` freezes zero at confirmation,
+> `rentals_require_deposit_before_checkout` never fires because it tests `deposit_minor > 0`, and
+> **every deposit assertion in W2-01, W2-02 and the W1-R3 regression passes by doing nothing.**
+>
+> **Zero-requirement compatibility is not evidence of positive-deposit enforcement.** The
+> pre-release figures prove only that no _existing_ reservation is blocked by the new guard. They
+> prove nothing about whether the guard works. This scenario is where that is established, and it
+> cannot be established against a zero default.
+>
+> Set it at **Agency → Settings → Contract terms → Policies → `Default security deposit`** =
+> **300**, `Save terms`, **before** creating any reservation below. Record the saved value and the
+> time. If the field cannot be saved, mark the whole scenario **BLOCKED** — do not proceed with a
+> zero default and record passes.
 
 **Exact navigation.**
 

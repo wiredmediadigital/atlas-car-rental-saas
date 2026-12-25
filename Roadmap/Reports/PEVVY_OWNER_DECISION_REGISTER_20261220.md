@@ -1,5 +1,67 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 - D-15 CONDITIONAL Wave 2 authorization GIVEN. Window NOT yet open.
+
+### D-15 - conditional exact-SHA authorization
+
+The owner has authorized the controlled Wave 2 staging release of project `yeklucfthspvejlkffln`,
+consisting **exclusively** of:
+
+|                            |                                                |
+| -------------------------- | ---------------------------------------------- |
+| Application successor      | **`a8335dec726c4915335d4735a4967beea394fe7b`** |
+| Maintenance-gate successor | **`533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`** |
+
+**Conditional on every mandatory technical and operational safety gate passing during the approved
+window.** The gate branch must **never** be promoted to staging.
+
+| #        | Decision                       | Value                                                                                                                                                                  |
+| -------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **D-16** | Maintenance window             | **Option A - 2026-12-25 14:00-15:30 UTC / 09:00-10:30 EST**                                                                                                            |
+| **D-17** | Restoration sequence           | **Option 2** - the gate stays up through migrations, `customer-phone-identity`, promotion and Hostinger verification; the real `public-booking` is deployed at **13a** |
+| **D-18** | Recovery operator              | **The project owner personally**                                                                                                                                       |
+| **D-19** | Remediation integration order  | **D-7 -> D-9 -> D-8**                                                                                                                                                  |
+| **D-20** | Reserved migration identifiers | D-7 `20270114100000` (existing), D-9 **`20270115100000`**, D-8 **`20270116100000`**. **Sequencing and timestamp allocation only** - not implementation or deployment   |
+| **D-21** | D-10 database CIDR             | Remains a **separate** infrastructure remediation. No change authorized                                                                                                |
+| **D-22** | UAT default deposit            | **$300.00** positive agency default, or an equivalent documented amount                                                                                                |
+
+**Identifier reservation verified 2026-12-25:** `20270115100000` and `20270116100000` occur **zero**
+times across every ref in the repository; `20270114100000` occurs exactly once, on the financial
+remediation branch. The highest identifier anywhere is `20270114100000`, so both reservations
+preserve a coherent forward lineage.
+
+### STATUS: NOT STARTED. The window has not opened and gate 1 cannot yet be met.
+
+**At 2026-12-25 00:36 UTC there is no COMPLETED physical backup dated 2026-12-25.** The live list
+holds zero backups for that date; the latest is `2026-12-24T07:29:14Z`, **17.1 hours old**. The
+daily backup lands at about 07:29 UTC.
+
+**Mandatory pre-mutation gate 1 therefore fails, and no hosted mutation has begun.** Gate 2 - the
+owner present as recovery operator - also cannot be established at 19:36 EST on 2026-12-24 for a
+09:00 EST window. Gate 4, Stripe sandbox endpoint state, is an owner dashboard action and is
+outstanding.
+
+### A correction the owner forced, and was right to force
+
+The owner directed: _"Verify the actual database transport used by public-booking and other
+relevant Edge Functions. Do not infer PostgREST bypass solely from service-role credentials."_
+
+**I had inferred exactly that, and it was wrong.** All eleven Edge Functions use
+`jsr:@supabase/supabase-js@2` `createClient(SUPABASE_URL, SERVICE_ROLE_KEY)` and reach the database
+only through `.from()` and `.rpc()` - **HTTP calls to PostgREST**. **No function imports a
+PostgreSQL driver.** The service-role key bypasses **RLS**, not PostgREST.
+
+**So Data API isolation does contain every Edge Function's database access.** Containment is
+stronger than my earlier documents claimed, not weaker. What it does not cover, and still needs its
+own control: direct PostgreSQL connections (the CIDR is open, SSL unenforced - that part stands),
+Storage, and Auth/GoTrue. Full detail in the execution directive section 7.1.
+
+Option 2 remains correct, but for **frontend compatibility** rather than containment: between the
+migrations and the frontend promotion the served bundle is still Wave 1, and a lead created then
+could not be converted by a stale client.
+
+---
+
 ## 2026-12-25 - D-7 to D-14 recorded. Wave 2 deployment still NOT authorized
 
 **Recorded by:** Claude Code, lead integration controller.

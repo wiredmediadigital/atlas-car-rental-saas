@@ -1,5 +1,22 @@
 # Feature tracker
 
+## 2026-12-25 - conditional authorization received; release NOT STARTED
+
+| Item                        | Status                                                                                                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-15 Wave 2 authorization   | **GIVEN, CONDITIONAL** on the window gates. `a8335de` + `533bd66`                                                                                               |
+| **Release execution**       | **NOT STARTED. No hosted mutation.**                                                                                                                            |
+| **Blocker: gate 1**         | **No COMPLETED backup dated 2026-12-25.** Zero for that date; latest 2026-12-24T07:29:14Z, 17.1 h old. Daily backup lands about 07:29 UTC                       |
+| Blocker: gate 2             | Owner presence cannot hold at 19:36 EST on 12-24 for an 09:00 EST 12-25 window                                                                                  |
+| Blocker: gate 4             | Stripe sandbox endpoint and delivery/retry state - **owner dashboard action**                                                                                   |
+| D-16 window                 | **2026-12-25 14:00-15:30 UTC / 09:00-10:30 EST**                                                                                                                |
+| D-17 restoration            | **Option 2** - real `public-booking` at step 13a                                                                                                                |
+| D-19 / D-20 remediation     | **D-7 -> D-9 -> D-8**; `20270114100000` / **`20270115100000`** / **`20270116100000`**, both new ids **verified unused across every ref**                        |
+| **Edge Function transport** | **CORRECTED.** All eleven use supabase-js over **PostgREST**; none imports a PostgreSQL driver. The service-role key bypasses **RLS, not PostgREST**            |
+| **Data API isolation**      | **DOES contain Edge Function database access.** My earlier claim was wrong. Uncovered: direct PostgreSQL connections (open CIDR, SSL off), Storage, Auth/GoTrue |
+| UAT deposit                 | **P6 added: positive agency default $300.** At zero the deposit scenarios pass without exercising anything                                                      |
+| Candidates                  | All three **verified unchanged**, remote parity                                                                                                                 |
+
 ## 2026-12-25 - decisions recorded, execution directive prepared, NOT authorized
 
 | Item                            | Status                                                                                                                     |

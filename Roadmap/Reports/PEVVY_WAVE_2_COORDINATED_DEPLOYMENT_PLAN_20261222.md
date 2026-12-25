@@ -76,7 +76,25 @@ visitors while the bundle Hostinger was still serving was the Wave 1 one.
 Only then is the real `public-booking` function deployed over the gate. That deployment **is** the
 reopening; there is no switch.
 
-## Data API isolation is NOT containment
+## ⚠ CORRECTION, 2026-12-25 - the containment claim below was wrong
+
+An earlier revision of this document said Edge Functions "bypass PostgREST entirely" because they
+hold the service role, and concluded Data API isolation could not contain them. **Verified against
+the code: that is false.** All eleven Edge Functions use `jsr:@supabase/supabase-js@2`
+`createClient(SUPABASE_URL, SERVICE_ROLE_KEY)` and reach the database only through `.from()` and
+`.rpc()`, which are **HTTP calls to PostgREST**. **No function imports a PostgreSQL driver.** The
+service-role key bypasses **RLS**, not PostgREST.
+
+**Disabling the Data API therefore does stop every Edge Function's database reads and writes.**
+
+What it does **not** cover, and what still needs its own control: **direct PostgreSQL connections**
+(the database CIDR is `0.0.0.0/0` with SSL enforcement off - that part of the original claim
+stands), **Storage** (`public-booking` fetches signed URLs; no database write), and **Auth/GoTrue**
+(`mfa-reset` uses `auth.admin`).
+
+Authoritative detail: `PEVVY_WAVE_2_EXECUTION_DIRECTIVE_20261225.md` §7.1.
+
+## Data API isolation is NOT containment (SUPERSEDED - see the correction above)
 
 **Verified on staging, 2026-12-24, read-only:**
 
