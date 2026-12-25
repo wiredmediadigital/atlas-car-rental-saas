@@ -578,12 +578,63 @@ describe('the recorded protection decision', () => {
       actor: otherOwnerId,
     })
     const { id } = await createRental()
+
+    // The guard refuses it first, as an unauthorized decision write.
     await db.expectRejection(
       () =>
         db.sql(`update public.rentals set protection_package_id = $2 where id = $1`, [id, foreign]),
-      /follows the protection recorded on this rental|belongs to another agency/i,
+      /follows the protection recorded on this rental/i,
+    )
+
+    // A decision has to exist before the pointer can carry anything, or the
+    // provenance constraint answers first and the key is never reached.
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_record_protection_decision($1, 'not_applicable', null)`, [
+        id,
+      ]),
+    )
+
+    // And past the guard -- the state an internal writer is in -- the composite
+    // foreign key refuses it on its own. That is the boundary that cannot be
+    // reached around by a path nobody thought of.
+    await db.expectRejection(
+      () =>
+        db.sql(
+          `do $do$ begin
+             perform set_config('pevvy.protection_decision_write', 'on', true);
+             update public.rentals set protection_package_id = $1 where id = $2;
+           end $do$;`
+            .replace('$1', `'${foreign}'`)
+            .replace('$2', `'${id}'`),
+        ),
+      /rentals_protection_package_fkey|foreign key/i,
     )
     expect((await decisionOf(id)).protection_package_id).toBeNull()
+  })
+
+  it('clears the pointer rather than breaking the purge when a package is deleted', async () => {
+    const product = await createProtection({ name: 'Deletable protection' })
+    const { id } = await createRental()
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.rental_add_optional_product($1, $2, 1, 2500, '{}'::uuid[], gen_random_uuid())`,
+        [id, product],
+      ),
+    )
+    expect((await decisionOf(id)).protection_package_id).toBe(product)
+
+    // SET NULL names the pointer alone, so organization_id -- which is NOT NULL
+    // -- is untouched and the rental survives its package being removed. That is
+    // what lets the purge delete optional_products before rentals.
+    await db.sql(`delete from public.rental_line_item_optional_products where rental_id = $1`, [id])
+    await db.sql(`delete from public.optional_products where id = $1`, [product])
+
+    const [row] = await db.sql<{ organization_id: string; protection_package_id: string | null }>(
+      `select organization_id, protection_package_id from public.rentals where id = $1`,
+      [id],
+    )
+    expect(row!.protection_package_id).toBeNull()
+    expect(row!.organization_id).toBe(organizationId)
   })
 
   it('refuses a package pointer rewritten on its own, with the decision left alone', async () => {
@@ -1199,6 +1250,100 @@ describe('recording a decision does not invalidate an outstanding amendment quot
           session.sql(`select public.rental_extension_confirm($1)`, [quote!.preview.quote_id]),
         ),
       /facts changed after preview/i,
+    )
+  })
+})
+
+describe('a correction moves the decision but never rewrites it', () => {
+  type EventRow = {
+    from_decision: string
+    to_decision: string
+    protection_package_id: string | null
+    recorded_by: string | null
+    line_item_id: string | null
+  }
+
+  async function historyOf(rentalId: string): Promise<EventRow[]> {
+    return db.sql<EventRow>(
+      `select from_decision, to_decision, protection_package_id, recorded_by, line_item_id
+         from public.rental_protection_decision_events
+        where rental_id = $1 order by recorded_at, from_decision`,
+      [rentalId],
+    )
+  }
+
+  it('keeps the acceptance, its actor and its moment after a manager reverses the charge', async () => {
+    const product = await createProtection({ name: 'Corrected protection' })
+    const { id } = await createRental()
+    const [line] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select public.rental_add_optional_product($1, $2, 1, 2500, '{}'::uuid[], gen_random_uuid()) as id`,
+        [id, product],
+      ),
+    )
+    expect((await decisionOf(id)).protection_decision).toBe('accepted')
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.rental_correct_optional_product_charge($1, 'duplicate_post', 'Posted twice at the desk by mistake')`,
+        [line!.id],
+      ),
+    )
+
+    // The current state moved with the ledger, which is correct.
+    const after = await decisionOf(id)
+    expect(after.protection_decision).toBe('not_recorded')
+    expect(after.protection_decision_at).toBeNull()
+
+    // And the acceptance is still answerable, which is what the directive
+    // requires: a correction may not rewrite the protection decision.
+    const history = await historyOf(id)
+    expect(history).toHaveLength(2)
+    expect(history[0]).toMatchObject({
+      from_decision: 'not_recorded',
+      to_decision: 'accepted',
+      protection_package_id: product,
+      recorded_by: ownerId,
+      line_item_id: line!.id,
+    })
+    expect(history[1]).toMatchObject({ from_decision: 'accepted', to_decision: 'not_recorded' })
+  })
+
+  it('records a staff decision with no line behind it, and refuses to be rewritten', async () => {
+    const { id } = await createRental()
+    await db.asUser(staffId, (session) =>
+      session.sql(`select public.rental_record_protection_decision($1, 'declined', null)`, [id]),
+    )
+    const history = await historyOf(id)
+    expect(history).toHaveLength(1)
+    expect(history[0]).toMatchObject({
+      from_decision: 'not_recorded',
+      to_decision: 'declined',
+      recorded_by: staffId,
+      line_item_id: null,
+    })
+
+    // Append-only is enforced, not intended. No client role can reach it at
+    // all, and neither of these works even from a definer.
+    const [privileges] = await db.sql<{ writable: boolean }>(
+      `select (has_table_privilege('authenticated', 'public.rental_protection_decision_events', 'INSERT')
+               or has_table_privilege('authenticated', 'public.rental_protection_decision_events', 'UPDATE')
+               or has_table_privilege('authenticated', 'public.rental_protection_decision_events', 'DELETE'))
+              as writable`,
+    )
+    expect(privileges!.writable).toBe(false)
+    await db.expectRejection(
+      () =>
+        db.sql(
+          `update public.rental_protection_decision_events set to_decision = 'accepted' where rental_id = $1`,
+          [id],
+        ),
+      /append-only/i,
+    )
+    await db.expectRejection(
+      () =>
+        db.sql(`delete from public.rental_protection_decision_events where rental_id = $1`, [id]),
+      /append-only/i,
     )
   })
 })

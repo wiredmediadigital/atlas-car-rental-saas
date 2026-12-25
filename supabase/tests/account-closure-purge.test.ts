@@ -220,6 +220,16 @@ async function seed(agency: Agency): Promise<Seeded> {
              now() - interval '2 days', now() + interval '2 days', 1, now())`,
     [line.id, org, rental.id, product.id],
   )
+  // The protection decision history. Append-only and written only by the
+  // projection, so it is seeded directly, and it references the rental, the
+  // product and the line item -- which is why it is purged before all three.
+  await db.sql(
+    `insert into public.rental_protection_decision_events
+       (organization_id, rental_id, from_decision, to_decision,
+        protection_package_id, protection_terms, line_item_id, recorded_by)
+     values ($1, $2, 'not_recorded', 'accepted', $3, '{"source":"purge fixture"}'::jsonb, $4, $5)`,
+    [org, rental.id, product.id, line.id, agency.owner],
+  )
   /*
    * A pricing amendment, which carries an organization_id and therefore has to
    * be purged. Written here directly because the table has no insert grant for

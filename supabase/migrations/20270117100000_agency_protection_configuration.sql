@@ -165,8 +165,21 @@ alter table public.rentals
   add column if not exists protection_decision text not null default 'not_recorded',
   add column if not exists protection_decision_at timestamptz,
   add column if not exists protection_decision_by uuid references auth.users(id) on delete set null,
-  add column if not exists protection_package_id uuid references public.optional_products(id) on delete set null,
+  add column if not exists protection_package_id uuid,
   add column if not exists protection_terms jsonb;
+
+-- The package pointer is tenant-bound by its own key, the same shape
+-- optional_product_vehicles uses. The column list on SET NULL -- PostgreSQL 15
+-- and later -- is what makes that possible here: it nulls the pointer alone and
+-- leaves organization_id, which is NOT NULL, untouched. Without it a composite
+-- key is unusable, because a bare SET NULL nulls every referencing column and
+-- RESTRICT would break the agency purge, which removes optional_products while
+-- rentals still reference them.
+alter table public.rentals
+  add constraint rentals_protection_package_fkey
+  foreign key (protection_package_id, organization_id)
+    references public.optional_products (id, organization_id)
+    on delete set null (protection_package_id);
 
 alter table public.rentals
   add constraint rentals_protection_decision_supported check (
@@ -268,45 +281,113 @@ before insert or update of
 on public.rentals
 for each row execute function app.guard_rental_protection_decision();
 
--- The package pointer is tenant-bound, and has to be checked rather than
--- declared. A composite foreign key -- the shape optional_product_vehicles
--- uses in this same migration -- cannot be used here: ON DELETE SET NULL would
--- null `organization_id` too, which is NOT NULL, and RESTRICT would break the
--- agency purge, which removes optional_products while rentals still reference
--- them. So the single-column key keeps the referential cleanup and this trigger
--- keeps the tenant boundary, on INSERT and UPDATE alike.
-create or replace function app.guard_rental_protection_package_tenant()
+-- The package pointer's tenancy is enforced by `rentals_protection_package_fkey`
+-- above, declared rather than checked, so there is no tenant trigger here. A
+-- key cannot be bypassed by a path nobody thought of, which a trigger on a
+-- column list can.
+
+-- -----------------------------------------------------------------------------
+-- 3b. The decision that was made is never rewritten.
+--
+--     A manager's authorized correction moves the current decision -- an
+--     accepted rental whose only protection line is reversed becomes
+--     not_recorded, with its provenance cleared. The reversal line keeps actor,
+--     reason and code, so the CHARGE stays auditable, but the DECISION did not:
+--     after the correction the rental said nothing was ever known, which for a
+--     damage dispute is the wrong thing to be unable to answer.
+--
+--     The directive is explicit that a financial correction may not rewrite the
+--     protection decision. So the decision is not made immutable -- it has to
+--     move, because the ledger moved -- and the history is made append-only
+--     instead. The current state stays one readable column derived from the
+--     ledger; what was decided, by whom and when survives every later
+--     correction.
+--
+--     Keeping provenance populated while the state said not_recorded was the
+--     alternative, and it is worse: it would break the provenance constraint
+--     above and leave a rental claiming no decision is on file while carrying
+--     one's fingerprints.
+-- -----------------------------------------------------------------------------
+
+create table if not exists public.rental_protection_decision_events (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  rental_id uuid not null,
+  from_decision text not null check (
+    from_decision in ('accepted', 'declined', 'not_applicable', 'not_recorded')
+  ),
+  to_decision text not null check (
+    to_decision in ('accepted', 'declined', 'not_applicable', 'not_recorded')
+  ),
+  -- The package, the terms and the causing line are recorded identifiers, not
+  -- foreign keys, and deliberately so. A history row says what was true when it
+  -- was written; a key that nulled the package when a catalogue product was
+  -- later deleted would reach back and alter the record, which is the exact
+  -- thing this table exists to prevent. It is the reasoning
+  -- customer_eligibility_events.actor_id already uses for its actor, applied to
+  -- every pointer here rather than just one.
+  protection_package_id uuid,
+  protection_terms jsonb,
+  -- Null for a staff-recorded decision, which has no charge behind it.
+  line_item_id uuid,
+  recorded_by uuid,
+  recorded_at timestamptz not null default clock_timestamp(),
+  -- The rental is the exception: this is tenant data about that rental, and the
+  -- composite key is what keeps the two agencies' columns honest. Cascade only
+  -- removes history with its subject, which is not a rewrite.
+  constraint rental_protection_decision_events_rental_fk
+    foreign key (rental_id, organization_id)
+    references public.rentals(id, organization_id) on delete cascade
+);
+
+create index if not exists rental_protection_decision_events_rental_idx
+  on public.rental_protection_decision_events (organization_id, rental_id, recorded_at);
+
+alter table public.rental_protection_decision_events enable row level security;
+revoke all on public.rental_protection_decision_events
+  from public, anon, authenticated, service_role;
+grant select on public.rental_protection_decision_events to authenticated;
+drop policy if exists rental_protection_decision_events_select
+  on public.rental_protection_decision_events;
+create policy rental_protection_decision_events_select
+  on public.rental_protection_decision_events for select to authenticated
+  using (app.is_org_member(organization_id));
+
+comment on table public.rental_protection_decision_events is
+  'Append-only history of every protection decision transition on a rental: what it was, what it became, the package and frozen terms at the time, the line that caused it, the acting staff member and a server timestamp. A later financial correction moves the current decision but can never rewrite what this says was decided.';
+
+-- Append-only, enforced rather than intended. No client role holds INSERT,
+-- UPDATE or DELETE, and this refuses the two that would rewrite history even
+-- from a definer. The agency purge is the one exception: an organization being
+-- purged is being erased entirely, and history that outlived its tenant would
+-- be a retention problem rather than an audit trail.
+create or replace function app.guard_protection_decision_events_append_only()
 returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $fn$
+declare
+  v_org uuid := coalesce(old.organization_id, new.organization_id);
 begin
-  if new.protection_package_id is null then return new; end if;
-  if tg_op = 'UPDATE'
-     and new.protection_package_id is not distinct from old.protection_package_id
-     and new.organization_id is not distinct from old.organization_id then
-    return new;
-  end if;
-  if not exists (
-    select 1 from public.optional_products p
-     where p.id = new.protection_package_id
-       and p.organization_id = new.organization_id
+  if tg_op = 'DELETE' and exists (
+    select 1 from public.organizations o
+     where o.id = v_org and o.purge_started_at is not null
   ) then
-    raise exception 'That protection package belongs to another agency.' using errcode = '42501';
+    return old;
   end if;
-  return new;
+  raise exception 'The protection decision history is append-only.' using errcode = '42501';
 end;
 $fn$;
 
-revoke all on function app.guard_rental_protection_package_tenant()
+revoke all on function app.guard_protection_decision_events_append_only()
   from public, anon, authenticated, service_role;
 
-drop trigger if exists rentals_guard_protection_package_tenant on public.rentals;
-create trigger rentals_guard_protection_package_tenant
-before insert or update of protection_package_id, organization_id
-on public.rentals
-for each row execute function app.guard_rental_protection_package_tenant();
+drop trigger if exists rental_protection_decision_events_append_only
+  on public.rental_protection_decision_events;
+create trigger rental_protection_decision_events_append_only
+before update or delete on public.rental_protection_decision_events
+for each row execute function app.guard_protection_decision_events_append_only();
 
 -- -----------------------------------------------------------------------------
 -- 4. One deterministic projection of the recorded facts.
@@ -453,6 +534,21 @@ begin
     protection_terms = v_terms
    where id = p_rental_id;
   perform set_config('pevvy.protection_decision_write', '', true);
+
+  -- The transition, written before the correction that may undo it can erase
+  -- the fact that it happened. Because this is the only place the projection
+  -- writes, it is also the only place history can go missing from.
+  insert into public.rental_protection_decision_events (
+    organization_id, rental_id, from_decision, to_decision,
+    protection_package_id, protection_terms, line_item_id, recorded_by
+  ) values (
+    v_rental.organization_id, p_rental_id,
+    v_rental.protection_decision, v_decision,
+    coalesce(v_package, v_rental.protection_package_id),
+    coalesce(v_terms, v_rental.protection_terms),
+    v_fact.line_item_id,
+    coalesce(v_by, auth.uid())
+  );
   return v_decision;
 end;
 $fn$;
@@ -854,6 +950,7 @@ declare
   v_days integer;
   v_net bigint;
   v_terms jsonb;
+  v_previous text;
 begin
   select * into v_rental from public.rentals where id = p_rental_id for update;
   if v_rental.id is null or not app.is_org_member(v_rental.organization_id)
@@ -940,6 +1037,7 @@ begin
     );
   end if;
 
+  v_previous := v_rental.protection_decision;
   perform set_config('pevvy.protection_decision_write', 'on', true);
   update public.rentals set
     protection_decision = p_decision,
@@ -950,6 +1048,14 @@ begin
    where id = p_rental_id
    returning * into v_rental;
   perform set_config('pevvy.protection_decision_write', '', true);
+
+  insert into public.rental_protection_decision_events (
+    organization_id, rental_id, from_decision, to_decision,
+    protection_package_id, protection_terms, line_item_id, recorded_by
+  ) values (
+    v_rental.organization_id, p_rental_id, v_previous, p_decision,
+    v_product.id, v_terms, null, auth.uid()
+  );
   return v_rental;
 end;
 $fn$;
@@ -1163,6 +1269,9 @@ as $$
     'customer_eligibility_events',
     'customer_import_sessions',
     'customer_documents', 'rental_condition_photos', 'rental_contracts',
+    -- The decision history references rentals, line items and products, so it
+    -- goes before all three.
+    'rental_protection_decision_events',
     'rental_line_item_optional_products', 'optional_product_vehicles',
     'optional_product_taxes', 'optional_products',
     'rental_line_items', 'rental_drivers',
@@ -1240,14 +1349,19 @@ begin
   ) then
     raise exception 'The protection decision guard does not cover both INSERT and UPDATE.';
   end if;
+  -- The package pointer is tenant-bound by a key, not by a trigger, and the
+  -- key has to null the pointer alone when a catalogue product is deleted or
+  -- the agency purge cannot remove optional_products before rentals.
   if not exists (
-    select 1 from pg_trigger t
-     where t.tgrelid = 'public.rentals'::regclass
-       and t.tgname = 'rentals_guard_protection_package_tenant'
-       and not t.tgisinternal
-       and (t.tgtype & 4) = 4
+    select 1 from pg_constraint c
+     where c.conrelid = 'public.rentals'::regclass
+       and c.conname = 'rentals_protection_package_fkey'
+       and c.contype = 'f'
+       and c.confrelid = 'public.optional_products'::regclass
+       and cardinality(c.conkey) = 2
+       and c.confdeltype = 'n'
   ) then
-    raise exception 'The protection package tenant guard does not cover INSERT.';
+    raise exception 'The protection package pointer is not bound to its agency by a composite foreign key.';
   end if;
 
   -- The applicability list is readable, never writable, from the browser.

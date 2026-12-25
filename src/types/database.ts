@@ -579,6 +579,33 @@ type VehicleDocumentRow = {
  * `confidential_explanation` is management-only at the database boundary, not
  * merely hidden in the interface.
  */
+/**
+ * One protection decision transition on a rental.
+ *
+ * Append-only and written only by the server: the directive forbids a financial
+ * correction from rewriting the protection decision, so the current state moves
+ * with the ledger while what was decided, by whom and when survives here. No
+ * client role holds INSERT, UPDATE or DELETE, so there is no Insert or Update
+ * type for it.
+ */
+type RentalProtectionDecisionEventRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  from_decision: ProtectionDecision
+  to_decision: ProtectionDecision
+  protection_package_id: string | null
+  protection_terms: Json | null
+  /** The line that caused it. Null for a staff-recorded decision. */
+  line_item_id: string | null
+  /**
+   * Kept as a bare audit identifier with no foreign key, for the same reason as
+   * customer_eligibility_events.actor_id.
+   */
+  recorded_by: string | null
+  recorded_at: string
+}
+
 type CustomerEligibilityEventRow = {
   id: string
   organization_id: string
@@ -3610,6 +3637,14 @@ export interface Database {
       customer_eligibility_events: {
         Row: CustomerEligibilityEventRow
         // Append-only. Written only by the eligibility RPCs, never by a client.
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      rental_protection_decision_events: {
+        Row: RentalProtectionDecisionEventRow
+        // Append-only, and enforced by a trigger as well as by the grants: a
+        // financial correction may move the decision but never rewrite it.
         Insert: never
         Update: never
         Relationships: []
