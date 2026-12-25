@@ -34,9 +34,9 @@ import {
   CHECKOUT_PROTECTION_DECISION_LABELS,
   describeProtectionDecision,
   isCheckoutProtectionDecision,
-  protectionChargeMinor,
   protectionDecisionRefusal,
   type CheckoutProtectionDecision,
+  type ProtectionCatalogueState,
   type ProtectionPackage,
 } from '../protection-decision'
 import { formatTaxRatePpm } from '@/features/taxes/precision'
@@ -131,8 +131,14 @@ export interface HandoverDialogProps {
    * booked. The decision at hand-over confirms it rather than selling it twice.
    */
   acceptedProtectionPackageId?: string | null
-  /** Billable days, for disclosing what the protection charge comes to. */
-  billableDays?: number
+  /**
+   * Whether the protection catalogue has been read at all.
+   *
+   * A list that has not loaded looks exactly like an empty one, and the only
+   * answer left would be "not offered" -- written permanently, on a rental
+   * where protection may well have been on offer.
+   */
+  protectionCatalogueState?: ProtectionCatalogueState
   /**
    * What the rental already records, so an unchanged answer is not written
    * again. Re-stamping the same decision moves the rentals row, and that row is
@@ -173,7 +179,7 @@ export function HandoverDialog({
   currentDailyRateMinor,
   protectionPackages = [],
   acceptedProtectionPackageId = null,
-  billableDays = 0,
+  protectionCatalogueState = 'ready',
   currentProtectionDecision = null,
 }: HandoverDialogProps) {
   const toast = useToast()
@@ -497,7 +503,13 @@ export function HandoverDialog({
   const chosenProtectionPackage =
     protectionPackages.find((option) => option.id === protectionPackageId) ?? null
   const protectionRefusal = asksProtection
-    ? protectionDecisionRefusal(protectionDecision, protectionPackageId, protectionPackages.length)
+    ? protectionDecisionRefusal({
+        decision: protectionDecision,
+        packageId: protectionPackageId,
+        availablePackages: protectionPackages.length,
+        catalogueState: protectionCatalogueState,
+        chosenPackageChargeKnown: chosenProtectionPackage?.chargeMinor != null,
+      })
     : null
 
   const changeProtectionDecision = (value: string) => {
@@ -867,7 +879,28 @@ export function HandoverDialog({
                 </p>
               </div>
 
-              {protectionPackages.length === 0 ? (
+              {/*
+                An unread catalogue is not an empty one.
+
+                Both look the same from here -- no packages, so nothing to
+                accept -- and the difference matters enormously, because the
+                answer that remains is "not offered" and a decision cannot be
+                revised once the vehicle is out. A slow or failed read would
+                otherwise write that permanently onto a rental where protection
+                was on the shelf all along. So the state is said out loud and
+                the decision waits.
+              */}
+              {protectionCatalogueState === 'loading' ? (
+                <Alert tone="caution" title="Still reading the protection packages">
+                  What this agency offers has not loaded yet. Wait for it: until it is read, this
+                  rental must not be recorded as one where protection was never offered.
+                </Alert>
+              ) : protectionCatalogueState === 'error' ? (
+                <Alert tone="critical" title="The protection packages could not be read">
+                  What this agency offers could not be loaded, so the customer&rsquo;s decision
+                  cannot be recorded against it. Refresh and try again.
+                </Alert>
+              ) : protectionPackages.length === 0 ? (
                 <Alert tone="info" title="No protection package is configured">
                   This agency has no full-duration protection product, so there is nothing to offer
                   on this rental. Record it as not offered.
@@ -882,6 +915,7 @@ export function HandoverDialog({
                 <Select
                   value={protectionDecision ?? ''}
                   onChange={(event) => changeProtectionDecision(event.target.value)}
+                  disabled={protectionCatalogueState !== 'ready'}
                   placeholder="Choose what the customer decided"
                   options={CHECKOUT_PROTECTION_DECISIONS.filter(
                     (value) => value !== 'accepted' || protectionPackages.length > 0,
@@ -913,13 +947,18 @@ export function HandoverDialog({
                 The terms, said out loud before they are agreed to.
 
                 The charge is the catalogue's daily rate across the rental's
-                billable days -- the same arithmetic the booking screen already
-                shows when a product is ticked, and shown for the same reason.
-                It is a disclosure, not a record: the server freezes the charge,
-                its days and its tax components inside the transaction, and
-                every document afterwards reads those frozen facts.
+                billable days -- and NOT the arithmetic this screen used to do
+                for itself. Daily rate times the rental's stored `billable_days`
+                is not the sum the server posts: `rental_add_optional_product`
+                derives the service period itself, and the rental's recorded day
+                count is supplied at creation and need not match it. These
+                figures come from `rental_optional_product_preview`, so what is
+                read aloud is what is charged. The server still freezes its own
+                copy inside the transaction, and every document reads that.
               */}
-              {protectionDecision === 'accepted' && chosenProtectionPackage ? (
+              {protectionDecision === 'accepted' &&
+              chosenProtectionPackage &&
+              chosenProtectionPackage.chargeMinor !== null ? (
                 <dl
                   className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm"
                   role="group"
@@ -931,15 +970,12 @@ export function HandoverDialog({
                   </dd>
                   <dt>Rental duration</dt>
                   <dd className="text-right tabular-nums">
-                    {billableDays} {billableDays === 1 ? 'day' : 'days'}
+                    {chosenProtectionPackage.billableDays}{' '}
+                    {chosenProtectionPackage.billableDays === 1 ? 'day' : 'days'}
                   </dd>
                   <dt>Protection charge</dt>
                   <dd className="text-right tabular-nums">
-                    {formatMoney(
-                      protectionChargeMinor(chosenProtectionPackage.dailyRateMinor, billableDays),
-                      currency,
-                      { locale },
-                    )}
+                    {formatMoney(chosenProtectionPackage.chargeMinor ?? 0, currency, { locale })}
                   </dd>
                   {chosenProtectionPackage.taxNames.map((name, index) => (
                     <Fragment key={`${chosenProtectionPackage.id}-${name}`}>

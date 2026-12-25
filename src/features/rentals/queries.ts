@@ -569,7 +569,22 @@ export function useCheckOutRental(rentalId: string) {
 
   return useMutation({
     mutationFn: (input: Omit<HandoverInput, 'rentalId'>) => checkOutRental({ ...input, rentalId }),
-    onSuccess: () => invalidateRentals(client, organization.id),
+    /*
+     * A FAILED HAND-OVER CHANGES THE RENTAL TOO, AND THAT IS WHY THIS
+     * INVALIDATES ON ERROR AS WELL.
+     *
+     * Checking out is not one write. Accepting protection posts a real charge
+     * line first, and the hand-over itself can still be refused after it --
+     * by the odometer check, by the deposit guard, by an amendment quote that
+     * no longer matches. The charge is committed; the rental stays reserved.
+     *
+     * Invalidating only on success left the screen believing no protection had
+     * been sold, so the next attempt tried to sell it again and was refused
+     * with "This rental already has protection", which names nothing the desk
+     * did. Re-reading after a refusal is what lets the retry see the line that
+     * actually exists and skip past it.
+     */
+    onSettled: () => invalidateRentals(client, organization.id),
   })
 }
 

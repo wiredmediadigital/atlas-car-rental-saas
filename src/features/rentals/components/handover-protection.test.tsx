@@ -69,6 +69,10 @@ const BASIC: ProtectionPackage = {
   taxVersionIds: ['vat-v1'],
   excessMinor: 100_000,
   terms: 'Covers bodywork and glass. Does not cover the interior.',
+  // What the server quotes for this rental: three days at $25.00, plus VAT.
+  chargeMinor: 7_500,
+  taxMinor: 1_500,
+  billableDays: 3,
 }
 
 const PREMIUM: ProtectionPackage = {
@@ -81,6 +85,9 @@ const PREMIUM: ProtectionPackage = {
   taxVersionIds: [],
   excessMinor: null,
   terms: null,
+  chargeMinor: 12_000,
+  taxMinor: 0,
+  billableDays: 3,
 }
 
 type DialogProps = Partial<React.ComponentProps<typeof HandoverDialog>>
@@ -102,7 +109,7 @@ function renderDialog(props: DialogProps = {}) {
         startsAt="2026-01-17T09:00:00.000Z"
         currentDailyRateMinor={11_000}
         protectionPackages={[BASIC, PREMIUM]}
-        billableDays={3}
+        protectionCatalogueState="ready"
         {...props}
       />
     </QueryClientProvider>,
@@ -368,6 +375,84 @@ describe('a rental with no protection on offer', () => {
     expect(handOver()).toBeDisabled()
     await user.selectOptions(decisionBox(), 'not_applicable')
     await waitFor(() => expect(handOver()).toBeEnabled())
+  })
+})
+
+/*
+ * An unread catalogue is not an empty one.
+ *
+ * Both render as "nothing to accept", and the only answer left is "not
+ * offered" -- which cannot be revised once the vehicle is out. A slow or
+ * failed read would otherwise write that permanently onto a rental where
+ * protection was on the shelf the whole time.
+ */
+describe('a protection catalogue that has not loaded', () => {
+  it('will not let the hand-over proceed as not-offered while it is still loading', async () => {
+    const user = userEvent.setup()
+    renderDialog({ protectionPackages: [], protectionCatalogueState: 'loading' })
+    await typeReadings(user)
+
+    expect(screen.getByText(/Still reading the protection packages/i)).toBeInTheDocument()
+    expect(screen.queryByText(/No protection package is configured/i)).toBeNull()
+    expect(decisionBox()).toBeDisabled()
+    expect(handOver()).toBeDisabled()
+  })
+
+  it('says so, and still refuses, when the packages could not be read', async () => {
+    const user = userEvent.setup()
+    renderDialog({ protectionPackages: [], protectionCatalogueState: 'error' })
+    await typeReadings(user)
+
+    expect(screen.getByText(/could not be read/i)).toBeInTheDocument()
+    expect(handOver()).toBeDisabled()
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('lets a genuinely empty catalogue through, once it is known to be empty', async () => {
+    const user = userEvent.setup()
+    renderDialog({ protectionPackages: [], protectionCatalogueState: 'ready' })
+    await typeReadings(user)
+    await user.selectOptions(decisionBox(), 'not_applicable')
+
+    await waitFor(() => expect(handOver()).toBeEnabled())
+  })
+})
+
+/*
+ * The figure read aloud has to be the figure charged.
+ *
+ * This screen used to multiply the daily rate by the rental's stored
+ * `billable_days`. The server derives the service period itself, and that
+ * stored count is supplied at creation and need not match -- so the customer
+ * could be quoted a sum nobody would ever charge them.
+ */
+describe('the disclosed charge comes from the server', () => {
+  it('refuses an acceptance whose charge the server has not confirmed', async () => {
+    const user = userEvent.setup()
+    const unpriced = { ...BASIC, chargeMinor: null, taxMinor: null, billableDays: null }
+    renderDialog({ protectionPackages: [unpriced] })
+    await typeReadings(user)
+    await user.selectOptions(decisionBox(), 'accepted')
+    await user.selectOptions(screen.getByLabelText(/Protection package/), BASIC.id)
+
+    expect(screen.queryByRole('group', { name: /Agreed protection terms/i })).toBeNull()
+    expect(handOver()).toBeDisabled()
+    await user.click(handOver())
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('shows the quoted days and charge rather than anything it worked out itself', async () => {
+    const user = userEvent.setup()
+    // Quoted for two days, although the rental records three.
+    const quoted = { ...BASIC, chargeMinor: 5_000, billableDays: 2 }
+    renderDialog({ protectionPackages: [quoted] })
+    await user.selectOptions(decisionBox(), 'accepted')
+    await user.selectOptions(screen.getByLabelText(/Protection package/), BASIC.id)
+
+    const terms = screen.getByRole('group', { name: /Agreed protection terms/i })
+    expect(within(terms).getByText('2 days')).toBeInTheDocument()
+    expect(within(terms).getByText('$50.00')).toBeInTheDocument()
+    expect(within(terms).queryByText('$75.00')).toBeNull()
   })
 })
 

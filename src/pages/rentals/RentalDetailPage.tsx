@@ -10,7 +10,7 @@ import {
   XCircle,
   type LucideIcon,
 } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
@@ -38,9 +38,13 @@ import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
 import { OptionalProductPicker } from '@/features/rentals/components/OptionalProductPicker'
 import { RentalLifecycleProgress } from '@/features/rentals/components/RentalLifecycleProgress'
 import { OptionalProductTimeline } from '@/features/rentals/components/OptionalProductTimeline'
-import { fetchOptionalProductTimeline } from '@/features/rentals/api'
+import { fetchOptionalProductTimeline, previewOptionalProduct } from '@/features/rentals/api'
 import type { OptionalProductLifecycleFact } from '@/features/rentals/optional-product-period'
-import { protectionPackagesFor } from '@/features/rentals/protection-decision'
+import {
+  PROTECTION_DECISION_LABELS,
+  protectionPackagesFor,
+  type ProtectionPricing,
+} from '@/features/rentals/protection-decision'
 import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory'
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
 import { ConditionPhotos } from '@/features/rentals/components/ConditionPhotos'
@@ -295,6 +299,60 @@ export function RentalDetailPage() {
   const [keepDraft, setKeepDraft] = useState('')
 
   const rental = rentalQuery.data
+
+  /*
+   * What the desk can offer the customer at hand-over, and what the server says
+   * each package costs on this rental.
+   *
+   * Read here rather than inside the dialog so the hand-over does not wait on a
+   * request of its own at the one moment somebody is standing at the counter --
+   * and read ABOVE the early returns below, because `useQueries` is a hook and
+   * a hook behind a conditional return is a different hook order on the render
+   * after the rental arrives.
+   *
+   * The browser must not work the charge out for itself.
+   * `rental_add_optional_product` derives the service period, and the rental's
+   * recorded `billable_days` is supplied when it is created and need not equal
+   * that -- so daily rate times that figure can quote a customer a sum nobody
+   * will charge them. `rental_optional_product_preview` is the same calculation
+   * the posting path makes, which is the only reason it can be read aloud.
+   */
+  const protectionCatalogueState = optionalProductsQuery.isError
+    ? 'error'
+    : optionalProductsQuery.data === undefined
+      ? 'loading'
+      : 'ready'
+  const offeredProtection = protectionPackagesFor(
+    optionalProductsQuery.data ?? [],
+    rental?.currency ?? '',
+  )
+  const protectionPricingQueries = useQueries({
+    queries: offeredProtection.map((option) => ({
+      queryKey: [
+        'organization',
+        organization.id,
+        'rentals',
+        rentalId,
+        'optional-preview',
+        option.id,
+        1,
+      ],
+      queryFn: () => previewOptionalProduct(rentalId ?? '', option.id, 1),
+      enabled: Boolean(rentalId),
+      retry: false,
+    })),
+  })
+  const protectionPricing = new Map<string, ProtectionPricing>()
+  offeredProtection.forEach((option, index) => {
+    const quoted = protectionPricingQueries[index]?.data
+    if (quoted) {
+      protectionPricing.set(option.id, {
+        chargeMinor: quoted.gross_minor,
+        taxMinor: quoted.tax_minor,
+        billableDays: quoted.billable_days,
+      })
+    }
+  })
   /*
    * The hired vehicle, for one word on this screen: whether its handover
    * percentages are fuel or battery. The rental read model does not carry a
@@ -450,16 +508,20 @@ export function RentalDetailPage() {
   const depositBlocksCheckout =
     depositQuery.isSuccess && rental.status === 'reserved' && !checkoutDeposit.isSatisfied
 
-  /*
-   * What the desk can offer the customer at hand-over, and what they already
-   * took when they booked. Both are read here rather than inside the dialog so
-   * the hand-over does not wait on a request of its own at the one moment
-   * somebody is standing at the counter.
-   */
   const protectionPackages = protectionPackagesFor(
     optionalProductsQuery.data ?? [],
     rental.currency,
+    protectionPricing,
   )
+  /*
+   * The terms frozen when the decision was recorded. Read, never recomputed:
+   * these are what the customer was told, at the price they were told it at,
+   * and a later catalogue edit must not rewrite history on this screen.
+   */
+  const protectionTerms = (rental.protection_terms ?? null) as {
+    product_name?: string
+    customer_excess_minor?: number | null
+  } | null
   const acceptedProtectionPackageId =
     (optionalProductTimelineQuery.data ?? []).find(
       (fact) => fact.lifecycle_class === 'full_duration_protection' && !fact.is_reversed,
@@ -1005,6 +1067,46 @@ export function RentalDetailPage() {
                 showCaveat={rental.return_odometer === null}
               />
 
+              {/*
+                THE DECISION, READ BACK.
+
+                It was being recorded and never shown. A record nobody can see
+                is not evidence of anything -- the desk cannot check what was
+                taken, and a customer asking "what did I agree to?" has nothing
+                to be shown. The four states each read differently here, and
+                "not recorded" says so rather than passing itself off as a
+                decline.
+              */}
+              <section
+                className="border-line space-y-1 rounded-md border p-3"
+                aria-labelledby="rental-protection-decision"
+              >
+                <h3 id="rental-protection-decision" className="text-ink text-sm font-semibold">
+                  Vehicle protection
+                </h3>
+                <p className="text-ink text-sm">
+                  {PROTECTION_DECISION_LABELS[rental.protection_decision] ??
+                    PROTECTION_DECISION_LABELS.not_recorded}
+                  {protectionTerms?.product_name ? ` · ${protectionTerms.product_name}` : ''}
+                </p>
+                {rental.protection_decision_at ? (
+                  <p className="text-ink-subtle text-xs">
+                    Recorded{' '}
+                    {formatDateTime(new Date(rental.protection_decision_at), { locale, timeZone })}{' '}
+                    by a member of staff. This is not a customer signature.
+                  </p>
+                ) : null}
+                {protectionTerms?.customer_excess_minor != null ? (
+                  <p className="text-ink-subtle text-xs">
+                    Customer excess{' '}
+                    {formatMoney(protectionTerms.customer_excess_minor, rental.currency, {
+                      locale,
+                    })}
+                    , as recorded at the time.
+                  </p>
+                ) : null}
+              </section>
+
               <OptionalProductTimeline rentalId={rental.id} />
 
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (
@@ -1267,7 +1369,7 @@ export function RentalDetailPage() {
           currentDailyRateMinor={rental.daily_rate_minor}
           protectionPackages={protectionPackages}
           acceptedProtectionPackageId={acceptedProtectionPackageId}
-          billableDays={rental.billable_days ?? 0}
+          protectionCatalogueState={protectionCatalogueState}
           currentProtectionDecision={rental.protection_decision ?? null}
         />
       ) : null}

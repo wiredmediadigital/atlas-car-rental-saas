@@ -113,6 +113,25 @@ export interface ProtectionPackage {
   readonly excessMinor: number | null
   /** The cover's own terms, when the catalogue records them. */
   readonly terms: string | null
+  /**
+   * What this package actually costs on THIS rental, as the server works it
+   * out, or null while that is unknown.
+   *
+   * THE BROWSER DOES NOT CALCULATE THIS. It used to: daily rate times the
+   * rental's stored `billable_days`. That is not the sum the server posts.
+   * `rental_add_optional_product` derives the service period itself and bills
+   * `rental_billable_days(starts_at, ends_at)`, which is not obliged to equal
+   * the `billable_days` recorded on the rental -- that one is supplied when the
+   * rental is created and can be a negotiated figure. The number in this field
+   * comes from `rental_optional_product_preview`, so the amount read aloud to
+   * the customer is the amount they will be charged.
+   *
+   * Null is not zero. It means the figure has not been confirmed, and the desk
+   * is not allowed to accept against it.
+   */
+  readonly chargeMinor: number | null
+  readonly taxMinor: number | null
+  readonly billableDays: number | null
 }
 
 /**
@@ -165,9 +184,21 @@ function readTerms(row: OptionalProductRow): string | null {
  * chosen from at a desk with a customer waiting, and an option that cannot be
  * taken is noise.
  */
+export interface ProtectionPricing {
+  readonly chargeMinor: number
+  readonly taxMinor: number
+  readonly billableDays: number
+}
+
 export function protectionPackagesFor(
   products: readonly OptionalProductRow[],
   currency: string,
+  /**
+   * What the server says each package costs on this rental, keyed by product
+   * id. A package missing from this map has no confirmed figure and cannot be
+   * accepted against -- see `chargeMinor`.
+   */
+  pricing: ReadonlyMap<string, ProtectionPricing> = new Map(),
 ): ProtectionPackage[] {
   return products
     .filter(
@@ -193,45 +224,53 @@ export function protectionPackagesFor(
       taxVersionIds: row.tax_version_ids,
       excessMinor: readExcessMinor(row),
       terms: readTerms(row),
+      chargeMinor: pricing.get(row.id)?.chargeMinor ?? null,
+      taxMinor: pricing.get(row.id)?.taxMinor ?? null,
+      billableDays: pricing.get(row.id)?.billableDays ?? null,
     }))
 }
 
-/**
- * The protection charge for a package over a rental, for disclosure only.
- *
- * This is the same arithmetic the reservation screen already shows when a
- * product is ticked, and it is shown for the same reason: the desk has to be
- * able to say what the customer is agreeing to before they agree to it. It is
- * not what gets stored. The server freezes the charge, its billable days and
- * its tax components inside the transaction that records the decision, and
- * those frozen facts are what every document afterwards reads.
- */
-export function protectionChargeMinor(dailyRateMinor: number, billableDays: number): number {
-  if (!Number.isFinite(dailyRateMinor) || !Number.isFinite(billableDays)) return 0
-  if (billableDays <= 0) return 0
-  return dailyRateMinor * billableDays
-}
+/** Whether the agency's protection catalogue has actually been read. */
+export type ProtectionCatalogueState = 'loading' | 'error' | 'ready'
 
 /**
  * Whether a decision is complete enough to hand over against.
  *
- * Accepting cover without saying which cover is not a decision, so the package
- * is required for `accepted` and refused for the other two -- a declined
- * protection must not carry a package that nobody agreed to.
+ * THIS FAILS CLOSED ON A CATALOGUE NOBODY HAS READ, and that is the important
+ * arm. An unread catalogue looks exactly like an empty one -- no packages, so
+ * nothing to accept -- and the only answer left on the control is "not
+ * offered". A decision cannot be revised once the vehicle is out, so a slow
+ * network would have written "no protection was offered" permanently onto a
+ * rental where it was. Not knowing is not the same as knowing there is
+ * nothing, so until the catalogue is read the hand-over waits.
+ *
+ * Accepting without a confirmed charge is refused for the same reason: the
+ * figure read aloud to a customer has to be the figure they are charged.
  */
-export function protectionDecisionRefusal(
-  decision: CheckoutProtectionDecision | null,
-  packageId: string | null,
-  availablePackages: number,
-): string | null {
-  if (decision === null) {
+export function protectionDecisionRefusal(input: {
+  decision: CheckoutProtectionDecision | null
+  packageId: string | null
+  availablePackages: number
+  catalogueState: ProtectionCatalogueState
+  chosenPackageChargeKnown: boolean
+}): string | null {
+  if (input.catalogueState === 'loading') {
+    return 'Wait for the protection packages to load before handing the vehicle over. Until they are read, this rental cannot be recorded as one where protection was not offered.'
+  }
+  if (input.catalogueState === 'error') {
+    return 'The protection packages could not be read, so the customer’s decision cannot be recorded. Refresh and try again before handing the vehicle over.'
+  }
+  if (input.decision === null) {
     return 'Record the customer’s protection decision before handing the vehicle over.'
   }
-  if (decision === 'accepted') {
-    if (availablePackages === 0) {
+  if (input.decision === 'accepted') {
+    if (input.availablePackages === 0) {
       return 'No protection package is configured for this rental, so protection cannot be accepted.'
     }
-    if (packageId === null) return 'Choose the protection package the customer accepted.'
+    if (input.packageId === null) return 'Choose the protection package the customer accepted.'
+    if (!input.chosenPackageChargeKnown) {
+      return 'The charge for this package could not be confirmed. Refresh before accepting it, so the customer is quoted what they will be charged.'
+    }
   }
   return null
 }
