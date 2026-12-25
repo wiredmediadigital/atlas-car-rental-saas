@@ -14,10 +14,38 @@
 
 ---
 
-## 1. Commits
+## 1. Commits — verified against the repository, not taken on report
 
 | | Commit | Track |
 | --- | --- | --- |
+| 1 | `1ebabeb` | A — group agency settings, split rental operations out of contract terms |
+| 2 | `c8be8e0` | A — name what is wrong with a rejected deposit amount |
+| 3 | `65cc276` | C — record the customer protection decision at hand-over |
+| 4 | `41f08c3` | C — say what an extension does to the customer's cover |
+| 5 | `b551466` | B — configure protection packages and record the decision |
+| 6 | `74e2e7e` | B — let a handover be quoted before the customer has answered |
+| 7 | `57c312f` | C — assert the protection payload whole, drop a stale comment |
+
+Every commit was staged by explicit path. No track ran `git add -A`; the three disjoint file sets
+never mixed, which was checked rather than assumed.
+
+### A reporting defect worth naming: two commit identifiers were reported that do not exist
+
+**Track C reported `4cd4b02` and `fd3e7b4`. Neither is a valid object in the repository.** The real
+commits are **`41f08c3`** and **`57c312f`**, and in both cases the *contents* matched the report
+exactly — 3 files / +206/−1, and 4 files / +54/−34 respectively. So the work is accurate and the
+labels are not.
+
+This is recorded rather than waved through because **the exact SHA is the unit of authorization in
+this programme.** The owner's Wave 2 release is authorized by two exact forty-character SHAs, and
+the standing rule is that a correction changing a candidate SHA forces recertification. A handback
+that names a commit which does not exist is the same class of error as a test asserting a
+superseded string: the content is fine, the identifier lies, and anything downstream that trusts
+the identifier is wrong.
+
+**Every SHA in this report was read from `git log` and `git cat-file`, not copied from a handback.**
+
+--- | --- | --- |
 | 1 | `1ebabeb` | A — group agency settings, split rental operations out of contract terms |
 | 2 | `c8be8e0` | A — name what is wrong with a rejected deposit amount |
 | 3 | `65cc276` | C — record the customer protection decision at hand-over |
