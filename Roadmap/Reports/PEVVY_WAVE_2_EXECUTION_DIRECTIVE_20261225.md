@@ -262,6 +262,37 @@ billing and vehicles.
 **Zero `booking_leads`** is worth noting for step 14: a successful public-booking submission must
 take that count from 0 to exactly 1.
 
+
+### 0.10 A scheduled job fires inside the window — verified harmless, but know it is there
+
+`.github/workflows/account-closure.yml` runs on `schedule: cron '17 3 * * *'` — **03:17 UTC daily**.
+A 90-minute window starting at 03:10 UTC contains it.
+
+**It cannot touch staging, and this is now verified directly rather than inferred.**
+
+| Check | Result |
+| --- | --- |
+| Repository variable `SUPABASE_FUNCTIONS_URL` | **`https://ysnumxtzcgzyabrghxwq.supabase.co/functions/v1`** — the **production** project |
+| Closure functions on staging | **NOT DEPLOYED.** Staging holds exactly seven: `billing`, `billing-webhook`, `customer-messages`, `mfa-reset`, `pricing`, `public-booking`, `team-invitations` |
+
+So there are **two independent reasons** it cannot write to `yeklucfthspvejlkffln`: it points at a
+different project, and the functions it calls do not exist on this one. The earlier preflight
+recorded this as *partially verified, from the Wave 1 release*; it is now read from the repository
+variable itself.
+
+**Why it is still worth naming.** The job will run, against production, while the staging window is
+open. If it fails for its own unrelated reasons it produces a workflow notification during the
+window, and a notification arriving mid-window is easy to misread as fallout from the release.
+**It is not. Do not react to it, and do not let it trigger a rollback decision.**
+
+The companion `account-closure-staging.yml` — the one carrying a `purge` input — is
+**`workflow_dispatch` only**. It cannot fire on a schedule and nothing in this release invokes it.
+**No account purge is authorized.**
+
+> Also confirmed from the same listing: repository variable `VITE_SUPABASE_URL` is
+> **`https://yeklucfthspvejlkffln.supabase.co`**, so the Hostinger frontend build at step 12 points
+> at **staging**, which is what step 12 must verify rather than assume.
+
 ## 1. The three candidates — verified 2026-12-25, remote parity confirmed
 
 |                      | Application                                    | Maintenance gate                                  | Financial remediation                          |
