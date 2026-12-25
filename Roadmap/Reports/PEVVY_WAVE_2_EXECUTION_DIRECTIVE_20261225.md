@@ -1,21 +1,25 @@
 # PEVVY — Wave 2 controlled release execution directive
 
 **Date:** 2026-12-25 · **Prepared by:** Claude Code, lead integration controller
-**Status:** **PREPARED. AUTHORIZED CONDITIONALLY, WINDOW REVISED, NOT STARTED.** The owner has
-given exact-SHA authorization conditional on every gate, and has now revised the window to
-**tonight, 24 December 2026 EST**, 90 minutes, commencing only on an explicit GO.
+**Status:** **AUTHORIZED, ALL FOUR CONFIRMATIONS RECEIVED, WINDOW OPEN.** The owner has given
+exact-SHA authorization conditional on every gate. The 24 December window lapsed unused; the owner
+re-opened a 90-minute window on **25 December 2026, from 11:30 EST**, after accepting the refreshed
+recovery exposure — see **§0.12**.
 
-**No hosted mutation has occurred.** Every check in this document is read-only. The window has not
-opened, and four owner confirmations are outstanding — see **§0.7**.
+Every check recorded in §0 is read-only. Any hosted mutation is recorded in §6 against its step,
+with the time it ran; nothing is claimed as done here that is not recorded there.
 
 ---
 
 ## 0. REVISED WINDOW - refreshed preflight and recovery exposure
 
-**Refreshed 2026-12-25 02:08-02:36 UTC = 2026-12-24, 21:08-21:36 EST.** The owner has revised the
-window: **tonight, 24 December 2026 EST**, 90 minutes, **commencing only on an explicit GO** after
-the owner confirms operational readiness. The December 25 backup requirement is **superseded**; the
-December 24 physical backup is the recovery point, subject to the exposure accepted below.
+**First refreshed 2026-12-25 02:08-02:36 UTC = 2026-12-24, 21:08-21:36 EST. Re-refreshed in full
+2026-12-25 16:07-16:12 UTC = 11:07-11:12 EST**, because the 24 December window lapsed unused and a
+lapsed authorization is not a licence to proceed. Every figure below is from the second measurement.
+
+The December 25 backup requirement had been **superseded** when no December 25 backup existed. One
+now does, so the recovery point is the **December 25 physical backup** — better than the exposure
+the owner was originally asked to accept, not worse.
 
 Everything else in this directive is unchanged: the same two candidates, the same 220 -> 233
 boundary, Restoration Option 2, the same gates, stop conditions and exclusions.
@@ -24,12 +28,13 @@ boundary, Restoration Option 2, the same gates, stop conditions and exclusions.
 
 | | |
 | --- | --- |
-| Backup id | **2658541948** |
+| Backup id | **2668395162** |
 | Status | **COMPLETED** |
-| Taken | **2026-12-24T07:29:14.262Z** = 2026-12-24, 02:29:14 EST |
+| Taken | **2026-12-25T07:29:09.994Z** = 2026-12-25, 02:29:09 EST |
 | Type | Physical (`is_physical_backup: true`) |
-| Age at refresh | **19.1 hours** |
-| Retention held | **7 backups**, 2026-12-18 through 2026-12-24, all COMPLETED |
+| Age at re-refresh | **8.7 hours** |
+| Retention held | **8 backups**, 2026-12-18 through 2026-12-25, all COMPLETED |
+| Superseded point | 2658541948, 2026-12-24T07:29:14.262Z, still retained |
 | `walg_enabled` | true |
 | **`pitr_enabled`** | **FALSE** |
 | Region | us-east-2 |
@@ -42,9 +47,10 @@ Read directly from the project, not from the dashboard and not from the owner's 
 *only* restore point. There is no restoring to "the moment before step 7". A restore lands at
 **02:29:14 EST on 2026-12-24** and discards everything after it.
 
-**2. The next automatic backup lands at about 2026-12-25T07:29Z = 02:29 EST on Dec 25** - *after*
-tonight's window. The window therefore runs with a single recovery point behind it, and a second
-one appears only once the window has closed.
+**2. That prediction has now resolved, in the owner's favour.** The next automatic backup was
+expected at about 2026-12-25T07:29Z, after the 24 December window. The window lapsed, the backup
+landed, and it is **verified COMPLETED above**. The release therefore runs behind a recovery point
+**8.7 hours old instead of 28**, with the 24 December backup still retained behind it.
 
 **3. A physical restore does not revert anything outside the database.** It does not undo an Edge
 Function deployment, it does not restore files in object storage, and it does not revert platform
@@ -292,6 +298,100 @@ The companion `account-closure-staging.yml` — the one carrying a `purge` input
 > Also confirmed from the same listing: repository variable `VITE_SUPABASE_URL` is
 > **`https://yeklucfthspvejlkffln.supabase.co`**, so the Hostinger frontend build at step 12 points
 > at **staging**, which is what step 12 must verify rather than assume.
+
+
+### 0.11 A Wave 2 control limitation — raised, and accepted by the owner
+
+Found while independently reviewing a separate programme, verified against this repository, and
+raised because **the owner was being asked to accept this control as part of the release.**
+
+**The finding, stated without its mechanism.** The Wave 2 deposit control, and the pre-existing
+rental lifecycle guard alongside it, do not cover every write path that reaches the database. The
+deposit is enforced on every path the product itself uses. It is not enforced on one path outside
+the product's own screens, available to an already-authenticated member of the agency.
+
+**No mechanism, trigger name, file reference or reproduction is recorded in this document.** This
+document is pushed to a remote and the limitation is live. The analysis is held locally and is
+available on request; ask for it directly rather than having it committed.
+
+### What this is, and what it is not
+
+| | |
+| --- | --- |
+| **Is** | A real limitation on the coverage of a control released in this wave |
+| **Is not** | A regression introduced by Wave 2. The shape predates it by four months; Wave 2 inherited the pattern rather than creating it |
+| **Is not** | Reachable anonymously. It requires an already-authenticated member of the agency with elevated rights |
+| **Is not** | A cross-tenant hole. RLS still confines the actor to their own organization |
+| **Is not** | A path that moves money out. It permits a handover without a collected deposit; it transfers nothing |
+
+**Before Wave 2 there was no deposit enforcement at all**, so the release strictly improves on the
+previous position. The honest claim is simply narrower than "the deposit is enforced": **the deposit
+is enforced on every path the product itself uses.**
+
+### The owner's decision — D-28
+
+The Wave 2 candidates were left untouched while this was outstanding. Closing the gap would have
+meant changing a certified migration or adding a fourteenth, either of which forces recertification
+and produces a new SHA, against the owner's standing instruction:
+
+> *"If an approved remediation disposition requires modifying either Wave 2 candidate before
+> release, identify that conflict explicitly and stop at the authorization boundary. Do not
+> silently substitute a new SHA."*
+
+So it was identified and stopped at, not fixed. Three dispositions were put to the owner on
+2026-12-25: accept and release · release and register the gap as a separate remediation · close it
+before release, forfeiting the window.
+
+**The owner chose to accept and release.** The certified SHAs stand unchanged, the release proceeds,
+and this section is the record that the limitation was known, disclosed and accepted before
+mutation rather than discovered afterwards.
+
+The identical shape affected a new guard in the separate Agency Settings programme, where it **has**
+been closed, because those columns are not under Wave 2 authorization. That fix is not carried into
+Wave 2.
+
+### 0.12 The 25 December re-refresh, and the four confirmations
+
+The 24 December window **lapsed unused**. The owner's authorization named that date, so it expired
+with it; the lapse was raised rather than treated as a formality, and the owner re-opened the
+window on 25 December. **No gate figure was carried over.** Everything below was measured again
+between 16:07 and 16:12 UTC.
+
+| Gate | Re-measured | Verdict |
+| --- | --- | --- |
+| Candidate SHAs | `a8335de` · `533bd66` · `36d523d`, all `dirty=0` | unchanged |
+| Migration ledger | **220**, last `20270102130000` | unchanged |
+| Reserved identifiers | `20270115100000`, `20270116100000` absent from the ledger | still free |
+| Edge Functions | **7**, all ACTIVE, none redeployed since 2026-12-20; `public-booking` v3, `billing-webhook` v4 | unchanged |
+| `app` schema | `PGRST106` — *"Only the following schemas are exposed: public"* | not exposed |
+| `anon` read of `customers` | `42501 permission denied` | refused |
+| BYPASSRLS | false for `anon`, `authenticated`, `authenticator`; `rolsuper` false for every role checked | unchanged |
+| Deposit compatibility | 12 reserved, **0 carrying a deposit requirement**; 3 active (1 past the transition), 14 completed, 19 cancelled | **PASS** |
+| Staging frontend | `index-CDz51fRz.js` / `errors-DAT7Fx7Z.js`; all three Wave 2 deposit strings **absent from the served bundle** | still Wave 1, by content |
+| Branch tips | `origin/staging` `8fcc1aca`, `origin/main` `31383a97` | unchanged |
+
+**Material change since the recovery point**, measured across all 98 dated tables in `public`,
+`auth` and `storage`: **zero rows in `public`, zero in `storage`**, and in `auth` a single sign-in —
+one user, one session, two refresh tokens, all at `16:07:24Z`. Every step-6 reconciliation count is
+identical to the earlier baseline: rentals 48, line items 167, invoices 107, payments 147,
+customers 18, vehicles 50, organizations 4, booking leads 0, webhook events 11, line-item optional
+products 53. **Staging has not moved.**
+
+The same blind spot still applies and is not papered over: dated columns do not see deletes, and 18
+of 72 public base tables carry no dated column — 12 empty, three static, and the three with usable
+dates checked directly.
+
+### The four confirmations, and what each one actually was
+
+| Required | Given |
+| --- | --- |
+| Stripe delivery and retry state | Owner: *"Stripe looks fine"* |
+| Recovery exposure, explicitly accepted | Owner accepted the **25 December 07:29:09Z** restore point, no PITR, with one lost sign-in as the whole exposure |
+| Recovery operator availability | Owner confirmed availability for the 90 minutes opened |
+| Explicit GO | Owner: *"proceed with the Wave 2 window"*, reaffirmed against the lapsed date |
+
+**The §0.11 disposition was also settled before any mutation:** the owner chose to **accept and
+release**, so the certified SHAs stand unchanged. That decision is recorded as **D-28**.
 
 ## 1. The three candidates — verified 2026-12-25, remote parity confirmed
 

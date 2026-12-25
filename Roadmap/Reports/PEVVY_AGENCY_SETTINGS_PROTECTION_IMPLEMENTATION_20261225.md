@@ -180,6 +180,79 @@ not carry the marker**, so the real transition can never be exempt.
 
 ---
 
+
+## 4a. Independent review of the integrated candidate, and what it found
+
+Two independent reviewers inspected the **integrated** candidate at `57c312f` — not individual
+tracks, as §15 requires. Neither wrote any of the code. Both were read-only and barred from running
+tests, so the verification measurement in flight was not disturbed.
+
+**Both independently found the same critical defect, from different directions.** That agreement is
+the strongest signal in this report.
+
+### What they found
+
+| | Finding | Disposition |
+| --- | --- | --- |
+| **CRITICAL** | Early handover with accepted protection **committed the charge and then refused the handover**. The client posted the protection line before confirming the quote; the line moved the fingerprint; the confirm raised `40001`. The retry was poisoned, because queries invalidated only on success | **FIXED** — `848ff3e`, server-side |
+| **HIGH** | The **protection decision was forgeable on a write path the guards did not cover**. The migration's own assertion block exercised one privilege three times and never the one that mattered, so it read as proof of something it did not prove. Mechanism withheld: the same shape is still live elsewhere | **FIXED** — `be5b38d` |
+| **HIGH** | **The extension preview told the desk the opposite of the truth** — it sent no protection field at all, so the dialog printed *"this extension adds no cover"* directly above a line it labelled "Vehicle protection" and charged for | **FIXED** — `be5b38d` |
+| **HIGH** | **Nothing in the product could configure the new columns**, so `offered_at_checkout` could never be set and the database guard was permanently inert | **FIXED** — Track A, see §4b. **This was the lead's error**, not a track's |
+| **HIGH** | **The disclosed charge was not the charge the server would post** | **FIXED** — `05de126`; the browser-side money arithmetic is deleted |
+| **MEDIUM** | A manager's authorized correction **silently erased the decision** | **FIXED** — `02b53ed`. See below: this was a directive violation, not a polish item |
+| **MEDIUM** | A transient catalogue read failure could write a **permanent false "none offered"** | **FIXED** — `05de126`, now fails closed |
+| **MEDIUM** | The recorded decision was never shown back; `protection_terms` was write-only data | **FIXED** — `05de126` |
+| **MEDIUM** | Single-column FK on `protection_package_id` accepted another agency's product id | **FIXED** — `02b53ed`, composite key |
+| **MEDIUM** | The "second lock" omitted `protection_package_id`, the column it most needed | **FIXED** — `be5b38d` |
+| **MEDIUM** | Mutual exclusion injected ahead of the closed-rental check — wrong sentence, right refusal | **FIXED** — `be5b38d` |
+
+### A finding the lead had mis-framed
+
+M4 — the manager correction erasing the decision — was put to a track as *"say what you
+recommend, because I need to put it to the owner"*. On re-reading the directive that was wrong.
+**§10 says, in terms:**
+
+> *"Preserve legitimate financial corrections through existing audited credit and invoice workflows
+> **without allowing those corrections to rewrite the protection decision**."*
+
+A correction taking `accepted → not_recorded` and nulling the actor, timestamp, package and terms
+**is** a correction rewriting the decision. It was a requirements gap, not a judgement call, and it
+was built rather than escalated: an append-only `rental_protection_decision_events` table, written
+from the two existing choke points, with UPDATE and DELETE refused by a guard rather than merely
+discouraged.
+
+### What the reviews cleared, stated plainly rather than padded
+
+Both reviewers attacked the **amendment-fingerprint exclusion** and the **simulation marker** and
+**neither could break either.** The `app` schema boundary is clean — no `app` function granted to
+`authenticated` or `anon`, `config.toml` untouched, no new `public` wrapper leaking `app`
+capability. Patch anchors were traced through the whole lineage and match the **live** function
+bodies, not the originals. All seven clause fields and their document ordering are unchanged;
+`app.bump_terms_version` still fires only on those seven, so a deposit save creates no terms
+version. The frozen-price and tax-snapshot machinery is undisturbed. No RLS policy, grant or
+boundary moved. **No test was weakened to make a gate pass** — exactly one existing test changed
+and it was a rename with byte-identical assertions.
+
+One reviewer singled out `errors.test.ts` as genuinely good work rather than a restatement: it
+globs the migration tree, extracts every protection refusal carrying a SQLSTATE, and fails if any
+maps to a generic fallback — a structural fix for a defect class that had already recurred three
+times in this file.
+
+### One observation worth carrying forward
+
+The simulation marker is **the first GUC in this codebase used as an exemption that fails *open*
+when present**; every sibling marker fails *closed* when absent. Nothing exploits that today, and
+the migration asserts the confirmation path does not carry it. But it means the blast radius of any
+future way to set a GUC now includes a checkout gate. **Recorded as a standing consideration, not
+a defect.**
+
+### A reporting defect that recurred
+
+One track reported commit identifiers that do not exist **three times** — `4cd4b02`, `fd3e7b4` and
+`82c5f5c`. The real commits are `41f08c3`, `57c312f` and `05de126`, and the contents matched the
+descriptions every time. Content accurate, identifier wrong, consistently. **Every SHA in this
+report was read from `git`.**
+
 ## 5. Historical compatibility — what the backfill does
 
 | Rentals | Decision |

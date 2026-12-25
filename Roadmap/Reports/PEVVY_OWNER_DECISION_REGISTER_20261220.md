@@ -1,5 +1,28 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 (morning) - D-28 to D-31. Wave 2 window re-opened; all four confirmations received.
+
+The 24 December window authorized under D-24 **lapsed unused**. The authorization named that date,
+so it expired with it. The lapse was raised to the owner rather than treated as a formality, every
+gate was re-measured from scratch, and the owner re-opened the window on 25 December from 11:30 EST.
+
+| # | Decision | Record |
+| --- | --- | --- |
+| **D-28** | **Wave 2 deposit control limitation** | **ACCEPTED AND RELEASED.** The control covers every path the product itself uses; the uncovered path requires an already-authenticated member of the agency with elevated rights, is not cross-tenant, moves no money, and predates Wave 2. The certified SHAs stand unchanged. Mechanism deliberately not committed - see §0.11 of the execution directive |
+| **D-29** | **Maintenance window** | **RE-OPENED, 2026-12-25 from 11:30 EST, 90 minutes.** D-24's 24 December window is spent. Recovery point is the **25 December 07:29:09Z** physical backup, accepted by the owner with no PITR and one lost sign-in as the entire exposure |
+| **D-30** | **Sensitive documentation** | **REDACT HARDER, THEN COMMIT.** Mechanism, trigger names, file references and reproduction are withheld from anything pushed to a remote while the weakness is live. The analysis is held locally and available on request |
+| **D-31** | **Agency Settings certification run** | **RUN BEFORE WAVE 2.** The owner directed the clean integrated run take precedence over the release window. It runs serially; nothing in Wave 2 starts while it holds the machine |
+
+**The four confirmations, in the owner's own terms:** Stripe *"looks fine"*; the refreshed recovery
+exposure explicitly accepted; recovery-operator availability confirmed for the opened window; and
+*"proceed with the Wave 2 window"* as the GO, reaffirmed once the lapsed date was raised.
+
+**What is still not claimed.** Nothing here records a completed mutation. Each step's outcome is
+recorded against that step in §6 of the execution directive, with the time it ran, or it is not
+recorded at all.
+
+---
+
 ## 2026-12-25 - Agency Settings & Protection: implemented, NOT certified. Lead decisions recorded.
 
 **Six commits on `integration/agency-settings-protection`. Development only; no deployment is
