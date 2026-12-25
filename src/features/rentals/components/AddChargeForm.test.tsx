@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -79,33 +79,39 @@ describe('adding a charge to a contract', () => {
     })
   })
 
-  it('prevents an insurance custom charge after rental commencement with an explanation', async () => {
-    const user = userEvent.setup()
-    render(<AddChargeForm currency="USD" onAdd={vi.fn()} rentalCommenced />)
+  /*
+   * Protection is not a charge somebody types. It used to be offered here, and
+   * it could never work: this form posts `quantity: 1`, while the database
+   * requires an insurance charge to cover every billable day at the recorded
+   * daily price. Any rental longer than a day was refused, and because that
+   * refusal matched nothing in the error map it arrived as "Some of the values
+   * entered are not valid. Check the highlighted fields." over a form with
+   * nothing highlighted. The server rule is right and is untouched; the route
+   * that could only ever reach it is gone.
+   */
+  it('does not offer protection as a charge somebody can type', () => {
+    render(<AddChargeForm currency="USD" onAdd={vi.fn()} />)
 
-    await user.selectOptions(screen.getByLabelText('Type'), 'insurance')
-
-    expect(
-      screen.getByText(/vehicle protection must be agreed before the rental commences/i),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Add charge/ })).toBeDisabled()
+    const type = screen.getByLabelText('Type')
+    expect(within(type).queryByRole('option', { name: CHARGE_KIND_LABELS.insurance })).toBeNull()
+    expect(ADDABLE_CHARGE_KINDS).not.toContain('insurance')
   })
 
   it('shows a useful domain error when posting a charge is refused', async () => {
     const user = userEvent.setup()
     const onAdd = vi.fn().mockRejectedValue({
-      message: 'Insurance charges must be agreed before rental commencement.',
+      message: 'This Optional Product is committed because its service has begun.',
       code: '23514',
     })
     render(<AddChargeForm currency="USD" onAdd={onAdd} />)
 
-    await user.selectOptions(screen.getByLabelText('Type'), 'insurance')
-    await user.type(screen.getByLabelText('Description'), 'Protection')
+    await user.selectOptions(screen.getByLabelText('Type'), 'cleaning')
+    await user.type(screen.getByLabelText('Description'), 'Interior valet')
     await user.type(screen.getByLabelText('Amount'), '25.00')
     await user.click(screen.getByRole('button', { name: /Add charge/ }))
 
     expect(
-      await screen.findByText(/vehicle protection must be agreed before the rental commences/i),
+      await screen.findByText(/committed and cannot be removed after service has started/i),
     ).toBeInTheDocument()
   })
 

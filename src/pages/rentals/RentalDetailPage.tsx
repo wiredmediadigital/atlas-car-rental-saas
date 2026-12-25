@@ -40,6 +40,7 @@ import { RentalLifecycleProgress } from '@/features/rentals/components/RentalLif
 import { OptionalProductTimeline } from '@/features/rentals/components/OptionalProductTimeline'
 import { fetchOptionalProductTimeline } from '@/features/rentals/api'
 import type { OptionalProductLifecycleFact } from '@/features/rentals/optional-product-period'
+import { protectionPackagesFor } from '@/features/rentals/protection-decision'
 import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory'
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
 import { ConditionPhotos } from '@/features/rentals/components/ConditionPhotos'
@@ -448,6 +449,21 @@ export function RentalDetailPage() {
   const checkoutDeposit = checkoutDepositReadiness(depositPosition)
   const depositBlocksCheckout =
     depositQuery.isSuccess && rental.status === 'reserved' && !checkoutDeposit.isSatisfied
+
+  /*
+   * What the desk can offer the customer at hand-over, and what they already
+   * took when they booked. Both are read here rather than inside the dialog so
+   * the hand-over does not wait on a request of its own at the one moment
+   * somebody is standing at the counter.
+   */
+  const protectionPackages = protectionPackagesFor(
+    optionalProductsQuery.data ?? [],
+    rental.currency,
+  )
+  const acceptedProtectionPackageId =
+    (optionalProductTimelineQuery.data ?? []).find(
+      (fact) => fact.lifecycle_class === 'full_duration_protection' && !fact.is_reversed,
+    )?.product_id ?? null
 
   const snapshot = {
     status: rental.status,
@@ -992,7 +1008,7 @@ export function RentalDetailPage() {
               <OptionalProductTimeline rentalId={rental.id} />
 
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (
-                <OptionalProductPicker rentalId={rental.id} />
+                <OptionalProductPicker rentalId={rental.id} rentalCommenced={rentalCommenced} />
               ) : null}
 
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (
@@ -1005,7 +1021,6 @@ export function RentalDetailPage() {
                       <AddChargeForm
                         currency={rental.currency}
                         isPending={addCharge.isPending}
-                        rentalCommenced={rentalCommenced}
                         onAdd={(line) =>
                           addCharge.mutateAsync({
                             kind: line.kind,
@@ -1025,7 +1040,6 @@ export function RentalDetailPage() {
                   <AddChargeForm
                     currency={rental.currency}
                     isPending={addCharge.isPending}
-                    rentalCommenced={rentalCommenced}
                     onAdd={(line) =>
                       addCharge.mutateAsync({
                         kind: line.kind,
@@ -1251,6 +1265,10 @@ export function RentalDetailPage() {
           currency={rental.currency}
           startsAt={rental.starts_at}
           currentDailyRateMinor={rental.daily_rate_minor}
+          protectionPackages={protectionPackages}
+          acceptedProtectionPackageId={acceptedProtectionPackageId}
+          billableDays={rental.billable_days ?? 0}
+          currentProtectionDecision={rental.protection_decision ?? null}
         />
       ) : null}
 

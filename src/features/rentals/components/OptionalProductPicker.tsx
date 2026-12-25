@@ -2,7 +2,7 @@ import { Alert, Button, Field, Input, Select } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { addOptionalProduct, fetchOptionalProductTimeline, previewOptionalProduct } from '../api'
 import { useOptionalProducts } from '../queries'
@@ -159,7 +159,23 @@ function OptionalProductChoice({
   )
 }
 
-export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
+/**
+ * The catalogue, offered against one rental.
+ *
+ * `rentalCommenced` is the same fact ChargesPanel reads: the vehicle has
+ * actually gone out. Once it has, full-duration protection is no longer on
+ * offer -- the server refuses it outright -- so it is taken out of the
+ * catalogue rather than shown as a card that previews, fails, and prints
+ * whatever sentence the refusal happened to map to. A product nobody can add
+ * is not a choice, and the desk should be told where the decision now lives.
+ */
+export function OptionalProductPicker({
+  rentalId,
+  rentalCommenced = false,
+}: {
+  rentalId: string
+  rentalCommenced?: boolean
+}) {
   const organization = useOrganization()
   const [rentalBlockedReason, setRentalBlockedReason] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -174,7 +190,22 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
       >,
   })
   const client = useQueryClient()
-  const firstProduct = products.data?.[0]
+  /*
+   * Everything this rental can still be offered. Protection leaves the list the
+   * moment the vehicle goes out; the decision is recorded at hand-over, and
+   * after that it is locked by `app.guard_optional_product_reversal`.
+   */
+  const eligibleProducts = (products.data ?? []).filter(
+    (product) => !(rentalCommenced && product.lifecycle_class === 'full_duration_protection'),
+  )
+  const protectionWithheld = (products.data ?? []).length !== eligibleProducts.length
+  /*
+   * The rental period banner is read off a real preview, so it has to be read
+   * off a product this rental can actually be offered. Taking products.data[0]
+   * blindly asked the server about protection on a rental that has gone out,
+   * which fails, and the banner then vanished for a reason nothing explained.
+   */
+  const firstProduct = eligibleProducts[0]
   const schedulePreview = useQuery({
     queryKey: [
       'organization',
@@ -189,11 +220,8 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
     enabled: Boolean(firstProduct),
     retry: false,
   })
-  const categories = useMemo(
-    () => [...new Set((products.data ?? []).map((product) => product.charge_kind))].sort(),
-    [products.data],
-  )
-  const visibleProducts = (products.data ?? []).filter(
+  const categories = [...new Set(eligibleProducts.map((product) => product.charge_kind))].sort()
+  const visibleProducts = eligibleProducts.filter(
     (product) =>
       (product.name + ' ' + (product.description ?? ''))
         .toLocaleLowerCase()
@@ -214,7 +242,12 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
     return <p className="text-ink-subtle text-sm">Loading configured products…</p>
   if (products.isError || timeline.isError)
     return <Alert tone="critical">Could not load Optional Products.</Alert>
-  if (!products.data?.length) return null
+  /*
+   * Nothing configured means nothing to say. Something configured but all of it
+   * withheld is a different thing, and the note below is the only place the
+   * desk would learn where protection went.
+   */
+  if (!eligibleProducts.length && !protectionWithheld) return null
   return (
     <section className="space-y-3" aria-labelledby="rental-products-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -235,6 +268,12 @@ export function OptionalProductPicker({ rentalId }: { rentalId: string }) {
           {expanded ? 'Collapse catalogue' : 'Browse products'}
         </Button>
       </div>
+      {protectionWithheld ? (
+        <p className="text-ink-subtle text-xs" data-testid="protection-withheld">
+          Vehicle protection is not listed here. It is agreed with the customer at hand-over and is
+          locked once the vehicle has gone out.
+        </p>
+      ) : null}
       {expanded ? (
         <>
           {schedulePreview.data ? (

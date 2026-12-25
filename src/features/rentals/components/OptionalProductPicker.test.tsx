@@ -278,3 +278,108 @@ describe('Optional Products historical reserved rental picker', () => {
     expect(alreadyAdded).toBeDisabled()
   })
 })
+
+/*
+ * Protection leaves the catalogue the moment the vehicle goes out.
+ *
+ * It used to stay. The card rendered, its preview asked the server about a
+ * product that cannot be added to a rental that has commenced, the server said
+ * "Protection must be accepted before rental commencement." -- a sentence
+ * nothing in the error map matched -- and what appeared under the Vehicle
+ * Protection card was the 23514 fallback: "Some of the values entered are not
+ * valid. Check the highlighted fields.", on a page with nothing highlighted.
+ *
+ * The server rule is right and is untouched. What is removed is a card offering
+ * something nobody can take.
+ */
+describe('protection is not offered once the vehicle has gone out', () => {
+  const protection = {
+    id: 'protection',
+    organization_id: 'org-1',
+    name: 'Vehicle Protection',
+    description: null,
+    charge_kind: 'insurance',
+    lifecycle_class: 'full_duration_protection',
+    unit_price_minor: 2500,
+    currency: 'USD',
+    pricing_basis: 'per_day',
+    archived_at: null,
+    tax_ids: [],
+    tax_version_ids: [],
+    tax_names: [],
+    tax_rates_ppm: [],
+  }
+
+  function renderPicker(rentalCommenced: boolean) {
+    useOptionalProducts.mockReturnValue({
+      data: [protection, ...products],
+      isLoading: false,
+      isError: false,
+    })
+    fetchOptionalProductTimeline.mockResolvedValue([])
+    previewOptionalProduct.mockImplementation((_rentalId: string, productId: string) => {
+      if (productId === 'protection' && rentalCommenced) {
+        return Promise.reject(new Error('Protection must be accepted before rental commencement.'))
+      }
+      const product = [protection, ...products].find((item) => item.id === productId)!
+      return Promise.resolve({
+        product_id: product.id,
+        name: product.name,
+        lifecycle_class: product.lifecycle_class,
+        pricing_basis: product.pricing_basis,
+        currency: product.currency,
+        unit_price_minor: product.unit_price_minor,
+        quantity: 1,
+        billable_days: 2,
+        service_starts_at: '2026-12-16T20:00:00.000Z',
+        service_ends_at: '2026-12-18T20:00:00.000Z',
+        net_minor: product.unit_price_minor,
+        tax_components: [],
+        tax_minor: 0,
+        gross_minor: product.unit_price_minor,
+      })
+    })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return render(
+      <QueryClientProvider client={client}>
+        <OptionalProductPicker rentalId="rental-1" rentalCommenced={rentalCommenced} />
+      </QueryClientProvider>,
+    )
+  }
+
+  it('offers protection while the rental has not been handed over', async () => {
+    renderPicker(false)
+
+    expect(await screen.findByText('Vehicle Protection')).toBeInTheDocument()
+    expect(await screen.findAllByRole('button', { name: 'Add product' })).toHaveLength(4)
+    expect(screen.queryByTestId('protection-withheld')).toBeNull()
+  })
+
+  it('withholds protection once the vehicle is out, and says where the decision lives', async () => {
+    renderPicker(true)
+
+    expect(await screen.findByText('GPS Navigation')).toBeInTheDocument()
+    expect(screen.queryByText('Vehicle Protection')).toBeNull()
+    expect(await screen.findAllByRole('button', { name: 'Add product' })).toHaveLength(3)
+    expect(screen.getByTestId('protection-withheld')).toHaveTextContent(/agreed with the customer/i)
+  })
+
+  it('never shows the generic validation sentence under a protection card', async () => {
+    renderPicker(true)
+
+    await screen.findByText('GPS Navigation')
+    expect(screen.queryByText(/Some of the values entered are not valid/i)).toBeNull()
+    expect(screen.queryByText(/before rental commencement/i)).toBeNull()
+  })
+
+  it('reads the rental period off a product the rental can still be offered', async () => {
+    /*
+     * The banner is read off a real preview. Taking the first catalogue row
+     * blindly asked about protection on a rental that has gone out, which
+     * fails, and the period then vanished with nothing to explain it.
+     */
+    renderPicker(true)
+
+    expect(await screen.findByText(/2 billable days/)).toBeInTheDocument()
+  })
+})

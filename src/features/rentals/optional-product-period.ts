@@ -7,6 +7,15 @@ export interface OptionalProductPricingDescription {
 
 export interface OptionalProductLifecycleFact {
   line_item_id: string
+  /**
+   * The catalogue product this line came from.
+   *
+   * `rental_optional_product_timeline` has always returned it; nothing read it
+   * until the hand-over had to know which protection package a customer had
+   * already taken. Optional, because a caller that does not select it should
+   * not have to invent one.
+   */
+  product_id?: string
   lifecycle_class: string
   /** True once the vehicle has actually been handed over, not merely when the scheduled collection time has passed. */
   rental_is_commenced: boolean

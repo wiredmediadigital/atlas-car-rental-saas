@@ -148,6 +148,18 @@ function renderDialog(props: DialogProps = {}) {
   )
 }
 
+/**
+ * Answer the protection question so a test about readings can reach them.
+ *
+ * Every hand-over carries a decision now, and the button stays disabled until
+ * one is made -- deliberately, so nobody hands a vehicle over without asking.
+ * These fixtures configure no protection package, so "not offered" is both the
+ * only answer available and the honest one for a test about odometers.
+ */
+async function recordProtection(user: ReturnType<typeof userEvent.setup>) {
+  await user.selectOptions(screen.getByLabelText(/customer.s decision/i), 'not_applicable')
+}
+
 beforeEach(() => {
   mutateAsync.mockReset()
   mutateAsync.mockResolvedValue(undefined)
@@ -193,6 +205,7 @@ describe('a check-out opens with the readings shown and the boxes empty', () => 
     const user = userEvent.setup()
     renderDialog({ readings: readings() })
 
+    await recordProtection(user)
     await user.click(screen.getByRole('button', { name: 'Hand over' }))
 
     expect(mutateAsync).not.toHaveBeenCalled()
@@ -205,6 +218,7 @@ describe('a check-out opens with the readings shown and the boxes empty', () => 
 
     await user.type(screen.getByLabelText(/Odometer \(km\)/), '54200')
     await user.type(screen.getByLabelText(/Fuel \(%\)/), '80')
+    await recordProtection(user)
     await user.click(screen.getByRole('button', { name: 'Hand over' }))
 
     await waitFor(() =>
@@ -219,6 +233,7 @@ describe('a check-out opens with the readings shown and the boxes empty', () => 
     renderDialog({ readings: readings() })
 
     await user.type(screen.getByLabelText(/Odometer \(km\)/), '54200')
+    await recordProtection(user)
     await user.click(screen.getByRole('button', { name: 'Hand over' }))
 
     await waitFor(() =>
@@ -317,6 +332,7 @@ describe('using the last recorded readings', () => {
     await user.clear(odometer)
     await user.type(odometer, '54999')
 
+    await recordProtection(user)
     await user.click(screen.getByRole('button', { name: 'Hand over' }))
 
     await waitFor(() =>
@@ -382,6 +398,7 @@ describe('an actual reading the server would refuse', () => {
 
     await user.type(screen.getByLabelText(/Odometer \(km\)/), '54200')
     await user.type(screen.getByLabelText(/Fuel \(%\)/), '5')
+    await recordProtection(user)
     await user.click(screen.getByRole('button', { name: 'Hand over' }))
 
     await waitFor(() =>
@@ -435,6 +452,7 @@ describe('an early handover', () => {
     renderDialog({ readings: readings(), startsAt: '2099-12-17T09:00:00.000Z' })
 
     await user.type(screen.getByLabelText(/Odometer \(km\)/), '54777')
+    await recordProtection(user)
     await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
 
     const accept = await screen.findByRole('checkbox', {

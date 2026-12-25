@@ -65,6 +65,7 @@ type EarlyPreviewData = {
   invoice_guidance: null
   current_invoice: null
   protection_accepted: boolean
+  protection_decision: ProtectionDecision
   optional_products: never[]
 }
 
@@ -119,6 +120,16 @@ vi.mock('@/features/workspace/workspace-context', () => ({
 }))
 
 import { HandoverDialog } from './HandoverDialog'
+import type { ProtectionDecision } from '../protection-decision'
+
+/**
+ * Answer the protection question so a test about the early-handover quote can
+ * reach it. No package is configured in these fixtures, so "not offered" is the
+ * only available answer and the honest one.
+ */
+async function recordProtection(user: ReturnType<typeof userEvent.setup>) {
+  await user.selectOptions(screen.getByLabelText(/customer.s decision/i), 'not_applicable')
+}
 
 describe('early handover preview interaction', () => {
   beforeEach(() => {
@@ -179,6 +190,7 @@ describe('early handover preview interaction', () => {
               invoice_guidance: null,
               current_invoice: null,
               protection_accepted: false,
+              protection_decision: 'not_recorded' as const,
               optional_products: [],
             }
           : undefined,
@@ -215,6 +227,7 @@ describe('early handover preview interaction', () => {
       )
 
       await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+      await recordProtection(user)
       await user.selectOptions(
         screen.getByLabelText(/Agreed hire price/),
         reprice ? 'reprice' : 'keep',
@@ -353,6 +366,7 @@ function previewFixture(quoteId: string): EarlyPreviewData {
     invoice_guidance: null,
     current_invoice: null,
     protection_accepted: false,
+    protection_decision: 'not_recorded' as const,
     optional_products: [],
   }
 }
@@ -461,6 +475,7 @@ describe('early handover preview refusals', () => {
     renderDialog()
 
     await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await recordProtection(user)
     await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
     await user.click(
       await screen.findByRole('checkbox', {
@@ -498,6 +513,7 @@ describe('early handover preview refusals', () => {
     renderDialog()
 
     await user.type(screen.getByLabelText(/Odometer \(km\)/), '54,375')
+    await recordProtection(user)
     await user.selectOptions(screen.getByLabelText(/Agreed hire price/), 'keep')
     fireEvent.change(screen.getByLabelText(/Handed over at/), {
       target: { value: '2099-12-16T09:00' },
