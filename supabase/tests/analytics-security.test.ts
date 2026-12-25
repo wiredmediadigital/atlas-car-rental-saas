@@ -262,6 +262,14 @@ describe('nothing in the schema can bypass RLS', () => {
      * public.optional_product_vehicles is readable by a member and writable by
      * nobody, which is what makes the definer necessary.
      *
+     * rental_early_handover_quote_set_protection writes only to an
+     * app-schema quote row the browser cannot reach, after checking that the
+     * quote is the caller's own, unconsumed and fresh, and that the package is
+     * a non-archived protection product of that same agency. It exists because
+     * accepting protection at an early handover has to be one transaction: the
+     * line cannot be posted after the handover, must exist before it, and
+     * invalidates the quote if posted between. It posts nothing itself.
+     *
      * rental_record_protection_decision writes rentals.protection_decision and
      * its provenance, which sit outside the column-level update grant and are
      * additionally refused by app.guard_rental_protection_decision -- a
@@ -377,6 +385,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_deposit_position',
       'rental_early_handover_confirm',
       'rental_early_handover_preview',
+      'rental_early_handover_quote_set_protection',
       'rental_extend',
       'rental_extension_confirm',
       'rental_extension_preview',

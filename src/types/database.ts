@@ -5154,6 +5154,21 @@ export interface Database {
         Returns: undefined
       }
       /**
+       * Attaches an accepted protection package to an unconsumed early-handover
+       * quote, so the charge and the handover commit together.
+       *
+       * Accepting protection at an early handover cannot be ordered correctly
+       * from the client: the line cannot be posted after the handover, has to
+       * exist before it, and invalidates the quote if posted in between. This
+       * posts nothing and moves no money -- the charge appears when
+       * rental_early_handover_confirm runs, after its fingerprint check. Pass a
+       * null product to clear a selection.
+       */
+      rental_early_handover_quote_set_protection: {
+        Args: { p_quote_id: string; p_product_id: string | null }
+        Returns: undefined
+      }
+      /**
        * Records a protection decision that is not an acceptance, before
        * handover. Acceptance follows from selling the protection product, so
        * it is refused here. The terms are resolved from the catalogue and the

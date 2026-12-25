@@ -1220,6 +1220,159 @@ describe('recording a decision does not invalidate an outstanding amendment quot
     }
   })
 
+  it('accepts protection at an early handover, in one transaction', async () => {
+    const { owner, product } = await agencyOfferingProtection(
+      'protection-handover-accept@example.test',
+      'Handover Accept Agency',
+    )
+    const scheduledStart = new Date(Date.now() + 2 * 86_400_000).toISOString()
+    const { id } = await createRental({
+      organization: owner.organizationId!,
+      actor: owner.userId,
+      startsAt: scheduledStart,
+      endsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    })
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [id]),
+    )
+
+    const [quote] = await db.asUser(owner.userId, (session) =>
+      session.sql<{ preview: { quote_id: string } }>(
+        `select public.rental_early_handover_preview(
+           $1::uuid, clock_timestamp(), false, 500,
+           null::smallint, null::text, false, null::bigint) as preview`,
+        [id],
+      ),
+    )
+    // Attaching posts nothing: no charge exists until the handover is confirmed.
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_early_handover_quote_set_protection($1, $2)`, [
+        quote!.preview.quote_id,
+        product,
+      ]),
+    )
+    expect((await decisionOf(id)).protection_decision).toBe('not_recorded')
+    const [beforeConfirm] = await db.sql<{ count: number }>(
+      `select count(*)::int as count from public.rental_line_item_optional_products
+        where rental_id = $1`,
+      [id],
+    )
+    expect(beforeConfirm!.count).toBe(0)
+
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_early_handover_confirm($1)`, [quote!.preview.quote_id]),
+    )
+
+    const [rental] = await db.sql<{ status: string; protection_decision: string }>(
+      `select status, protection_decision from public.rentals where id = $1`,
+      [id],
+    )
+    expect(rental).toMatchObject({ status: 'active', protection_decision: 'accepted' })
+
+    const [consumed] = await db.sql<{ consumed: boolean }>(
+      `select consumed_at is not null as consumed from app.rental_early_handover_quotes where id = $1`,
+      [quote!.preview.quote_id],
+    )
+    expect(consumed!.consumed).toBe(true)
+
+    // Exactly one protection line, with no reversal/replacement pair: the
+    // pre-service repricing trigger never reaches it, because the line does not
+    // exist until after the schedule amendment that fires that trigger.
+    const lines = await db.sql<{ service_starts_at: string }>(
+      `select f.service_starts_at
+         from public.rental_line_item_optional_products f
+        where f.rental_id = $1 and f.lifecycle_class = 'full_duration_protection'
+          and not exists (
+            select 1 from public.rental_line_items rev
+             where rev.reverses_line_item_id = f.line_item_id
+          )`,
+      [id],
+    )
+    expect(lines).toHaveLength(1)
+
+    // Cover starts at the handover, not at the start it replaced. Posted before
+    // the amendment this would have been the scheduled start, and the car would
+    // have been on the road uncovered.
+    expect(Date.parse(lines[0]!.service_starts_at)).toBeLessThan(Date.parse(scheduledStart))
+  })
+
+  it('still refuses the quote when a fact really did change, with protection attached', async () => {
+    const { owner, product } = await agencyOfferingProtection(
+      'protection-handover-stale@example.test',
+      'Handover Stale Agency',
+    )
+    const { id } = await createRental({
+      organization: owner.organizationId!,
+      actor: owner.userId,
+      startsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      endsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    })
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [id]),
+    )
+    const [quote] = await db.asUser(owner.userId, (session) =>
+      session.sql<{ preview: { quote_id: string } }>(
+        `select public.rental_early_handover_preview(
+           $1::uuid, clock_timestamp(), false, 500,
+           null::smallint, null::text, false, null::bigint) as preview`,
+        [id],
+      ),
+    )
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_early_handover_quote_set_protection($1, $2)`, [
+        quote!.preview.quote_id,
+        product,
+      ]),
+    )
+
+    // A real financial change to the rental, after the quote was issued. The
+    // fingerprint has to still catch this; it was not weakened to make the
+    // protection post fit.
+    await db.asUser(owner.userId, (session) =>
+      session.sql(
+        `select public.rental_add_charge($1, 'cleaning', 'Valet', 1, 4000, false, '{}'::uuid[], 7)`,
+        [id],
+      ),
+    )
+    await db.expectRejection(
+      () =>
+        db.asUser(owner.userId, (session) =>
+          session.sql(`select public.rental_early_handover_confirm($1)`, [quote!.preview.quote_id]),
+        ),
+      /facts changed after preview/i,
+    )
+  })
+
+  it('leaves the ordinary check-out path with accepted protection working', async () => {
+    const { owner, product } = await agencyOfferingProtection(
+      'protection-ordinary-accept@example.test',
+      'Ordinary Accept Agency',
+    )
+    const { id } = await createRental({
+      organization: owner.organizationId!,
+      actor: owner.userId,
+      startsAt: '2020-07-01T09:00:00Z',
+      endsAt: '2020-07-04T09:00:00Z',
+    })
+    await db.asUser(owner.userId, (session) =>
+      session.sql(
+        `select public.rental_add_optional_product($1, $2, 1, 2500, '{}'::uuid[], gen_random_uuid())`,
+        [id, product],
+      ),
+    )
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_confirm($1)`, [id]),
+    )
+    await db.asUser(owner.userId, (session) =>
+      session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [id]),
+    )
+    const [row] = await db.sql<{ status: string; protection_decision: string }>(
+      `select status, protection_decision from public.rentals where id = $1`,
+      [id],
+    )
+    expect(row).toMatchObject({ status: 'active', protection_decision: 'accepted' })
+  })
+
   it('still refuses a quote once protection is actually sold, because the money moved', async () => {
     const { owner, product } = await agencyOfferingProtection(
       'protection-accept-quote@example.test',

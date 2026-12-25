@@ -1067,6 +1067,187 @@ comment on function public.rental_record_protection_decision(uuid, text, uuid) i
   'Records declined, not_applicable, or a correction back to not_recorded, before handover, with the acting staff member and a server timestamp. Acceptance is not recordable here: it follows from selling the protection product. Terms are resolved from the catalogue and the rental, never supplied by the caller.';
 
 -- -----------------------------------------------------------------------------
+-- 8b. Accepting protection at an early handover.
+--
+--     Three rules in this migration and its lineage box the client in, and
+--     between them they leave no client-side ordering that works:
+--
+--       * `rental_add_optional_product` refuses full-duration protection once
+--         the rental is active, so the line cannot be posted after handover;
+--       * section 7 needs the decision to be anything but not_recorded AT the
+--         transition, and for `accepted` that value is derived from the posted
+--         line, so the line must exist before it;
+--       * `app.r4_rental_fingerprint` still hashes every line through
+--         `to_jsonb(op)` -- section 6b excluded only the five rental-row
+--         columns -- so posting between the quote and its confirmation
+--         invalidates the quote, correctly, because the money changed.
+--
+--     Posting before the quote is the only remaining client option and it is
+--     the worst one: it sells the product when a dropdown changes, committing
+--     real money for a handover that may never happen. That is the same
+--     objection that moved the decision out of the preview in this migration,
+--     and it is sharper here because it is a charge rather than a record.
+--
+--     So the selection rides on the quote, the way the odometer and the notes
+--     already do, and the whole thing happens in one transaction inside the
+--     confirmation. The quote is still verified against the state it was
+--     issued for before anything is posted.
+--
+--     It is attached by its own call rather than by a preview argument. The
+--     preview is already an eight-argument function that 20261223100000
+--     dropped and recreated once to widen, and that this migration resolves by
+--     exact signature; adding a product, its expected price, its expected tax
+--     versions and a request id would make it twelve and require a second
+--     drop, recreate and re-grant of a function two migrations already pin by
+--     signature. Attaching writes only to the quote: it posts nothing, moves
+--     no money and does not touch `rentals`, so it cannot disturb the
+--     fingerprint it will later be checked against.
+--
+--     Nothing commercial comes from the caller. The price and the tax versions
+--     are read from the catalogue here and stored, so a catalogue change
+--     between attaching and confirming is caught by the posting RPC's own
+--     staleness check rather than quietly charged.
+
+alter table app.rental_early_handover_quotes
+  add column if not exists protection_product_id uuid,
+  add column if not exists protection_expected_price_minor bigint,
+  add column if not exists protection_expected_tax_version_ids uuid[],
+  add column if not exists protection_request_id uuid;
+
+create or replace function public.rental_early_handover_quote_set_protection(
+  p_quote_id uuid,
+  p_product_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, app, pg_temp
+as $fn$
+declare
+  q app.rental_early_handover_quotes;
+  v_rental public.rentals;
+  v_product public.optional_products;
+  v_versions uuid[];
+begin
+  select * into q from app.rental_early_handover_quotes where id = p_quote_id for update;
+  if q.id is null or q.actor_id <> auth.uid() or q.consumed_at is not null
+     or q.created_at < clock_timestamp() - interval '15 minutes'
+     or not app.is_org_member(q.organization_id)
+     or not app.has_min_role(q.organization_id, 'staff'::public.org_role)
+     or not app.billing_may_write(q.organization_id) then
+    raise exception 'Handover preview expired or access denied. Refresh the amendment.'
+      using errcode = '42501';
+  end if;
+  perform app.billing_require_write(q.organization_id);
+
+  select * into v_rental from public.rentals where id = q.rental_id;
+  if v_rental.status <> 'reserved'::public.rental_status then
+    raise exception 'This is not a valid early handover amendment.' using errcode = '23514';
+  end if;
+
+  if p_product_id is null then
+    update app.rental_early_handover_quotes set
+      protection_product_id = null, protection_expected_price_minor = null,
+      protection_expected_tax_version_ids = null, protection_request_id = null
+     where id = p_quote_id;
+    return;
+  end if;
+
+  select * into v_product from public.optional_products
+   where id = p_product_id
+     and organization_id = q.organization_id
+     and archived_at is null
+     and lifecycle_class = 'full_duration_protection';
+  if v_product.id is null then
+    raise exception 'That protection package is not available in this agency.' using errcode = '23514';
+  end if;
+
+  -- The same mutual exclusion posting applies, answered here so the desk is
+  -- told before it reaches the confirmation rather than inside it.
+  if exists (
+    select 1 from public.rental_line_item_optional_products f
+     where f.rental_id = q.rental_id
+       and f.lifecycle_class = 'full_duration_protection'
+       and not f.is_extension
+       and not exists (
+         select 1 from public.rental_line_items rev
+          where rev.reverses_line_item_id = f.line_item_id
+       )
+  ) then
+    raise exception 'This rental already has protection. Remove the protection it has before adding a different one.'
+      using errcode = '23505';
+  end if;
+
+  select coalesce(array_agg(v.id order by pt.component_order), '{}'::uuid[])
+    into v_versions
+    from public.optional_product_taxes pt
+    join lateral (
+      select x.id from public.organization_tax_versions x
+       where x.tax_id = pt.tax_id and x.organization_id = pt.organization_id
+         and x.effective_to is null
+       order by x.version desc limit 1
+    ) v on true
+   where pt.organization_id = q.organization_id and pt.optional_product_id = p_product_id;
+
+  update app.rental_early_handover_quotes set
+    protection_product_id = p_product_id,
+    protection_expected_price_minor = v_product.unit_price_minor,
+    protection_expected_tax_version_ids = v_versions,
+    protection_request_id = coalesce(q.protection_request_id, gen_random_uuid())
+   where id = p_quote_id;
+end;
+$fn$;
+
+revoke all on function public.rental_early_handover_quote_set_protection(uuid, uuid) from public, anon;
+grant execute on function public.rental_early_handover_quote_set_protection(uuid, uuid) to authenticated;
+
+comment on function public.rental_early_handover_quote_set_protection(uuid, uuid) is
+  'Attaches an accepted protection package to an unconsumed early-handover quote, so the charge and the handover happen in one transaction at confirmation. Posts nothing and moves no money. Passing a null product clears the selection. Price and tax versions are read from the catalogue, never from the caller.';
+
+-- The post itself, inside the confirmation: after the fingerprint has been
+-- checked against the state the quote was issued for, and after the schedule
+-- amendment has moved `starts_at`, so the service period the line freezes
+-- covers the amended start rather than the one it replaced. The decision is
+-- then projected explicitly, because the projection's own trigger is DEFERRED
+-- and would not have run before `rental_check_out` reaches section 7's guard.
+do $handover_protection$
+declare
+  v_definition text;
+  v_before text;
+begin
+  v_definition := pg_get_functiondef('public.rental_early_handover_confirm(uuid)'::regprocedure);
+  v_before := v_definition;
+  v_definition := replace(
+    v_definition,
+    '  r:=public.rental_check_out(q.rental_id,q.odometer,q.fuel_percent,q.notes,q.handover_at);',
+    '  IF q.protection_product_id IS NOT NULL THEN' || E'\n' ||
+    '    PERFORM public.rental_add_optional_product(q.rental_id, q.protection_product_id, 1,' || E'\n' ||
+    '      q.protection_expected_price_minor, q.protection_expected_tax_version_ids,' || E'\n' ||
+    '      q.protection_request_id);' || E'\n' ||
+    '    PERFORM app.sync_protection_decision(q.rental_id);' || E'\n' ||
+    '  END IF;' || E'\n' ||
+    '  r:=public.rental_check_out(q.rental_id,q.odometer,q.fuel_percent,q.notes,q.handover_at);'
+  );
+  if v_definition = v_before
+     or position('q.protection_product_id IS NOT NULL' in v_definition) = 0
+     or position('app.sync_protection_decision(q.rental_id)' in v_definition) = 0 then
+    raise exception 'Protection could not be bound to the early-handover confirmation; refusing partial migration.';
+  end if;
+  -- The order these depend on, asserted rather than assumed: the fingerprint
+  -- is checked and the schedule is amended before any of the above runs.
+  if position('app.r4_rental_fingerprint(q.rental_id) IS DISTINCT FROM q.fingerprint' in v_definition) = 0
+     or position('Rental, availability or financial facts changed after preview.' in v_definition) = 0 then
+    raise exception 'The early-handover fingerprint check was lost; refusing partial migration.';
+  end if;
+  if position('UPDATE public.rentals SET starts_at=q.handover_at' in v_definition)
+     > position('IF q.protection_product_id IS NOT NULL THEN' in v_definition) then
+    raise exception 'Protection is posted before the schedule amendment; its service period would miss the amended start.';
+  end if;
+  execute v_definition;
+end;
+$handover_protection$;
+
+-- -----------------------------------------------------------------------------
 -- 9. Catalogue administration for the new configuration.
 -- -----------------------------------------------------------------------------
 
