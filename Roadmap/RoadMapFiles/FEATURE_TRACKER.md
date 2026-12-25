@@ -1,5 +1,32 @@
 # Feature tracker
 
+## 2026-12-25 - decisions recorded, execution directive prepared, NOT authorized
+
+| Item                            | Status                                                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Application `a8335de`           | **VERIFIED UNCHANGED**, remote parity, 233 migrations, 323/6,512                                                           |
+| Gate `533bd66`                  | **VERIFIED UNCHANGED**, remote parity, 233, 324/6,514. **NEVER promote**                                                   |
+| Financial remediation `36d523d` | **VERIFIED UNCHANGED**, remote parity, 234, 324/6,530. **EXCLUDED from Wave 2**                                            |
+| Wave 2 boundary                 | **220 to 233, exactly 13 migrations.** `20270114100000` excluded                                                           |
+| Migration checksums             | **13 compared, 13 matched, 0 diverged** against the certified manifest                                                     |
+| Live ledger                     | **220, zero divergence**, pending exactly 13                                                                               |
+| D-7 financial-view remediation  | **APPROVED** as a separate candidate. Certified, **undeployed**                                                            |
+| D-8 booking entitlement wrapper | **APPROVED.** `public` wrapper, invoker rights, assertion block, never schema exposure. **Not implemented**                |
+| D-9 demoted-manager window      | **APPROVED.** One predicate in `app.customer_import_session_claim`. **Cannot ship inside Wave 2** - needs a 14th migration |
+| D-10 database CIDR              | **APPROVED** only after validating connectivity and a recovery path. **No change authorized now**                          |
+| Remediation sequencing conflict | **FLAGGED.** D-8 and D-9 would collide on migration ordering; agreed timestamps needed before implementation               |
+| D-11 window                     | Next suitable 90 min after a **verified** fresh backup                                                                     |
+| D-12 recovery operator          | **The project owner personally** - drives the window recommendation                                                        |
+| D-13 deposit compatibility      | **PASS**, 0 of 12 blocked. Caveat: `with_requirement` is 0, so the guard is untested by this data                          |
+| D-14 `BYPASSRLS`                | **PASS** - `rolbypassrls` true, `rolsuper` false                                                                           |
+| Data API / anon / storage       | **PASS** - `public` only; `42501` on customers; `anon` sees zero buckets                                                   |
+| Edge Functions                  | 7 of 11 deployed; `customer-phone-identity` confirmed **absent**                                                           |
+| Dependency audit                | **0 vulnerabilities**, all severities, prod and dev                                                                        |
+| Hostinger                       | Wave 1 build live, real JavaScript served, **not** the SPA fallback                                                        |
+| Restoration order               | **RESOLVED.** Data API isolation cannot contain `public-booking`; recommendation is gate-until-frontend-verified           |
+| Proposed window                 | **2026-12-25 14:00-15:30 UTC = 09:00-10:30 EST**                                                                           |
+| Wave 2 authorization            | **NOT GIVEN.** Statement ready for review in the execution directive                                                       |
+
 ## 2026-12-24 (night, final) - financial remediation certified; Wave 2 candidates unchanged
 
 | Item                                             | Status                                                                                                                                                                                                                                                                                                                                                                               |

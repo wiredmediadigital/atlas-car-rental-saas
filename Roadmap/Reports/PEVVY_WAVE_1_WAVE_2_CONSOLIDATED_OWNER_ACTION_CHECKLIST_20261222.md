@@ -1,5 +1,45 @@
 # Wave 1 / Wave 2 Consolidated Owner Action Checklist
 
+## ⚠ CURRENT STATE - 2026-12-25. Everything below this block is historical.
+
+**Wave 1 is CLOSED and ACCEPTED** (D-1) at `8fcc1aca481f5c697229f3020550224a174f1434`. The Wave 1
+UAT sections further down are **complete** - do not re-run them, and do not ask the owner to repeat
+any scenario recorded there.
+
+**Wave 2 is certified, reviewed, preflighted and NOT AUTHORIZED.** Nothing has been deployed and
+**no hosted mutation has occurred**.
+
+|        | Application                                    | Maintenance gate                               | Financial remediation                      |
+| ------ | ---------------------------------------------- | ---------------------------------------------- | ------------------------------------------ |
+| Commit | **`a8335dec726c4915335d4735a4967beea394fe7b`** | **`533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`** | `36d523de5044af2524d96acd9c5fb2b07829cc1c` |
+| Role   | **promotion target**                           | **Edge Function only - NEVER promote**         | **EXCLUDED from Wave 2**                   |
+
+### What is still needed from the owner
+
+| #     | Action                                                                                                                                                                                                                                                                                    | Blocking?                  |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| **1** | **Choose the maintenance window.** Recommended **2026-12-25 14:00-15:30 UTC = 09:00-10:30 EST**. The night-time alternative (08:00 UTC = 03:00 EST) buys six hours less recovery exposure but asks you to make every stop-condition judgement at 03:00, and you are the recovery operator | **YES**                    |
+| **2** | **Confirm a COMPLETED physical backup dated the day of the window**, in the dashboard, **before** the window opens. The daily backup lands about 07:29 UTC. **Do not assume it ran because the time has passed**                                                                          | **YES**                    |
+| **3** | **Choose the restoration order: Option 1 or Option 2** of the execution directive section 7. Recommended **Option 2** - keep the gate up until the frontend is verified                                                                                                                   | **YES**                    |
+| **4** | **Give the exact-SHA authorization**, using the statement in the execution directive section 9. It must name **both** Wave 2 SHAs in full                                                                                                                                                 | **YES - this is the gate** |
+| **5** | **Dashboard check: Stripe.** Confirm the sandbox webhook endpoint state and the current delivery and retry queue. Not reachable from the engineering workspace                                                                                                                            | Advisory                   |
+| **6** | **Agree migration timestamps for D-8 and D-9** before either is implemented, so they do not collide. Recommended order: D-7 (done), D-9, D-8                                                                                                                                              | Later                      |
+| **7** | **After an authorized release:** run the Wave 2 owner UAT - 14 scenarios plus 4 regression checks, on 3 rentals, 4 customers and 2 disposable drafts. **Configure an agency default deposit first**, or scenario W2-01 will pass by doing nothing                                         | Later                      |
+| **8** | **Delete `E:\q_tmp.mjs`** - a harmless five-line scratch file a safety control refused to let me remove                                                                                                                                                                                   | Housekeeping               |
+
+### Already supplied - not asked for again
+
+Deposit compatibility **PASS** (0 of 12 blocked). `BYPASSRLS` **PASS**. Recovery operator: **the
+owner personally**. The four remediation dispositions **approved** (D-7 to D-10).
+
+### What has NOT happened
+
+No migration applied. No Edge Function deployed. No branch promoted. No Data API change. No Stripe
+change. No network restriction change. No production access. No purge. **No Wave 2 owner
+acceptance, and a green CI run is not acceptance.**
+
+---
+
 ## ⚠ CURRENT STATE - 2026-12-24 (night). Everything below this block is historical.
 
 **Wave 1 is CLOSED and ACCEPTED.** Decision D-1, at

@@ -1,5 +1,18 @@
 # PEVVY — Wave 2 final release authorization package
 
+> ## ⚠ SUPERSEDED FOR THE EXECUTION SEQUENCE - 2026-12-25
+>
+> The controlled deployment sequence, the restoration order, the preflight gate status and the
+> proposed maintenance window now live in
+> **`PEVVY_WAVE_2_EXECUTION_DIRECTIVE_20261225.md`**, which resolves the interaction between the
+> replacement `public-booking` function and Data API availability. Where this document and that one
+> differ on ordering, **that one is authoritative**.
+>
+> Candidates are unchanged: `a8335dec726c4915335d4735a4967beea394fe7b` and
+> `533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d`. The Wave 2 boundary is still **220 to 233, exactly
+> thirteen migrations**; the financial remediation `36d523de5044af2524d96acd9c5fb2b07829cc1c`
+> (234 migrations) is **excluded**.
+
 **Date:** 2026-12-24 · **Prepared by:** Claude Code, lead integration controller
 **Authority of this document:** verification and release **preparation**. It authorizes nothing.
 **Nothing in Wave 2 is deployed.** No migration applied, no function deployed, no branch promoted.

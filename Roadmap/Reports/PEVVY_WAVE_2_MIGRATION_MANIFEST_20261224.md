@@ -58,6 +58,31 @@ working-tree file.
 
 ---
 
+## 2a. Checksum re-verification, 2026-12-25
+
+Every row in the table above was re-computed from the certified tree and compared to the recorded
+value:
+
+|                                                 |               |
+| ----------------------------------------------- | ------------- |
+| Rows compared                                   | **13**        |
+| Matched                                         | **13**        |
+| Diverged                                        | **0**         |
+| Manifest filename set vs the tree's pending set | **identical** |
+
+The live ledger was re-read on the same date: **220 applied, zero divergence, pending exactly these
+thirteen**, last applied `20270102130000`.
+
+> A first attempt at this check extracted **zero** rows from the table because the row pattern had
+> been reformatted, and reported "all checksums match" on an empty comparison. That result was
+> discarded. The figures above come from a run that asserts the row count before comparing - a
+> check that cannot tell you how many things it checked is not a check.
+
+**The financial remediation's `20270114100000` is deliberately absent from this manifest** and must
+not appear in the Wave 2 dry run.
+
+---
+
 ## 3. The two additional remediation migrations
 
 Files 12 and 13 did not exist when the earlier 11-migration figure was recorded. Both answer

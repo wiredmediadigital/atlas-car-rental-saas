@@ -1,5 +1,53 @@
 # Master roadmap
 
+## 2026-12-25 - Owner decisions D-7 to D-14 recorded; execution directive prepared. NOT AUTHORIZED
+
+**All three candidates verified unchanged with remote parity:** application
+`a8335dec726c4915335d4735a4967beea394fe7b` (233 migrations, 323/6,512), maintenance gate
+`533bd66ec7c10ff84972b7bb6fdedb83cfa8ab3d` (233, 324/6,514, **never promote**), financial
+remediation `36d523de5044af2524d96acd9c5fb2b07829cc1c` (234, 324/6,530, **excluded from Wave 2**).
+
+**Four remediation dispositions approved** and recorded against the register exactly as previously
+recommended - D-7 separate financial-view remediation, D-8 the `public` wrapper for the booking
+entitlement, D-9 the one-predicate demoted-manager fix, D-10 narrowing the database CIDR only after
+validating connectivity and a recovery path. **Approval of a disposition is not implementation or
+deployment authorization**, and none has been implemented.
+
+**Two sequencing conflicts flagged rather than absorbed.** D-8 and D-9 each need a new migration,
+and the financial remediation has already taken `20270114100000`; written independently they would
+collide on ordering, so they need agreed timestamps before implementation. And **D-9 cannot ship
+inside Wave 2** - its change is to a function Wave 2 migration 12 creates, so fixing it means a
+fourteenth migration, which the boundary excludes. "Fix before production" is satisfied by a
+separate candidate after Wave 2, not by amending Wave 2.
+
+**Owner-executed staging evidence recorded.** Deposit compatibility PASS - **0 of 12** reserved
+rentals would be blocked. Recorded with the caveat that `with_requirement` is **zero**, so the
+remaining figures are zero by arithmetic rather than by funding being checked: the guard is not
+exercised by this data, and **UAT W2-01 must configure an agency default deposit first**.
+`BYPASSRLS` PASS - `postgres` holds `rolbypassrls = true`, `rolsuper = false`, which is stricter
+than the disposable-PostgreSQL rehearsal and still passes.
+
+**Preflight complete, read-only throughout.** 13 of 13 migration checksums re-verified against the
+manifest; ledger 220 with zero divergence; `app` schema unexposed; `anon` denied with `42501`;
+storage returns no buckets to `anon`; 7 of 11 Edge Functions deployed; dependency audit **0
+vulnerabilities** at every severity; Hostinger serving the Wave 1 build with real JavaScript, not
+the SPA fallback.
+
+**The restoration-order conflict is resolved.** The requested sequence deployed the real
+`public-booking` at step 10 "while maintaining containment" - but Data API isolation **cannot** be
+that containment, because the function holds the service role and bypasses PostgREST, and the
+database CIDR is open with SSL enforcement off. Two workable options are set out; **the
+recommendation is to keep the gate until the frontend is verified** and deploy the real function at
+step 13a.
+
+**Maintenance window proposed: 2026-12-25 14:00-15:30 UTC = 09:00-10:30 EST Toronto**, contingent on
+a **verified** COMPLETED backup dated that day - not an assumed one. The night-time alternative
+(08:00 UTC = 03:00 EST) buys 6 hours less recovery exposure and is **not** recommended, because the
+recovery operator is the owner personally and every stop condition is a judgement call.
+
+**Nothing is deployed and nothing was mutated.** Wave 2 release remains gated on a separate explicit
+exact-SHA authorization.
+
 ## 2026-12-24 (late) - Read-only staging preflight done; release instructions corrected
 
 **Candidates unchanged and untouched:** application `a8335dec726c4915335d4735a4967beea394fe7b`,

@@ -1,5 +1,65 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 - D-7 to D-14 recorded. Wave 2 deployment still NOT authorized
+
+**Recorded by:** Claude Code, lead integration controller.
+**Nothing in this entry is a deployment authorization**, and approval of a _disposition_ is recorded
+below as approval of that disposition only - not as permission to implement, certify or deploy it.
+
+### D-7 to D-10 - the four approved remediation dispositions, as previously recommended
+
+Each row restates the **precise disposition that was recommended** and that the owner has now
+approved. No disposition has been reinterpreted or widened.
+
+| #        | Item                                                                       | The disposition as recommended, now approved                                                                                                                                                                                                                                                                                                                                                                                    | What this does NOT authorize                                                                                                                                               |
+| -------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **D-7**  | **R-3 frozen `rental_line_item_deposits` view** (HIGH)                     | **Fix it as a separate remediation candidate, NOT folded into Wave 2.** A new forward migration recreating the view with an explicit column list; the Wave 2 boundary stays at thirteen migrations                                                                                                                                                                                                                              | Deployment. The candidate is certified at `36d523d` and **undeployed**                                                                                                     |
+| **D-8**  | **R-2 public-booking entitlement fails open** (MEDIUM)                     | **A `public` wrapper following the CLAUDE.md pattern**: invoker rights (never `security definer`), `set search_path = ''`, delegating to `app.plan_allows_public_booking`, revoked from `public, anon`, granted to `authenticated`, with a `do $$ ... $$` assertion block. Plus a test that the wrapper is not `security definer` and not granted to `anon`, and a test of the upgrade-notice branch. **NEVER schema exposure** | Implementation has not started. No migration written                                                                                                                       |
+| **D-9**  | **R-1 demoted-manager import window** (MEDIUM, raised from LOW)            | **One predicate added to `app.customer_import_session_claim`**: `and app.has_min_role(p_organization_id, 'manager')`, so the claim re-checks the opener's _current_ role rather than only `opened_by`. Recommended **fixed before production**, not before this staging release                                                                                                                                                 | Implementation has not started. **See the conflict note below**                                                                                                            |
+| **D-10** | **R-14 open database CIDR / SSL enforcement off** (MEDIUM, infrastructure) | **Narrow the allowlist** from `0.0.0.0/0` and `::/0`, **only after validating legitimate connectivity requirements and an authorized recovery path**                                                                                                                                                                                                                                                                            | **No network restriction change is authorized by the current directive.** Changing it without validating connectivity could lock out the CLI, the pooler, CI and the owner |
+
+### D-11 to D-14 - owner confirmations
+
+| #        | Confirmation                                                                                               | Status                                                                                                          |
+| -------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **D-11** | **Maintenance window:** the next suitable 90-minute window following a **fresh completed physical backup** | Recorded. A proposal is in section 5 of the execution directive, expressed in UTC and America/Toronto           |
+| **D-12** | **Recovery operator: the project owner personally**                                                        | Recorded. This constrains the window: the operator must be awake and present for every stop condition           |
+| **D-13** | **Existing deposit compatibility: PASS**                                                                   | Owner-executed. Results in section 3 of the preflight, with a caveat about what the figures do and do not prove |
+| **D-14** | **Hosted PostgreSQL `BYPASSRLS` prerequisite: PASS**                                                       | Owner-executed. `postgres` holds `rolbypassrls = true`, `rolsuper = false`                                      |
+
+### CONFLICT NOTICE - read before scheduling any remediation
+
+**None of D-7 to D-10 requires modifying either Wave 2 candidate, and neither candidate has been
+modified.** The Wave 2 release boundary remains **220 to 233, exactly thirteen migrations**.
+
+But two sequencing conflicts exist between the approved dispositions themselves, and they must be
+resolved before more than one is implemented:
+
+1. **D-8 and D-9 each need a new migration, and so did D-7.** All three branch from the same
+   certified successor `a8335de`, whose last migration is `20270113110000`. The financial-view
+   remediation has already taken **`20270114100000`**. If D-8 and D-9 are written independently
+   they will each try to be "the next migration" and will collide on ordering the moment two of
+   them are integrated. **They need distinct, agreed timestamps and a defined integration order
+   now**, before implementation, not at merge time.
+2. **D-9 cannot ship inside Wave 2.** Its one-predicate change is to
+   `app.customer_import_session_claim`, which Wave 2 migration 12 (`20270113100000`) creates.
+   Changing it means a _fourteenth_ migration, which the Wave 2 boundary excludes by this
+   directive. So the approved disposition - _fix before production_ - is satisfied by a separate
+   candidate applied after Wave 2, not by amending Wave 2. **That is consistent with the approved
+   disposition; it is recorded here so nobody later reads "fix before production" as "fix before
+   this release".**
+
+**Recommended integration order, for approval:** D-7 (already certified at `20270114100000`), then
+D-9 (the privilege fix, before production), then D-8 (the entitlement wrapper). D-10 is
+infrastructure and independent of all three.
+
+### Status
+
+**Wave 2 deployment is NOT authorized.** No hosted mutation has occurred. Release remains gated on a
+separate explicit exact-SHA authorization naming both Wave 2 candidates.
+
+---
+
 ## 2026-12-24 (late) - preflight results and the decisions they change
 
 **Nothing in this entry is an authorization.** Candidates unchanged: `a8335de` / `533bd66`.
