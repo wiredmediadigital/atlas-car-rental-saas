@@ -199,6 +199,59 @@ outside every worktree. A filesystem safety control refused the removal and I di
 
 ---
 
+
+### 0.9 Step-6 reconciliation reference — captured 2026-12-25 02:5x UTC, read-only
+
+This is the **pre-window reference**, not the step-6 capture itself. Step 6 must be re-run inside
+the window, after the drain, so that step 15 compares like with like. It is recorded here so the
+window does not spend time composing the query, and so any drift between now and the window start
+is visible rather than assumed.
+
+The ready-to-run statement is saved at
+`C:\Users\Oni\AppData\Local\Temp\claude\23ee9259afd0df44\19f5c3c7-6dbc-44d8-bf04-9c74c9577cd8\scratchpad\recon2.sql`
+— 30 tables across rentals, contracts, invoices, payments, deposits, customers, booking leads,
+billing and vehicles.
+
+> **Operational gotcha, found the hard way:** `supabase db query` parses a statement beginning with
+> a `--` SQL comment as a command-line flag and fails with `UnrecognizedOption`. The statement must
+> start with `select`. The saved file already does.
+
+| Table | Rows |
+| --- | --- |
+| `billing_checkout_sessions` | **2** |
+| `billing_customers` | **2** |
+| `billing_events` | **8** |
+| `billing_plans` | **6** |
+| `billing_platform_state` | **1** |
+| `billing_subscriptions` | **1** |
+| `billing_webhook_events` | **11** |
+| `booking_leads` | 0 |
+| `customers` | **18** |
+| `financing_payments` | 0 |
+| `organization_settings` | **4** |
+| `organizations` | **4** |
+| `payment_allocations` | **4** |
+| `payments` | **147** |
+| `rental_assignment_backfill_anomalies` | 0 |
+| `rental_assignment_corrections` | 0 |
+| `rental_condition_photos` | 0 |
+| `rental_contracts` | **35** |
+| `rental_deposit_releases` | **13** |
+| `rental_drivers` | **48** |
+| `rental_invoices` | **107** |
+| `rental_line_item_optional_products` | **53** |
+| `rental_line_item_tax_snapshots` | **157** |
+| `rental_line_items` | **167** |
+| `rental_odometer_corrections` | 0 |
+| `rental_pricing_amendments` | **37** |
+| `rental_vehicle_assignments` | **16** |
+| `rental_vehicle_inspections` | **9** |
+| `rentals` | **48** |
+| `vehicles` | **50** |
+
+**Zero `booking_leads`** is worth noting for step 14: a successful public-booking submission must
+take that count from 0 to exactly 1.
+
 ## 1. The three candidates — verified 2026-12-25, remote parity confirmed
 
 |                      | Application                                    | Maintenance gate                                  | Financial remediation                          |
