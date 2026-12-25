@@ -1,5 +1,26 @@
 # Feature tracker
 
+## 2026-12-25 - all three tracks landed; certification NOT started
+
+| Item | Status |
+| --- | --- |
+| **Branch** | `integration/agency-settings-protection`, **six commits**, tree clean |
+| Track A - settings architecture | **COMPLETE** - `1ebabeb`, `c8be8e0` |
+| Track C - checkout and lifecycle | **COMPLETE** - `65cc276`, `41f08c3` |
+| Track B - protection schema and enforcement | **COMPLETE** - `b551466`, `74e2e7e` |
+| Migration | **`20270117100000`** alone. Reserved ids untouched. Every function change used patch-and-assert; no earlier body re-issued |
+| `format:check` | **PASS** (lead's own run, exit 0) |
+| `typecheck` | **PASS** (lead's own run, exit 0) |
+| `lint` | running |
+| **Full suite** | **NOT YET RUN BY THE LEAD.** A track measured 329 files / 6627 tests / 0 failures; that is not the certification run |
+| `scripts/test-baseline.json` | **UNTOUCHED** - no track was permitted to edit it. Deltas to apply: files 323 -> 329, tests 6512 -> 6627, pending the lead's own measurement |
+| Guarded staging build | Fails locally on missing env - **environmental**; the certified Wave 2 candidate fails the same guard. CI holds the variables |
+| Independent review | **NOT STARTED** - must review the **integrated** candidate, not individual tracks |
+| Remote CI certification | **NOT RUN** |
+| Browser verification, screenshots | **NOT DONE** |
+| Deployment | **NOT AUTHORIZED, NOT PERFORMED** |
+| **Wave 2** | **UNTOUCHED** - `a8335de`, `533bd66`, `36d523d` clean; `origin/staging` `8fcc1aca`; ledger 220 |
+
 ## 2026-12-25 - Track A complete; a certification lesson worth keeping
 
 ### Track A - Settings architecture - COMPLETE (development only, not deployed)

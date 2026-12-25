@@ -1,5 +1,47 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 - Agency Settings & Protection: implemented, NOT certified. Lead decisions recorded.
+
+**Six commits on `integration/agency-settings-protection`. Development only; no deployment is
+authorized and none has occurred.** The Wave 2 candidates are untouched and `origin/staging` is
+unmoved at `8fcc1aca`.
+
+**Still outstanding before this can be offered for review:** the lead's own clean integrated run,
+the `scripts/test-baseline.json` reconciliation, the independent review of the **integrated**
+candidate, remote CI certification and browser verification. Track B measured 329 files / 6627
+tests / 0 failures, but that is a track's measurement taken in a shared worktree and **is not the
+certification run**.
+
+### Lead decisions taken inside the approved scope
+
+| | Decision | Reasoning |
+| --- | --- | --- |
+| **L-6** | **`rental_check_out` keeps its five-argument signature** | A sixth parameter with a default makes the existing five-positional calls ambiguous (`function ... is not unique`), breaking early handover at runtime. `20261218100000:535` also resolves the function by exact signature. The decision is recorded by its own RPC and the transition guarded by a trigger - which is required anyway, since a trigger catches direct PostgREST writes and an in-RPC check would not |
+| **L-7** | **Protection decision trigger sorts after the deposit guard** | Triggers on the same event fire in name order, so the deposit refusal arrives first and the two stay tellable apart. Deterministic, not a race |
+| **L-8** | **Mutual exclusion is a posting-time refusal, never a constraint** | Two staging rentals already hold two live protection lines **and are `completed`**, so their protection cannot be reversed by anyone. A retroactive uniqueness constraint would be unsatisfiable |
+| **L-9** | **Acceptance is derived from the ledger, not asserted by a column** | Ratified a track's deviation from the contract the lead issued. A single source of truth beats a column that can disagree with the line. Confirmed in three directions: derived through every posting path, cannot coexist with a contrary staff statement, and returns to `not_recorded` on removal |
+| **L-10** | **The amendment fingerprint excludes the five decision columns and `updated_at`** | Ratified a track's deviation from the lead's preferred fix. Every financial consequence is hashed elsewhere - selling protection posts a line, and the line term hashes it - so an acceptance still invalidates a quote while a decline does not. `updated_at` is a mirror of "something changed" that adds no detection power and was producing false positives |
+| **L-11** | **The checkout guard is exempt inside the early-handover SIMULATION only** | **Rejected** the proposal to relay "record the decision, then preview" to the frontend. A quote is not a handover, and the only way to satisfy that ordering is to write a decision when a dropdown changes - recording a customer's decision, with a staff name and server timestamp, for handovers that never happen. The directive requires *the actual customer decision* |
+
+### What the owner should know about the work itself
+
+**Four defects were found that nobody asked us to look for**, and one is customer-facing: the
+handover quote printed *"Protection: declined"* for rentals that were **never offered** protection -
+a false statement read aloud at the desk. Also five unmapped refusal sentences, **one of them
+hidden by a test still asserting the superseded string**, so the suite passed green over a live
+defect. Full detail in `PEVVY_AGENCY_SETTINGS_PROTECTION_IMPLEMENTATION_20261225.md`.
+
+**Nothing was fabricated in the backfill.** `declined` and `not_applicable` are 0 by migration
+assertion; the 6 rentals carrying legacy insurance lines stay `not_recorded`; the multi-protection
+rentals land as `accepted` with a NULL package, readable as "acceptance is not in doubt, which
+package is".
+
+**Two residuals are carried rather than half-fixed:** free-text protection under a non-insurance
+charge kind, and a manual insurance charge path that has never been able to post. Both are recorded
+with reasons; the second is pre-existing and now has a loud test against it.
+
+---
+
 ## 2026-12-25 - D-25 Agency Settings Reorganization & Protection Lifecycle authorized (development only)
 
 **The owner authorizes implementation, local integration, automated testing, independent review and
