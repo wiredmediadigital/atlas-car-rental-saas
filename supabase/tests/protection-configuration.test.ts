@@ -529,6 +529,80 @@ describe('the recorded protection decision', () => {
     )
   })
 
+  it('neutralises a decision stated on a direct INSERT, which no grant prevents', async () => {
+    // `authenticated` holds table-level INSERT on rentals, and that grant
+    // covers columns added after it, so the trigger is the boundary here --
+    // not a privilege. A stated decision is discarded rather than refused.
+    const [privileges] = await db.sql<{ insertable: boolean }>(
+      `select has_column_privilege('authenticated', 'public.rentals', 'protection_decision', 'INSERT')
+              as insertable`,
+    )
+    expect(privileges!.insertable).toBe(true)
+
+    sequence += 1
+    const [vehicle] = await db.sql<{ id: string }>(
+      `insert into public.vehicles
+         (organization_id, make, model, registration_plate, currency, daily_rate_minor)
+       values ($1, 'Fixture', 'Forged', $2, 'USD', 10000) returning id`,
+      [organizationId, `PRO-FORGE-${sequence}`],
+    )
+    const [customer] = await db.sql<{ id: string }>(
+      `insert into public.customers (organization_id, first_name, last_name)
+       values ($1, 'Forged', 'Renter') returning id`,
+      [organizationId],
+    )
+    const [forged] = await db.sql<{ id: string }>(
+      `insert into public.rentals
+         (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency,
+          daily_rate_minor, protection_decision, protection_decision_at,
+          protection_decision_by, protection_terms)
+       values ($1, $2, $3, '2040-02-01T09:00:00Z', '2040-02-04T09:00:00Z', 'USD',
+               10000, 'accepted', now(), $4, '{"forged":true}'::jsonb)
+       returning id`,
+      [organizationId, vehicle!.id, customer!.id, ownerId],
+    )
+
+    expect(await decisionOf(forged!.id)).toEqual({
+      protection_decision: 'not_recorded',
+      protection_decision_at: null,
+      protection_decision_by: null,
+      protection_package_id: null,
+      protection_terms: null,
+    })
+  })
+
+  it('refuses a package that belongs to another agency', async () => {
+    const foreign = await createProtection({
+      name: 'Foreign protection',
+      organization: otherOrganizationId,
+      actor: otherOwnerId,
+    })
+    const { id } = await createRental()
+    await db.expectRejection(
+      () =>
+        db.sql(`update public.rentals set protection_package_id = $2 where id = $1`, [id, foreign]),
+      /follows the protection recorded on this rental|belongs to another agency/i,
+    )
+    expect((await decisionOf(id)).protection_package_id).toBeNull()
+  })
+
+  it('refuses a package pointer rewritten on its own, with the decision left alone', async () => {
+    const product = await createProtection({ name: 'Pointer protection' })
+    const { id } = await createRental()
+    await db.expectRejection(
+      () =>
+        db.sql(
+          `update public.rentals
+              set protection_decision = protection_decision,
+                  protection_package_id = $2
+            where id = $1`,
+          [id, product],
+        ),
+      /follows the protection recorded on this rental/i,
+    )
+    expect((await decisionOf(id)).protection_package_id).toBeNull()
+  })
+
   it('refuses a direct client write to the decision and grants no column privilege', async () => {
     const { id } = await createRental()
     const [privileges] = await db.sql<{ writable: boolean }>(
@@ -573,6 +647,44 @@ describe('one live protection per rental, from here on', () => {
           session.sql(`select public.rental_optional_product_preview($1, $2, 1)`, [id, second]),
         ),
       /already has protection\. Remove the protection it has/i,
+    )
+  })
+
+  it('says a closed rental is closed, rather than blaming the protection on it', async () => {
+    const first = await createProtection({ name: 'Closed-rental protection A' })
+    const second = await createProtection({ name: 'Closed-rental protection B' })
+    const { id } = await createRental({
+      startsAt: '2020-06-01T09:00:00Z',
+      endsAt: '2020-06-04T09:00:00Z',
+    })
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.rental_add_optional_product($1, $2, 1, 2500, '{}'::uuid[], gen_random_uuid())`,
+        [id, first],
+      ),
+    )
+    await db.asUser(ownerId, (session) => session.sql(`select public.rental_confirm($1)`, [id]))
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_check_out($1, 100, null, null, now())`, [id]),
+    )
+    await db.sql(
+      `update public.rentals set returned_at = now(), return_odometer = 400 where id = $1`,
+      [id],
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_complete($1::uuid)`, [id]),
+    )
+
+    // Both refusals are correct; only one of them is about what is wrong.
+    await db.expectRejection(
+      () =>
+        db.asUser(ownerId, (session) =>
+          session.sql(
+            `select public.rental_add_optional_product($1, $2, 1, 2500, '{}'::uuid[], gen_random_uuid())`,
+            [id, second],
+          ),
+        ),
+      /This rental is closed/i,
     )
   })
 
@@ -984,6 +1096,77 @@ describe('recording a decision does not invalidate an outstanding amendment quot
     expect(protection).toHaveLength(1)
     // The description is not the discriminator, and must not have to be.
     expect(protection[0]!.description).toContain('Extendable protection')
+  })
+
+  it('tells both amendment previews what is actually on file, in every state', async () => {
+    // Without this the payloads carry no decision at all, the interface falls
+    // back to "not recorded", and an extension that is adding cover says the
+    // opposite directly above the line it charges for.
+    const product = await createProtection({ name: 'Disclosed protection' })
+
+    async function extensionDecision(rentalId: string) {
+      const [row] = await db.asUser(ownerId, (session) =>
+        session.sql<{ preview: { protection_decision: string } }>(
+          `select public.rental_extension_preview($1, '2040-01-06T09:00:00Z'::timestamptz, 20000, 'Extension') as preview`,
+          [rentalId],
+        ),
+      )
+      return row!.preview.protection_decision
+    }
+
+    async function handoverDecision(rentalId: string) {
+      const [row] = await db.asUser(ownerId, (session) =>
+        session.sql<{ preview: { protection_decision: string; protection_accepted: boolean } }>(
+          `select public.rental_early_handover_preview(
+             $1::uuid, clock_timestamp(), false, 500,
+             null::smallint, null::text, false, null::bigint) as preview`,
+          [rentalId],
+        ),
+      )
+      return row!.preview
+    }
+
+    // A rental each, so the four states are read from four different rentals
+    // rather than one being walked through them.
+    const notRecorded = await createRental()
+    const declined = await createRental()
+    const notApplicable = await createRental()
+    const accepted = await createRental()
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_record_protection_decision($1, 'declined', $2)`, [
+        declined.id,
+        product,
+      ]),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_record_protection_decision($1, 'not_applicable', null)`, [
+        notApplicable.id,
+      ]),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(
+        `select public.rental_add_optional_product($1, $2, 1, 2500, '{}'::uuid[], gen_random_uuid())`,
+        [accepted.id, product],
+      ),
+    )
+
+    for (const [rental, expected] of [
+      [notRecorded, 'not_recorded'],
+      [declined, 'declined'],
+      [notApplicable, 'not_applicable'],
+      [accepted, 'accepted'],
+    ] as const) {
+      await db.asUser(ownerId, (session) =>
+        session.sql(`select public.rental_confirm($1)`, [rental.id]),
+      )
+      expect(await extensionDecision(rental.id), `extension ${expected}`).toBe(expected)
+      const handover = await handoverDecision(rental.id)
+      expect(handover.protection_decision, `handover ${expected}`).toBe(expected)
+      // The legacy boolean stays, and is still false for three of the four --
+      // which is exactly why it could not be the discriminator.
+      expect(handover.protection_accepted).toBe(expected === 'accepted')
+    }
   })
 
   it('still refuses a quote once protection is actually sold, because the money moved', async () => {

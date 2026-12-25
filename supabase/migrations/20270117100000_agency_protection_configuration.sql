@@ -151,8 +151,14 @@ comment on table public.optional_product_vehicles is
 --
 --    `authenticated` holds UPDATE on rentals one column at a time
 --    (20261118100000 enumerated the columns that existed then), so these new
---    columns carry no client write privilege at all. The guard trigger below
---    is a second lock in case a later migration re-runs that grant loop.
+--    columns carry no client UPDATE privilege.
+--
+--    INSERT is a different story and the grant does not help there at all:
+--    20260813090600:68 granted table-level INSERT on rentals and
+--    20261118100000:14 revoked UPDATE only, so a later column is covered by
+--    that INSERT grant automatically. The guard trigger below is therefore the
+--    boundary on INSERT rather than a second lock, and it is also the second
+--    lock on UPDATE should a later migration re-run the grant loop.
 -- -----------------------------------------------------------------------------
 
 alter table public.rentals
@@ -193,12 +199,57 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 begin
+  -- INSERT. A brand-new rental cannot have a decision yet: there is nothing to
+  -- have decided about and no line to derive one from. The column-level UPDATE
+  -- grant does not protect this path at all -- 20260813090600:68 granted
+  -- table-level INSERT on rentals and 20261118100000 revoked only UPDATE, so a
+  -- table-level INSERT grant automatically covers columns added afterwards,
+  -- these five included. Without this branch a client could POST a rental
+  -- carrying protection_decision = 'accepted', a time of its own choosing and
+  -- a colleague's id, with no line item, no tax and no charge behind it, and
+  -- nothing would ever re-derive it.
+  --
+  -- It is neutralised rather than refused, which is the shape
+  -- app.set_rental_distance_unit (20261202100600:93-120) already uses for a
+  -- column the client has no business stating: a stated decision is discarded
+  -- and the row is created in the only state a new rental can honestly be in.
+  -- Refusing would also be sound, but it would break any legacy caller that
+  -- submits a whole row for a reason that has nothing to do with protection.
+  if tg_op = 'INSERT' then
+    if coalesce(current_setting('pevvy.protection_decision_write', true), '') <> 'on' then
+      new.protection_decision := 'not_recorded';
+      new.protection_decision_at := null;
+      new.protection_decision_by := null;
+      new.protection_package_id := null;
+      new.protection_terms := null;
+    end if;
+    return new;
+  end if;
+
+  -- UPDATE. An unchanged resubmission is not a write.
   if new.protection_decision is not distinct from old.protection_decision
+     and new.protection_decision_at is not distinct from old.protection_decision_at
+     and new.protection_decision_by is not distinct from old.protection_decision_by
+     and new.protection_package_id is not distinct from old.protection_package_id
+     and new.protection_terms is not distinct from old.protection_terms then
+    return new;
+  end if;
+
+  -- The package pointer's own foreign key clears itself when a catalogue
+  -- product is deleted, which reaches here as an UPDATE of that column alone.
+  -- The agency purge removes optional_products before rentals, so refusing it
+  -- would break account closure. Clearing a pointer is also the one direction
+  -- that cannot invent an association.
+  if coalesce(current_setting('pevvy.protection_decision_write', true), '') <> 'on'
+     and old.protection_package_id is not null
+     and new.protection_package_id is null
+     and new.protection_decision is not distinct from old.protection_decision
      and new.protection_decision_at is not distinct from old.protection_decision_at
      and new.protection_decision_by is not distinct from old.protection_decision_by
      and new.protection_terms is not distinct from old.protection_terms then
     return new;
   end if;
+
   if coalesce(current_setting('pevvy.protection_decision_write', true), '') <> 'on' then
     raise exception 'The protection decision follows the protection recorded on this rental; it is not set by editing the rental.'
       using errcode = '42501';
@@ -211,9 +262,51 @@ revoke all on function app.guard_rental_protection_decision() from public, anon,
 
 drop trigger if exists rentals_guard_protection_decision on public.rentals;
 create trigger rentals_guard_protection_decision
-before update of protection_decision, protection_decision_at, protection_decision_by, protection_terms
+before insert or update of
+  protection_decision, protection_decision_at, protection_decision_by,
+  protection_package_id, protection_terms
 on public.rentals
 for each row execute function app.guard_rental_protection_decision();
+
+-- The package pointer is tenant-bound, and has to be checked rather than
+-- declared. A composite foreign key -- the shape optional_product_vehicles
+-- uses in this same migration -- cannot be used here: ON DELETE SET NULL would
+-- null `organization_id` too, which is NOT NULL, and RESTRICT would break the
+-- agency purge, which removes optional_products while rentals still reference
+-- them. So the single-column key keeps the referential cleanup and this trigger
+-- keeps the tenant boundary, on INSERT and UPDATE alike.
+create or replace function app.guard_rental_protection_package_tenant()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  if new.protection_package_id is null then return new; end if;
+  if tg_op = 'UPDATE'
+     and new.protection_package_id is not distinct from old.protection_package_id
+     and new.organization_id is not distinct from old.organization_id then
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.optional_products p
+     where p.id = new.protection_package_id
+       and p.organization_id = new.organization_id
+  ) then
+    raise exception 'That protection package belongs to another agency.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$fn$;
+
+revoke all on function app.guard_rental_protection_package_tenant()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists rentals_guard_protection_package_tenant on public.rentals;
+create trigger rentals_guard_protection_package_tenant
+before insert or update of protection_package_id, organization_id
+on public.rentals
+for each row execute function app.guard_rental_protection_package_tenant();
 
 -- -----------------------------------------------------------------------------
 -- 4. One deterministic projection of the recorded facts.
@@ -432,10 +525,13 @@ do $migration$
 declare
   v_definition text;
   v_before text;
+  -- Anchored on the closed-rental refusal, which both functions raise AFTER
+  -- the commencement check. A completed rental is closed before it is
+  -- anything else, and injecting ahead of this made it answer "already has
+  -- protection" to somebody whose real problem was that the rental was over.
   v_anchor constant text :=
-    '  if v_product.lifecycle_class = ''full_duration_protection''' || E'\n' ||
-    '     and v_rental.status = ''active'' then' || E'\n' ||
-    '    raise exception ''Protection must be accepted before rental commencement.'' using errcode = ''23514'';' || E'\n' ||
+    '  if v_rental.status in (''cancelled'', ''completed'') then' || E'\n' ||
+    '    raise exception ''This rental is closed; no Optional Products can be added.'' using errcode = ''42501'';' || E'\n' ||
     '  end if;';
   v_exclusion constant text :=
     E'\n' ||
@@ -591,8 +687,19 @@ begin
     '''unit_price_minor'',f.unit_price_minor,''quantity'',f.quantity,''billable_days'',f.billable_days,' ||
     '''lifecycle_class'',f.lifecycle_class,'
   );
+  -- And what is on file about protection for the rental itself. Without this
+  -- the payload carries no protection field at all, the interface falls back
+  -- to "not recorded", and an extension that is adding cover says so directly
+  -- above the line it is charging for.
+  v_definition := replace(
+    v_definition,
+    '''proposed_ends_at'',p_new_ends_at,''revised_total_minor'',r.total_minor,''currency'',r.currency,',
+    '''proposed_ends_at'',p_new_ends_at,''revised_total_minor'',r.total_minor,''currency'',r.currency,' ||
+    '''protection_decision'',r.protection_decision,'
+  );
   if v_definition = v_before
-     or position('''lifecycle_class'',f.lifecycle_class' in v_definition) = 0 then
+     or position('''lifecycle_class'',f.lifecycle_class' in v_definition) = 0
+     or position('''protection_decision'',r.protection_decision' in v_definition) = 0 then
     raise exception 'The extension preview could not be told which product is protection; refusing partial migration.';
   end if;
   -- The simulation contract this must not disturb.
@@ -695,8 +802,19 @@ begin
     '    PERFORM set_config(''app.r4_handover_simulation'',''on'',true);' || E'\n' ||
     '    PERFORM public.rental_check_out(r.id,p_odometer,p_fuel_percent,p_notes,p_handover_at);'
   );
+  -- The handover payload carried only the legacy `protection_accepted`
+  -- boolean, which is false for a decline, false for an offer never made and
+  -- false for a rental nobody asked about. The recorded decision tells those
+  -- apart; the boolean stays for callers that already read it.
+  v_definition := replace(
+    v_definition,
+    '      ''protection_accepted'',EXISTS(SELECT 1 FROM public.rental_line_item_optional_products f',
+    '      ''protection_decision'',r.protection_decision,' || E'\n' ||
+    '      ''protection_accepted'',EXISTS(SELECT 1 FROM public.rental_line_item_optional_products f'
+  );
   if v_definition = v_before
-     or position('''app.r4_handover_simulation'',''on''' in v_definition) = 0 then
+     or position('''app.r4_handover_simulation'',''on''' in v_definition) = 0
+     or position('''protection_decision'',r.protection_decision' in v_definition) = 0 then
     raise exception 'The early-handover simulation marker could not be bound to the preview; refusing partial migration.';
   end if;
   -- It has to be the simulation it is bound to, and the rollback has to remain.
@@ -1096,11 +1214,40 @@ $backfill$;
 
 do $assertions$
 begin
-  -- No client write privilege on the decision reached the new columns.
+  -- No client UPDATE privilege reached the new columns.
   if has_column_privilege('authenticated', 'public.rentals', 'protection_decision', 'UPDATE')
      or has_column_privilege('authenticated', 'public.rentals', 'protection_terms', 'UPDATE')
      or has_column_privilege('authenticated', 'public.rentals', 'protection_package_id', 'UPDATE') then
     raise exception 'A direct client UPDATE path to the protection decision exists.';
+  end if;
+
+  -- INSERT is NOT asserted away, because it cannot be: `authenticated` holds
+  -- table-level INSERT on rentals, which covers these columns and every column
+  -- added after it. Asserting the privilege absent here would have been an
+  -- assertion that passes while proving nothing. What is asserted instead is
+  -- the thing that actually holds the line -- that the guard fires on INSERT as
+  -- well as UPDATE. tgtype bit 2 is INSERT and bit 4 is UPDATE.
+  if not has_column_privilege('authenticated', 'public.rentals', 'protection_decision', 'INSERT') then
+    raise exception 'The rentals INSERT grant changed shape; the protection decision guard needs rechecking.';
+  end if;
+  if not exists (
+    select 1 from pg_trigger t
+     where t.tgrelid = 'public.rentals'::regclass
+       and t.tgname = 'rentals_guard_protection_decision'
+       and not t.tgisinternal
+       and (t.tgtype & 4) = 4
+       and (t.tgtype & 16) = 16
+  ) then
+    raise exception 'The protection decision guard does not cover both INSERT and UPDATE.';
+  end if;
+  if not exists (
+    select 1 from pg_trigger t
+     where t.tgrelid = 'public.rentals'::regclass
+       and t.tgname = 'rentals_guard_protection_package_tenant'
+       and not t.tgisinternal
+       and (t.tgtype & 4) = 4
+  ) then
+    raise exception 'The protection package tenant guard does not cover INSERT.';
   end if;
 
   -- The applicability list is readable, never writable, from the browser.
