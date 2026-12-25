@@ -41,12 +41,12 @@ const product = z.object({
   /*
    * Which kind of product this line is, where the server says so.
    *
-   * Optional because `rental_extension_preview` does not select it yet: it
-   * joins `rental_line_item_optional_products`, which has the column, but its
-   * `additional_products` payload leaves it out. Until that one field is added,
-   * an extension cannot name its protection line, and this schema would rather
-   * admit that than let the dialog guess from a description. The moment the
-   * server sends it, the line is labelled without another change here.
+   * Optional, although `rental_extension_preview` now sends it (section 6c of
+   * 20270117100000). A payload without it leaves the line unnamed rather than
+   * named wrongly, which is the right way to fail here: the only other
+   * discriminator reaching the interface is the description, and
+   * "<name> — extension" would claim protection for any product an agency
+   * happened to name with the word.
    */
   lifecycle_class: z.enum(['standard', 'full_duration_protection']).optional(),
 })

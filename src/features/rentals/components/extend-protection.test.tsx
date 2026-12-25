@@ -154,12 +154,14 @@ describe('a continuing protection charge is named as one', () => {
   })
 
   /*
-   * `rental_extension_preview` does not select `lifecycle_class` yet. Until it
-   * does, the dialog says nothing per-line rather than guessing which line is
-   * protection from its description -- the section statement above still tells
-   * the desk what it needs.
+   * `rental_extension_preview` sends `lifecycle_class` since section 6c of
+   * 20270117100000, but a quote issued before it does not, and the dialog must
+   * not fall back on the description: "<name> — extension" would claim
+   * protection for any product an agency happened to name with the word. Saying
+   * nothing per line is the right failure -- the section statement above still
+   * tells the desk what it needs.
    */
-  it('says nothing per-line rather than guessing when the server omits the kind', () => {
+  it('says nothing per-line rather than guessing when the kind is absent', () => {
     renderDialog('accepted', [line()])
 
     expect(screen.queryByText(/· Vehicle protection/)).toBeNull()

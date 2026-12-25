@@ -129,7 +129,7 @@ beforeEach(() => {
 // -----------------------------------------------------------------------------
 
 describe('the protection decision is asked, never assumed', () => {
-  it('opens with no decision made and the hand-over refused', async () => {
+  it('opens with no decision made and the hand-over refused', () => {
     renderDialog()
 
     expect(decisionBox()).toHaveValue('')
@@ -177,7 +177,14 @@ describe('the protection decision is asked, never assumed', () => {
       expect(mutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
           odometer: 54_200,
-          protection: expect.objectContaining({ decision: 'declined', packageId: null }),
+          protection: {
+            decision: 'declined',
+            packageId: null,
+            expectedPriceMinor: null,
+            expectedTaxVersionIds: [],
+            alreadyAcceptedPackageId: null,
+            currentDecision: null,
+          },
         }),
       ),
     )
@@ -193,7 +200,14 @@ describe('the protection decision is asked, never assumed', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
-          protection: expect.objectContaining({ decision: 'not_applicable', packageId: null }),
+          protection: {
+            decision: 'not_applicable',
+            packageId: null,
+            expectedPriceMinor: null,
+            expectedTaxVersionIds: [],
+            alreadyAcceptedPackageId: null,
+            currentDecision: null,
+          },
         }),
       ),
     )
@@ -277,13 +291,15 @@ describe('accepting protection', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
-          protection: expect.objectContaining({
+          protection: {
             decision: 'accepted',
             packageId: 'premium-protection',
             // The price and tax versions the desk was shown go with the sale.
             expectedPriceMinor: 4_000,
             expectedTaxVersionIds: [],
-          }),
+            alreadyAcceptedPackageId: null,
+            currentDecision: null,
+          },
         }),
       ),
     )
@@ -306,7 +322,14 @@ describe('accepting protection', () => {
     await waitFor(() =>
       expect(mutateAsync).toHaveBeenCalledWith(
         expect.objectContaining({
-          protection: expect.objectContaining({ decision: 'declined', packageId: null }),
+          protection: {
+            decision: 'declined',
+            packageId: null,
+            expectedPriceMinor: null,
+            expectedTaxVersionIds: [],
+            alreadyAcceptedPackageId: null,
+            currentDecision: null,
+          },
         }),
       ),
     )

@@ -937,12 +937,9 @@ export async function recordProtectionDecision(input: {
    * An unchanged decision is not written again.
    *
    * `rental_record_protection_decision` stamps `protection_decision_at` on
-   * every call, so re-recording the same answer still changes the rentals row.
-   * On the early-handover route that row is inside the quote fingerprint, and a
-   * changed row makes `rental_early_handover_confirm` refuse the quote it just
-   * issued -- for ever, because each retry stamps it again. Saying nothing when
-   * there is nothing new to say breaks that loop. See the note on
-   * `checkOutRental` for why this is a brake and not the fix.
+   * every call, so re-recording the same answer would move the recorded time of
+   * a decision nobody made twice. The timestamp is meant to say when the
+   * customer answered, not when somebody last pressed the button.
    */
   if (input.decision !== 'accepted' && input.currentDecision === input.decision) return
 
@@ -979,19 +976,17 @@ export async function checkOutRental(input: HandoverInput): Promise<Rental> {
    * vehicle that has left without a recorded decision cannot be called back.
    */
   /*
-   * KNOWN CROSS-TRACK DEFECT, REPORTED AND NOT PAPERED OVER HERE.
+   * Recording this before the quote is confirmed is safe, and was not always.
    *
    * The decision lives in columns on `public.rentals`, and
-   * `app.r4_rental_fingerprint` hashes `to_jsonb(r)` -- the whole rentals row.
-   * So recording a decision changes the fingerprint, and an early-handover
-   * quote taken before it was recorded is then refused by
-   * `rental_early_handover_confirm` with 40001. Accepting is worse: it posts a
-   * product line, which the fingerprint also covers.
-   *
-   * Ordinary check-out is unaffected -- `rental_check_out` has no fingerprint.
-   * The real fix belongs on the other side of the boundary: either record the
-   * decision inside `rental_early_handover_confirm`, or carry it on the quote
-   * the way the odometer, the notes and the agreement choice already are.
+   * `app.r4_rental_fingerprint` hashes that row, so writing one used to move
+   * the fingerprint and make `rental_early_handover_confirm` refuse the quote
+   * it had just issued. Section 6b of 20270117100000 excludes the five decision
+   * columns, and `updated_at` with them, for a reason worth keeping in mind
+   * here: every financial consequence of a decision is hashed elsewhere.
+   * Accepting posts a rental line and still invalidates the quote -- correctly,
+   * because the money changed -- while a decline moves no money and no longer
+   * moves the hash.
    */
   if (input.protection) {
     await recordProtectionDecision({ rentalId: input.rentalId, ...input.protection })
