@@ -164,6 +164,11 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
     'validation',
   ],
   [
+    /the protection decision history is append-only/i,
+    'The record of what the customer decided about protection cannot be edited or deleted. Record the new decision on the rental instead — the history keeps every earlier one, so a correction is added rather than overwritten.',
+    'conflict',
+  ],
+  [
     /a protection decision can only be recorded before the vehicle is handed over/i,
     'The protection decision is settled once the vehicle has been handed over and can no longer be changed.',
     'conflict',
