@@ -106,8 +106,18 @@ Both were **ignored**: the Stripe customer maps to no staging organization, so n
 `billing_customers` or `billing_events`. The only trace is the audit row itself. That is why §0.3
 shows zero elsewhere.
 
-**Two events arrived in the 100 minutes before the refresh, the latest 35 minutes before it. More
-are likely to arrive during the window.** This matters for three reasons:
+**Two events arrived in the 100 minutes before the refresh, the latest 35 minutes before it.**
+
+> **Corrected at 03:08Z, and the correction weakens my own earlier claim.** I first wrote that more
+> deliveries were *likely* during the window. **Re-checked 75 minutes later: no further event has
+> arrived.** Two events an hour apart, then silence, reads as a single subscription billing cycle -
+> `customer.subscription.updated` followed by its `invoice.paid` - **not** an hourly heartbeat. So
+> the probability of a delivery landing inside a 90-minute window is **low, not likely**. The
+> preparation below is still worth doing, because one arriving is possible and the cost of being
+> surprised by it is higher than the cost of capturing the delivery state first. But it should be
+> read as a contingency, not an expectation.
+
+This matters for three reasons:
 
 1. **Containment will break these deliveries.** `billing-webhook` reaches the database through
    PostgREST like every other Edge Function (§7). With the Data API off, its write fails. Stripe
