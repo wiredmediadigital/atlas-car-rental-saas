@@ -126,11 +126,11 @@ Further boundaries that apply throughout:
 | P4     | TOTP enforced; every test account enrolled                             | The phone-identity function refuses a session below AAL2. The mapped sentence is `Verify your second factor, then try again.`                                                                                                   | Sign in once per account                                                                                                                                                                                                                   |
 | P5     | Project ref in `supabase/.temp/project-ref` equals the staging project | Guard against running on the wrong tenant                                                                                                                                                                                       | `npm run setup:check`                                                                                                                                                                                                                      |
 
-| **P6** | **A POSITIVE agency default security deposit is configured** — owner-directed **$300.00**, or an equivalent documented amount | The pre-release check found **0 of 12** reserved rentals carry a deposit requirement, so the agency default is currently **0**. At zero the freeze trigger freezes nothing and the checkout guard never fires, and **W2-01, W2-02 and W1-R3 all pass by doing nothing**. **Zero-requirement compatibility is not proof of positive-deposit enforcement** | Agency → Settings → Contract terms → Policies → `Default security deposit` = **300**, `Save terms` |
+| **P6** | **Do NOT pre-set an agency default deposit.** W2-01 step (a) sets it to **0** on purpose, and the guide moves it to **500.00** at step (c) itself | Deposit coverage is deliberately staged: zero-default compatibility in W2-01 (a)(b), positive-default **freezing** in W2-04 (f)(g) at **500.00**, and positive-requirement **checkout enforcement** in W2-02 at **300.00**. A default set in advance breaks step (b) | Leave the field as the agency has it; W2-01 (a) is where it is set |
 
 If **P2 fails, stop.** Every customer-facing scenario below will fail for the wrong reason.
 
-If **P6 is not set, the deposit scenarios are meaningless** — they will report PASS without exercising anything. Set it before W2-01.
+**P6 is a caution, not a task.** The deposit scenarios set every amount they need, in order. The risk it guards against is a tester "helpfully" configuring a default in advance and silently invalidating W2-01 step (b).
 
 ### 1.2 Accounts
 
@@ -241,27 +241,29 @@ Each row's preconditions are produced by the rows above it. Running out of order
 **Preconditions.** P0–P5. A vehicle free for three future windows. CUST-A exists as a pre-Wave-2
 `Can rent` record.
 
-> ### ⚠ P6 — SET A POSITIVE AGENCY DEFAULT DEPOSIT BEFORE ANYTHING ELSE IN THIS SCENARIO
+> ### ⚠ Deposit coverage note — read before step (a). NOT an instruction to change anything.
 >
-> **Owner-directed: `$300.00`** in the synthetic staging agency (or an equivalent documented test
-> amount, recorded in the result sheet if it differs).
+> **Do not set a positive default before step (a).** Step (a) sets the default to **0 deliberately**,
+> and steps (b) and (d) depend on it. An earlier revision of this guide carried a precondition
+> telling the tester to set $300 first. **That was wrong** — it would have broken step (b)'s
+> expected empty state and collided with the 500.00 used at step (c). It is withdrawn.
 >
-> **Why this is a precondition and not a step.** The pre-release compatibility check returned
-> `reserved_total: 12` with **`with_requirement: 0`** — not one existing reservation carries a
-> deposit requirement, which means the staging agency's default is currently **0**. With a zero
-> default, `app.freeze_rental_deposit_default` freezes zero at confirmation,
-> `rentals_require_deposit_before_checkout` never fires because it tests `deposit_minor > 0`, and
-> **every deposit assertion in W2-01, W2-02 and the W1-R3 regression passes by doing nothing.**
+> **Three different things are being proved, in three different places. Do not conflate them:**
 >
-> **Zero-requirement compatibility is not evidence of positive-deposit enforcement.** The
-> pre-release figures prove only that no _existing_ reservation is blocked by the new guard. They
-> prove nothing about whether the guard works. This scenario is where that is established, and it
-> cannot be established against a zero default.
+> |                                               | What it means                                                                                         | Where it is proved                                                                                                                                                                            |
+> | --------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+> | **Zero-default compatibility**                | A zero default is a _configured_ requirement of 0, not "unset", and it does not block anything        | **W2-01 (a)(b)** here, plus the pre-release live check: **0 of 12** reserved rentals carry a requirement, so no existing reservation is blocked by the new guard                              |
+> | **Positive-default freezing**                 | A positive agency default is captured **at confirmation** and never backfills an existing reservation | **W2-01 (c)(d)** proves the non-backfill half — R1 stays 0 after the default moves to 500. **W2-04 (f)(g)** proves the freeze half — R2 confirms under the 500 default and freezes **500.00** |
+> | **Positive-requirement checkout enforcement** | A rental with a positive requirement cannot be handed over while available funds fall short           | **W2-02 (b)(e)(f)(j)** — requirement **300.00**, `Check out` **withheld** at 100.00 available, permitted once 300.00 is available                                                             |
 >
-> Set it at **Agency → Settings → Contract terms → Policies → `Default security deposit`** =
-> **300**, `Save terms`, **before** creating any reservation below. Record the saved value and the
-> time. If the field cannot be saved, mark the whole scenario **BLOCKED** — do not proceed with a
-> zero default and record passes.
+> **The owner-directed positive amount is already present in this guide.** The $300 figure appears
+> as W2-02's adjusted requirement, and 500.00 as the frozen agency default in W2-01 (c) and
+> W2-04 (g). Both are documented test amounts; no new figure is needed and none is introduced.
+>
+> **Zero-requirement compatibility is not proof of positive-deposit enforcement**, and this guide
+> never relies on it being so. The pre-release check establishes only that **no existing
+> reservation is blocked**. Everything about whether the deposit machinery _works_ is established
+> by the positive amounts above.
 
 **Exact navigation.**
 

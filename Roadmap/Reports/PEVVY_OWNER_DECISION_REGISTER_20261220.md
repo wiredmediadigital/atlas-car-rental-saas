@@ -1,5 +1,69 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 - D-23 PRE-MUTATION HOLD maintained. Awaiting the owner's go.
+
+**The D-15 conditional authorization stands.** It remains conditional on every mandatory gate
+passing **within** the authorized window of **2026-12-25 09:00-10:30 EST / 14:00-15:30 UTC**.
+
+**No hosted mutation has occurred.** Verified again at the time of writing: ledger **220**, last
+applied `20270102130000`; **seven** Edge Functions, `public-booking` still **v3**; `origin/staging`
+still `8fcc1aca481f5c697229f3020550224a174f1434`.
+
+| #        | Item                                   | State                                           |
+| -------- | -------------------------------------- | ----------------------------------------------- |
+| **D-23** | Pre-mutation hold                      | **MAINTAINED.** No automatic continuation       |
+|          | Corrected PostgREST transport analysis | **ACCEPTED by the owner**                       |
+|          | Restoration Option 2                   | **RETAINED**, on frontend-compatibility grounds |
+
+### Four things required from the owner before any mutation
+
+1. Fresh backup confirmation - a **COMPLETED** physical backup dated 2026-12-25.
+2. Recovery operator confirmation - the owner present.
+3. Stripe dashboard evidence - sandbox endpoint state and delivery/retry status.
+4. **Explicit instruction to proceed, within the authorized window.**
+
+### D-22 revised - the UAT deposit instruction was wrong and is withdrawn
+
+The owner directed that P6 be reconciled with W2-01's **intentional zero-default step**. On
+checking, **my P6 was wrong and would have broken the scenario.**
+
+W2-01 step (a) sets the agency default to **0 deliberately**; steps (b) and (d) depend on it. My
+precondition told the tester to set $300 first, which would have falsified step (b)'s expected
+empty state and collided with the 500.00 the guide itself sets at step (c). **Withdrawn.**
+
+**The guide already proves all three things, separately, and already uses positive amounts** - so
+no new figure was needed and none was introduced:
+
+|                                               | Proved where                                                                            | Amount     |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- | ---------- |
+| **Zero-default compatibility**                | W2-01 (a)(b), plus the pre-release check (0 of 12 reserved rentals carry a requirement) | 0          |
+| **Positive-default freezing**                 | W2-01 (c)(d) for non-backfill; **W2-04 (f)(g)** for the freeze itself                   | **500.00** |
+| **Positive-requirement checkout enforcement** | W2-02 (b)(e)(f)(j) - `Check out` withheld at 100.00 available, permitted at 300.00      | **300.00** |
+
+P6 is now a **caution, not a task**: do not pre-set a default, because the scenarios set every
+amount they need in order. **Documentation only - no application change and no certification
+cycle**, as directed.
+
+### Direct-PostgreSQL writer containment - now demonstrable
+
+Per the owner's instruction that containment not rest on an idle connection snapshot, the execution
+directive gains **section 7a**:
+
+- **custody enumeration** before the window - who holds direct credentials, recorded as the
+  attestation it is;
+- a **continuous detector** sampling `pg_stat_activity` every 5 s through the drain, with explicit
+  exception conditions (a backend connecting mid-window, any open transaction, an unexpected
+  `client_addr` or `usename`);
+- **positive write evidence** from `pg_stat_database` tuple counters at drain start and immediately
+  before `db push`. Tuple counters **accumulate**, so they catch a write that began and finished
+  between two samples - which is exactly what a snapshot cannot do. The sampling is read-only and
+  contributes nothing to them.
+
+Recorded with its honest limit: this proves **whether custody held**, not that nobody _could_ have
+connected. With the CIDR open and SSL unenforced, containment is by custody; 7a is the detector.
+
+---
+
 ## 2026-12-25 - D-15 CONDITIONAL Wave 2 authorization GIVEN. Window NOT yet open.
 
 ### D-15 - conditional exact-SHA authorization

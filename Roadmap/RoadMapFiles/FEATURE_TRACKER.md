@@ -1,5 +1,21 @@
 # Feature tracker
 
+## 2026-12-25 - pre-mutation hold maintained; UAT deposit instruction corrected
+
+| Item                      | Status                                                                                                                                                                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hold**                  | **MAINTAINED.** No hosted mutation. No automatic continuation                                                                                                                                                                                                                   |
+| Staging baseline          | **PRESERVED AND RE-VERIFIED** - 220 migrations, 7 Edge Functions, `origin/staging` = `8fcc1aca`                                                                                                                                                                                 |
+| Candidates                | `a8335de`, `533bd66` **unchanged**; `36d523d` unchanged and out of scope                                                                                                                                                                                                        |
+| D-15 authorization        | **Stands, conditional** on the window gates                                                                                                                                                                                                                                     |
+| Transport analysis        | **Owner accepted the correction.** Edge Functions reach the database via PostgREST; isolation contains them                                                                                                                                                                     |
+| Restoration               | **Option 2 retained**, on frontend-compatibility grounds                                                                                                                                                                                                                        |
+| **P6 / W2-01 conflict**   | **RESOLVED.** My P6 was wrong - it told testers to set $300 before W2-01 step (a), which sets 0 **on purpose**. Withdrawn                                                                                                                                                       |
+| Deposit coverage          | **Three things now distinguished explicitly:** zero-default compatibility (W2-01 a/b, 0), positive-default **freezing** (W2-04 f/g, **500.00**), positive-requirement **checkout enforcement** (W2-02, **300.00**). No new amount introduced; no app change; no recertification |
+| **Direct-PG containment** | **NOW DEMONSTRABLE** - directive section 7a: custody enumeration + continuous 5 s detector + `pg_stat_database` tuple-counter deltas giving **positive** write evidence rather than an idle snapshot                                                                            |
+| Out of this release       | D-7, D-8, D-9, D-10, billing webhook remediation, C2, and all unrelated deployment work                                                                                                                                                                                         |
+| Awaiting                  | Backup confirmation, operator confirmation, Stripe evidence, explicit go                                                                                                                                                                                                        |
+
 ## 2026-12-25 - conditional authorization received; release NOT STARTED
 
 | Item                        | Status                                                                                                                                                          |

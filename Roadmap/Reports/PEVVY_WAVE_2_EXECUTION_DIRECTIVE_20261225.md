@@ -134,24 +134,24 @@ verification.
 Every step has a stop condition. **Any failure halts at that step.** Steps 1–6 are reversible;
 **step 7 is the first irreversible mutation.**
 
-| #   | Step                                                                                                                                                                                                                                                                            | Stop condition                                                                                                                |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **Refresh every REFRESH gate in §2**, and re-run the two owner checks from §3                                                                                                                                                                                                   | Any gate not PASS → **do not open the window**                                                                                |
-| 2   | **Deploy the certified maintenance gate as an Edge Function only**, from the gate worktree. **Do not promote the gate branch**                                                                                                                                                  | Deployment fails → abandon; **no database change has occurred**                                                               |
-| 3   | **Verify hosted maintenance behaviour on the real endpoint:** live POST → **503** with `Retry-After: 3600` and `Cache-Control: no-store`; `OPTIONS` → **204** with CORS; and **confirm no `booking_leads` row was created**. Record the ACTIVE version and bundle digest        | Any part fails → **recover with the WAVE 1 function archived at `8fcc1aca`, never the Wave 2 one.** Abandon the window        |
-| 4   | **Establish effective writer containment.** Data API isolation **plus** the additional controls in §7 — isolation alone is not containment                                                                                                                                      | Containment not demonstrable → stop                                                                                           |
-| 5   | **Drain > 400 s**, then verify transaction inactivity (`pg_stat_activity`: no active or idle-in-transaction backends on the target)                                                                                                                                             | Transactions still active → extend the drain or stop                                                                          |
-| 6   | **Capture pre-migration reconciliation evidence**: counts and totals for rentals, contracts, invoices, credit notes, payments, deposits, customers, booking leads and billing rows. **This is the before-and-after baseline; without it, step 15 cannot be performed**          | Evidence not captured → **stop. Do not proceed.** This gap was a recorded limitation of the Wave 1 release and must not recur |
-| 7   | **Apply exactly the thirteen certified migrations** — `npx supabase db push` after `--dry-run`. Never the SQL editor, never MCP `apply_migration`. **Confirm the dry run lists exactly 13**, matching the manifest filenames and order, and that `20270114100000` is **absent** | Dry run shows anything other than those 13 → **stop**                                                                         |
-| 8   | **Verify the ledger reads 233**, 0 missing, 0 divergent, 0 remote-only, then the control table in §8 — ownership, grants, RLS, `FORCE RLS`, triggers and commercial enforcement                                                                                                 | Any control absent → **stop, keep containment**                                                                               |
-| 9   | **Deploy `customer-phone-identity`**, verify **ACTIVE** and **`verify_jwt = true`**                                                                                                                                                                                             | Not ACTIVE, or JWT wrong → **keep the gate**, do not promote                                                                  |
-| 10  | **Deploy the certified Wave 2 `public-booking`** — see §7 for the containment this requires                                                                                                                                                                                     | Containment cannot be maintained → **defer to step 13a** (§7)                                                                 |
-| 11  | **Promote the application successor by non-force fast-forward** to `a8335dec726c4915335d4735a4967beea394fe7b`. **Never `533bd66…`**                                                                                                                                             | Non-fast-forward → **stop. Never force**                                                                                      |
-| 12  | **Verify Hostinger**: rebuild complete, served bundle carries Wave 2 content **by string**, assets return a JavaScript content type and not the SPA HTML fallback                                                                                                               | Old build still served → wait; do not restore access                                                                          |
-| 13  | **Restore approved access controls in the order in §7**                                                                                                                                                                                                                         | Any verification fails → re-establish containment                                                                             |
-| 14  | **Verify public booking end to end** (one real submission creating exactly one lead), **authenticated customer create and edit**, and **stale-client failure behaviour**                                                                                                        | A stale Wave 1 client must fail safely, never corrupt                                                                         |
-| 15  | **Post-release reconciliation** against the step-6 baseline: financial, document, customer, deposit, booking and billing. Plus security reconciliation — `anon` denied, `app` unreachable, auth restrictions, storage policies                                                  | Any unexplained delta → **investigate before handback**                                                                       |
-| 16  | **Hand back the consolidated Wave 2 owner UAT guide and STOP at the acceptance checkpoint.** Do not claim acceptance                                                                                                                                                            | —                                                                                                                             |
+| #   | Step                                                                                                                                                                                                                                                                            | Stop condition                                                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Refresh every REFRESH gate in §2**, and re-run the two owner checks from §3                                                                                                                                                                                                   | Any gate not PASS → **do not open the window**                                                                                                                       |
+| 2   | **Deploy the certified maintenance gate as an Edge Function only**, from the gate worktree. **Do not promote the gate branch**                                                                                                                                                  | Deployment fails → abandon; **no database change has occurred**                                                                                                      |
+| 3   | **Verify hosted maintenance behaviour on the real endpoint:** live POST → **503** with `Retry-After: 3600` and `Cache-Control: no-store`; `OPTIONS` → **204** with CORS; and **confirm no `booking_leads` row was created**. Record the ACTIVE version and bundle digest        | Any part fails → **recover with the WAVE 1 function archived at `8fcc1aca`, never the Wave 2 one.** Abandon the window                                               |
+| 4   | **Establish effective writer containment.** Data API isolation **plus** the additional controls in §7 — isolation alone is not containment                                                                                                                                      | Containment not demonstrable → stop                                                                                                                                  |
+| 5   | **Drain > 400 s**, running the **continuous detector in §7a** throughout — not a before-and-after snapshot. Capture the `pg_stat_database` tuple counters at drain start and again immediately before step 7                                                                    | Any backend connecting mid-window, any open transaction, or **any unattributable tuple delta** → extend the drain or **stop**. Tuple movement is never waved through |
+| 6   | **Capture pre-migration reconciliation evidence**: counts and totals for rentals, contracts, invoices, credit notes, payments, deposits, customers, booking leads and billing rows. **This is the before-and-after baseline; without it, step 15 cannot be performed**          | Evidence not captured → **stop. Do not proceed.** This gap was a recorded limitation of the Wave 1 release and must not recur                                        |
+| 7   | **Apply exactly the thirteen certified migrations** — `npx supabase db push` after `--dry-run`. Never the SQL editor, never MCP `apply_migration`. **Confirm the dry run lists exactly 13**, matching the manifest filenames and order, and that `20270114100000` is **absent** | Dry run shows anything other than those 13 → **stop**                                                                                                                |
+| 8   | **Verify the ledger reads 233**, 0 missing, 0 divergent, 0 remote-only, then the control table in §8 — ownership, grants, RLS, `FORCE RLS`, triggers and commercial enforcement                                                                                                 | Any control absent → **stop, keep containment**                                                                                                                      |
+| 9   | **Deploy `customer-phone-identity`**, verify **ACTIVE** and **`verify_jwt = true`**                                                                                                                                                                                             | Not ACTIVE, or JWT wrong → **keep the gate**, do not promote                                                                                                         |
+| 10  | **Deploy the certified Wave 2 `public-booking`** — see §7 for the containment this requires                                                                                                                                                                                     | Containment cannot be maintained → **defer to step 13a** (§7)                                                                                                        |
+| 11  | **Promote the application successor by non-force fast-forward** to `a8335dec726c4915335d4735a4967beea394fe7b`. **Never `533bd66…`**                                                                                                                                             | Non-fast-forward → **stop. Never force**                                                                                                                             |
+| 12  | **Verify Hostinger**: rebuild complete, served bundle carries Wave 2 content **by string**, assets return a JavaScript content type and not the SPA HTML fallback                                                                                                               | Old build still served → wait; do not restore access                                                                                                                 |
+| 13  | **Restore approved access controls in the order in §7**                                                                                                                                                                                                                         | Any verification fails → re-establish containment                                                                                                                    |
+| 14  | **Verify public booking end to end** (one real submission creating exactly one lead), **authenticated customer create and edit**, and **stale-client failure behaviour**                                                                                                        | A stale Wave 1 client must fail safely, never corrupt                                                                                                                |
+| 15  | **Post-release reconciliation** against the step-6 baseline: financial, document, customer, deposit, booking and billing. Plus security reconciliation — `anon` denied, `app` unreachable, auth restrictions, storage policies                                                  | Any unexplained delta → **investigate before handback**                                                                                                              |
+| 16  | **Hand back the consolidated Wave 2 owner UAT guide and STOP at the acceptance checkpoint.** Do not claim acceptance                                                                                                                                                            | —                                                                                                                                                                    |
 
 **Never:** destructive rollback, `supabase migration repair`, restoring a backup to undo a
 successful migration, creating a recovery project, replaying events, or improvising a production
@@ -231,6 +231,91 @@ whose frontend has not caught up.
 
 **Never expose `app` or `graphql_public` as a recovery measure.** A booking page answering 503 is
 not a reason to move a tenant boundary.
+
+## 7a. Demonstrating direct-PostgreSQL writer containment
+
+**An idle connection snapshot is not containment evidence.** It says nothing was writing at the
+instant you looked. It cannot say nothing wrote between two looks, and it cannot say nothing _will_
+connect — the database CIDR is `0.0.0.0/0`, SSL enforcement is off, and **no change to either is
+authorized**. So containment here rests on **credential custody**, and the job of the window is to
+**detect** any breach of it rather than to assume there was none.
+
+Wave 1 recorded _"0 open transactions, 0 idle-in-transaction, no `authenticator` sessions, verified
+before and after drain"_. Two snapshots are better than one. They are still snapshots.
+
+### A — Custody enumeration, before the window
+
+Record, as an explicit list: who or what holds direct PostgreSQL credentials for
+`yeklucfthspvejlkffln`; which of those will be active during the window (the release operator's own
+CLI session, and nothing else); and the owner's confirmation that no competing release, payment
+test, Codex session or other staging writer is running. **This is an attestation and is recorded as
+one** — it is the part that cannot be proved from inside the database.
+
+### B — A continuous detector, not a sample
+
+From drain start until `db push` begins, sample **every 5 seconds** and keep the whole series:
+
+```sql
+select now() as t, pid, usename, application_name, client_addr,
+       backend_start, xact_start, state, left(query, 80) as q
+  from pg_stat_activity
+ where datname = current_database()
+   and pid <> pg_backend_pid()
+ order by backend_start;
+```
+
+**Exception conditions — any one of these ends the drain and is investigated, not waived:**
+
+- a backend whose `backend_start` falls **inside** the window (something connected during it);
+- any non-null `xact_start` (a transaction is open);
+- any `client_addr` outside the enumerated custody list;
+- any `usename` other than the expected platform and release roles.
+
+### C — Positive write evidence, which is the part that is actually demonstrable
+
+`pg_stat_activity` can only ever sample. **Tuple counters accumulate**, so they catch a write that
+began and finished between two samples. Snapshot at **T0** (drain start) and **T1** (immediately
+before `db push`):
+
+```sql
+select xact_commit, xact_rollback,
+       tup_inserted, tup_updated, tup_deleted
+  from pg_stat_database
+ where datname = current_database();
+```
+
+**The gate is `tup_inserted`, `tup_updated` and `tup_deleted`: their T1 − T0 delta must be zero, or
+fully attributable.** The sampling in B is read-only, so it raises `xact_commit` and contributes
+**nothing** to the tuple counters. A non-zero tuple delta is **positive evidence that something
+wrote** during a window in which nothing was supposed to.
+
+> **Honest limits, so this is not read as more than it is.** These counters also move for platform
+> background work — autovacuum and autoanalyze can touch `tup_updated`, and the platform's own
+> health checks commit transactions. So the test is **"zero, or every unit accounted for"**, not
+> "exactly zero". A small `xact_commit` delta with **zero** tuple movement is the expected healthy
+> result. Any tuple movement is an exception to explain **before** proceeding, never a rounding
+> error to wave through.
+>
+> `pg_stat_database` counters are cumulative since the last statistics reset. **Do not reset them**
+> — take the difference. A counter that went _down_ means a reset happened mid-window and the
+> measurement is void; redo it.
+
+### D — After the migrations
+
+Repeat C across the migration itself (**T1 → T2**). Here the tuple delta will be **large and
+expected** — it is the thirteen migrations doing their work. The value of the measurement is that
+it is reconciled against §6 step 6's pre-migration counts and step 15's post-migration counts, so
+the write volume has a stated source rather than being assumed benign.
+
+### What this does and does not establish
+
+|                        |                                                                                                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Establishes**        | that **no tuple was written** between drain start and migration start, positively rather than by inference; and that **no backend connected or held a transaction open** across a continuous series rather than at two instants |
+| **Does not establish** | that nobody _could_ have connected. With the CIDR open and SSL unenforced, a credential holder can always reach the database. **Containment is by custody; this is the detector that proves whether custody held.**             |
+
+**If the detector fires, stop.** A tuple delta that cannot be attributed is an uncontrolled writer,
+and continuing would apply thirteen migrations to a database somebody else is changing.
 
 ## 8. Step-8 control verification table
 
