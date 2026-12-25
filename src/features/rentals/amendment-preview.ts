@@ -38,6 +38,17 @@ const product = z.object({
   unit_price_minor: minor,
   quantity: z.int().positive(),
   billable_days: z.int().positive(),
+  /*
+   * Which kind of product this line is, where the server says so.
+   *
+   * Optional because `rental_extension_preview` does not select it yet: it
+   * joins `rental_line_item_optional_products`, which has the column, but its
+   * `additional_products` payload leaves it out. Until that one field is added,
+   * an extension cannot name its protection line, and this schema would rather
+   * admit that than let the dialog guess from a description. The moment the
+   * server sends it, the line is labelled without another change here.
+   */
+  lifecycle_class: z.enum(['standard', 'full_duration_protection']).optional(),
 })
 
 // Both RPCs use a scalar jsonb_agg over the line's frozen snapshots. SQL NULL
