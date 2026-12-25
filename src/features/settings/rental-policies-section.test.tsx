@@ -105,14 +105,15 @@ describe('the rental policies section', () => {
   })
 
   /*
-   * The refusal is raised inside the mutation and rendered through
-   * `toErrorMessage`, which flattens a plain Error into its generic sentence —
-   * the same thing the old Contract terms screen did with the same check, and
-   * deliberately unchanged by the move. What matters here is that the amount is
-   * refused rather than quietly stored: the alert is shown and nothing reaches
-   * the database.
+   * The refusal names the box it is about.
+   *
+   * This check used to be thrown from inside the mutation, where
+   * `toErrorMessage` flattened it into "Something went wrong. Please try
+   * again." — so the one person who needed to know the amount was unreadable
+   * was told nothing at all. Validating before the mutation is what lets the
+   * sentence survive, so the sentence itself is what this asserts.
    */
-  it('refuses an amount that is not money instead of saving it', async () => {
+  it('refuses an amount that is not money, and says what is wrong with it', async () => {
     const user = userEvent.setup()
     renderSection()
 
@@ -120,8 +121,32 @@ describe('the rental policies section', () => {
     await user.type(depositField(), 'free')
     await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
 
-    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter a valid deposit amount in the agency currency.',
+    )
+    expect(screen.queryByText(/something went wrong/i)).toBeNull()
     expect(updateOrganizationSettings).not.toHaveBeenCalled()
+  })
+
+  it('clears the refusal once a real amount replaces the bad one', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.clear(depositField())
+    await user.type(depositField(), 'free')
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+
+    await user.clear(depositField())
+    await user.type(depositField(), '120')
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+
+    await waitFor(() =>
+      expect(updateOrganizationSettings).toHaveBeenCalledWith('org-1', {
+        default_deposit_minor: 12_000,
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
   it('tells Settings when it is holding an unsaved edit', async () => {

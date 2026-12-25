@@ -16,6 +16,18 @@ export interface RentalPoliciesSectionProps {
 }
 
 /**
+ * What to say when the box does not hold money.
+ *
+ * Checked before the mutation rather than inside it, and that placement is the
+ * whole point. Thrown from inside, this sentence reached `toErrorMessage`,
+ * which flattens an ordinary Error into "Something went wrong. Please try
+ * again." — so the one person who needed to know the amount was unreadable was
+ * told nothing at all. A refusal about a specific box has to name what is wrong
+ * with that box.
+ */
+const INVALID_DEPOSIT_MESSAGE = 'Enter a valid deposit amount in the agency currency.'
+
+/**
  * Structured operational configuration for hires.
  *
  * This section holds settings, not wording. The deposit *clause* — when a
@@ -49,15 +61,10 @@ export function RentalPoliciesSection({ canEdit, onDirtyChange }: RentalPolicies
       : minorToDecimalString(settings?.default_deposit_minor ?? 0, organization.default_currency))
 
   const save = useMutation({
-    mutationFn: async () => {
-      const defaultDepositMinor = parseMoneyToMinor(depositAmount, organization.default_currency)
-      if (defaultDepositMinor === null || defaultDepositMinor > Number.MAX_SAFE_INTEGER) {
-        throw new Error('Enter a valid deposit amount in the agency currency.')
-      }
-      return updateOrganizationSettings(organization.id, {
+    mutationFn: (defaultDepositMinor: number) =>
+      updateOrganizationSettings(organization.id, {
         default_deposit_minor: defaultDepositMinor,
-      })
-    },
+      }),
     onSuccess: async () => {
       setDraft(null)
       setError(null)
@@ -76,6 +83,17 @@ export function RentalPoliciesSection({ canEdit, onDirtyChange }: RentalPolicies
   useEffect(() => {
     onDirtyChange?.(isDirty)
   }, [isDirty, onDirtyChange])
+
+  const submit = () => {
+    const defaultDepositMinor = parseMoneyToMinor(depositAmount, organization.default_currency)
+    if (defaultDepositMinor === null || defaultDepositMinor > Number.MAX_SAFE_INTEGER) {
+      setError(INVALID_DEPOSIT_MESSAGE)
+      toast.error('Could not save the rental policies', INVALID_DEPOSIT_MESSAGE)
+      return
+    }
+    setError(null)
+    save.mutate(defaultDepositMinor)
+  }
 
   return (
     <div className="space-y-5">
@@ -109,7 +127,7 @@ export function RentalPoliciesSection({ canEdit, onDirtyChange }: RentalPolicies
             setDraft(null)
             setError(null)
           }}
-          onSave={() => save.mutate()}
+          onSave={submit}
           saveLabel="Save rental policies"
           message="Unsaved changes to your rental policies."
         />
