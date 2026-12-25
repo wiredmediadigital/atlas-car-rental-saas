@@ -1,5 +1,60 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 - D-24 WINDOW REVISED to tonight. Recovery exposure presented. Still NOT STARTED.
+
+**The owner has revised the maintenance window to tonight, 24 December 2026 EST**, 90 minutes,
+commencing only after the owner confirms operational readiness and gives an **explicit GO**. The
+December 25 backup requirement is **superseded**.
+
+| # | Decision | Value |
+| --- | --- | --- |
+| **D-24** | Maintenance window | **REVISED - tonight, 2026-12-24 EST, 90 minutes, start on explicit GO.** D-16's Option A (2026-12-25 14:00-15:30 UTC) is withdrawn |
+| | Recovery point | **The 2026-12-24 physical backup**, subject to the owner accepting the exposure |
+| | Candidates, boundary, restoration | **UNCHANGED** - `a8335de…`, `533bd66…`, 220 -> 233, Option 2 |
+| | All other gates, containment, stop conditions, exclusions | **UNCHANGED** |
+
+### The backup - verified independently, not taken on report
+
+**Backup 2658541948, status COMPLETED, taken 2026-12-24T07:29:14.262Z** = 02:29:14 EST. Physical.
+Seven backups retained, 2026-12-18 through 2026-12-24, all COMPLETED. **`pitr_enabled` is FALSE.**
+
+### Recovery exposure, measured rather than estimated - AWAITING EXPLICIT ACCEPTANCE
+
+Measured across all 98 dated tables in `public`, `auth` and `storage`. Written since the backup:
+
+| Where | Rows | Effect of a restore |
+| --- | --- | --- |
+| **`public` business data** | **0** | nothing lost |
+| `public.billing_webhook_events` | **2** | two audit rows, both `ignored_unknown_customer`, no downstream effect |
+| `auth` sessions, refresh tokens, users | 7 rows, one person | that person signs in again |
+| `storage.objects` | **0** | nothing lost; metadata and files are in sync |
+
+**The binding limitation is not the backup's age - it is that there is no PITR.** A restore returns
+the 02:29 EST state and nothing finer, and it reverts **only the database**: Edge Function
+deployments, storage objects and platform settings are not restored and must be recovered by hand.
+
+### A real finding - Stripe is writing to staging and will write during the window
+
+`billing-webhook` is deployed (v4, ACTIVE) and received two sandbox events tonight, at 00:53:15Z
+and 01:53:54Z, both `ignored_unknown_customer`. **With the Data API off, its writes will fail and
+Stripe will retry.** That is expected, not a defect, but the owner's Stripe delivery and retry
+state should be **captured before the window** so the two can be told apart afterwards. **No Stripe
+change and no replay is authorized.**
+
+### Gates still outstanding, all of them the owner's
+
+1. **Accept the recovery exposure above.**
+2. Capture the Stripe sandbox endpoint, delivery and retry state - **before** the window.
+3. Confirm presence as recovery operator.
+4. Give the explicit GO, naming the start time.
+
+Inside the window, two further actions are the owner's because they are dashboard-only: **disabling
+the Data API** at step 4 and **restoring it to `public` only** at step 13b. A workspace safety
+control refuses to let me read the Supabase access token, so I have no Management API write path. I
+did not work around it. Read-only SQL is unaffected and runs through the CLI's own connection.
+
+---
+
 ## 2026-12-25 - D-23 PRE-MUTATION HOLD maintained. Awaiting the owner's go.
 
 **The D-15 conditional authorization stands.** It remains conditional on every mandatory gate

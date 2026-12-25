@@ -1,10 +1,201 @@
 # PEVVY — Wave 2 controlled release execution directive
 
 **Date:** 2026-12-25 · **Prepared by:** Claude Code, lead integration controller
-**Status:** **PREPARED, NOT AUTHORIZED.** This document is the execution plan that a separate,
-explicit, exact-SHA owner authorization would release. **It is not that authorization.**
+**Status:** **PREPARED. AUTHORIZED CONDITIONALLY, WINDOW REVISED, NOT STARTED.** The owner has
+given exact-SHA authorization conditional on every gate, and has now revised the window to
+**tonight, 24 December 2026 EST**, 90 minutes, commencing only on an explicit GO.
 
-**No hosted mutation has occurred in producing it.** Every check below is read-only.
+**No hosted mutation has occurred.** Every check in this document is read-only. The window has not
+opened, and four owner confirmations are outstanding — see **§0.7**.
+
+---
+
+## 0. REVISED WINDOW - refreshed preflight and recovery exposure
+
+**Refreshed 2026-12-25 02:08-02:36 UTC = 2026-12-24, 21:08-21:36 EST.** The owner has revised the
+window: **tonight, 24 December 2026 EST**, 90 minutes, **commencing only on an explicit GO** after
+the owner confirms operational readiness. The December 25 backup requirement is **superseded**; the
+December 24 physical backup is the recovery point, subject to the exposure accepted below.
+
+Everything else in this directive is unchanged: the same two candidates, the same 220 -> 233
+boundary, Restoration Option 2, the same gates, stop conditions and exclusions.
+
+### 0.1 The backup - VERIFIED COMPLETED, independently
+
+| | |
+| --- | --- |
+| Backup id | **2658541948** |
+| Status | **COMPLETED** |
+| Taken | **2026-12-24T07:29:14.262Z** = 2026-12-24, 02:29:14 EST |
+| Type | Physical (`is_physical_backup: true`) |
+| Age at refresh | **19.1 hours** |
+| Retention held | **7 backups**, 2026-12-18 through 2026-12-24, all COMPLETED |
+| `walg_enabled` | true |
+| **`pitr_enabled`** | **FALSE** |
+| Region | us-east-2 |
+
+Read directly from the project, not from the dashboard and not from the owner's report.
+
+### 0.2 Recovery limitations - the part that constrains the window
+
+**1. There is no point-in-time recovery.** `pitr_enabled` is **false**. The 07:29:14Z backup is the
+*only* restore point. There is no restoring to "the moment before step 7". A restore lands at
+**02:29:14 EST on 2026-12-24** and discards everything after it.
+
+**2. The next automatic backup lands at about 2026-12-25T07:29Z = 02:29 EST on Dec 25** - *after*
+tonight's window. The window therefore runs with a single recovery point behind it, and a second
+one appears only once the window has closed.
+
+**3. A physical restore does not revert anything outside the database.** It does not undo an Edge
+Function deployment, it does not restore files in object storage, and it does not revert platform
+settings - Data API exposure, the CIDR allow list, SSL enforcement, auth settings. Concretely:
+
+- if the window has deployed the maintenance gate or the Wave 2 `public-booking`, a database
+  restore leaves those deployed. Step 3's stop condition already requires recovering the **Wave 1**
+  function archived at `8fcc1aca`, and that remains the only way back for function state;
+- if the window has left the Data API disabled, a restore does not re-enable it;
+- a file uploaded to storage during the window survives a restore as an **orphan**, because the
+  metadata row in `storage.objects` is restored but the object itself is not.
+
+**4. The migration ledger is inside the database**, so a restore does roll it back cleanly from 233
+to 220. That part is sound.
+
+**5. A restore is an owner dashboard action** and takes the project offline while it runs.
+
+### 0.3 Material staging changes since the backup - MEASURED
+
+Measured across **all 98 tables in `public`, `auth` and `storage` that carry a dated column**,
+counting rows written after 2026-12-24T07:29:14.262Z.
+
+| Where | Rows since the backup | Newest |
+| --- | --- | --- |
+| `auth.refresh_tokens` | 5 | 2026-12-25 02:10:28Z |
+| `auth.sessions` | 1 | 2026-12-25 02:10:28Z |
+| `auth.users` | 1 (a sign-in touch, not a new user) | 2026-12-25 02:10:28Z |
+| **`public.billing_webhook_events`** | **2** | **2026-12-25 01:53:54Z** |
+| Everything else in `public` | **0** | - |
+| `storage.objects` | **0** | - |
+
+**One person is signed in to staging right now** - a single distinct user, `aal2` (second factor
+satisfied), one live refresh token, session last refreshed 02:10:28Z. That session will be drained
+by step 5 and the person will have to sign in again.
+
+**Corroboration:** no table in `public` has been autovacuumed or autoanalyzed since the backup. The
+most recent is 2026-12-24 05:10:21Z, *before* the cut. Autoanalyze fires on accumulated changes, so
+its silence is consistent with no churn.
+
+**Limits of this measurement, stated plainly.** Dated columns catch inserts and updates. They do
+**not** catch deletes. Of the 72 base tables in `public`, **18 carry no dated column at all**; of
+those 18, twelve are empty, three more (`optional_product_taxes` 12 rows, `plan_vehicle_limits` 6,
+`notification_event_recipients` 5) hold static reference or fan-out rows, and the remaining three
+do carry a usable date, which I used: `organization_team_events.occurred_at` (0 since),
+`rental_pricing_amendments.amended_at` (0 since, newest 2026-12-24 05:19:54Z) and
+`billing_webhook_events.received_at` (**2 since**). **I cannot positively exclude a delete** that
+left no other trace. Nothing observed suggests one.
+
+### 0.4 The one real finding - Stripe is writing to staging, and will during the window
+
+`billing-webhook` **is deployed on staging** (v4, ACTIVE) and is receiving live sandbox events.
+
+| Received | Event | Result | Attempts |
+| --- | --- | --- | --- |
+| 2026-12-25 00:53:15Z | `customer.subscription.updated` | `ignored_unknown_customer` | 1 |
+| 2026-12-25 01:53:54Z | `invoice.paid` | `ignored_unknown_customer` | 1 |
+
+Both were **ignored**: the Stripe customer maps to no staging organization, so neither touched
+`billing_customers` or `billing_events`. The only trace is the audit row itself. That is why §0.3
+shows zero elsewhere.
+
+**Two events arrived in the 100 minutes before the refresh, the latest 35 minutes before it. More
+are likely to arrive during the window.** This matters for three reasons:
+
+1. **Containment will break these deliveries.** `billing-webhook` reaches the database through
+   PostgREST like every other Edge Function (§7). With the Data API off, its write fails. Stripe
+   will see a failure and retry with backoff.
+2. **The owner's Stripe gate will therefore look worse after the window than before it**, and that
+   is expected, not a defect. Gate 4 should record the delivery and retry state **before** the
+   window so that the two can be told apart afterwards.
+3. **Nothing of value is at risk**, because these events are already being ignored. **No Stripe
+   configuration change and no event replay is authorized** - if endpoint isolation starts to look
+   necessary, that is an owner decision requested in advance, never taken here.
+
+### 0.5 Recovery exposure - FOR THE OWNER'S EXPLICIT ACCEPTANCE
+
+**Restoring the 2026-12-24T07:29:14Z backup would discard, in total:**
+
+| | |
+| --- | --- |
+| Business data | **Nothing.** Zero rows written in `public` since the backup, apart from the two ignored webhook audit rows |
+| `billing_webhook_events` | **2 audit rows**, both `ignored_unknown_customer`, no downstream effect |
+| Authentication | **one person's sign-in state** - 1 session, 5 refresh-token rows. Effect: that person signs in again |
+| Storage | **Nothing.** Zero object writes; metadata and files are in sync |
+| Migrations | the ledger returns to **220**, which is the intended outcome of a restore |
+| Edge Functions | **nothing is reverted** - see §0.2 point 3 |
+| Platform settings | **nothing is reverted** - see §0.2 point 3 |
+
+**So the exposure of a 19-hour-old backup is, on measurement, close to nil for business data, and
+the whole of it is one person's session plus two ignored webhook rows.** The real constraint is not
+the age of the backup - it is **the absence of PITR**, which means any restore gives back the
+02:29 EST state and nothing finer, and that **function and platform state must be recovered
+separately, by hand.**
+
+**This is the exposure the owner is asked to accept explicitly before any mutation.**
+
+### 0.6 Gate status at the refresh
+
+| # | Gate | State |
+| --- | --- | --- |
+| 1 | Fresh COMPLETED physical backup | **PASS** - 2658541948, COMPLETED, 2026-12-24T07:29:14.262Z, verified directly. Superseding the Dec 25 requirement is the owner's decision; the exposure is §0.5 |
+| 2 | Recovery operator present | **OWNER** - attestation outstanding |
+| 3 | Candidates unchanged | **PASS** - `a8335de…` tree `f1c31dd…`, `533bd66…` tree `ed1e8ac…`, both clean, both at remote parity, CI `success` on the exact SHAs (runs 51676375340, 51676486929) |
+| 4 | Stripe sandbox endpoint and delivery state | **OWNER** - dashboard, outstanding. See §0.4: capture it **before** the window |
+| 5 | Staging baseline preserved | **PASS** - ledger **220**, last `20270102130000`, read from `supabase_migrations.schema_migrations` itself; **7** Edge Functions, all ACTIVE, `public-booking` **v3**, **none redeployed since 2026-12-20**; `origin/staging` = `8fcc1aca…` |
+| 6 | `app` schema unexposed | **PASS** - live probe returns `PGRST106`, hint names **`public`** alone |
+| 7 | `anon` denied | **PASS** - live probe returns `42501 permission denied for table customers` |
+| 8 | Frontend still Wave 1 | **PASS** - the staging host serves `index-CDz51fRz.js` and `errors-DAT7Fx7Z.js`, unchanged; **by content**, the three Wave 2 deposit-refusal strings are absent from the served bundle and present in `a8335de` |
+| 9 | Deposit compatibility | **PASS, and now measured against the trigger predicate.** The guard fires only on `reserved -> active` with `deposit_minor > 0`. Staging holds **12 reserved rentals, 0 with a deposit requirement**; the one rental carrying a deposit is already `active` and cannot re-enter the transition. `draft` is empty |
+| 10 | No BYPASSRLS leak | **PASS** - `anon`, `authenticated`, `authenticator` all `rolbypassrls false`; `service_role` and `postgres` true, `rolsuper` **false** for every one |
+| 11 | Reserved identifiers unused | **PASS** - **zero** migration files named `20270115100000` or `20270116100000` on any ref. The six string hits are this repository's own documentation |
+| 12 | Network boundary | **UNCHANGED** - CIDR `0.0.0.0/0` and `::/0`, applied 2026-11-17. No change authorized |
+| 13 | Statistics counters usable | **PASS** - `pg_stat_database.stats_reset` = 2026-11-13 21:12:45Z. No reset today, so the §7a deltas are valid |
+
+**`pg_stat_database` reference capture, 2026-12-25 02:20:22Z:** `xact_commit` 2430519,
+`xact_rollback` 3654, `tup_inserted` 36397, `tup_updated` 14699, `tup_deleted` 6041. This is a
+reference, **not** the T0 of §7a - T0 is taken at drain start inside the window.
+
+**Baseline counts for step 6:** 220 ledger rows, 7 auth users, 4 organizations, 50 storage objects
+in 10 buckets, rentals 48 live (12 reserved, 3 active, 14 completed, 19 cancelled), 167 rental line
+items, 107 rental invoices, 11 billing webhook events, 37 rental pricing amendments.
+
+### 0.7 Remaining actions that are the owner's, not mine
+
+| | Action | Why it cannot be mine |
+| --- | --- | --- |
+| 1 | **Confirm the recovery exposure in §0.5** | The owner asked for it explicitly, and it is the premise of the window |
+| 2 | **Capture the Stripe sandbox endpoint, delivery and retry state** - before the window | No Stripe access from this workspace |
+| 3 | **Confirm presence as recovery operator** for the whole window | Attestation |
+| 4 | **Disable the Data API** at step 4, and **restore it to `public` only** at step 13b | **Dashboard or Management API only.** The CLI has no command for it, and my Management API path is blocked - see §0.8 |
+| 5 | **Read back auth settings** - TOTP on, sign-up disabled, anonymous sign-in disabled | Attested in `.env.local`, never observed by me. A read-back is a dashboard action |
+| 6 | **Give the explicit GO**, naming the start time | Required by the owner's own instruction |
+
+Items 1-3 and 6 gate the window. Items 4 and 5 happen inside it.
+
+### 0.8 A capability limit the owner should know about
+
+A safety control in this workspace **refuses to let me read the Supabase personal access token from
+the Windows credential store.** I did not work around it. The consequence is narrow but real:
+
+- **Read-only SQL against staging works**, through the Supabase CLI's own authenticated connection
+  (`supabase db query`). Everything measured above was taken that way. **§7a's detector and tuple
+  counters are therefore fully executable by me**, which was an open question in the previous
+  revision;
+- **Management API writes are not available to me at all.** Disabling and restoring the Data API is
+  consequently an **owner dashboard action**, at step 4 and step 13b. This is the one place where
+  the sequence needs the owner's hands rather than mine, and it should be planned for rather than
+  discovered mid-window.
+
+The outstanding housekeeping item is unchanged: **`del E:\q_tmp.mjs`**, left by a review agent
+outside every worktree. A filesystem safety control refused the removal and I did not bypass it.
 
 ---
 
@@ -26,6 +217,10 @@ explicit, exact-SHA owner authorization would release. **It is not that authoriz
 remediation's `20270114100000` is **not** part of it and must not appear in the dry run.
 
 ## 2. Preflight gate status
+
+> **SUPERSEDED BY §0.6.** This section records the gate status as it stood before the window was
+> revised. It is kept as evidence of the earlier measurement, not as the current position. **§0.6
+> is the live gate table.**
 
 **CURRENT** means verified on 2026-12-25 and still true at the time of writing. **REFRESH** means it
 must be re-verified immediately before the window, because it can change without anyone acting.
@@ -101,6 +296,11 @@ reservations are live data and can change.
 | **Scheduled jobs**                                                  | One cron workflow exists and targets **production**. Corroborated here: the closure functions are **not deployed on staging at all**, so that workflow cannot write to staging                                                                           |
 
 ## 5. Proposed maintenance window
+
+> **SUPERSEDED BY §0.** The owner has revised the window to **tonight, 24 December 2026 EST**, 90
+> minutes, commencing on an explicit GO. The Option A window below (2026-12-25 14:00-15:30 UTC /
+> 09:00-10:30 EST) **no longer applies**, and with it the requirement for a December 25 backup.
+> The December 24 backup is the recovery point and its exposure is set out in **§0.5**.
 
 **The gate is a _verified_ completed physical backup — not an expected one.** The daily backup lands
 at about 07:29 UTC. As of 2026-12-25 00:12 UTC the latest COMPLETED backup is

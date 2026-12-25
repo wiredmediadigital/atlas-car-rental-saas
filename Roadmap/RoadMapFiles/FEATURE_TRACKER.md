@@ -1,5 +1,23 @@
 # Feature tracker
 
+## 2026-12-25 - window revised to tonight; preflight refreshed; exposure presented
+
+| Item | Status |
+| --- | --- |
+| **Window** | **REVISED to tonight, 2026-12-24 EST**, 90 minutes, **start on explicit GO**. D-16 Option A withdrawn |
+| **Release execution** | **NOT STARTED. No hosted mutation** |
+| Backup gate | **PASS** - 2658541948 COMPLETED 2026-12-24T07:29:14.262Z, verified directly. **No PITR** |
+| Recovery exposure | **PRESENTED, awaiting explicit acceptance.** Zero business rows written since the backup; 2 ignored webhook audit rows; one person's auth session |
+| **New finding** | **Stripe writes to staging.** `billing-webhook` v4 received 2 sandbox events tonight, both `ignored_unknown_customer`. Containment will fail their writes and Stripe will retry - capture delivery state **before** the window |
+| Candidates | `a8335de`, `533bd66` **unchanged**, remote parity, CI `success` on the exact SHAs |
+| Baseline | **PRESERVED** - ledger 220 (read from the ledger table itself), 7 Edge Functions, `public-booking` v3, none redeployed since 2026-12-20, `origin/staging` = `8fcc1aca` |
+| Deposit compatibility | **PASS, now measured against the trigger predicate** - 12 reserved, **0** with a requirement; the one deposit-bearing rental is already `active` |
+| BYPASSRLS | **PASS** - `anon`/`authenticated`/`authenticator` all false; `rolsuper` false everywhere |
+| Frontend | **Wave 1 confirmed by content** - the three Wave 2 deposit strings absent from the served bundle |
+| Reserved ids | **PASS** - zero migration files use `20270115100000` or `20270116100000` |
+| **Capability limit** | Management API writes unavailable to me (credential-store read refused, not worked around). **Data API disable at step 4 and restore at step 13b are owner dashboard actions.** Read-only SQL works via the CLI |
+| Outstanding | Owner: accept exposure, Stripe state, operator confirmation, explicit GO |
+
 ## 2026-12-25 - pre-mutation hold maintained; UAT deposit instruction corrected
 
 | Item                      | Status                                                                                                                                                                                                                                                                          |
