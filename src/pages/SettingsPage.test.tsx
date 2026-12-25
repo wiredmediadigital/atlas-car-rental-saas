@@ -38,9 +38,25 @@ const gate: SecondFactorGate = {
   },
 }
 
-// These sections load their own data; the test is about which sections exist.
+/*
+ * These sections load their own data; the test is about which sections exist.
+ *
+ * Every one of them has to be listed. Sections are hidden rather than
+ * unmounted, so sitting on `#security` does not stop Taxes or Optional products
+ * from mounting and reaching for the Supabase client: an unmocked one fails the
+ * render itself rather than an assertion.
+ */
 vi.mock('@/features/rentals/components/ContractTermsSection', () => ({
   ContractTermsSection: () => null,
+}))
+vi.mock('@/features/rentals/components/OptionalProductsSection', () => ({
+  OptionalProductsSection: () => null,
+}))
+vi.mock('@/features/taxes/components/TaxConfigurationPanel', () => ({
+  TaxConfigurationPanel: () => null,
+}))
+vi.mock('@/features/settings/components/RentalPoliciesSection', () => ({
+  RentalPoliciesSection: () => null,
 }))
 vi.mock('@/features/notifications/components/NotificationPreferences', () => ({
   NotificationPreferences: () => null,
@@ -92,6 +108,66 @@ function renderSettings(role: OrgRole, hash: string) {
     </QueryClientProvider>,
   )
 }
+
+/**
+ * The sections the page actually composes.
+ *
+ * `settings-nav.test.tsx` owns the rail and the section table; this is the
+ * other half — that the page renders a region for each entry, that the hashes
+ * which worked before the regrouping still open what they used to, and that a
+ * section a role does not have is absent from the document rather than merely
+ * hidden inside it.
+ */
+describe('SettingsPage sections', () => {
+  it('opens the section a legacy hash names', () => {
+    const cases = [
+      ['#contract', 'Contract terms'],
+      ['#branding', 'Branding'],
+      ['#regional', 'Regional'],
+      ['#notifications', 'Notifications'],
+      ['#booking', 'Booking page'],
+    ] as const
+
+    for (const [hash, name] of cases) {
+      const { unmount } = renderSettings('owner', hash)
+      expect(screen.getByRole('region', { name })).toBeVisible()
+      unmount()
+    }
+  })
+
+  it('gives the rental operations sections their own regions', () => {
+    renderSettings('owner', '#rental-policies')
+
+    expect(screen.getByRole('region', { name: 'Rental policies' })).toBeVisible()
+
+    /*
+     * Hidden, but present: a draft has to survive a look at another section.
+     * Queried by the section's own anchor id rather than by role, because a
+     * `hidden` section is out of the accessibility tree and has no name to
+     * match on — which is the point of hiding it.
+     */
+    for (const id of ['taxes', 'optional-products', 'contract']) {
+      const section = document.getElementById(`settings-${id}`)
+      expect(section).not.toBeNull()
+      expect(section).not.toBeVisible()
+    }
+  })
+
+  it('falls back to General for a hash naming no section', () => {
+    renderSettings('owner', '#protection')
+    expect(screen.getByRole('region', { name: 'General' })).toBeVisible()
+  })
+
+  it('does not mount a section the role does not have', () => {
+    // Not hidden — absent. Hiding it would still send its queries on behalf of
+    // somebody the database is going to refuse.
+    renderSettings('staff', '#general')
+    expect(screen.queryByRole('region', { name: 'Booking page', hidden: true })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Close account', hidden: true })).toBeNull()
+  })
+})
+
+// -----------------------------------------------------------------------------
 
 describe('SettingsPage close-account section', () => {
   it('does not give a non-admin the account section, even by #account', () => {
