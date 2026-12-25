@@ -1,5 +1,41 @@
 # PEVVY - Consolidated Owner Decision Register
 
+## 2026-12-25 - D-25 Agency Settings Reorganization & Protection Lifecycle authorized (development only)
+
+**The owner authorizes implementation, local integration, automated testing, independent review and
+certification on an isolated development branch. No staging or production deployment is
+authorized.** The Wave 2 release process continues uninterrupted; its three certified candidates
+are preserved without modification.
+
+| # | Decision | Value |
+| --- | --- | --- |
+| **D-25** | Programme | **AUTHORIZED for development only.** Branch `integration/agency-settings-protection`, worktree `E:\pevvy-agency-settings`, based on the certified Wave 2 candidate `a8335de…` |
+| **D-26** | Migration identifiers | Start at **`20270117100000`**. `20270114100000` (financial view), `20270115100000` (public-booking entitlement) and `20270116100000` (customer-import authorization) remain **reserved** |
+| **D-27** | Contractual wording | **All seven clause fields remain under Contract terms.** "Policies" is renamed **"Contractual policy clauses"**. Rental policies is structured operational configuration only |
+
+### Lead decisions taken within the approved scope
+
+These are implementation decisions, taken rather than escalated because the directive authorizes
+proceeding autonomously on approved implementation details.
+
+| | Decision | Reasoning |
+| --- | --- | --- |
+| **L-1** | **Rental policies receives the Wave 2 default deposit and nothing else** | The directive forbids introducing cancellation, late-return, minimum-duration or other unapproved policy functionality. The orphaned operational columns are registered as **E-5**, not built |
+| **L-2** | **No Protection & waivers placeholder** | "Do not introduce empty or nonfunctional settings controls." The nav entry appears only when the page works. A marked integration point is left in the section table |
+| **L-3** | **Settings navigation state is preserved as-is** | The directive requires preserving navigation state and supported deep links. All nine existing hashes keep working; `replace: true` is unchanged. Registered as **E-6** |
+| **L-4** | **The reorganization itself is migration-free** | Taxes and optional products are already self-contained components; relocating them is composition. Any schema need must be escalated to the lead, not written by a track |
+| **L-5** | **No defensive `terms_version` bump** | `app.bump_terms_version()` fires only on the seven clause columns. A Rental policies save writes `default_deposit_minor` alone and must not create a terms version. Pinned by test |
+
+### Escalation standing
+
+Genuinely new commercial or legal policy decisions are escalated, not invented. Specifically: the
+product does not represent PEVVY as an insurer, does not assume an agency is authorized to sell
+insurance, and **invents no default coverage, excess amounts or legal terms** - those fields ship
+empty for the agency to author. Contractual damage waivers are kept distinct from regulated
+insurance products.
+
+---
+
 ## 2026-12-25 - D-24 WINDOW REVISED to tonight. Recovery exposure presented. Still NOT STARTED.
 
 **The owner has revised the maintenance window to tonight, 24 December 2026 EST**, 90 minutes,

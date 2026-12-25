@@ -1,5 +1,68 @@
 # Master roadmap
 
+## 2026-12-25 - Agency Settings Reorganization & Protection Lifecycle OPENED (development only)
+
+**Authorized for implementation, local integration, automated testing, independent review and
+certification on an isolated development branch. No staging or production deployment is
+authorized.** The Wave 2 release process is not interrupted and the three certified candidates are
+untouched.
+
+| | |
+| --- | --- |
+| Worktree | `E:\pevvy-agency-settings` |
+| Branch | `integration/agency-settings-protection` (non-deploying; `integration/**` runs CI but never deploys) |
+| Base | **`a8335dec726c4915335d4735a4967beea394fe7b`** - the certified Wave 2 application successor |
+| Migration identifiers | start at **`20270117100000`**. `20270114100000`, `20270115100000` and `20270116100000` are **reserved** |
+
+**Why the base is the Wave 2 candidate and not `origin/staging`:** the directive relocates the
+*certified* Wave 2 default deposit configuration into a new Rental policies page, so the work must
+build on that lineage. `a8335de` is a descendant of `origin/staging`, verified.
+
+### Delivery sequence - unchanged
+
+1. Wave 2 staging deployment and owner acceptance -> 2. separately authorized registered
+remediations -> 3. **this programme** -> 4. remaining core rental enhancements -> 5. fleet ->
+6. platform -> 7. PEVVY Intelligence last. Parallel development is authorized; parallel or
+premature hosted deployment is not.
+
+### Early architectural findings
+
+- **Protection already exists in the data model.** `lifecycle_class = 'full_duration_protection'`
+  on optional products (`20261214100000`), constrained to `per_day` pricing and bound to
+  `charge_kind = 'insurance'`, extended by four later migrations. This is reuse, not a new engine.
+- **The vague RNT-2026-00029 message is the generic SQLSTATE `23514` fallback** in
+  `src/lib/supabase/errors.ts`. The underlying refusal is a real check constraint; only the
+  presentation is wrong.
+- **Taxes and optional products are already self-contained components** merely rendered inside
+  Contract terms, so their relocation is composition, not a rewrite, and needs no migration.
+- **There is no agency-level protection or waiver surface today**, and no backing configuration for
+  one. Whether the existing optional-product catalogue can carry customer excess, coverage
+  conditions, exclusions, classification and vehicle applicability is the one open design question.
+
+### Registered for later - NOT in this programme
+
+Recorded so they are not lost, and explicitly **not** authorized here. The owner's instruction is
+not to expand this implementation into new policy engines without separate approval.
+
+| | Item | Why deferred |
+| --- | --- | --- |
+| **E-1** | Structured **fuel** policy configuration | Only free-text contractual wording exists. A structured operational rule is a new policy engine |
+| **E-2** | Structured **mileage** policy, including allowance and excess-distance charging | As above |
+| **E-3** | Structured **late-return** policy, including grace period and charging | As above |
+| **E-4** | Structured **damage** policy, distinct from the contractual damage clause | As above. The damage *clause* stays under Contract terms |
+| **E-5** | Surface the orphaned operational `organization_settings` columns - `compliance_reminder_lead_days`, `distance_unit`, `volume_unit`, `date_format`, `time_format`, `first_day_of_week`, `rental_reference_prefix/next/include_year` | Real columns with no UI in any build. They are the natural future content of Rental policies, but outside the deposit scope the owner named. Two help pages currently state there is no screen for them, and those statements stay true |
+| **E-6** | Settings section changes as browser history entries | `navigate(..., { replace: true })` means Back leaves Settings. A UX change, not requested; navigation state is to be preserved |
+| **E-7** | Unsaved-change navigation guard for Settings | There is none today - confirmed, no `useBlocker` or `beforeunload` anywhere. More draft-holding sections widens the existing exposure |
+| **E-8** | Regenerated signed PDFs as immutable stored artifacts | Already a separately registered enhancement; this programme must not claim it |
+
+**Contractual wording stays contractual.** All seven clause fields - fuel, mileage, late return,
+damage, deposit, full terms and conditions, contract footer - remain under Contract terms, whose
+"Policies" card is renamed **"Contractual policy clauses"**. Rental policies is structured
+operational configuration only and never free text. The deposit *clause* stays while the deposit
+*default amount* moves; the damage *clause* stays while structured protection configuration goes to
+Protection & waivers. No duplicate contractual text fields, and no inferring operational rules from
+agency-authored prose.
+
 ## 2026-12-25 - Conditional Wave 2 authorization received. NOT STARTED: the backup gate fails.
 
 **D-15 conditional exact-SHA authorization given** for `a8335dec726c4915335d4735a4967beea394fe7b`
