@@ -327,6 +327,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'organization_restore',
       'organization_tax_archive',
       'organization_tax_create',
+      'organization_tax_dependents',
       'organization_tax_restore',
       'organization_tax_update',
       'payment_allocate',

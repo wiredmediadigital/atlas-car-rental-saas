@@ -47,9 +47,17 @@ const panel = (props: Partial<React.ComponentProps<typeof DepositPanel>> = {}) =
   )
 
 describe('DepositPanel', () => {
-  it('says plainly when no deposit is required', () => {
+  /*
+   * W2-F01. This used to read "No deposit is required on this rental, and none
+   * has been taken", which was also what a rental whose requirement a manager
+   * had deliberately waived said. The panel distinguishes the two now, so the
+   * assertion has to say which one it means.
+   */
+  it('says plainly when a deposit was never required, and that none has been taken', () => {
     panel()
-    expect(screen.getByText(/no deposit is required/i)).toBeInTheDocument()
+    expect(screen.getByText(/no deposit required/i)).toBeInTheDocument()
+    expect(screen.getByText(/has never required a deposit/i)).toBeInTheDocument()
+    expect(screen.getByText(/no deposit money has been taken/i)).toBeInTheDocument()
   })
 
   it('shows requirement adjustment only when the parent grants the manager action', () => {

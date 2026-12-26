@@ -142,13 +142,24 @@ describe('the pass-through keeps its nerve', () => {
   })
 
   it('keeps the sentence the server wrote, with the kind its SQLSTATE implies', () => {
+    // Deliberately a refusal nothing maps explicitly. A sentence that IS in
+    // CONSTRAINT_MESSAGES is rewritten by it, which is the designed precedence:
+    // the table is where a refusal goes when the server's own wording is not
+    // the one the desk needs.
+    const error = toAppError({
+      code: '23514',
+      message: 'The agency calendar is closed on that date.',
+    })
+    expect(error.message).toBe('The agency calendar is closed on that date.')
+    expect(error.kind).toBe('validation')
+  })
+
+  it('lets the explicit table rewrite a refusal it has an opinion about', () => {
     const error = toAppError({
       code: '23514',
       message: 'Record the pick-up time and odometer before checking a vehicle out.',
     })
-    expect(error.message).toBe(
-      'Record the pick-up time and odometer before checking a vehicle out.',
-    )
+    expect(error.message).toBe('Record the odometer reading before continuing.')
     expect(error.kind).toBe('validation')
   })
 })

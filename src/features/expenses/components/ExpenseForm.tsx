@@ -238,7 +238,7 @@ export function ExpenseForm({
       {/* --------------------------------------------------- classification */}
       <Card>
         <CardHeader
-          title="What it belongs to"
+          title="What it is allocated to"
           description="This is what makes a vehicle's costs mean something."
         />
         <CardBody className="space-y-4">
