@@ -576,16 +576,70 @@ async function referenceMap(
   return new Map((data ?? []).map((row) => [row.id, row.reference]))
 }
 
-export async function fetchPendingRestrictedApprovalCustomerIds(
+/**
+ * The rental eligibility of several people at once.
+ *
+ * W2-F05 and W2-F06. `customers.eligibility_state` is readable by every member
+ * of the agency, so an advisory costs no new privilege and leaks nothing: the
+ * reason behind a decision lives on `customer_eligibility_events`, which is
+ * management-only at the database and is not read here.
+ */
+export async function fetchCustomerEligibilityStates(
+  customerIds: readonly string[],
+): Promise<Map<string, CustomerEligibilityState>> {
+  const ids = [...new Set(customerIds)].filter((id) => id.length > 0)
+  if (ids.length === 0) return new Map()
+
+  const { data, error } = await getSupabaseClient()
+    .from('customers')
+    .select('id, eligibility_state')
+    .in('id', ids)
+  if (error) throw toAppError(error)
+  return new Map((data ?? []).map((row) => [row.id, row.eligibility_state]))
+}
+
+/**
+ * One management approval of a Restricted customer's commitment to one rental.
+ *
+ * W2-F07. The screen used to read nothing but the customer ids of approvals
+ * that had not been consumed yet, which is why it could say "approval required"
+ * and "approval already recorded" in the same breath and could say nothing at
+ * all once the reservation was confirmed. The record carries who, when and why;
+ * all of it is management-only at the database, by the RLS policy on the table.
+ */
+export interface RestrictedCommitmentApproval {
+  readonly id: string
+  readonly customerId: string
+  readonly reason: string
+  readonly actorId: string
+  readonly createdAt: string
+  /** Set when the confirmation transaction used it. One approval, one rental. */
+  readonly consumedAt: string | null
+}
+
+/**
+ * Every management approval recorded against this rental, used or not.
+ *
+ * Deliberately not filtered to the unused ones: a confirmed reservation still
+ * has to be able to show the approval it was confirmed on.
+ */
+export async function fetchRestrictedCommitmentApprovals(
   rentalId: string,
-): Promise<string[]> {
+): Promise<RestrictedCommitmentApproval[]> {
   const { data, error } = await getSupabaseClient()
     .from('customer_eligibility_commitment_approvals')
-    .select('customer_id')
+    .select('id, customer_id, reason, actor_id, created_at, consumed_at')
     .eq('rental_id', rentalId)
-    .is('consumed_at', null)
+    .order('created_at', { ascending: true })
   if (error) throw toAppError(error)
-  return [...new Set((data ?? []).map((row) => row.customer_id))]
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    customerId: row.customer_id,
+    reason: row.reason,
+    actorId: row.actor_id,
+    createdAt: row.created_at,
+    consumedAt: row.consumed_at,
+  }))
 }
 
 interface CustomerWritePayload {

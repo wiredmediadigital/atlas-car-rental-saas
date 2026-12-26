@@ -100,7 +100,7 @@ export function RentalQuickView({
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-1.5">
-            <RentalStatusBadge status={rental.status} />
+            <RentalStatusBadge status={rental.status} returnedAt={rental.returned_at} />
             <OverdueBadge isOverdue={rental.is_overdue} />
             <PaymentStatusBadge status={rental.payment_status} />
             {rental.has_live_contract ? (

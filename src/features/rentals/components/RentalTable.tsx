@@ -111,7 +111,7 @@ export function RentalTable({ rentals, locale, timeZone, isLoading = false }: Re
                       <span className="absolute inset-0" aria-hidden="true" />
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-1">
-                      <RentalStatusBadge status={rental.status} />
+                      <RentalStatusBadge status={rental.status} returnedAt={rental.returned_at} />
                       <OverdueBadge isOverdue={rental.is_overdue} />
                     </div>
                   </td>

@@ -37,6 +37,27 @@ export const RENTAL_STATUS_LABELS: Readonly<Record<RentalStatus, string>> = {
 }
 
 /**
+ * The label for where a rental stands, which is not always its status.
+ *
+ * W2-F09. `active` covers two different operational situations and the badge
+ * only ever named one of them: a rental went on reading "Out" after the vehicle
+ * had been handed back, until somebody completed the paperwork. The sentence
+ * beneath it said "Returned", and the two disagreed in front of the desk.
+ *
+ * This derives the label from the recorded return, which the lifecycle model
+ * already carries. It adds no status, writes nothing and changes no rule about
+ * vehicle availability: a rental that is `active` still holds its vehicle
+ * whether or not the return has been recorded, because the rental is not closed.
+ */
+export function rentalStateLabel(
+  status: RentalStatus,
+  returnedAt: string | null | undefined,
+): string {
+  if (status === 'active' && returnedAt) return 'Returned'
+  return RENTAL_STATUS_LABELS[status]
+}
+
+/**
  * What is actually true of the vehicle right now.
  *
  * `active` covers two different operational situations: the vehicle is out,

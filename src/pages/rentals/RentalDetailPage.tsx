@@ -59,7 +59,7 @@ import { DepositPanel } from '@/features/rentals/components/DepositPanel'
 import { DepositRequirementDialog } from '@/features/rentals/components/DepositRequirementDialog'
 import { SettleReleaseDialog } from '@/features/rentals/components/SettleReleaseDialog'
 import { useTeamMembers } from '@/features/team/queries'
-import { RestrictedCommitmentReview } from '@/features/customers/components/RestrictedCommitmentReview'
+import { RentalEligibilityPanel } from '@/features/customers/components/RentalEligibilityPanel'
 import { energyIcon, energyLabel } from '@/features/vehicles/energy'
 import { useVehicle, useVehicleReadings } from '@/features/vehicles/queries'
 import { FinancialOverview } from '@/features/rentals/components/FinancialOverview'
@@ -98,6 +98,7 @@ import {
   useCancelDepositRelease,
   useDepositPosition,
   useDepositReleases,
+  useDepositRequirementHistory,
   useRemoveCharge,
   useRental,
   useReverseCharge,
@@ -188,6 +189,8 @@ export function RentalDetailPage() {
    */
   const depositQuery = useDepositPosition(rentalId)
   const depositReleasesQuery = useDepositReleases(rentalId)
+  // W2-F01. The record of what was required, beside the record of what moved.
+  const depositRequirementHistoryQuery = useDepositRequirementHistory(rentalId)
   const depositPosition = depositQuery.data ?? EMPTY_DEPOSIT_POSITION
   /*
    * Authorizations awaiting payment. Scenario 6 found "Record refund" opening
@@ -218,7 +221,19 @@ export function RentalDetailPage() {
    * a history to put names on; the directory is readable by every member and
    * the cache is shared with the Team screen.
    */
-  const teamQuery = useTeamMembers((depositReleasesQuery.data ?? []).length > 0)
+  /*
+   * Names for the actor ids on the deposit, requirement and eligibility
+   * records. Management sees all three, so the directory is fetched for them
+   * whatever this rental happens to carry; the cache is shared with the Team
+   * screen, so it costs one request per session rather than one per rental.
+   */
+  const teamQuery = useTeamMembers(
+    role === 'owner' ||
+      role === 'admin' ||
+      role === 'manager' ||
+      (depositReleasesQuery.data ?? []).length > 0 ||
+      (depositRequirementHistoryQuery.data ?? []).length > 0,
+  )
   const actorNames = useMemo(
     () => new Map((teamQuery.data ?? []).map((member) => [member.user_id, member.display_name])),
     [teamQuery.data],
@@ -642,7 +657,7 @@ export function RentalDetailPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <RentalStatusBadge status={rental.status} />
+        <RentalStatusBadge status={rental.status} returnedAt={rental.returned_at} />
         <PaymentStatusBadge status={rental.payment_status} />
         <OverdueBadge isOverdue={board?.is_overdue ?? false} />
         {rental.status === 'active' && rental.returned_at ? (
@@ -658,26 +673,35 @@ export function RentalDetailPage() {
         ) : null}
       </div>
 
-      {rental.status === 'draft' ? (
-        <RestrictedCommitmentReview
-          rentalId={rental.id}
-          candidates={[
-            {
-              id: rental.customer_id,
-              name:
-                drivers.find((driver) => driver.customer_id === rental.customer_id)?.customer
-                  ?.display_name ?? 'Primary renter',
-            },
-            ...drivers
-              .filter((driver) => driver.customer_id !== rental.customer_id)
-              .map((driver) => ({
-                id: driver.customer_id,
-                name: driver.customer?.display_name ?? 'Additional driver',
-              })),
-          ]}
-          canApprove={role === 'owner' || role === 'admin' || role === 'manager'}
-        />
-      ) : null}
+      {/*
+        W2-F07 and W2-F08. No longer gated on `draft`: confirming a reservation
+        used to make the approval, the approver and the reason disappear, and a
+        confirmed rental for a customer who has since been restricted said
+        nothing at all. The panel decides what is worth saying for the state the
+        rental is actually in.
+      */}
+      <RentalEligibilityPanel
+        rentalId={rental.id}
+        rentalStatus={rental.status}
+        candidates={[
+          {
+            id: rental.customer_id,
+            name:
+              drivers.find((driver) => driver.customer_id === rental.customer_id)?.customer
+                ?.display_name ?? 'Primary renter',
+          },
+          ...drivers
+            .filter((driver) => driver.customer_id !== rental.customer_id)
+            .map((driver) => ({
+              id: driver.customer_id,
+              name: driver.customer?.display_name ?? 'Additional driver',
+            })),
+        ]}
+        canApprove={role === 'owner' || role === 'admin' || role === 'manager'}
+        actorNames={actorNames}
+        locale={locale}
+        timeZone={timeZone}
+      />
 
       <FinancialOverview
         rentalId={rentalId}
@@ -1059,6 +1083,8 @@ export function RentalDetailPage() {
               : {})}
             hasOutstandingCharges={depositEligibleCharges.length > 0}
             actorNames={actorNames}
+            requirementHistory={depositRequirementHistoryQuery.data ?? []}
+            isRequirementHistoryLoading={depositRequirementHistoryQuery.isPending}
             {...(canRecordPayment ? { onCollect: () => setPayment('deposit') } : {})}
             {...(canManageDeposits
               ? {

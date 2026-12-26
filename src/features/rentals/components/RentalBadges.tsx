@@ -1,7 +1,7 @@
 import { Badge, type BadgeTone } from '@/components/ui'
 import type { ContractStatus, RentalPaymentStatus, RentalStatus } from '@/types/database'
 
-import { RENTAL_STATUS_LABELS } from '../lifecycle'
+import { rentalStateLabel } from '../lifecycle'
 
 /**
  * The badges that say where a rental stands.
@@ -20,10 +20,23 @@ const STATUS_TONES: Record<RentalStatus, BadgeTone> = {
   cancelled: 'neutral',
 }
 
-export function RentalStatusBadge({ status }: { status: RentalStatus }) {
+/**
+ * W2-F09. `returnedAt` is optional because not every caller has it to hand. A
+ * caller that does gets "Returned" instead of "Out" once the vehicle is back
+ * and the rental is waiting to be completed; one that does not gets the status
+ * label, which is accurate but less specific. Nothing about the lifecycle moves.
+ */
+export function RentalStatusBadge({
+  status,
+  returnedAt,
+}: {
+  status: RentalStatus
+  returnedAt?: string | null
+}) {
+  const isBackButOpen = status === 'active' && Boolean(returnedAt)
   return (
-    <Badge tone={STATUS_TONES[status]} withDot>
-      {RENTAL_STATUS_LABELS[status]}
+    <Badge tone={isBackButOpen ? 'info' : STATUS_TONES[status]} withDot>
+      {rentalStateLabel(status, returnedAt)}
     </Badge>
   )
 }

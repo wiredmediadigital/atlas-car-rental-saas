@@ -23,6 +23,10 @@ import { AddChargeForm } from '@/features/rentals/components/AddChargeForm'
 import { OptionalProductIcon } from '@/features/rentals/components/OptionalProductIcon'
 import { useOptionalProducts } from '@/features/rentals/queries'
 import { OPTIONAL_PRODUCT_BASIS_LABELS } from '@/features/rentals/optional-products'
+import {
+  RentalEligibilityAdvisory,
+  type EligibilityPerson,
+} from '@/features/customers/components/RentalEligibilityAdvisory'
 import { CustomerPicker } from '@/features/rentals/components/CustomerPicker'
 import { DistanceSummary } from '@/features/rentals/components/DistanceSummary'
 import { QuoteSummary } from '@/features/rentals/components/QuoteSummary'
@@ -509,6 +513,30 @@ export function RentalNewPage() {
       ),
     [additionalDrivers, primaryDriver],
   )
+
+  /*
+   * W2-F05 and W2-F06. Everyone the commitment guard will check: the renter
+   * and every driver. `app.guard_customer_eligibility_rental_commitment`
+   * checks exactly this set, so the advisory and the refusal cannot disagree
+   * about who it is about.
+   */
+  const eligibilityPeople: EligibilityPerson[] = useMemo(() => {
+    const people: EligibilityPerson[] = []
+    if (renter) people.push({ id: renter.customer_id, name: renter.display_name, role: 'renter' })
+    if (primaryDriver && primaryDriver.customer_id !== renter?.customer_id) {
+      people.push({
+        id: primaryDriver.customer_id,
+        name: primaryDriver.display_name,
+        role: 'driver',
+      })
+    }
+    for (const driver of additionalDrivers) {
+      if (driver.customer_id === renter?.customer_id) continue
+      if (driver.customer_id === primaryDriver?.customer_id) continue
+      people.push({ id: driver.customer_id, name: driver.display_name, role: 'driver' })
+    }
+    return people
+  }, [renter, primaryDriver, additionalDrivers])
   const driverAvailabilityQuery = useDriverAvailability(
     selectedDriverIds,
     startsAt?.toISOString() ?? null,
@@ -746,6 +774,7 @@ export function RentalNewPage() {
 
           {step === 'people' ? (
             <div className="space-y-4">
+              <RentalEligibilityAdvisory people={eligibilityPeople} stage="selection" />
               <Card>
                 <CardHeader
                   title="Renter"
@@ -1224,94 +1253,98 @@ export function RentalNewPage() {
           ) : null}
 
           {step === 'review' ? (
-            <Card>
-              <CardHeader title="Review" description="Everything this contract will say." />
-              <CardBody className="space-y-4">
-                <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                  <Detail label="Collection">
-                    {startsAt ? formatDateTime(startsAt, { locale, timeZone: zone }) : '—'}
-                  </Detail>
-                  <Detail label="Return">
-                    {endsAt ? formatDateTime(endsAt, { locale, timeZone: zone }) : '—'}
-                  </Detail>
-                  <Detail label="Vehicle">
-                    {vehicle
-                      ? `${vehicle.make} ${vehicle.model} · ${vehicle.registration_plate}`
-                      : '—'}
-                  </Detail>
-                  <Detail label="Days charged">{days}</Detail>
-                  {/*
+            <div className="space-y-4">
+              <RentalEligibilityAdvisory people={eligibilityPeople} stage="review" />
+              <Card>
+                <CardHeader title="Review" description="Everything this contract will say." />
+                <CardBody className="space-y-4">
+                  <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <Detail label="Collection">
+                      {startsAt ? formatDateTime(startsAt, { locale, timeZone: zone }) : '—'}
+                    </Detail>
+                    <Detail label="Return">
+                      {endsAt ? formatDateTime(endsAt, { locale, timeZone: zone }) : '—'}
+                    </Detail>
+                    <Detail label="Vehicle">
+                      {vehicle
+                        ? `${vehicle.make} ${vehicle.model} · ${vehicle.registration_plate}`
+                        : '—'}
+                    </Detail>
+                    <Detail label="Days charged">{days}</Detail>
+                    {/*
                     The model, on the last screen before somebody commits.
                     Which of the five was agreed decides what the customer
                     owes at return as much as the figures do, and it was the
                     one thing the review never said.
                   */}
-                  <Detail label="How it is priced">
-                    <span className="block">{PRICING_MODEL_LABELS[pricingModel]}</span>
-                    <span className="text-ink-subtle block text-[0.75rem]">
-                      {describePricing(terms, distanceUnit, (minor) =>
-                        formatMoney(minor, currency, { locale }),
-                      )}
-                      {isNegotiated ? ' — negotiated for this rental' : ''}
-                    </span>
-                  </Detail>
-                  {uses.distanceRate ? (
-                    <Detail label={`Estimated distance (${distanceUnit})`}>
-                      {estimatedDistanceUnits === null ? (
-                        'Not given'
-                      ) : (
-                        <>
-                          <span data-numeric="">{estimatedDistanceUnits}</span>
-                          <span className="text-ink-subtle block text-[0.75rem]">
-                            {needsEstimate
-                              ? 'Billed with this contract, then reconciled at return.'
-                              : 'Charged from the odometer when the vehicle comes back.'}
-                          </span>
-                        </>
-                      )}
+                    <Detail label="How it is priced">
+                      <span className="block">{PRICING_MODEL_LABELS[pricingModel]}</span>
+                      <span className="text-ink-subtle block text-[0.75rem]">
+                        {describePricing(terms, distanceUnit, (minor) =>
+                          formatMoney(minor, currency, { locale }),
+                        )}
+                        {isNegotiated ? ' — negotiated for this rental' : ''}
+                      </span>
                     </Detail>
+                    {uses.distanceRate ? (
+                      <Detail label={`Estimated distance (${distanceUnit})`}>
+                        {estimatedDistanceUnits === null ? (
+                          'Not given'
+                        ) : (
+                          <>
+                            <span data-numeric="">{estimatedDistanceUnits}</span>
+                            <span className="text-ink-subtle block text-[0.75rem]">
+                              {needsEstimate
+                                ? 'Billed with this contract, then reconciled at return.'
+                                : 'Charged from the odometer when the vehicle comes back.'}
+                            </span>
+                          </>
+                        )}
+                      </Detail>
+                    ) : null}
+                    <Detail label="Renter">{renter?.display_name ?? '—'}</Detail>
+                    <Detail label="Primary driver">{primaryDriver?.display_name ?? '—'}</Detail>
+                    {additionalDrivers.length > 0 ? (
+                      <Detail label="Also driving">
+                        {additionalDrivers.map((driver) => driver.display_name).join(', ')}
+                      </Detail>
+                    ) : null}
+                  </dl>
+
+                  {conflicts.length > 0 ? (
+                    <Alert tone="critical" title="This vehicle is committed elsewhere">
+                      {conflicts.map((conflict) => (
+                        <p key={conflict.rental_id}>
+                          {conflict.reference} holds it from{' '}
+                          {formatDateTime(new Date(conflict.starts_at), { locale, timeZone: zone })}{' '}
+                          to{' '}
+                          {formatDateTime(new Date(conflict.ends_at), { locale, timeZone: zone })}.
+                        </p>
+                      ))}
+                    </Alert>
                   ) : null}
-                  <Detail label="Renter">{renter?.display_name ?? '—'}</Detail>
-                  <Detail label="Primary driver">{primaryDriver?.display_name ?? '—'}</Detail>
-                  {additionalDrivers.length > 0 ? (
-                    <Detail label="Also driving">
-                      {additionalDrivers.map((driver) => driver.display_name).join(', ')}
-                    </Detail>
+
+                  {pricingProblem !== null ? (
+                    <Alert tone="critical" title="This vehicle cannot be priced">
+                      {pricingProblem}
+                    </Alert>
                   ) : null}
-                </dl>
 
-                {conflicts.length > 0 ? (
-                  <Alert tone="critical" title="This vehicle is committed elsewhere">
-                    {conflicts.map((conflict) => (
-                      <p key={conflict.rental_id}>
-                        {conflict.reference} holds it from{' '}
-                        {formatDateTime(new Date(conflict.starts_at), { locale, timeZone: zone })}{' '}
-                        to {formatDateTime(new Date(conflict.ends_at), { locale, timeZone: zone })}.
-                      </p>
-                    ))}
+                  {estimateMissing ? (
+                    <Alert tone="critical" title="This hire needs an estimated distance">
+                      A hire priced on a daily rate plus distance bills the estimate with the
+                      contract. Go back to Pricing and enter one — zero is a valid answer where no
+                      distance is expected.
+                    </Alert>
+                  ) : null}
+
+                  <Alert tone="info" title="Confirming holds the vehicle">
+                    A draft reserves nothing. The moment you confirm, this vehicle is held for these
+                    dates and cannot be booked by anyone else.
                   </Alert>
-                ) : null}
-
-                {pricingProblem !== null ? (
-                  <Alert tone="critical" title="This vehicle cannot be priced">
-                    {pricingProblem}
-                  </Alert>
-                ) : null}
-
-                {estimateMissing ? (
-                  <Alert tone="critical" title="This hire needs an estimated distance">
-                    A hire priced on a daily rate plus distance bills the estimate with the
-                    contract. Go back to Pricing and enter one — zero is a valid answer where no
-                    distance is expected.
-                  </Alert>
-                ) : null}
-
-                <Alert tone="info" title="Confirming holds the vehicle">
-                  A draft reserves nothing. The moment you confirm, this vehicle is held for these
-                  dates and cannot be booked by anyone else.
-                </Alert>
-              </CardBody>
-            </Card>
+                </CardBody>
+              </Card>
+            </div>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">

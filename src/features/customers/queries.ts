@@ -29,6 +29,7 @@ import {
   fetchCustomerActiveRentalReturnedAt,
   fetchCustomerLastReturnedAt,
   fetchCustomerEligibilityHistory,
+  fetchCustomerEligibilityStates,
   fetchCustomerUsage,
   fetchCustomers,
   fetchFinancialSummary,
@@ -71,6 +72,8 @@ export const customerKeys = {
     ['organization', organizationId, 'customers', 'rentals', customerId] as const,
   rentalList: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'customers', 'rental-list', customerId] as const,
+  eligibilityStates: (organizationId: string, customerIds: readonly string[]) =>
+    ['organization', organizationId, 'customers', 'eligibility-states', customerIds] as const,
   lastReturned: (organizationId: string, customerId: string) =>
     ['organization', organizationId, 'customers', 'last-returned', customerId] as const,
   activeReturned: (organizationId: string, customerId: string) =>
@@ -382,6 +385,30 @@ export function useCustomerEligibilityHistory(
       }),
     enabled: options.enabled && Boolean(customerId),
     staleTime: 30_000,
+  })
+}
+
+/**
+ * The rental eligibility of the people on a booking, for an advisory.
+ *
+ * W2-F05 and W2-F06. The rental creation wizard had no eligibility integration
+ * at all: a Flagged customer was booked with no advisory, and a Restricted or
+ * Do-not-rent customer could be carried through every stage before the server
+ * refused at confirmation. This is the read that lets the screen say so at the
+ * point the person is chosen.
+ *
+ * `customers.eligibility_state` is readable by every member, so this is not a
+ * privileged query and the advisory it feeds carries no management reasoning.
+ */
+export function useCustomerEligibilityStates(customerIds: readonly string[]) {
+  const organization = useOrganization()
+  const ids = [...new Set(customerIds)].filter((id) => id.length > 0).sort()
+
+  return useQuery({
+    queryKey: customerKeys.eligibilityStates(organization.id, ids),
+    queryFn: () => fetchCustomerEligibilityStates(ids),
+    enabled: ids.length > 0,
+    staleTime: 10_000,
   })
 }
 

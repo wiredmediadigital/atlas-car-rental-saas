@@ -60,7 +60,7 @@ export function RentalCardList({
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <RentalStatusBadge status={rental.status} />
+                <RentalStatusBadge status={rental.status} returnedAt={rental.returned_at} />
                 <OverdueBadge isOverdue={rental.is_overdue} />
               </div>
             </div>
