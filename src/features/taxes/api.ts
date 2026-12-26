@@ -59,6 +59,33 @@ export async function archiveOrganizationTax(taxId: string): Promise<void> {
   if (error) throw toAppError(error)
 }
 
+/** One optional product that would be affected by archiving a tax. */
+export interface TaxDependent {
+  readonly optionalProductId: string
+  readonly optionalProductName: string
+  readonly isArchived: boolean
+}
+
+/**
+ * What archiving this tax would affect.
+ *
+ * W2-F03. Archiving a tax that active products still carry is what made seven
+ * of them unusable, and nothing told the administrator beforehand or
+ * afterwards. This is the assessment; the decision stays theirs, and no
+ * replacement tax is ever substituted automatically.
+ */
+export async function fetchTaxDependents(taxId: string): Promise<TaxDependent[]> {
+  const { data, error } = await getSupabaseClient().rpc('organization_tax_dependents', {
+    p_tax_id: taxId,
+  })
+  if (error) throw toAppError(error)
+  return (data ?? []).map((row) => ({
+    optionalProductId: row.optional_product_id,
+    optionalProductName: row.optional_product_name,
+    isArchived: row.is_archived,
+  }))
+}
+
 export async function restoreOrganizationTax(taxId: string): Promise<void> {
   const { error } = await getSupabaseClient().rpc('organization_tax_restore', { p_tax_id: taxId })
   if (error) throw toAppError(error)

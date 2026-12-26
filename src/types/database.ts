@@ -409,6 +409,34 @@ type TaxConfigurationRpcRow = {
   transaction_block_reason: string | null
 }
 
+/**
+ * One recorded change to a rental's frozen deposit requirement, as
+ * `public.rental_deposit_requirement_history` returns it.
+ *
+ * `adjustment_kind` is narrowed to the two values the table's CHECK constraint
+ * permits, which is something a hand-authored contract can say and a generated
+ * one cannot: the column is `text` in the catalogue.
+ *
+ * `reason` is null for a caller below manager. The server decides that, not
+ * the client, so the null here is a real possibility rather than a convenience.
+ */
+type RentalDepositRequirementChangeRow = {
+  id: string
+  previous_minor: number
+  required_minor: number
+  adjustment_kind: 'adjust' | 'waive'
+  reason: string | null
+  actor_id: string
+  created_at: string
+}
+
+/** One optional product that references a tax, from `public.organization_tax_dependents`. */
+type OrganizationTaxDependentRow = {
+  optional_product_id: string
+  optional_product_name: string
+  is_archived: boolean
+}
+
 type VehicleRow = {
   id: string
   organization_id: string
@@ -4368,6 +4396,16 @@ export interface Database {
         }
         Returns: RentalRow
       }
+      /**
+       * W2-F01. The requirement history, which the table itself refuses to
+       * answer: `20270103100000` revokes every table privilege and
+       * `20270108100000` adds a deny-all policy a later migration asserts must
+       * stay, so this function is the only door.
+       */
+      rental_deposit_requirement_history: {
+        Args: { p_rental_id: string }
+        Returns: RentalDepositRequirementChangeRow[]
+      }
       customer_import_session_open: {
         Args: {
           p_organization_id: string
@@ -5224,6 +5262,11 @@ export interface Database {
       organization_tax_list: {
         Args: { p_organization_id: string }
         Returns: TaxConfigurationRpcRow[]
+      }
+      /** W2-F03. What archiving a tax would affect, before it is archived. */
+      organization_tax_dependents: {
+        Args: { p_tax_id: string }
+        Returns: OrganizationTaxDependentRow[]
       }
       rental_tax_document_facts: {
         Args: { p_rental_id: string }

@@ -73,8 +73,8 @@ const inScope = refusals.filter((refusal) => IN_SCOPE.test(refusal.message))
 
 describe('every refusal in the affected workflows reaches the desk', () => {
   it('finds the refusals to check, so an empty sweep cannot pass by accident', () => {
-    expect(refusals.length).toBeGreaterThan(400)
-    expect(inScope.length).toBeGreaterThan(80)
+    expect(refusals.length).toBeGreaterThan(500)
+    expect(inScope.length).toBeGreaterThan(60)
   })
 
   it('maps every one of them to something other than the generic fallback', () => {

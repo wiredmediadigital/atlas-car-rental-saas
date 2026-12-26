@@ -14,6 +14,7 @@ import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 import { collectForExport, EXPORT_ROW_LIMIT, type CollectedRows } from '@/lib/export/csv-export'
 import type {
+  Database,
   Json,
   RentalAssignmentHistoryRow,
   RentalAssignmentReason,
@@ -1423,15 +1424,17 @@ export interface DepositRequirementChange {
   readonly createdAt: string
 }
 
-function requirementChange(row: Record<string, unknown>): DepositRequirementChange {
+function requirementChange(
+  row: Database['public']['Functions']['rental_deposit_requirement_history']['Returns'][number],
+): DepositRequirementChange {
   return {
-    id: typeof row.id === 'string' ? row.id : '',
-    previousMinor: Number(row.previous_minor ?? 0),
-    requiredMinor: Number(row.required_minor ?? 0),
-    kind: row.adjustment_kind === 'waive' ? 'waive' : 'adjust',
-    reason: typeof row.reason === 'string' && row.reason.length > 0 ? row.reason : null,
-    actorId: typeof row.actor_id === 'string' ? row.actor_id : '',
-    createdAt: typeof row.created_at === 'string' ? row.created_at : '',
+    id: row.id,
+    previousMinor: Number(row.previous_minor),
+    requiredMinor: Number(row.required_minor),
+    kind: row.adjustment_kind,
+    reason: row.reason && row.reason.length > 0 ? row.reason : null,
+    actorId: row.actor_id,
+    createdAt: row.created_at,
   }
 }
 
@@ -1450,22 +1453,11 @@ function requirementChange(row: Record<string, unknown>): DepositRequirementChan
 export async function fetchDepositRequirementHistory(
   rentalId: string,
 ): Promise<DepositRequirementChange[]> {
-  // Kept behind a narrow local shape until the lead refreshes the generated
-  // database types — the same treatment adjustDepositRequirement gives its RPC.
-  const client = getSupabaseClient() as unknown as {
-    rpc: (
-      functionName: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: unknown }>
-  }
-  const { data, error } = await client.rpc('rental_deposit_requirement_history', {
+  const { data, error } = await getSupabaseClient().rpc('rental_deposit_requirement_history', {
     p_rental_id: rentalId,
   })
   if (error) throw toAppError(error)
-  if (!Array.isArray(data)) return []
-  return data
-    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
-    .map(requirementChange)
+  return (data ?? []).map(requirementChange)
 }
 
 /**
@@ -1479,16 +1471,10 @@ export async function adjustDepositRequirement(input: {
   reason: string
   waive: boolean
 }): Promise<Rental> {
-  // This forward migration is intentionally not represented in the generated
-  // database type snapshot yet; keep the narrow cast local to this RPC until
-  // the lead refreshes shared generated types.
-  const client = getSupabaseClient() as unknown as {
-    rpc: (
-      functionName: string,
-      args: Record<string, unknown>,
-    ) => Promise<{ data: unknown; error: unknown }>
-  }
-  const { data, error } = await client.rpc('rental_adjust_deposit_requirement', {
+  // The local cast that used to stand here said the contract was "not
+  // represented in the generated database type snapshot yet". It had been
+  // represented for some time; the comment outlived the reason for it.
+  const { data, error } = await getSupabaseClient().rpc('rental_adjust_deposit_requirement', {
     p_rental_id: input.rentalId,
     p_required_minor: input.requiredMinor,
     p_reason: input.reason,

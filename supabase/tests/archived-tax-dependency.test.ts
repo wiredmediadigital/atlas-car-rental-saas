@@ -19,13 +19,14 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { TestDatabase, signUp } from './support/harness'
+import { addMember, TestDatabase, signUp } from './support/harness'
 
 let db: TestDatabase
 let ownerId: string
 let organizationId: string
 let vatId: string
 let gstId: string
+let staffId: string
 let sequence = 0
 
 interface ProductSpec {
@@ -210,6 +211,10 @@ beforeAll(async () => {
     ),
   )
   gstId = gst!.id
+
+  const staff = await signUp(db, { email: 'archived-tax-staff@example.test', fullName: 'Staff' })
+  staffId = staff.userId
+  await addMember(db, organizationId, staffId, 'staff')
 })
 
 afterAll(async () => {
@@ -471,5 +476,151 @@ describe('W2-F03 — correcting the configuration that is doing the blocking', (
         session.sql(`select * from public.organization_tax_dependents($1)`, [vatId]),
       ),
     )
+  })
+})
+
+describe('the refusals that are genuinely about permissions', () => {
+  /*
+   * §10 asks that a genuine authorization failure stays one. The archived-tax
+   * work moved a configuration fault out of 42501; it must not have taken the
+   * real permission refusals with it.
+   */
+  it('refuses a member of staff who tries to archive a tax', async () => {
+    const tax = await ownTax('Staff Guard Tax')
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(`select public.organization_tax_archive($1)`, [tax.id]),
+        ),
+      /Only an agency administrator can manage taxes/,
+    )
+  })
+
+  it('refuses a member of staff who tries to edit an optional product', async () => {
+    const spec = AFFECTED[3]!
+    const product = await createProduct(spec, [])
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(
+            `select public.optional_product_update(
+               $1, $2, null, $3::public.rental_charge_kind, 2500, 'USD', $4, $5, '{}'::uuid[]
+             )`,
+            [product, spec.name, spec.chargeKind, spec.basis, spec.lifecycle],
+          ),
+        ),
+      /Optional Product not found/,
+    )
+  })
+
+  it('refuses a member of staff who tries to create one', async () => {
+    await db.expectRejection(
+      () =>
+        db.asUser(staffId, (session) =>
+          session.sql(
+            `select public.optional_product_create(
+               $1, 'Staff Product', null, 'other'::public.rental_charge_kind, 2500, 'USD',
+               'per_day', 'standard', '{}'::uuid[]
+             )`,
+            [organizationId],
+          ),
+        ),
+      /Only an agency administrator can manage Optional Products/,
+    )
+  })
+})
+
+describe('what archiving a tax must never touch', () => {
+  /*
+   * The financial invariant. A tax snapshot on an existing rental is the
+   * evidence of what was charged and why; retiring the tax afterwards is an
+   * administrative act and must leave every recorded figure exactly where it
+   * was. This is the case that would make an archived-tax fix dangerous if it
+   * were wrong.
+   */
+  it('leaves the tax snapshots on rentals that already carry the product', async () => {
+    const spec = AFFECTED[1]!
+    const tax = await ownTax('Snapshot Tax')
+    const product = await createProduct(spec, [tax.id])
+    const rentalId = await freshRental()
+    await addToRental(rentalId, product, [tax.id])
+
+    const before = await db.sql<{
+      rental_line_item_id: string
+      tax_minor: number
+      taxable_base_minor: number
+    }>(
+      `select s.rental_line_item_id, s.tax_minor, s.taxable_base_minor
+         from public.rental_line_item_tax_snapshots s
+         join public.rental_line_items l on l.id = s.rental_line_item_id
+        where l.rental_id = $1
+        order by s.rental_line_item_id`,
+      [rentalId],
+    )
+    expect(before.length, 'the fixture has to have produced a snapshot to protect').toBeGreaterThan(
+      0,
+    )
+
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.organization_tax_archive($1)`, [tax.id]),
+    )
+
+    const after = await db.sql<{
+      rental_line_item_id: string
+      tax_minor: number
+      taxable_base_minor: number
+    }>(
+      `select s.rental_line_item_id, s.tax_minor, s.taxable_base_minor
+         from public.rental_line_item_tax_snapshots s
+         join public.rental_line_items l on l.id = s.rental_line_item_id
+        where l.rental_id = $1
+        order by s.rental_line_item_id`,
+      [rentalId],
+    )
+    expect(after).toEqual(before)
+  })
+
+  it('leaves the line totals on those rentals alone', async () => {
+    const spec = AFFECTED[5]!
+    const tax = await ownTax('Totals Tax')
+    const product = await createProduct(spec, [tax.id])
+    const rentalId = await freshRental()
+    await addToRental(rentalId, product, [tax.id])
+
+    const [before] = await db.sql<{ total: string }>(
+      `select total_minor::text as total from public.rentals where id = $1`,
+      [rentalId],
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.organization_tax_archive($1)`, [tax.id]),
+    )
+    const [after] = await db.sql<{ total: string }>(
+      `select total_minor::text as total from public.rentals where id = $1`,
+      [rentalId],
+    )
+    expect(after!.total).toBe(before!.total)
+  })
+})
+
+describe('an agency with no active taxes at all', () => {
+  it('can still add an untaxed product to a rental', async () => {
+    const spec = AFFECTED[6]!
+    const product = await createProduct(spec, [])
+    const rentalId = await freshRental()
+
+    // Every tax this agency has, retired. An agency that has not configured
+    // tax at all is a supported state, and so is one that has retired it.
+    const taxes = await db.sql<{ id: string }>(
+      `select id from public.organization_taxes
+        where organization_id = $1 and archived_at is null`,
+      [organizationId],
+    )
+    for (const tax of taxes) {
+      await db.asUser(ownerId, (session) =>
+        session.sql(`select public.organization_tax_archive($1)`, [tax.id]),
+      )
+    }
+
+    await addToRental(rentalId, product, [])
   })
 })

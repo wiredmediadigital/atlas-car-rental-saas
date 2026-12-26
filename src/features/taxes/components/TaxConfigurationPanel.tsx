@@ -1,7 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { Alert, Button, Card, CardBody, CardHeader, Field, Input, useToast } from '@/components/ui'
+import {
+  Alert,
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Dialog,
+  DialogContent,
+  Field,
+  Input,
+  useToast,
+} from '@/components/ui'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
@@ -12,7 +23,7 @@ import {
   updateOrganizationTax,
 } from '../api'
 import { formatTaxRatePpm, parseTaxRatePpm } from '../precision'
-import { taxConfigurationQueryKey, useOrganizationTaxes } from '../queries'
+import { taxConfigurationQueryKey, useOrganizationTaxes, useTaxDependents } from '../queries'
 
 export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
   const organization = useOrganization()
@@ -28,6 +39,13 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
   const [editRate, setEditRate] = useState('')
   const [editRegistration, setEditRegistration] = useState('')
   const [error, setError] = useState<string | null>(null)
+  /*
+   * W2-F03. Archiving used to fire on the click. A tax that active optional
+   * products still carry takes all of them down with it, and nothing said so
+   * beforehand -- which is the failure this whole remediation started from.
+   */
+  const [archiving, setArchiving] = useState<{ id: string; name: string } | null>(null)
+  const dependents = useTaxDependents(archiving?.id ?? null)
   const [fieldErrors, setFieldErrors] = useState<{ code?: string; name?: string; rate?: string }>(
     {},
   )
@@ -185,7 +203,7 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
                         <Button
                           type="button"
                           variant="secondary"
-                          onClick={() => archive.mutate(row.tax_id)}
+                          onClick={() => setArchiving({ id: row.tax_id, name: row.display_name })}
                           disabled={archive.isPending}
                         >
                           Archive
@@ -279,6 +297,61 @@ export function TaxConfigurationPanel({ canEdit }: { canEdit: boolean }) {
           </div>
         ) : null}
       </CardBody>
+
+      <Dialog open={archiving !== null} onOpenChange={(open) => !open && setArchiving(null)}>
+        <DialogContent
+          title={`Archive ${archiving?.name ?? 'this tax'}?`}
+          description="Archiving retires a tax. Anything that still carries it stops working until it is corrected."
+          size="md"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setArchiving(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                isLoading={archive.isPending}
+                disabled={dependents.isPending}
+                onClick={() => {
+                  if (!archiving) return
+                  archive.mutate(archiving.id)
+                  setArchiving(null)
+                }}
+              >
+                Archive it
+              </Button>
+            </>
+          }
+        >
+          {dependents.isPending ? (
+            <p className="text-ink-muted text-sm">Checking what carries this tax…</p>
+          ) : dependents.isError ? (
+            <Alert tone="caution" title="Could not check what carries this tax">
+              Archive it only if you are sure nothing depends on it. Anything that does will stop
+              working until its tax is corrected.
+            </Alert>
+          ) : (dependents.data ?? []).filter((row) => !row.isArchived).length > 0 ? (
+            <Alert tone="caution" title="Optional products carry this tax">
+              <p>
+                These products will stop being addable to a rental until each one is edited to use
+                an active tax, set to no tax, or until this tax is restored:
+              </p>
+              <ul className="mt-2 list-disc ps-5">
+                {(dependents.data ?? [])
+                  .filter((row) => !row.isArchived)
+                  .map((row) => (
+                    <li key={row.optionalProductId}>{row.optionalProductName}</li>
+                  ))}
+              </ul>
+            </Alert>
+          ) : (
+            <p className="text-ink-muted text-sm">
+              No active optional product carries this tax. Archiving it affects nothing that is in
+              use.
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

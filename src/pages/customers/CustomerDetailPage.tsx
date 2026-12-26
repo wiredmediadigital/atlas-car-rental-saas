@@ -34,7 +34,11 @@ import {
 } from '@/components/ui'
 import { ReminderPreference } from '@/features/communications/components/ReminderPreference'
 import { CustomerActivityPanel } from '@/features/customers/components/CustomerActivityPanel'
-import { ArchivedBadge, DriverLicenceBadge } from '@/features/customers/components/CustomerBadges'
+import {
+  ArchivedBadge,
+  CustomerStatusSummary,
+  DriverLicenceBadge,
+} from '@/features/customers/components/CustomerBadges'
 import { CustomerEligibilityPanel } from '@/features/customers/components/CustomerEligibilityPanel'
 import { CustomerDocumentsPanel } from '@/features/customers/components/CustomerDocumentsPanel'
 import { CustomerForm, customerToFormInput } from '@/features/customers/components/CustomerForm'
@@ -50,6 +54,7 @@ import {
   useUpdateCustomerNotes,
 } from '@/features/customers/queries'
 import type { CustomerFormValues } from '@/features/customers/schemas'
+import type { CustomerEligibilityState } from '@/types/database'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization, usePermission, useRole } from '@/features/workspace/workspace-context'
 import { formatDate } from '@/lib/datetime/format'
@@ -522,6 +527,7 @@ function PageHeaderRow({
   customer: Parameters<typeof DriverLicenceBadge>[0]['customer'] & {
     phone: string | null
     email: string | null
+    eligibility_state?: CustomerEligibilityState | null
   }
   compliance: Parameters<typeof DriverLicenceBadge>[0]['compliance']
   actions: React.ReactNode
@@ -542,10 +548,22 @@ function PageHeaderRow({
           <p className="text-ink-muted text-[0.8125rem]">
             {[customer.phone, customer.email].filter(Boolean).join(' · ') || 'No contact details'}
           </p>
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <DriverLicenceBadge customer={customer} compliance={compliance} />
-            {isArchived ? <ArchivedBadge /> : null}
-          </div>
+          {/*
+            W2-F08. Both questions, labelled, beside the name. The licence badge
+            used to stand here alone, so a customer who held a valid licence and
+            was marked Do not rent read as simply "Can drive".
+          */}
+          <CustomerStatusSummary
+            customer={customer}
+            compliance={compliance}
+            eligibilityState={customer.eligibility_state ?? 'can_rent'}
+            className="pt-0.5"
+          />
+          {isArchived ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <ArchivedBadge />
+            </div>
+          ) : null}
         </div>
       </div>
 
