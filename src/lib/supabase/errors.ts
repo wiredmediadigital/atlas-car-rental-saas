@@ -110,6 +110,65 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
     'Only a manager with charge-correction access can reverse this charge.',
     'permission',
   ],
+  /*
+   * W2-F04. Domain refusals the schema raises with SQLSTATE 42501.
+   *
+   * The pass-through below now keeps each of these sentences, but 42501 means
+   * `permission` there, and none of these is a permission problem: they are a
+   * closed rental, a configuration fault or a record in another agency. The
+   * kind drives tone and placement on the screen, so each one is named here to
+   * correct it. The server's own wording is kept wherever it was already right.
+   */
+  [
+    /one or more selected taxes are invalid, archived or belong to another agency/i,
+    'One or more of the taxes on this item is archived or no longer available. Open the item and replace the archived tax with an active one, or set the item to carry no tax.',
+    'validation',
+  ],
+  [
+    /this rental is closed; no optional products can be added/i,
+    'This rental is closed, so no products can be added to it.',
+    'conflict',
+  ],
+  [
+    /this rental is closed; post no more charges/i,
+    'This rental is closed, so no further charges can be posted to it.',
+    'conflict',
+  ],
+  [
+    /optional product is not in this agency/i,
+    'That product is not in this agency. Refresh the product list and choose again.',
+    'notFound',
+  ],
+  [
+    /this charge is part of a committed rental/i,
+    'This charge belongs to a committed rental. Its amount and tax treatment cannot be changed — post a reversal instead.',
+    'conflict',
+  ],
+  [
+    /tax transaction setup is (server-controlled|immutable)/i,
+    'The tax treatment of a charge is set when the charge is posted and cannot be edited afterwards.',
+    'conflict',
+  ],
+  [
+    /a deposit deduction is recorded by applying the deposit, not by writing a payment/i,
+    'Record a deposit deduction by applying the deposit to a charge, not by entering a payment.',
+    'validation',
+  ],
+  [
+    /resolve active maintenance before returning this vehicle to service/i,
+    'This vehicle has maintenance still open. Close or cancel the maintenance record before returning it to service.',
+    'conflict',
+  ],
+  [
+    /this charge kind is posted by the rental workflow|the hire and distance charges are posted by pevvy/i,
+    'This kind of charge is posted by the rental workflow itself and cannot be added by hand.',
+    'conflict',
+  ],
+  [
+    /that booking request could not be found/i,
+    'That booking request could not be found in this agency.',
+    'notFound',
+  ],
   /* MP-026 invoice lifecycle conflicts. */
   [
     /historical tax attribution unavailable/i,
@@ -1289,6 +1348,78 @@ const SQLSTATE_MESSAGES: Readonly<Record<string, readonly [string, AppErrorKind]
 }
 
 /**
+ * Shapes Postgres itself produces.
+ *
+ * W2-F04. Everything above this line is a sentence somebody wrote by hand, one
+ * refusal at a time, and that list was never going to keep up. A sweep of the
+ * migration tree finds 600 distinct `raise exception` sentences; 70 of them, in
+ * the deposit, tax, optional-product and lifecycle workflows alone, were being
+ * thrown away in favour of a generic fallback. "You do not have permission to
+ * do that" is what an agency administrator saw when a tax had been archived.
+ *
+ * The signal that separates the two is reliable without being a guess.
+ * Postgres's own text for these states has a fixed shape: it quotes a relation,
+ * a constraint or a column, or it is one of a handful of fixed phrases. A
+ * refusal raised by this schema does not. So a message that does NOT match the
+ * shape below came from a `raise exception` in our own migrations, is already
+ * addressed to a person, and is passed through rather than discarded.
+ *
+ * The explicit table still wins: it is matched first, and it remains where a
+ * refusal goes when the server's own sentence is not the one the desk needs.
+ */
+const POSTGRES_OWN_TEXT =
+  /violates (check|unique|foreign key|not-null|exclusion|row-level) |duplicate key value|row-level security|permission denied for|null value in column|invalid input (syntax|value) for|could not serialize access|deadlock detected|relation "|column "|does not exist|query returned no rows|no_data_found|conflicting key value/i
+
+/**
+ * Database internals that must not reach a screen even inside a hand-written
+ * sentence. A refusal naming one of these is treated as unfit for the desk and
+ * falls back to the generic message rather than being passed through.
+ */
+const LEAKS_INTERNALS =
+  /\b(pg_[a-z_]+|app\.[a-z_]+|public\.[a-z_]+|auth\.[a-z_]+|storage\.[a-z_]+|search_path|sqlstate)\b|::[a-z_]+/i
+
+/**
+ * The refusal the server wrote, when the server wrote one for a person.
+ *
+ * Returns null when the text is Postgres's own, when it names database
+ * internals, or when it is too long or too short to be a sentence meant for a
+ * screen. Those all fall through to the existing behaviour.
+ */
+/**
+ * The kind a passed-through refusal carries, by the SQLSTATE this schema raises
+ * it with. Codes absent here never pass through: without a kind the screen
+ * cannot decide tone or placement, and guessing one is worse than falling back.
+ */
+const PASS_THROUGH_KINDS: Readonly<Record<string, AppErrorKind>> = {
+  '22003': 'validation',
+  '22004': 'validation',
+  '22023': 'validation',
+  '23502': 'validation',
+  '23503': 'conflict',
+  '23504': 'conflict',
+  '23505': 'conflict',
+  '23514': 'validation',
+  '23P01': 'conflict',
+  '40001': 'conflict',
+  '42501': 'permission',
+  '55000': 'conflict',
+  '55006': 'conflict',
+  P0001: 'validation',
+  P0002: 'notFound',
+}
+
+function serverWrittenRefusal(message: string): string | null {
+  const text = message.trim()
+  if (text.length < 12 || text.length > 400) return null
+  if (POSTGRES_OWN_TEXT.test(text)) return null
+  if (LEAKS_INTERNALS.test(text)) return null
+  // A sentence for the desk ends like one. Postgres fragments and identifiers
+  // do not, and neither does a bare code.
+  if (!/[.!?]$/.test(text)) return null
+  return text
+}
+
+/**
  * Supabase Auth failures. Matched on the message and, where Auth sends one, the
  * error code — some messages quote the address, so the code is the stable part.
  */
@@ -1524,6 +1655,16 @@ export function toAppError(error: unknown): AppError {
       code,
       cause: error,
     })
+  }
+
+  // W2-F04. A refusal this schema wrote for the desk outranks the generic
+  // sentence for its SQLSTATE. Only `error.message` is considered: `details`
+  // and `hint` are Postgres's own and are not written for a screen.
+  if (code && code in PASS_THROUGH_KINDS) {
+    const written = serverWrittenRefusal(error.message)
+    if (written) {
+      return new AppError(PASS_THROUGH_KINDS[code]!, written, { code, cause: error })
+    }
   }
 
   if (code) {
