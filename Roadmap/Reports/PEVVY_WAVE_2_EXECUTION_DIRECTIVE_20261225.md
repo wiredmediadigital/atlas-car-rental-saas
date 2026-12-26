@@ -1,7 +1,14 @@
 # PEVVY — Wave 2 controlled release execution directive
 
 **Date:** 2026-12-25 · **Prepared by:** Claude Code, lead integration controller
-**Status:** **AUTHORIZED, ALL FOUR CONFIRMATIONS RECEIVED, WINDOW OPEN.** The owner has given
+**Status:** **APPLIED TO STAGING. OWNER UAT OUTSTANDING. ACCEPTANCE NOT CLAIMED.** Steps 1-15 are
+complete and recorded in §6a with the time each ran. The ledger reads **233**, the Wave 2 frontend
+is live on staging and verified by string, and post-release reconciliation shows **no financial
+movement at all** beyond the single lead created deliberately at step 14. Step 16 stops here:
+**authenticated customer create and edit has not been exercised**, because it needs a signed-in
+staff session. Acceptance is the owner's to give and is not claimed.
+
+**Original status line, kept for the record:** **AUTHORIZED, ALL FOUR CONFIRMATIONS RECEIVED, WINDOW OPEN.** The owner has given
 exact-SHA authorization conditional on every gate. The 24 December window lapsed unused; the owner
 re-opened a 90-minute window on **25 December 2026, from 11:30 EST**, after accepting the refreshed
 recovery exposure — see **§0.12**.
@@ -550,6 +557,76 @@ Every step has a stop condition. **Any failure halts at that step.** Steps 1–6
 **Never:** destructive rollback, `supabase migration repair`, restoring a backup to undo a
 successful migration, creating a recovery project, replaying events, or improvising a production
 operation.
+
+## 6a. EXECUTION LOG — what actually ran, with times
+
+**Window re-opened 2026-12-25 and extended by the owner when the original 90 minutes lapsed. All
+times UTC.** Nothing is recorded here that was not measured; a step with no outcome recorded has
+not run.
+
+| # | Step | Ran at | Outcome |
+| --- | --- | --- | --- |
+| 1 | Refresh every REFRESH gate, repeat the two owner checks | 17:45–17:50 | **PASS.** 13 gates re-measured from scratch; none carried over |
+| 2 | Deploy the maintenance gate, Edge Function only | **17:52:57** | **DONE.** `public-booking` ACTIVE **v4**, `verify_jwt=false`, bundle `5a6458e400a5643e2cbfda6a8749f1e95b54828331b888454fef0d4dd339154f`. Exactly two assets uploaded. **The gate branch was not promoted** |
+| 3 | Verify hosted maintenance behaviour | 17:53–17:55 | **PASS.** POST → 503 with `Retry-After: 3600` and `Cache-Control: no-store`; OPTIONS → 204 with CORS; lead-shaped POST → 503 and `booking_leads` **0** |
+| 4 | Establish writer containment | owner, ~00:38 | **DONE, owner dashboard action.** REST moved from answering in-database errors to `PGRST002` / 503 — PostgREST can no longer reach the database at all. Schema list untouched |
+| 5 | Drain > 400 s with a continuous detector | 00:43:17–00:52:31 (**554 s**) | **PASS.** 31 samples, 0 failed. **0 open transactions.** 12 backends started inside the drain, all `authenticator` from `::1` — PostgREST retrying because containment is on. Tuple delta attributed, not waived: see 6b |
+| 6 | Capture pre-migration reconciliation evidence | 00:56 | **CAPTURED.** Counts and totals, 17 entities — the step-15 baseline |
+| 7 | Apply exactly the thirteen certified migrations | dry run **00:58:12**, push **00:58:33** | **DONE.** Dry run listed exactly 13 in manifest order, `20270114100000` absent, `seeds: []`, `roles: []`. All 13 applied |
+| 8 | Verify ledger 233 and the control table | 00:59–01:01 | **PASS.** Ledger **233**, last `20270113110000`, 0 missing / 0 divergent / 0 remote-only. Full control table verified |
+| 9 | Deploy `customer-phone-identity` | **01:01:38** | **DONE.** v1 **ACTIVE**, `verify_jwt = true`, matching `config.toml` |
+| 10 | Deploy the Wave 2 `public-booking` | — | **DEFERRED TO 13a**, as Restoration Option 2 requires. The gate stays up until the frontend is verified |
+| 11 | Promote the application successor | **01:02:53** | **DONE.** `origin/staging` `8fcc1ac..a8335de`, **fast-forward, not forced**. `533bd66` confirmed absent from the lineage |
+| 12 | Verify Hostinger | **01:04:01** | **PASS.** Rebuilt in 40 s to `index-uLmtO_GL.js` (359,472 B) / `errors-K2xfMUdo.js` (35,835 B), both `application/x-javascript`. All four Wave 2 deposit strings present in the served bundle, absent before. A nonexistent asset returns `200 text/html`, proving the SPA fallback exists and is **not** what is being served |
+| 13a | Deploy the real Wave 2 `public-booking` | **01:05:03** | **DONE.** ACTIVE **v5**, `verify_jwt=false`, bundle `3997bb20b724ec407887eec47fbe9446433eb73ebd30402c062967bb6c615b62` — different from the gate's. Six assets, versus the gate's two. **Gate lifted after 7.2 hours** |
+| 13b | Restore the Data API to `public` only | owner, ~01:07 | **PASS.** `Accept-Profile: app` → `PGRST106` with the hint naming **`public` alone**; `graphql_public` also refused; GraphQL endpoint 406 |
+| 13c | Restore the remaining step-4 controls | 01:08 | **PASS, and there were none to restore.** Network restrictions unchanged: `0.0.0.0/0` + `::/0`, applied 2026-11-17. The Data API was the only control altered |
+| 13d | Verify stale Wave 1 clients fail safely | 01:09 | **PASS on the safety property, with a correction — see 6d** |
+| 14 | Public booking end to end | **01:12** | **PASS (public path).** One real submission to `pevvy-qa-tenant-a` → **201**, reference `REQ-EKZ9ET6Q`, **exactly one** lead created (0 → 1), `phone_e164 = +14155552671`, `phone_country_code = US`, status `new`, quoted total 14,000 minor. **Authenticated customer create and edit is NOT done — it needs a signed-in staff session and is owner UAT** |
+| 15 | Post-release reconciliation | 01:14 | **PASS.** Across 17 entities the **only** delta is `booking_leads` +1 row / +14,000 minor — the lead deliberately created at step 14. Every financial total unchanged through thirteen migrations. Security: `anon` → `42501` on all seven tenant tables, `app` unreachable, storage unchanged |
+| 16 | Handback, stop at the acceptance checkpoint | — | Owner UAT outstanding. **Acceptance is not claimed and is not mine to give** |
+
+### 6d. CORRECTION — the stated reason for Restoration Option 2 was wrong
+
+§7.3 says a stale Wave 1 client "could not convert" a lead because `convert_booking_lead` moved to
+the Wave 2 signature. **Measured against the live database, that is not what happens.**
+
+| Stale path | Actual behaviour |
+| --- | --- |
+| `public_booking_create_lead` with 9 arguments | **ABSENT.** Refused cleanly, no partial write — as described |
+| `convert_booking_lead` with the old signatures | **All three overloads exist** (2, 3 and 5 arguments). `20270107100000` deliberately recreates them as shims: the 3-argument form delegates to the 5-argument form with nulls, the 2-argument form delegates further. It then revokes each from `public, anon` and grants execute to `authenticated`, with an assertion block enforcing exactly that |
+
+So a stale authenticated client is **not refused** — it is routed through the Wave 2 implementation
+by an intentional compatibility shim. Verified live: `anon` cannot execute **any** of the three;
+`authenticated` can.
+
+**The safety property 13d asks for still holds** — no partial write, no corruption, and the public
+role cannot reach conversion at all. **Option 2 was still the right choice**, because it avoids the
+stale-frontend window entirely rather than relying on a shim being correct. But the justification
+recorded in §7.3 did not survive measurement, and this is the **second** time a claim in this
+document was inferred rather than measured — §7.1 was the first, and the owner caught that one.
+
+
+### 6b. The drain tuple delta, attributed rather than waived
+
+`tup_updated` moved **+12** between T0 and T1, and §7a says tuple movement is never waved through.
+
+| Finding | Evidence |
+| --- | --- |
+| No dated table in `public`, `auth` or `storage` moved | The 98-table sweep run against T0 returned **nothing** |
+| The entire delta is one system catalog | Two per-table snapshots 90 s apart: **`pg_catalog.pg_authid`, 1 update, nothing else in the database** |
+| It changes nothing the release depends on | `anon`, `authenticated`, `authenticator` all still `rolbypassrls=false` and not superuser; 31 roles, none added |
+
+The cause is Supabase platform credential rotation on its own internal roles. **A 1:1 coincidence was
+rejected on the evidence:** there were also exactly 12 new `authenticator` backends during the drain,
+which looked like the explanation and was not.
+
+### 6c. A scheduler gate that had been missed
+
+Gate 17 checked GitHub Actions cron and **not** schedulers inside the database. The drain series
+surfaced `pg_cron scheduler` and `pg_net` backends. Checked before step 7 rather than after:
+**neither extension is installed** — only `supabase_vault` — so there is no job table and no async
+HTTP queue, and nothing in-database could fire during the migration. `cron.job` does not exist.
 
 ## 7. CORRECTION — the containment claim, and the restoration order
 
