@@ -9,7 +9,6 @@ import {
   ButtonLink,
   Card,
   CardBody,
-  CardHeader,
   EmptyState,
   ListPagination,
   PageHeader,
@@ -37,7 +36,6 @@ import {
   useExpenseVendors,
 } from '@/features/expenses/queries'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
-import { cn } from '@/lib/utils/cn'
 import {
   addMonthsInTimeZone,
   startOfMonthInTimeZone,
@@ -263,7 +261,7 @@ export function ExpensesPage() {
       <PageHeader
         title="Expenses"
         eyebrow="Finance"
-        description={`What ${organization.name} spends, and what each cost belongs to.`}
+        description={`What ${organization.name} spends, and what each cost is allocated to.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {/*
@@ -271,8 +269,15 @@ export function ExpensesPage() {
               has expenses.create withdrawn and needs its ledger most on the day
               it stops paying.
             */}
+            {/*
+              W2-F10. Four buttons of equal weight made the header a row of
+              competing choices with no answer to "what do I do here". Recording
+              a cost is what the desk came for; the rest are occasional, so they
+              are quieter rather than absent.
+            */}
             <Button
-              variant="secondary"
+              variant="ghost"
+              size="sm"
               leadingIcon={<Download />}
               onClick={() => void exportNow()}
               isLoading={isExporting}
@@ -282,7 +287,8 @@ export function ExpensesPage() {
             </Button>
             {canManageCategories || canManageVendors ? (
               <Button
-                variant="secondary"
+                variant="ghost"
+                size="sm"
                 leadingIcon={<Settings2 />}
                 onClick={() => setShowSettings(true)}
               >
@@ -291,7 +297,8 @@ export function ExpensesPage() {
             ) : null}
             {canCreate ? (
               <Button
-                variant="secondary"
+                variant="ghost"
+                size="sm"
                 leadingIcon={<Upload />}
                 onClick={() => setShowImport(true)}
               >
@@ -336,10 +343,14 @@ export function ExpensesPage() {
         isCurrentMonth={isCurrentMonth}
       />
 
-      {/* The table needs 900px before it starts scrolling inside its own card,
-          which a 20rem aside took away on a 1440px screen. Beside it only where
-          both genuinely fit; underneath, at full width, everywhere else. */}
-      <div className={cn('grid gap-6', showBreakdown && '2xl:grid-cols-[minmax(0,1fr)_20rem]')}>
+      {/*
+        W2-F10. The register is the workspace, and it was giving up 20rem of a
+        table that needs 980px before it scrolls inside its own card. The
+        breakdown is now a full-width section under it, collapsible, so the
+        register keeps the whole width at every size and the analytics are
+        still one click away rather than one navigation away.
+      */}
+      <div className="space-y-6">
         <Card className="overflow-hidden">
           {listQuery.isError ? (
             <ErrorState error={listQuery.error} onRetry={() => void listQuery.refetch()} />
@@ -405,13 +416,17 @@ export function ExpensesPage() {
         </Card>
 
         {showBreakdown ? (
-          <Card className="h-fit">
-            <CardHeader title="Expense breakdown" description={period.label} />
+          <Card>
+            {/*
+              The heading and the disclosure live in the section itself, which
+              is what aria-controls needs. The card used to print a second
+              "Expense breakdown" above it, and the period a second time beside
+              that.
+            */}
             <CardBody>
               <ExpenseBreakdown
                 rows={breakdownQuery.data ?? []}
                 dimension={breakdownDimension}
-                period={period.label}
                 locale={locale}
                 isLoading={breakdownQuery.isPending}
                 activeKey={

@@ -96,7 +96,7 @@ export function ExpenseNewPage() {
       <PageHeader
         title="Record a cost"
         eyebrow="Finance"
-        description="What the agency spent, and what it belongs to."
+        description="What the agency spent, and what it is allocated to."
         actions={
           <ButtonLink variant="ghost" leadingIcon={<X />} to={paths.expenses}>
             Cancel

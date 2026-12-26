@@ -25,7 +25,6 @@ describe('ExpenseBreakdown', () => {
       <ExpenseBreakdown
         rows={[row()]}
         dimension="category"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey={null}
@@ -34,12 +33,12 @@ describe('ExpenseBreakdown', () => {
         onClear={vi.fn()}
       />,
     )
-    const collapse = screen.getByRole('button', { name: 'Collapse expense breakdown' })
+    const collapse = screen.getByRole('button', { name: 'Hide the expense breakdown' })
     expect(collapse).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('tab', { name: 'Category' })).toBeTruthy()
 
     fireEvent.click(collapse)
-    const expand = screen.getByRole('button', { name: 'Expand expense breakdown' })
+    const expand = screen.getByRole('button', { name: 'Show the expense breakdown' })
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByRole('tab', { name: 'Category' })).toBeNull()
 
@@ -52,7 +51,6 @@ describe('ExpenseBreakdown', () => {
       <ExpenseBreakdown
         rows={[row()]}
         dimension="category"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey={null}
@@ -73,7 +71,6 @@ describe('ExpenseBreakdown', () => {
       <ExpenseBreakdown
         rows={[row()]}
         dimension="category"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey={null}
@@ -82,7 +79,10 @@ describe('ExpenseBreakdown', () => {
         onClear={vi.fn()}
       />,
     )
-    expect(screen.getByText('December 2026')).toBeTruthy()
+    // W2-F10. The period is stated once, in the toolbar where it is chosen.
+    // This section used to repeat it under a heading the page had already
+    // printed above it.
+    expect(screen.queryByText('December 2026')).toBeNull()
     expect(screen.getByText('Total')).toBeTruthy()
     const button = screen.getByRole('button', { name: /Fuel/ })
     fireEvent.click(button)
@@ -103,7 +103,6 @@ describe('ExpenseBreakdown', () => {
           }),
         ]}
         dimension="category"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey={null}
@@ -124,7 +123,6 @@ describe('ExpenseBreakdown', () => {
       <ExpenseBreakdown
         rows={[row({ dimension_id: null, dimension_label: 'No supplier recorded' })]}
         dimension="vendor"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey="__no_supplier__"
@@ -153,7 +151,6 @@ describe('ExpenseBreakdown', () => {
       <ExpenseBreakdown
         rows={groups}
         dimension="category"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey={null}
@@ -174,7 +171,6 @@ describe('ExpenseBreakdown', () => {
       <ExpenseBreakdown
         rows={[row()]}
         dimension="category"
-        period="December 2026"
         locale="en-US"
         isLoading={false}
         activeKey={null}

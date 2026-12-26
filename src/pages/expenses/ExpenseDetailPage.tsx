@@ -282,7 +282,7 @@ export function ExpenseDetailPage() {
             editingExpenseId={expense.id}
           />
           <Alert tone="caution" title="This changes financial reporting" className="mt-4">
-            Editing the amount, the date or what this cost belongs to moves the figures on the
+            Editing the amount, the date or what this cost is allocated to moves the figures on the
             dashboard and on the vehicle. The previous values are kept in the history below.
           </Alert>
         </div>
@@ -317,7 +317,7 @@ export function ExpenseDetailPage() {
                     {expense.category_name}
                     {expense.category_archived ? ' (retired)' : ''}
                   </Detail>
-                  <Detail label="Belongs to">
+                  <Detail label="Allocated to">
                     <AllocationCell expense={expense} />
                   </Detail>
                   <Detail label="Supplier">

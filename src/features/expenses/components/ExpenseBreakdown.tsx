@@ -13,10 +13,20 @@ const VIEWS: readonly { key: ReportExpenseDimension; label: string }[] = [
   { key: 'vendor', label: 'Supplier' },
 ]
 
+/**
+ * How the period's spend divides, by category, by what it was allocated to, or
+ * by supplier.
+ *
+ * W2-F10. This used to sit in a 20rem aside beside a table that needs 980px
+ * before it scrolls inside its own card, and it stated the reporting period a
+ * second time under a heading the page had already printed above it. It is now
+ * a full-width section under the register, with one heading, one statement of
+ * the period -- the one in the toolbar, where the period is chosen -- and a
+ * disclosure control the size of a control rather than the size of a sentence.
+ */
 export function ExpenseBreakdown({
   rows,
   dimension,
-  period,
   locale,
   isLoading,
   activeKey,
@@ -26,7 +36,6 @@ export function ExpenseBreakdown({
 }: {
   rows: readonly ReportExpenseRow[]
   dimension: ReportExpenseDimension
-  period: string
   locale: string
   isLoading: boolean
   activeKey: string | null
@@ -58,13 +67,14 @@ export function ExpenseBreakdown({
           Expense breakdown
         </h2>
         <Button
-          variant="secondary"
+          variant="ghost"
           size="sm"
           aria-expanded={!collapsed}
           aria-controls="expense-breakdown-content"
+          aria-label={collapsed ? 'Show the expense breakdown' : 'Hide the expense breakdown'}
           onClick={() => setCollapsed((value) => !value)}
         >
-          {collapsed ? 'Expand' : 'Collapse'} expense breakdown
+          {collapsed ? 'Show' : 'Hide'}
           {collapsed ? (
             <ChevronDown aria-hidden="true" className="size-4" />
           ) : (
@@ -83,7 +93,7 @@ export function ExpenseBreakdown({
               tabIndex={dimension === view.key ? 0 : -1}
               id={`expense-breakdown-tab-${view.key}`}
               aria-controls="expense-breakdown-panel"
-              className="focus-visible:outline-brand-500 rounded-md px-2.5 py-1.5 text-sm focus-visible:outline-2 aria-selected:bg-surface-muted aria-selected:text-ink"
+              className="text-ink-subtle focus-visible:outline-brand-500 aria-selected:bg-brand-700 aria-selected:text-ink-inverse rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 aria-selected:font-semibold"
               onClick={() => onDimension(view.key)}
               onKeyDown={(event) => {
                 const currentIndex = VIEWS.findIndex((item) => item.key === view.key)
@@ -119,8 +129,7 @@ export function ExpenseBreakdown({
           tabIndex={0}
           className="space-y-4 focus-visible:outline-brand-500 focus-visible:outline-2"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-ink-subtle text-xs">{period}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {currencies.length > 1 ? (
               <label className="text-ink-subtle flex items-center gap-2 text-xs">
                 Currency
