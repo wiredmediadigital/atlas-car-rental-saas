@@ -148,6 +148,26 @@ vi.mock('@/features/rentals/components/AddChargeForm', () => ({
   AddChargeForm: () => null,
 }))
 
+/*
+ * W2-F05 and W2-F06. The advisory reads customers.eligibility_state through
+ * its own query; what this file is about is where the wizard puts it, so the
+ * component is stubbed here and exercised properly in
+ * rental-eligibility-advisory.test.tsx.
+ */
+vi.mock('@/features/customers/components/RentalEligibilityAdvisory', () => ({
+  RentalEligibilityAdvisory: ({
+    people,
+    stage,
+  }: {
+    people: readonly { id: string; name: string; role: string }[]
+    stage: string
+  }) => (
+    <div data-testid={`eligibility-advisory-${stage}`}>
+      {people.map((person) => `${person.name}:${person.role}`).join('|')}
+    </div>
+  ),
+}))
+
 beforeEach(() => {
   state.created = null
   state.defaultDepositMinor = 0
@@ -527,5 +547,51 @@ describe('a hire that bills its estimate up front', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(screen.getByRole('button', { name: /Confirm reservation/ })).toBeEnabled()
+  })
+})
+
+/*
+ * W2-F05 and W2-F06. The page had no reference to eligibility anywhere in its
+ * 1,511 lines, so a Flagged customer was booked with no advisory and a
+ * Restricted or Do-not-rent one was carried through the vehicle, the pricing
+ * and the review before the server refused at confirmation.
+ *
+ * What is asserted here is placement and the set of people, which is this
+ * page's business. Whether a Flagged customer gets an advisory and a
+ * Do-not-rent one gets a refusal is the advisory's own business, and is
+ * covered in rental-eligibility-advisory.test.tsx.
+ */
+describe('eligibility, while the booking is still being made', () => {
+  it('shows the advisory at the People stage, as soon as somebody is chosen', async () => {
+    const user = userEvent.setup()
+    open()
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: 'Choose DEMO-009' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    const advisory = screen.getByTestId('eligibility-advisory-selection')
+    expect(advisory).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Choose Mark John' })[0]!)
+    expect(screen.getByTestId('eligibility-advisory-selection').textContent).toContain(
+      'Mark John:renter',
+    )
+  })
+
+  it('shows it again on the last screen before the commitment', async () => {
+    const user = userEvent.setup()
+    await reachPricing(user, 'DEMO-009')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(screen.getByTestId('eligibility-advisory-review')).toBeInTheDocument()
+  })
+
+  it('does not name the same person twice when the renter is also the driver', async () => {
+    const user = userEvent.setup()
+    await reachPricing(user, 'DEMO-009')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    const text = screen.getByTestId('eligibility-advisory-review').textContent ?? ''
+    expect(text.split('|').filter((entry) => entry.startsWith('Mark John'))).toHaveLength(1)
   })
 })
