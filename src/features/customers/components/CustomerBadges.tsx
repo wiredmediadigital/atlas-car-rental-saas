@@ -110,7 +110,7 @@ const RENTAL_ELIGIBILITY_TONE: Record<CustomerEligibilityState, BadgeTone> = {
   do_not_rent: 'critical',
 }
 
-export const RENTAL_ELIGIBILITY_LABELS: Record<CustomerEligibilityState, string> = {
+const RENTAL_ELIGIBILITY_LABELS: Record<CustomerEligibilityState, string> = {
   can_rent: 'Can rent',
   flagged: 'Flagged',
   restricted: 'Restricted',

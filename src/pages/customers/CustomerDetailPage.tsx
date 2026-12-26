@@ -37,7 +37,7 @@ import { CustomerActivityPanel } from '@/features/customers/components/CustomerA
 import {
   ArchivedBadge,
   CustomerStatusSummary,
-  DriverLicenceBadge,
+  type DriverLicenceBadge,
 } from '@/features/customers/components/CustomerBadges'
 import { CustomerEligibilityPanel } from '@/features/customers/components/CustomerEligibilityPanel'
 import { CustomerDocumentsPanel } from '@/features/customers/components/CustomerDocumentsPanel'
