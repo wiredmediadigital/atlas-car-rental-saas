@@ -6,8 +6,10 @@
 UAT sections further down are **complete** - do not re-run them, and do not ask the owner to repeat
 any scenario recorded there.
 
-**Wave 2 is certified, reviewed, preflighted and NOT AUTHORIZED.** Nothing has been deployed and
-**no hosted mutation has occurred**.
+**Wave 2 is RELEASED TO STAGING as of 2026-12-26.** Steps 1-15 of the execution directive are
+complete. Actions 1-5 below are **DONE** and are kept only as the record of what was asked; do not
+act on them again. **Action 7 - the owner UAT - is now live and is the blocking item.** See
+`PEVVY_WAVE_2_STAGING_RELEASE_HANDBACK_20261226.md`. Acceptance has **not** been given.
 
 |        | Application                                    | Maintenance gate                               | Financial remediation                      |
 | ------ | ---------------------------------------------- | ---------------------------------------------- | ------------------------------------------ |
