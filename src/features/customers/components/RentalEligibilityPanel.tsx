@@ -127,9 +127,6 @@ export function RentalEligibilityPanel({
   const recorded = canApprove
     ? restricted.filter((candidate) => stateFor(candidate.id) === 'recorded')
     : []
-  const consumed = canApprove
-    ? restricted.filter((candidate) => stateFor(candidate.id) === 'consumed')
-    : []
 
   /**
    * The approvals worth showing back, taken from the approvals themselves
