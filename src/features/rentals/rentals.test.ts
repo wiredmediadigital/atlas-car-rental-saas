@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { RENTAL_DESK_VIEWS, deskViewFilter, isRentalDeskView } from './api'
-import { actionState, canTransition, isTerminal, primaryAction } from './lifecycle'
+import {
+  actionState,
+  canTransition,
+  describeRentalState,
+  isTerminal,
+  primaryAction,
+  rentalStateLabel,
+} from './lifecycle'
 import type { RentalSnapshot } from './lifecycle'
 import {
   baseChargeMismatch,
@@ -706,5 +713,50 @@ describe('a reversal is not a discount', () => {
   it('treats a line with no reversal flag as a discount, as it always did', () => {
     const quote = quoteFromLines([hire, discount], 'EUR', 0)
     expect(quote.discountMinor).toBe(1000)
+  })
+})
+
+/*
+ * W2-F09. RNT-2026-00052 went on reading "Out" after the vehicle had been
+ * handed back, directly above a sentence saying it had been returned. The
+ * lifecycle model was already right -- describeRentalState has told the truth
+ * since Wave 1 -- and the badge simply never asked it.
+ *
+ * No status is added and no rule moves: an active rental still holds its
+ * vehicle whether or not the return has been recorded, because it is not
+ * closed until it is completed.
+ */
+describe('what the badge says a rental is', () => {
+  it('says Out while the vehicle is with the customer', () => {
+    expect(rentalStateLabel('active', null)).toBe('Out')
+  })
+
+  it('says Returned once the return has been recorded', () => {
+    expect(rentalStateLabel('active', '2026-12-20T10:00:00Z')).toBe('Returned')
+  })
+
+  it('agrees with the sentence printed beside it', () => {
+    const returnedAt = '2026-12-20T10:00:00Z'
+    expect(rentalStateLabel('active', returnedAt)).toBe('Returned')
+    expect(describeRentalState('active', returnedAt)).toMatch(/the vehicle is back/i)
+  })
+
+  it('leaves every other status alone', () => {
+    expect(rentalStateLabel('draft', null)).toBe('Draft')
+    expect(rentalStateLabel('reserved', null)).toBe('Reserved')
+    expect(rentalStateLabel('completed', '2026-12-20T10:00:00Z')).toBe('Completed')
+    expect(rentalStateLabel('cancelled', null)).toBe('Cancelled')
+  })
+
+  it('does not change what a returned-but-open rental may still do', () => {
+    const snapshot: RentalSnapshot = {
+      status: 'active',
+      hasPrimaryDriver: true,
+      returnedAt: '2026-12-20T10:00:00Z',
+      depositHeldMinor: 0,
+      balanceDueMinor: 0,
+    }
+    expect(actionState('complete', snapshot).available).toBe(true)
+    expect(actionState('check-in', snapshot).available).toBe(false)
   })
 })
