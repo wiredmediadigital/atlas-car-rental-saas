@@ -1407,6 +1407,68 @@ export async function fetchDepositReleases(rentalId: string): Promise<DepositRel
 }
 
 /**
+ * One recorded change to a rental's frozen deposit requirement.
+ *
+ * W2-F01. `reason` is null for a member of staff because the server returns it
+ * to management only — this is not a client-side hiding of something that
+ * arrived anyway.
+ */
+export interface DepositRequirementChange {
+  readonly id: string
+  readonly previousMinor: number
+  readonly requiredMinor: number
+  readonly kind: 'adjust' | 'waive'
+  readonly reason: string | null
+  readonly actorId: string
+  readonly createdAt: string
+}
+
+function requirementChange(row: Record<string, unknown>): DepositRequirementChange {
+  return {
+    id: typeof row.id === 'string' ? row.id : '',
+    previousMinor: Number(row.previous_minor ?? 0),
+    requiredMinor: Number(row.required_minor ?? 0),
+    kind: row.adjustment_kind === 'waive' ? 'waive' : 'adjust',
+    reason: typeof row.reason === 'string' && row.reason.length > 0 ? row.reason : null,
+    actorId: typeof row.actor_id === 'string' ? row.actor_id : '',
+    createdAt: typeof row.created_at === 'string' ? row.created_at : '',
+  }
+}
+
+/**
+ * How this rental's deposit requirement got where it is, oldest first.
+ *
+ * W2-F01. The original inherited requirement is the first row's
+ * `previousMinor`; a rental with no rows has never had its requirement changed,
+ * which is how an explicit waiver is told apart from a rental that never
+ * required a deposit at all.
+ *
+ * Reads no money. Collected, held, applied and refunded figures stay with the
+ * deposit position, because a requirement changing and funds moving are
+ * different events and conflating them is what made the panel unreadable.
+ */
+export async function fetchDepositRequirementHistory(
+  rentalId: string,
+): Promise<DepositRequirementChange[]> {
+  // Kept behind a narrow local shape until the lead refreshes the generated
+  // database types — the same treatment adjustDepositRequirement gives its RPC.
+  const client = getSupabaseClient() as unknown as {
+    rpc: (
+      functionName: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ data: unknown; error: unknown }>
+  }
+  const { data, error } = await client.rpc('rental_deposit_requirement_history', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  if (!Array.isArray(data)) return []
+  return data
+    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
+    .map(requirementChange)
+}
+
+/**
  * Changes the frozen deposit requirement on a confirmed reservation. The
  * database requires manager authorization and writes the actor/reason audit
  * fact atomically with the rental update.

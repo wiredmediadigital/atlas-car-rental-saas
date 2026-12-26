@@ -351,6 +351,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_create_taxed',
       'rental_create_taxed_with_optional_products',
       'rental_deposit_position',
+      'rental_deposit_requirement_history',
       'rental_early_handover_confirm',
       'rental_early_handover_preview',
       'rental_extend',

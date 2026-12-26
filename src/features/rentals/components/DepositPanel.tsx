@@ -12,6 +12,8 @@ import {
   settlementTone,
   type DepositPosition,
 } from '../deposits'
+import type { DepositRequirementChange } from '../api'
+import { DepositRequirementHistory } from './DepositRequirementHistory'
 
 export interface DepositPanelProps {
   currency: string
@@ -44,6 +46,14 @@ export interface DepositPanelProps {
   onCancelRelease?: (releaseId: string) => void
   /** Manager action available only while the rental is a reservation. */
   onAdjustRequirement?: () => void
+  /**
+   * W2-F01. The recorded adjustments and waivers of the frozen requirement,
+   * oldest first. Requirement state and money movement are separate questions,
+   * so this never feeds a figure below -- it only says what was required, and
+   * by whom.
+   */
+  requirementHistory?: readonly DepositRequirementChange[]
+  isRequirementHistoryLoading?: boolean
 }
 
 interface Figure {
@@ -90,6 +100,8 @@ export function DepositPanel({
   onRecordRefund,
   onCancelRelease,
   onAdjustRequirement,
+  requirementHistory = [],
+  isRequirementHistoryLoading = false,
 }: DepositPanelProps) {
   const cash = (minor: number) => formatMoney(minor, currency, { locale })
   const moment = (iso: string) => formatDateTime(new Date(iso), { locale, timeZone })
@@ -148,9 +160,18 @@ export function DepositPanel({
             </div>
           }
         />
-        <CardBody>
+        <CardBody className="space-y-3">
+          <DepositRequirementHistory
+            currency={currency}
+            locale={locale}
+            timeZone={timeZone}
+            requiredMinor={position.required_minor}
+            history={requirementHistory}
+            isLoading={isRequirementHistoryLoading}
+            {...(actorNames ? { actorNames } : {})}
+          />
           <p className="text-ink-subtle text-[0.875rem]">
-            No deposit is required on this rental, and none has been taken.
+            No deposit money has been taken on this rental.
           </p>
         </CardBody>
       </Card>
@@ -161,7 +182,7 @@ export function DepositPanel({
     {
       label: 'Required',
       value: position.required_minor,
-      hint: 'Agreed on the contract',
+      hint: 'The requirement now in force',
     },
     {
       label: 'Collected',
@@ -250,7 +271,17 @@ export function DepositPanel({
           </div>
         }
       />
-      <CardBody>
+      <CardBody className="space-y-4">
+        <DepositRequirementHistory
+          currency={currency}
+          locale={locale}
+          timeZone={timeZone}
+          requiredMinor={position.required_minor}
+          history={requirementHistory}
+          isLoading={isRequirementHistoryLoading}
+          {...(actorNames ? { actorNames } : {})}
+        />
+
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
           {figures.map((figure) => (
             <div key={figure.label} className="min-w-0">

@@ -48,6 +48,7 @@ import {
   cancelDepositRelease,
   fetchDepositPosition,
   fetchDepositReleases,
+  fetchDepositRequirementHistory,
   reverseDepositApplication,
   settleDepositRelease,
   fetchPeriodConflicts,
@@ -115,6 +116,8 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'deposit', rentalId] as const,
   depositReleases: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'deposit-releases', rentalId] as const,
+  depositRequirementHistory: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'rentals', 'deposit-requirement-history', rentalId] as const,
   contracts: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'contracts', rentalId] as const,
   // The reading is part of the key: a different reading is a different
@@ -957,6 +960,21 @@ export function useDepositReleases(rentalId: string | undefined) {
   return useQuery({
     queryKey: rentalKeys.depositReleases(organization.id, rentalId ?? 'none'),
     queryFn: () => fetchDepositReleases(rentalId!),
+    enabled: Boolean(rentalId),
+  })
+}
+
+/**
+ * W2-F01. How the frozen deposit requirement got where it is. Separate from the
+ * position query on purpose: one answers what is required, the other what has
+ * moved, and the screen has to be able to say either without the other.
+ */
+export function useDepositRequirementHistory(rentalId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.depositRequirementHistory(organization.id, rentalId ?? 'none'),
+    queryFn: () => fetchDepositRequirementHistory(rentalId!),
     enabled: Boolean(rentalId),
   })
 }
