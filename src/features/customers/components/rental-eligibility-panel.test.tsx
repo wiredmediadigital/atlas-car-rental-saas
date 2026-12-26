@@ -144,6 +144,42 @@ describe('Restricted rental commitment review', () => {
   })
 })
 
+/*
+ * W2-F07, one step further along than the report found it. A commitment
+ * approved under a Restricted status is part of this rental's record. Deriving
+ * the summary from who is Restricted *now* made it vanish the moment the
+ * customer was reinstated — which is the same fault the report describes at
+ * confirmation.
+ */
+describe('a commitment approved before the customer was reinstated', () => {
+  beforeEach(() => {
+    approve.mockReset()
+    fetchApprovals
+      .mockReset()
+      .mockResolvedValue([{ ...PENDING_APPROVAL, consumedAt: '2027-01-05T11:00:00Z' }])
+    eligibility('can_rent')
+  })
+
+  it('keeps the approval on the rental after the restriction is lifted', async () => {
+    renderPanel({ rentalStatus: 'reserved' })
+    await screen.findByText(/approved commitment/i)
+    expect(screen.getByText(/reviewed identity and documents/i)).toBeInTheDocument()
+  })
+
+  it('says nothing else, because there is nothing else to say', async () => {
+    renderPanel({ rentalStatus: 'reserved' })
+    await screen.findByText(/approved commitment/i)
+    expect(screen.queryByText(/manager approval required/i)).toBeNull()
+    expect(screen.queryByText(/is Restricted/i)).toBeNull()
+  })
+
+  it('does not show it to a member of staff, who cannot read the record', async () => {
+    const { container } = renderPanel({ rentalStatus: 'reserved', canApprove: false })
+    await waitFor(() => expect(container.textContent).not.toMatch(/checking customer eligibility/i))
+    expect(container.textContent).toBe('')
+  })
+})
+
 describe('Do not rent, across the life of a rental', () => {
   beforeEach(() => {
     approve.mockReset()

@@ -132,20 +132,32 @@ export function RentalEligibilityPanel({
     : []
 
   /**
-   * The approvals worth showing back: one that has been used, and -- on a
-   * rental that is no longer a draft -- one that was recorded and somehow
-   * never consumed. On a draft an unconsumed approval is reported by the
-   * "Approval recorded" alert instead, which is the state the desk is acting
-   * on rather than a record of something finished.
+   * The approvals worth showing back, taken from the approvals themselves
+   * rather than from who is Restricted right now.
+   *
+   * A commitment approved under a Restricted status stays part of this
+   * rental's record after the customer is reinstated. Deriving this from the
+   * current eligibility state made the approval, the approver and the reason
+   * disappear the moment the restriction was lifted, which is the same fault
+   * W2-F07 reports at confirmation, one step further along.
+   *
+   * On a draft an unconsumed approval is reported by the "Approval recorded"
+   * alert instead: that is the state the desk is acting on, not a record of
+   * something finished.
    */
-  const approvalsToSummarize = [...consumed, ...(isDraft ? [] : recorded)].flatMap((candidate) => {
-    const approval = approvalFor(candidate.id)
-    return approval ? [{ candidate, approval }] : []
-  })
+  const approvalsToSummarize = canApprove
+    ? approvals
+        .filter((approval) => approval.consumedAt !== null || !isDraft)
+        .flatMap((approval) => {
+          const candidate = candidates.find((person) => person.id === approval.customerId)
+          return candidate ? [{ candidate, approval }] : []
+        })
+    : []
 
   const nothingToSay =
     candidates.length === 0 ||
-    (restricted.length === 0 &&
+    (approvalsToSummarize.length === 0 &&
+      restricted.length === 0 &&
       dnr.length === 0 &&
       flagged.length === 0 &&
       !query.isError &&
