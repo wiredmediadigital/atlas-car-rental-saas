@@ -131,6 +131,18 @@ export function RentalEligibilityPanel({
     ? restricted.filter((candidate) => stateFor(candidate.id) === 'consumed')
     : []
 
+  /**
+   * The approvals worth showing back: one that has been used, and -- on a
+   * rental that is no longer a draft -- one that was recorded and somehow
+   * never consumed. On a draft an unconsumed approval is reported by the
+   * "Approval recorded" alert instead, which is the state the desk is acting
+   * on rather than a record of something finished.
+   */
+  const approvalsToSummarize = [...consumed, ...(isDraft ? [] : recorded)].flatMap((candidate) => {
+    const approval = approvalFor(candidate.id)
+    return approval ? [{ candidate, approval }] : []
+  })
+
   const nothingToSay =
     candidates.length === 0 ||
     (restricted.length === 0 &&
@@ -242,18 +254,9 @@ export function RentalEligibilityPanel({
             </Alert>
           ) : null}
 
-          {consumed.length > 0 || (recorded.length > 0 && !isDraft) ? (
+          {approvalsToSummarize.length > 0 ? (
             <ApprovalSummary
-              approvals={[...consumed, ...(isDraft ? [] : recorded)]
-                .map((candidate) => ({ candidate, approval: approvalFor(candidate.id) }))
-                .filter(
-                  (
-                    entry,
-                  ): entry is {
-                    candidate: RestrictedCommitmentCandidate
-                    approval: RestrictedCommitmentApproval
-                  } => entry.approval !== undefined,
-                )}
+              approvals={approvalsToSummarize}
               actorNames={actorNames}
               locale={locale}
               timeZone={timeZone}
