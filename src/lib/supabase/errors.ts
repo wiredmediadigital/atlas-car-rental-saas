@@ -1379,12 +1379,20 @@ const LEAKS_INTERNALS =
   /\b(pg_[a-z_]+|app\.[a-z_]+|public\.[a-z_]+|auth\.[a-z_]+|storage\.[a-z_]+|search_path|sqlstate)\b|::[a-z_]+/i
 
 /**
- * The refusal the server wrote, when the server wrote one for a person.
+ * Opaque identifiers and credential-shaped values. These are data rather than
+ * schema, so `LEAKS_INTERNALS` cannot see them.
  *
- * Returns null when the text is Postgres's own, when it names database
- * internals, or when it is too long or too short to be a sentence meant for a
- * screen. Those all fall through to the existing behaviour.
+ * No refusal in the migration tree interpolates one today: of the 238 templates
+ * that interpolate a value at all, none passes a row identifier, an email
+ * address or a phone number, and `refusal-dynamic-values.node.test.ts` asserts
+ * that this stays true. But "no template does it yet" is a fact about the schema
+ * on one day, not a property of this function — and this function is what would
+ * carry such a value to a screen the day a migration added one. A refusal
+ * carrying one falls back to the generic sentence.
  */
+const LEAKS_IDENTIFIERS =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{32,}\b|\bey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.|sb_(secret|publishable)_/i
+
 /**
  * The kind a passed-through refusal carries, by the SQLSTATE this schema raises
  * it with. Codes absent here never pass through: without a kind the screen
@@ -1408,11 +1416,20 @@ const PASS_THROUGH_KINDS: Readonly<Record<string, AppErrorKind>> = {
   P0002: 'notFound',
 }
 
+/**
+ * The refusal the server wrote, when the server wrote one for a person.
+ *
+ * Returns null when the text is Postgres's own, when it names database
+ * internals, when it carries an opaque identifier, or when it is too long or
+ * too short to be a sentence meant for a screen. Those all fall through to the
+ * existing behaviour.
+ */
 function serverWrittenRefusal(message: string): string | null {
   const text = message.trim()
   if (text.length < 12 || text.length > 400) return null
   if (POSTGRES_OWN_TEXT.test(text)) return null
   if (LEAKS_INTERNALS.test(text)) return null
+  if (LEAKS_IDENTIFIERS.test(text)) return null
   // A sentence for the desk ends like one. Postgres fragments and identifiers
   // do not, and neither does a bare code.
   if (!/[.!?]$/.test(text)) return null
