@@ -16,13 +16,27 @@
 -- only thing standing between a non-entitled agency and a public booking was
 -- that the page did not render a button.
 --
--- WHY THIS CHANGES NOTHING TODAY, AND IS WORTH DOING ANYWAY.
--- `app.plan_includes_public_booking` returns true whenever
--- `app.billing_platform_configured()` is false, and it is false in this
--- deployment -- there are no Stripe credentials and no sellable price. Every
--- agency is entitled right now and will stay entitled until billing is
--- configured. This closes the hole BEFORE the day it could be exercised rather
--- than after, which is the only time closing it is cheap.
+-- WHAT THIS CHANGES FOR AGENCIES THAT ALREADY EXIST: nothing, and that was
+-- measured rather than assumed. An earlier draft of this comment claimed
+-- `app.billing_platform_configured()` was false in this deployment. **It is
+-- true on staging** -- Stripe is reported configured and six plans are active
+-- -- so the entitlement is live there, not dormant. The reason nothing changes
+-- is different and narrower:
+--
+--   Pevvy QA Tenant A is the only agency with `public_booking_enabled`, and it
+--   holds an ACTIVE `business_monthly` subscription, whose
+--   `plan_vehicle_limits.allows_public_booking` is true. It is entitled.
+--
+--   The other three agencies have no subscription at all, so the effective
+--   plan key is null, no `plan_vehicle_limits` row matches, and the existing
+--   `coalesce(..., true)` answers true. All three have public booking switched
+--   off regardless.
+--
+-- So zero existing agencies are refused by this migration. What it does change
+-- is the future: `starter_monthly` and `starter_yearly` carry
+-- `allows_public_booking = false`, so an agency moved onto a starter plan would
+-- stop accepting public booking requests -- correctly, and for the first time,
+-- because until now only the form was hidden and the endpoint still accepted.
 --
 -- WHAT IS DELIBERATELY NOT CHANGED.
 --
