@@ -297,8 +297,8 @@ describe('an agency that is not taking requests', () => {
       expect(code).toBe('42501')
       expect(await leads()).toHaveLength(0)
     } finally {
-      await db.sql(`select app.billing_replace_catalogue('[]'::jsonb)`)
       await db.sql(`select app.billing_report_platform_state(false, 'test', 'Not configured.')`)
+      await db.sql(`select app.billing_replace_catalogue('[]'::jsonb)`)
     }
   })
 })
@@ -498,5 +498,112 @@ describe('the lock key', () => {
     const [first] = await request()
     const [again] = await request()
     expect(again!.reference).toBe(first!.reference)
+  })
+})
+
+/**
+ * The plan entitlement, enforced on the write rather than implied by the form.
+ *
+ * `app.public_booking_agency` has always answered `accepts_requests` with the
+ * plan included, so a non-entitled agency's page showed a telephone number
+ * where the form belongs. `create_lead` never asked. The page was the
+ * enforcement, and a POST straight at the Edge Function — a public endpoint by
+ * design — did not have to look at the page.
+ *
+ * `billing_platform_configured()` is false in this deployment, so
+ * `plan_includes_public_booking` answers true for everybody and these tests
+ * have to configure billing to reach the other branch. That is also why the
+ * change is invisible today: it closes the hole before it can be exercised.
+ */
+describe('the plan entitlement on the booking write path', () => {
+  const entitlementOf = async (orgId: string) => {
+    const [row] = await db.sql<{ included: boolean | null; accepts: boolean | null }>(
+      `select app.plan_includes_public_booking($1) as included,
+              (select accepts_requests from app.public_booking_agency(
+                 (select slug from public.organizations where id = $1))) as accepts`,
+      [orgId],
+    )
+    return row!
+  }
+
+  it('answers true for every agency while billing is unconfigured', async () => {
+    const { included } = await entitlementOf(organizationId)
+    expect(included).toBe(true)
+
+    const [configured] = await db.sql<{ on: boolean }>(
+      `select app.billing_platform_configured() as on`,
+    )
+    expect(configured!.on).toBe(false)
+  })
+
+  it('refuses the write when the plan excludes public booking, in the words a closed page uses', async () => {
+    // Make the entitlement answer false by the only route it has: a configured
+    // platform, an effective subscription, and a plan that says no.
+    // The supported route end to end: the billing service reports the platform
+    // state, replaces the catalogue, claims the customer and applies the
+    // subscription. `starter` is the one tier 20261113100100 set
+    // allows_public_booking = false for, so nothing here edits a plan row --
+    // the entitlement becomes false the way a real starter agency's would.
+    const tag = organizationId.slice(0, 8)
+    await db.sql(`select app.billing_report_platform_state(true, 'test', 'Configured.')`)
+    await db.sql(`select app.billing_replace_catalogue($1::jsonb)`, [
+      JSON.stringify([
+        {
+          plan_key: 'starter_monthly',
+          display_name: 'Starter',
+          stripe_price_id: 'price_test_starter_monthly',
+          currency: 'EUR',
+          amount_minor: 900,
+          interval: 'month',
+          interval_count: 1,
+          mode: 'test',
+          sort_order: 0,
+        },
+      ]),
+    ])
+    await db.sql(`select app.billing_claim_customer($1, $2, 'test', $3)`, [
+      organizationId,
+      `cus_test_${tag}`,
+      'billing@agency.test',
+    ])
+    await db.sql(
+      `select app.billing_apply_subscription(
+         $1, $2, 'test', 'active'::public.stripe_subscription_status, $3,
+         'EUR', 900, 'month', 1, 1,
+         now() - interval '5 days', now() + interval '25 days',
+         false, null, null, null, null, null,
+         now(), $4
+       )`,
+      [`sub_test_${tag}`, `cus_test_${tag}`, 'price_test_starter_monthly', `evt_sub_${tag}`],
+    )
+
+    try {
+      const { included, accepts } = await entitlementOf(organizationId)
+      expect(included).toBe(false)
+      // The page already said so. This is the half that was missing.
+      expect(accepts).toBe(false)
+
+      await expect(
+        db.sql(
+          `select * from app.public_booking_create_lead($1,$2,
+             now() + interval '2 days', now() + interval '4 days',
+             'Plan Probe','plan.probe@example.test','+33 6 12 34 56 78',null,null,'FR','+33612345678')`,
+          [organizationId, vehicleId],
+        ),
+      ).rejects.toThrow(/not accepting booking requests/i)
+    } finally {
+      await db.sql(`select app.billing_replace_catalogue('[]'::jsonb)`)
+      await db.sql(`select app.billing_report_platform_state(false, 'test', 'Not configured.')`)
+    }
+  })
+
+  it('refuses a browser role either function, so the endpoint stays the only door', async () => {
+    const [row] = await db.sql<{ a: boolean; b: boolean; c: boolean; d: boolean }>(
+      `select has_function_privilege('anon','app.plan_includes_public_booking(uuid)','EXECUTE') as a,
+              has_function_privilege('authenticated','app.plan_includes_public_booking(uuid)','EXECUTE') as b,
+              has_function_privilege('anon','app.public_booking_create_lead(uuid,uuid,timestamptz,timestamptz,text,text,text,text,integer,text,text)','EXECUTE') as c,
+              has_function_privilege('authenticated','app.public_booking_create_lead(uuid,uuid,timestamptz,timestamptz,text,text,text,text,integer,text,text)','EXECUTE') as d`,
+    )
+    expect(row).toEqual({ a: false, b: false, c: false, d: false })
   })
 })
