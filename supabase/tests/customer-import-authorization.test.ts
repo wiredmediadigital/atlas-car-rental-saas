@@ -683,9 +683,9 @@ describe('an import authorization follows the role, not the session window', () 
 
     await demote(managerId, 'staff')
 
-    await expect(
-      importAs(managerId, organizationId, legacyRow('After Demotion')),
-    ).rejects.toThrow(/country-qualified phone is required/i)
+    await expect(importAs(managerId, organizationId, legacyRow('After Demotion'))).rejects.toThrow(
+      /country-qualified phone is required/i,
+    )
 
     // A refused claim spends nothing: the counter is the agency's record of how
     // much of the exception was actually used.
@@ -697,9 +697,9 @@ describe('an import authorization follows the role, not the session window', () 
     const [session] = await openAuthorization(managerId, organizationId, 'Demotion audit')
     await demote(managerId, 'staff')
 
-    await expect(
-      importAs(managerId, organizationId, legacyRow('Audit Trail')),
-    ).rejects.toThrow(/country-qualified phone is required/i)
+    await expect(importAs(managerId, organizationId, legacyRow('Audit Trail'))).rejects.toThrow(
+      /country-qualified phone is required/i,
+    )
 
     const [row] = await db.sql<{ closed_at: string | null; reason: string }>(
       `select closed_at, reason from public.customer_import_sessions where id = $1`,
@@ -712,9 +712,9 @@ describe('an import authorization follows the role, not the session window', () 
     await demote(managerId, 'manager')
     const [session] = await openAuthorization(managerId, organizationId)
     await demote(managerId, 'staff')
-    await expect(
-      importAs(managerId, organizationId, legacyRow('While Demoted')),
-    ).rejects.toThrow(/country-qualified phone is required/i)
+    await expect(importAs(managerId, organizationId, legacyRow('While Demoted'))).rejects.toThrow(
+      /country-qualified phone is required/i,
+    )
 
     await demote(managerId, 'manager')
 
