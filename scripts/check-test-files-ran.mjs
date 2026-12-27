@@ -38,7 +38,23 @@ import {
 } from './test-files-ran-lib.mjs'
 import { TEST_EXCLUDE, TEST_INCLUDE } from './test-include.mjs'
 
-const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+/*
+ * Vitest transforms these scripts when a test imports them, and `import.meta.url`
+ * is not a file: URL there, so resolving it throws at module load and the test
+ * file fails before its first assertion. The repository root is the same answer
+ * either way.
+ */
+function repositoryRoot() {
+  try {
+    return resolve(fileURLToPath(new URL('..', import.meta.url)))
+  } catch {
+    // Vitest rewrites import.meta.url when a test imports this script, and the
+    // result is not always a file: URL. The repository root is the same answer.
+    return process.cwd()
+  }
+}
+
+const ROOT = repositoryRoot()
 const BASELINE_FILE = 'scripts/test-baseline.json'
 
 /** Files on disk that match the include globs, as the root-relative paths vitest would pick up. */
