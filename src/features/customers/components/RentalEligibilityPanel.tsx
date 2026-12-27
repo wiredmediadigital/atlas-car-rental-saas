@@ -118,7 +118,21 @@ export function RentalEligibilityPanel({
     return approval.consumedAt ? 'consumed' : 'recorded'
   }
 
+  /*
+   * W2-UAT-UX02. Eligibility used to be read off one boolean -- draft, or not
+   * draft -- and a completed contract therefore got the wording written for a
+   * live one: "may continue under its agreed terms, including collection,
+   * return, payment and the deposit". There is nothing left to collect or
+   * return on a rental that finished, and telling the desk otherwise invites
+   * them to look for work that does not exist.
+   *
+   * Three states, because the contract has three: not yet committed, committed
+   * and running, and over. The eligibility state machine itself is untouched;
+   * only what the panel says about it changes.
+   */
   const isDraft = rentalStatus === 'draft'
+  const isClosed = rentalStatus === 'completed' || rentalStatus === 'cancelled'
+  const closedWord = rentalStatus === 'completed' ? 'completed' : 'cancelled'
   // Only management can read the approval record at all, so staff are never
   // told that one is missing — only that a manager has to review the booking.
   const awaiting = canApprove
@@ -218,10 +232,12 @@ export function RentalEligibilityPanel({
           ) : null}
 
           {flagged.length > 0 ? (
-            <Alert tone="caution" title="Flagged customer">
-              {names(flagged)} {flagged.length === 1 ? 'is' : 'are'} Flagged. This does not block
-              the booking and no approval is needed — it is a note from management to take the usual
-              care.
+            <Alert tone={isClosed ? 'info' : 'caution'} title="Flagged customer">
+              {names(flagged)} {flagged.length === 1 ? 'is' : 'are'} Flagged — a note from
+              management to take the usual care. No approval is needed.{' '}
+              {isClosed
+                ? `This rental is ${closedWord}; nothing is outstanding on it.`
+                : 'It does not block the booking.'}
             </Alert>
           ) : null}
 
@@ -230,6 +246,12 @@ export function RentalEligibilityPanel({
               <Alert tone="critical" title="This rental cannot be confirmed">
                 {names(dnr)} is marked Do not rent. An owner or agency admin must reinstate the
                 customer before a new commitment. There is no one-off override.
+              </Alert>
+            ) : isClosed ? (
+              <Alert tone="info" title="This customer is marked Do not rent">
+                This rental is {closedWord} and nothing on it is awaiting fulfilment. The status
+                applies to new commitments: none can be made for {names(dnr)} until an owner or
+                agency admin reinstates the customer.
               </Alert>
             ) : (
               <Alert tone="caution" title="This customer is marked Do not rent">
@@ -257,10 +279,19 @@ export function RentalEligibilityPanel({
           ) : null}
 
           {awaiting.length > 0 && !isDraft ? (
-            <Alert tone="caution" title="This customer is Restricted">
-              {names(awaiting)} {awaiting.length === 1 ? 'is' : 'are'} Restricted. This reservation
-              stands under its agreed terms; a new commitment needs management approval.
-            </Alert>
+            isClosed ? (
+              <Alert tone="info" title="This customer is Restricted">
+                {names(awaiting)} {awaiting.length === 1 ? 'is' : 'are'} Restricted. This rental is{' '}
+                {closedWord} and nothing on it is awaiting fulfilment; the status applies to new
+                commitments, which need management approval.
+              </Alert>
+            ) : (
+              <Alert tone="caution" title="This customer is Restricted">
+                {names(awaiting)} {awaiting.length === 1 ? 'is' : 'are'} Restricted. This
+                reservation stands under its agreed terms; a new commitment needs management
+                approval.
+              </Alert>
+            )
           ) : null}
 
           {approvalsToSummarize.length > 0 ? (

@@ -85,7 +85,34 @@ export function RentalLifecycleProgress({
           : 'Awaiting handover',
     },
   ]
-  const activeIndex = stages.findIndex((stage) => stage.current)
+  /*
+   * W2-UAT-UX01. A completed rental whose preparation facts were never
+   * recorded showed "Preparation -- Next". The badge had three states, and on
+   * a rental with nothing left to do `findIndex` returned -1, so every
+   * unfinished stage fell through to "Next" -- including the ones the contract
+   * had long since passed. RNT-2026-00040 is the case: completed, returned,
+   * paid in full, and still being told to prepare the car.
+   *
+   * A milestone nobody recorded is not marked complete, because it was not.
+   * It is marked as what it is: not recorded, on a rental that is over. The
+   * recorded facts are untouched either way -- this derives presentation from
+   * them and writes nothing.
+   */
+  const settled = status === 'completed'
+  const abandoned = status === 'cancelled' || status === 'no_show'
+  const closed = settled || abandoned
+  const reachedIndex = stages.reduce((last, stage, index) => (stage.complete ? index : last), -1)
+  const activeIndex = closed ? -1 : stages.findIndex((stage) => stage.current)
+
+  const stageStatus = (stage: (typeof stages)[number], index: number): string => {
+    if (stage.complete) return 'Complete'
+    // Cancelled before it got here, so it was never going to happen.
+    if (abandoned) return 'Not applicable'
+    // Over, or overtaken: either way the lifecycle is past this point.
+    if (settled || index < reachedIndex) return 'Not recorded'
+    if (index === activeIndex) return 'Current'
+    return 'Next'
+  }
   const paymentLabel = paymentStatus
     .replaceAll('_', ' ')
     .replace(/^./, (first) => first.toUpperCase())
@@ -107,23 +134,19 @@ export function RentalLifecycleProgress({
         aria-label="Rental progress"
       >
         {stages.map((stage, index) => {
-          const Icon = stage.complete ? Check : stage.current ? Clock3 : Circle
+          const badge =
+            !factsReady && index === 1
+              ? factsState === 'loading'
+                ? 'Checking'
+                : 'Unavailable'
+              : stageStatus(stage, index)
+          const Icon = badge === 'Complete' ? Check : badge === 'Current' ? Clock3 : Circle
           return (
             <li key={stage.name} className="min-w-0 rounded-md bg-surface-muted px-3 py-2">
               <div className="flex items-center gap-2">
                 <Icon aria-hidden="true" className="text-brand-700 size-4 shrink-0" />
                 <span className="text-ink text-sm font-medium">{stage.name}</span>
-                <span className="text-ink-subtle ml-auto text-xs">
-                  {!factsReady && index === 1
-                    ? factsState === 'loading'
-                      ? 'Checking'
-                      : 'Unavailable'
-                    : stage.complete
-                      ? 'Complete'
-                      : index === activeIndex
-                        ? 'Current'
-                        : 'Next'}
-                </span>
+                <span className="text-ink-subtle ml-auto text-xs">{badge}</span>
               </div>
               <p className="text-ink-subtle mt-1 text-xs">{stage.detail}</p>
             </li>
@@ -164,7 +187,7 @@ export function RentalLifecycleProgress({
         </button>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {factsReady && (!hasCustomer || !hasPrimaryDriver) ? (
+        {factsReady && !abandoned && (!hasCustomer || !hasPrimaryDriver) ? (
           <button
             type="button"
             className="text-brand-700 underline-offset-2 hover:underline"
@@ -173,7 +196,7 @@ export function RentalLifecycleProgress({
             Open overview
           </button>
         ) : null}
-        {factsReady && !hasAgreement ? (
+        {factsReady && !abandoned && !hasAgreement ? (
           <button
             type="button"
             className="text-brand-700 underline-offset-2 hover:underline"

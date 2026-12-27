@@ -124,7 +124,7 @@ export function ExpenseToolbar({
         <p className="text-ink text-[0.9375rem] font-semibold">{periodLabel}</p>
 
         <div className="ms-auto flex flex-wrap items-center gap-2">
-          <div className="relative w-full min-w-0 flex-1 sm:max-w-sm">
+          <div className="relative w-full min-w-0 flex-1 sm:max-w-sm lg:max-w-md xl:max-w-xl">
             <Search
               className="text-ink-subtle pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
               aria-hidden="true"
@@ -133,8 +133,8 @@ export function ExpenseToolbar({
               type="search"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="Search description, supplier, invoice or plate"
-              aria-label="Search costs"
+              placeholder="Search description, supplier, reference, plate or category"
+              aria-label="Search costs by description, supplier, reference, vehicle plate, contract or category"
               className="ps-9"
             />
           </div>

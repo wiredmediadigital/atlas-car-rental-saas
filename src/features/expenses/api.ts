@@ -68,9 +68,61 @@ export interface ExpensePage {
 
 export const DEFAULT_PAGE_SIZE = 25
 
-/** PostgREST `or=` values are comma-separated, so a comma in the term would split it. */
-function escapeForOrFilter(term: string): string {
-  return term.replace(/[,()]/g, ' ').trim()
+/**
+ * Normalise what somebody typed, without changing what they asked for.
+ *
+ * The edges and the runs in between only. A pasted reference arrives with a
+ * trailing space and a name copied out of a spreadsheet arrives with two
+ * between the words; neither is a different search.
+ */
+export function normalizeSearchTerm(term: string): string {
+  return term.trim().replace(/\s+/g, ' ')
+}
+
+/**
+ * One branch of a PostgREST `or=` tree, with the value carried through intact.
+ *
+ * `or=` is a comma-separated list inside parentheses, so an unquoted comma or
+ * bracket in the term ends the branch and the whole request is refused --
+ * measured against staging, which answers PGRST100 "failed to parse logic
+ * tree" to `vendor_name.ilike.%Cleaning, Inc%`, and answers normally once the
+ * value is quoted. This used to replace those characters with spaces, which
+ * never failed and never matched either: a supplier really can be called
+ * "Cleaning, Inc. (UK)", and searching for it silently became a search for
+ * something else. Inside the quotes a backslash and a double quote are the two
+ * characters that still have to be escaped.
+ */
+function quoteForOrFilter(value: string): string {
+  return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+}
+
+/**
+ * The columns the free-text box searches.
+ *
+ * Deliberately not the customer's name: a cost is the agency's business, and
+ * the renter's identity has no place in a spend search. The toolbar's
+ * placeholder names this list, so the two have to move together.
+ */
+export const EXPENSE_SEARCH_COLUMNS = [
+  'description',
+  'vendor_name',
+  'reference',
+  'vehicle_plate',
+  'rental_reference',
+  'category_name',
+] as const
+
+/**
+ * The `or=` value for a search term, or null when there is nothing to search.
+ *
+ * Separated from the request so the contract can be asserted directly: which
+ * columns are searched, and that a term survives the trip intact.
+ */
+export function buildExpenseSearchFilter(rawTerm: string): string | null {
+  const term = normalizeSearchTerm(rawTerm)
+  if (term.length === 0) return null
+  const pattern = quoteForOrFilter(`%${term}%`)
+  return EXPENSE_SEARCH_COLUMNS.map((column) => `${column}.ilike.${pattern}`).join(',')
 }
 
 export async function fetchExpenses(query: ExpenseQuery): Promise<ExpensePage> {
@@ -102,22 +154,8 @@ export async function fetchExpenses(query: ExpenseQuery): Promise<ExpensePage> {
   else if (query.vendorId) request = request.eq('vendor_id', query.vendorId)
   if (query.currency) request = request.eq('currency', query.currency)
 
-  const search = escapeForOrFilter(query.search ?? '')
-  if (search.length > 0) {
-    const pattern = `%${search}%`
-    // Deliberately not the customer's name: a cost is the agency's business,
-    // and the renter's identity has no place in a spend search.
-    request = request.or(
-      [
-        `description.ilike.${pattern}`,
-        `vendor_name.ilike.${pattern}`,
-        `reference.ilike.${pattern}`,
-        `vehicle_plate.ilike.${pattern}`,
-        `rental_reference.ilike.${pattern}`,
-        `category_name.ilike.${pattern}`,
-      ].join(','),
-    )
-  }
+  const searchFilter = buildExpenseSearchFilter(query.search ?? '')
+  if (searchFilter !== null) request = request.or(searchFilter)
 
   const fromRow = (page - 1) * pageSize
   const { data, error, count } = await request
@@ -316,7 +354,10 @@ export async function fetchVendors(
     .eq('organization_id', organizationId)
 
   if (!includeArchived) request = request.is('archived_at', null)
-  if (search.trim() !== '') request = request.ilike('name', `%${escapeForOrFilter(search)}%`)
+  // A single filter rather than a branch of an `or=` tree, so the value needs
+  // no quoting: staging accepts `name=ilike.%Cleaning, Inc%` as it stands.
+  const vendorSearch = normalizeSearchTerm(search)
+  if (vendorSearch !== '') request = request.ilike('name', `%${vendorSearch}%`)
 
   const { data, error } = await request.order('name', { ascending: true }).limit(200)
 

@@ -36,6 +36,7 @@ import {
   useExpenseVendors,
 } from '@/features/expenses/queries'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
+import { formatMoney } from '@/lib/money/money'
 import {
   addMonthsInTimeZone,
   startOfMonthInTimeZone,
@@ -231,7 +232,9 @@ export function ExpensesPage() {
     noun: 'expenses',
   })
 
-  const expenses = listQuery.data?.rows ?? []
+  // Memoised because the filtered-register scope below derives from it; a
+  // fresh [] on every render would recompute that on every render.
+  const expenses = useMemo(() => listQuery.data?.rows ?? [], [listQuery.data?.rows])
   const total = listQuery.data?.total ?? 0
   const pageCount = listQuery.data?.pageCount ?? 1
   const summary = useMemo(() => summaryQuery.data ?? [], [summaryQuery.data])
@@ -248,6 +251,40 @@ export function ExpensesPage() {
     filters.vendorId !== '' ||
     filters.currency !== '' ||
     filters.status !== 'recorded'
+
+  /*
+   * W2-UAT-UX04. The cards above count the whole reporting period; the register
+   * below counts what the filters matched. Both were true and the page never
+   * said which was which, so a filtered register under unchanged totals read as
+   * a disagreement.
+   *
+   * The count is the server's exact count, so it is always right. The subtotal
+   * is only offered when every matching cost is on the page in front of us and
+   * they share a currency -- adding up a page of a longer list would be a
+   * figure that looks like a total and is not one, and this product holds no
+   * exchange rate to combine currencies with.
+   */
+  const registerScope = useMemo(() => {
+    if (!isFiltered || listQuery.isPending || listQuery.isError) return null
+    const pageSize = listQuery.data?.pageSize ?? 0
+    const currencySet = new Set(expenses.map((expense) => expense.currency))
+    const wholeSetIsHere = total <= pageSize && expenses.length === total
+    if (!wholeSetIsHere || currencySet.size !== 1) {
+      return { total, subtotalMinor: null, currency: null }
+    }
+    return {
+      total,
+      subtotalMinor: expenses.reduce((sum, expense) => sum + expense.amount_minor, 0),
+      currency: [...currencySet][0]!,
+    }
+  }, [
+    expenses,
+    isFiltered,
+    listQuery.data?.pageSize,
+    listQuery.isError,
+    listQuery.isPending,
+    total,
+  ])
 
   /*
    * A breakdown of nothing is a heading over an empty box. While the period
@@ -316,6 +353,7 @@ export function ExpensesPage() {
 
       <ExpenseSummaryStrip
         rows={summary}
+        periodLabel={period.label}
         locale={locale}
         isLoading={summaryQuery.isPending}
         active={filters.allocation === 'any' ? null : filters.allocation}
@@ -399,6 +437,22 @@ export function ExpensesPage() {
             )
           ) : (
             <>
+              {registerScope ? (
+                <div className="border-line bg-surface-muted flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b px-4 py-2.5">
+                  <span className="text-ink text-[0.8125rem] font-semibold">Filtered register</span>
+                  <span className="text-ink-subtle text-[0.8125rem]">
+                    {registerScope.total} matching {registerScope.total === 1 ? 'cost' : 'costs'}
+                    {registerScope.subtotalMinor !== null && registerScope.currency
+                      ? ` · ${formatMoney(registerScope.subtotalMinor, registerScope.currency, { locale })}`
+                      : ''}
+                  </span>
+                  {registerScope.subtotalMinor === null ? (
+                    <span className="text-ink-subtle text-[0.75rem]">
+                      A subtotal is shown once every match fits on one page in a single currency.
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               <ExpenseTable expenses={expenses} locale={locale} />
               <ExpenseCardList expenses={expenses} locale={locale} />
             </>

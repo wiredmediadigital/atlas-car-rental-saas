@@ -156,3 +156,133 @@ describe('advisory rental lifecycle progress', () => {
     expect(screen.queryByRole('button', { name: 'Open overview' })).toBeNull()
   })
 })
+
+/*
+ * W2-UAT-UX01. RNT-2026-00040 was completed, returned and paid in full, and
+ * the tracker still showed "Preparation -- Next". The milestone had never been
+ * recorded, so it could not be called complete; the fault was calling an
+ * unrecorded past milestone the next thing to do.
+ */
+describe('a rental that has already finished', () => {
+  const NO_DEPOSIT = {
+    required_minor: 0,
+    collected_minor: 0,
+    applied_minor: 0,
+    refunded_minor: 0,
+    held_minor: 0,
+    outstanding_minor: 0,
+    release_pending_minor: 0,
+    available_minor: 0,
+    settlement: 'not_required' as const,
+  }
+
+  function renderCompleted(over: { hasAgreement?: boolean; status?: string } = {}) {
+    return render(
+      <RentalLifecycleProgress
+        status={over.status ?? 'completed'}
+        hasCustomer
+        hasPrimaryDriver
+        hasAgreement={over.hasAgreement ?? false}
+        pickedUpAt="2026-12-20T09:00:00Z"
+        returnedAt="2026-12-24T16:00:00Z"
+        paymentStatus="paid"
+        amountDueMinor={0}
+        depositPosition={NO_DEPOSIT}
+        currency="USD"
+        onSelectTab={vi.fn()}
+      />,
+    )
+  }
+
+  it('never presents an unrecorded earlier milestone as the next action', () => {
+    renderCompleted()
+    const preparation = screen.getByText('Preparation').closest('li')
+    expect(preparation).toHaveTextContent('Not recorded')
+    expect(preparation).not.toHaveTextContent('Next')
+    expect(preparation).not.toHaveTextContent('Current')
+  })
+
+  it('does not claim a milestone happened when nothing recorded it', () => {
+    renderCompleted()
+    const preparation = screen.getByText('Preparation').closest('li')
+    expect(preparation).not.toHaveTextContent('Complete')
+    // The truthful detail survives: the agreement is still reported missing.
+    expect(screen.getByText(/Agreement not issued/)).toBeInTheDocument()
+  })
+
+  it('marks the milestones that were recorded complete', () => {
+    renderCompleted({ hasAgreement: true })
+    for (const stage of ['Reservation', 'Preparation', 'Checkout', 'Return']) {
+      expect(screen.getByText(stage).closest('li')).toHaveTextContent('Complete')
+    }
+  })
+
+  it('offers no preparation errand on a cancelled rental, and calls the gaps what they are', () => {
+    render(
+      <RentalLifecycleProgress
+        status="cancelled"
+        hasCustomer={false}
+        hasPrimaryDriver={false}
+        hasAgreement={false}
+        pickedUpAt={null}
+        returnedAt={null}
+        paymentStatus="unpaid"
+        amountDueMinor={0}
+        depositPosition={NO_DEPOSIT}
+        currency="USD"
+        onSelectTab={vi.fn()}
+      />,
+    )
+    for (const stage of ['Reservation', 'Preparation', 'Checkout', 'Return']) {
+      const item = screen.getByText(stage).closest('li')
+      expect(item).toHaveTextContent('Not applicable')
+      expect(item).not.toHaveTextContent('Current')
+      expect(item).not.toHaveTextContent('Next')
+    }
+    expect(screen.queryByRole('button', { name: 'Open overview' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Review agreement' })).toBeNull()
+  })
+
+  it('leaves a returned rental open until it is completed', () => {
+    render(
+      <RentalLifecycleProgress
+        status="active"
+        hasCustomer
+        hasPrimaryDriver
+        hasAgreement
+        pickedUpAt="2026-12-20T09:00:00Z"
+        returnedAt="2026-12-24T16:00:00Z"
+        paymentStatus="unpaid"
+        amountDueMinor={2500}
+        depositPosition={NO_DEPOSIT}
+        currency="USD"
+        onSelectTab={vi.fn()}
+      />,
+    )
+    // Physically back, financially open. Nothing here may read as terminal.
+    expect(screen.getByText('Return').closest('li')).toHaveTextContent('Complete')
+    expect(screen.queryByText('Not applicable')).toBeNull()
+    expect(screen.getByText(/remains due/)).toBeInTheDocument()
+  })
+
+  it('calls a milestone the contract overtook unrecorded, not next, while it is still out', () => {
+    render(
+      <RentalLifecycleProgress
+        status="active"
+        hasCustomer
+        hasPrimaryDriver
+        hasAgreement={false}
+        pickedUpAt="2026-12-20T09:00:00Z"
+        returnedAt={null}
+        paymentStatus="unpaid"
+        amountDueMinor={0}
+        depositPosition={NO_DEPOSIT}
+        currency="USD"
+        onSelectTab={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Preparation').closest('li')).toHaveTextContent('Not recorded')
+    // The vehicle is out and not back: that is the stage still in progress.
+    expect(screen.getByText('Return').closest('li')).toHaveTextContent('Current')
+  })
+})

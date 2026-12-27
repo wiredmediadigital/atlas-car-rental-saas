@@ -238,3 +238,68 @@ describe('A customer with nothing recorded against them', () => {
     expect(container.textContent).toBe('')
   })
 })
+
+/*
+ * W2-UAT-UX02. The panel read one boolean -- draft, or not draft -- so a
+ * completed contract was told it "may continue under its agreed terms,
+ * including collection, return, payment and the deposit". There is nothing
+ * left to collect or return on a rental that finished. The eligibility state
+ * machine is untouched; only what is said about it changes.
+ */
+describe('eligibility messaging on a contract that is over', () => {
+  beforeEach(() => {
+    approve.mockReset()
+    fetchApprovals.mockReset().mockResolvedValue([])
+  })
+
+  it('does not tell a completed rental it is still awaiting fulfilment', async () => {
+    eligibility('do_not_rent')
+    renderPanel({ rentalStatus: 'completed' })
+    await screen.findByText(/this customer is marked do not rent/i)
+    expect(screen.queryByText(/may continue under its agreed terms/i)).toBeNull()
+    expect(screen.queryByText(/collection, return, payment/i)).toBeNull()
+    expect(screen.getByText(/nothing on it is awaiting fulfilment/i)).toBeInTheDocument()
+  })
+
+  it('keeps Do not rent enforcement pointed at new commitments', async () => {
+    eligibility('do_not_rent')
+    renderPanel({ rentalStatus: 'completed' })
+    await screen.findByText(/this customer is marked do not rent/i)
+    expect(screen.getByText(/applies to new commitments/i)).toBeInTheDocument()
+    expect(screen.getByText(/until an owner or agency admin reinstates/i)).toBeInTheDocument()
+  })
+
+  it('presents a Restricted status on a completed rental as information, not an errand', async () => {
+    eligibility('restricted')
+    renderPanel({ rentalStatus: 'completed' })
+    await screen.findByText(/this customer is restricted/i)
+    expect(screen.getByText(/nothing on it is awaiting fulfilment/i)).toBeInTheDocument()
+    expect(screen.queryByText(/this reservation stands/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /review restricted customer/i })).toBeNull()
+    expect(screen.queryByText(/manager approval required/i)).toBeNull()
+  })
+
+  it('says a cancelled rental is cancelled rather than completed', async () => {
+    eligibility('restricted')
+    renderPanel({ rentalStatus: 'cancelled' })
+    await screen.findByText(/this customer is restricted/i)
+    expect(screen.getByText(/this rental is\s+cancelled/i)).toBeInTheDocument()
+  })
+
+  it('still leaves a running contract standing under its agreed terms', async () => {
+    eligibility('restricted')
+    renderPanel({ rentalStatus: 'active' })
+    await screen.findByText(/this customer is restricted/i)
+    expect(screen.getByText(/this reservation stands under its agreed terms/i)).toBeInTheDocument()
+    expect(screen.queryByText(/awaiting fulfilment/i)).toBeNull()
+  })
+
+  it('leaves a Flagged customer non-blocking and approval-free either way', async () => {
+    eligibility('flagged')
+    renderPanel({ rentalStatus: 'completed' })
+    await screen.findByText(/flagged customer/i)
+    expect(screen.getByText(/nothing is outstanding on it/i)).toBeInTheDocument()
+    expect(screen.queryByText(/manager approval required/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /review restricted customer/i })).toBeNull()
+  })
+})

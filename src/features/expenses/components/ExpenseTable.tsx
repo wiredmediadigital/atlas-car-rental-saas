@@ -46,7 +46,7 @@ export function ExpenseTable({ expenses, locale, isLoading = false }: ExpenseTab
               Category
             </th>
             <th scope="col" className="eyebrow px-3 py-2.5 text-start font-semibold">
-              Allocated to
+              Belongs to
             </th>
             <th scope="col" className="eyebrow px-3 py-2.5 text-start font-semibold">
               Supplier

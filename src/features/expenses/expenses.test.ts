@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ExpenseLedgerEntry, ExpenseSummaryRow } from '@/types/database'
 
+import { EXPENSE_SEARCH_COLUMNS, buildExpenseSearchFilter, normalizeSearchTerm } from './api'
 import { expenseFilterLabel } from './export'
 import {
   ALLOCATION_LABELS,
@@ -682,5 +683,65 @@ describe('what an expense export says it is showing', () => {
     ).toBe(
       'Expenses 2026-10-01 to 2026-10-31, matching "tyre", category Tyres, supplier Atlas Pneus, allocation vehicle, MAD, recorded and voided',
     )
+  })
+})
+
+// -----------------------------------------------------------------------------
+// Free-text search
+// -----------------------------------------------------------------------------
+
+/*
+ * W2-R11. The reported fault -- "CLEANING INC finds nothing" -- was the
+ * fixture: staging's supplier is spelled CLEARNING INC, and an exact search
+ * for a name nobody has is correctly empty. What the investigation did find is
+ * that a term containing a comma or a bracket was never searched for: those
+ * characters were replaced with spaces to keep PostgREST's `or=` tree
+ * parseable, so a supplier called "Cleaning, Inc. (UK)" could not be found by
+ * its own name and the search quietly answered a different question. Staging
+ * answers PGRST100 to an unquoted comma and answers normally to a quoted one,
+ * so the value is quoted and carried through intact.
+ */
+describe('what the free-text search asks the database', () => {
+  it('searches the supplier alongside the description, reference, plate, contract and category', () => {
+    expect([...EXPENSE_SEARCH_COLUMNS]).toEqual([
+      'description',
+      'vendor_name',
+      'reference',
+      'vehicle_plate',
+      'rental_reference',
+      'category_name',
+    ])
+    expect(buildExpenseSearchFilter('CLEARNING')).toBe(
+      'description.ilike."%CLEARNING%",vendor_name.ilike."%CLEARNING%",' +
+        'reference.ilike."%CLEARNING%",vehicle_plate.ilike."%CLEARNING%",' +
+        'rental_reference.ilike."%CLEARNING%",category_name.ilike."%CLEARNING%"',
+    )
+  })
+
+  it('matches a partial supplier name, and leaves the case to ilike', () => {
+    expect(buildExpenseSearchFilter('clear')).toContain('vendor_name.ilike."%clear%"')
+    expect(buildExpenseSearchFilter('CLEAR')).toContain('vendor_name.ilike."%CLEAR%"')
+  })
+
+  it('searches for a supplier whose name contains a comma or a bracket', () => {
+    // Previously these became spaces and the term silently changed.
+    expect(buildExpenseSearchFilter('Cleaning, Inc. (UK)')).toContain(
+      'vendor_name.ilike."%Cleaning, Inc. (UK)%"',
+    )
+  })
+
+  it('escapes a quote rather than ending the value early', () => {
+    expect(buildExpenseSearchFilter('say "hi"')).toContain('vendor_name.ilike."%say \\"hi\\"%"')
+  })
+
+  it('normalises the edges and the runs between words, and nothing else', () => {
+    expect(normalizeSearchTerm('  CLEARNING INC  ')).toBe('CLEARNING INC')
+    expect(normalizeSearchTerm('CLEARNING   INC')).toBe('CLEARNING INC')
+    expect(normalizeSearchTerm('O’Brien & Sons')).toBe('O’Brien & Sons')
+  })
+
+  it('asks for no filter when the box is empty, so the period stands alone', () => {
+    expect(buildExpenseSearchFilter('')).toBeNull()
+    expect(buildExpenseSearchFilter('    ')).toBeNull()
   })
 })

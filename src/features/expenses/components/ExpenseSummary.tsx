@@ -10,6 +10,8 @@ import { presentCurrencies, shareOfTotal } from '../money'
 
 export interface ExpenseSummaryStripProps {
   rows: readonly ExpenseSummaryRow[]
+  /** The reporting period these totals cover, named so the scope is not guessed. */
+  periodLabel: string
   locale: string
   isLoading: boolean
   active: ExpenseAllocation | null
@@ -38,6 +40,7 @@ const TILES: ReadonlyArray<{
  */
 export function ExpenseSummaryStrip({
   rows,
+  periodLabel,
   locale,
   isLoading,
   active,
@@ -46,6 +49,20 @@ export function ExpenseSummaryStrip({
 }: ExpenseSummaryStripProps) {
   const presentation = presentCurrencies(rows)
   const money = (minor: number, currency: string) => formatMoney(minor, currency, { locale })
+
+  /*
+   * W2-UAT-UX04. These four figures are the period, whole and unfiltered, and
+   * they stay put while the register below narrows. That is the right
+   * behaviour -- a month's spending does not change because somebody typed in
+   * a search box -- but the page never said so, and the register's count
+   * disagreeing with the cards read as a fault rather than as two scopes.
+   */
+  const scopeCaption = (
+    <p className="text-ink-subtle text-[0.75rem]">
+      {periodLabel} · the whole period. Search and filters narrow the register below; they do not
+      change these totals.
+    </p>
+  )
 
   if (isLoading) {
     return (
@@ -70,6 +87,7 @@ export function ExpenseSummaryStrip({
   if (presentation.isMixed) {
     return (
       <div className="space-y-2">
+        {scopeCaption}
         <Alert tone="info" title="Spending in more than one currency">
           These costs are not added together — this product holds no exchange rate, and a combined
           figure would be a guess. Each currency is shown on its own.
@@ -102,50 +120,53 @@ export function ExpenseSummaryStrip({
   const only = presentation.headline!
 
   return (
-    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-      <div className="border-line bg-surface flex items-center gap-3 rounded-lg border px-3 py-2.5">
-        <Coins className="text-brand-600 size-4 shrink-0" aria-hidden="true" />
-        <span className="min-w-0">
-          <span data-numeric="" className="text-ink block text-xl leading-6 font-semibold">
-            {money(only.total_minor, only.currency)}
-          </span>
-          <span className="text-ink-subtle block text-[0.6875rem]">
-            Total spent · {only.expense_count} {only.expense_count === 1 ? 'cost' : 'costs'}
-          </span>
-        </span>
-      </div>
-
-      {TILES.map((tile) => {
-        const value = only[tile.field]
-        const share = shareOfTotal(value, only.total_minor)
-        const isActive = active === tile.key
-        const Icon = tile.icon
-
-        return (
-          <button
-            key={tile.key}
-            type="button"
-            onClick={() => (isActive ? onClear() : onSelect(tile.key))}
-            aria-pressed={isActive}
-            className={cn(
-              'border-line bg-surface hover:border-line-strong flex items-center gap-3 rounded-lg border px-3 py-2.5 text-start transition-colors',
-              'focus-visible:outline-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2',
-              isActive && 'border-brand-400 bg-brand-50/40',
-            )}
-          >
-            <Icon className="text-ink-subtle size-4 shrink-0" aria-hidden="true" />
-            <span className="min-w-0">
-              <span data-numeric="" className="text-ink block text-xl leading-6 font-semibold">
-                {money(value, only.currency)}
-              </span>
-              <span className="text-ink-subtle block text-[0.6875rem]">
-                {tile.label}
-                {share !== null ? ` · ${share.toFixed(0)}%` : ''}
-              </span>
+    <div className="space-y-2">
+      {scopeCaption}
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="border-line bg-surface flex items-center gap-3 rounded-lg border px-3 py-2.5">
+          <Coins className="text-brand-600 size-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">
+            <span data-numeric="" className="text-ink block text-xl leading-6 font-semibold">
+              {money(only.total_minor, only.currency)}
             </span>
-          </button>
-        )
-      })}
+            <span className="text-ink-subtle block text-[0.6875rem]">
+              Total spent · {only.expense_count} {only.expense_count === 1 ? 'cost' : 'costs'}
+            </span>
+          </span>
+        </div>
+
+        {TILES.map((tile) => {
+          const value = only[tile.field]
+          const share = shareOfTotal(value, only.total_minor)
+          const isActive = active === tile.key
+          const Icon = tile.icon
+
+          return (
+            <button
+              key={tile.key}
+              type="button"
+              onClick={() => (isActive ? onClear() : onSelect(tile.key))}
+              aria-pressed={isActive}
+              className={cn(
+                'border-line bg-surface hover:border-line-strong flex items-center gap-3 rounded-lg border px-3 py-2.5 text-start transition-colors',
+                'focus-visible:outline-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2',
+                isActive && 'border-brand-400 bg-brand-50/40',
+              )}
+            >
+              <Icon className="text-ink-subtle size-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0">
+                <span data-numeric="" className="text-ink block text-xl leading-6 font-semibold">
+                  {money(value, only.currency)}
+                </span>
+                <span className="text-ink-subtle block text-[0.6875rem]">
+                  {tile.label}
+                  {share !== null ? ` · ${share.toFixed(0)}%` : ''}
+                </span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

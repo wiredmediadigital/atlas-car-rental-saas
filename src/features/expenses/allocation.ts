@@ -19,8 +19,9 @@ export const ALLOCATION_LABELS: Readonly<Record<ExpenseAllocation, string>> = {
 
 export const ALLOCATION_HINTS: Readonly<Record<ExpenseAllocation, string>> = {
   overhead: 'Rent, software, marketing — no single car or hire owns it.',
-  vehicle: 'Tyres, a service, this car’s insurance.',
-  rental: 'A delivery, a toll, cleaning that one hire caused.',
+  vehicle: 'Tyres, a service, this car’s insurance — one vehicle’s running cost.',
+  rental:
+    'A delivery, a toll, cleaning one hire caused — the agency’s cost, not a charge to the renter.',
 }
 
 /** Which extra field the form has to ask for. */

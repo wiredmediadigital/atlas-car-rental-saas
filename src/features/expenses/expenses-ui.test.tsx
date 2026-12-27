@@ -91,6 +91,7 @@ describe('the period summary', () => {
   it('shows one headline when the agency spent in one currency', () => {
     render(
       <ExpenseSummaryStrip
+        periodLabel="December 2026"
         rows={[summaryRow()]}
         locale={LOCALE}
         isLoading={false}
@@ -107,6 +108,7 @@ describe('the period summary', () => {
   it('keeps the four existing summary figures compact and lets labels wrap at narrow widths', () => {
     const { container } = render(
       <ExpenseSummaryStrip
+        periodLabel="December 2026"
         rows={[summaryRow()]}
         locale={LOCALE}
         isLoading={false}
@@ -116,13 +118,18 @@ describe('the period summary', () => {
       />,
     )
 
-    expect(container.firstElementChild).toHaveClass('sm:grid-cols-2', 'xl:grid-cols-4')
+    // W2-UAT-UX04 put a scope caption above the tiles, so the grid is no
+    // longer the outermost node. The grid itself is what this asserts.
+    const grid = container.querySelector('.grid')
+    expect(grid).toHaveClass('sm:grid-cols-2', 'xl:grid-cols-4')
+    expect(grid?.children).toHaveLength(4)
     expect(screen.getByText(/Agency overhead/)).not.toHaveClass('truncate')
   })
 
   it('refuses to add two currencies together, and says why', () => {
     render(
       <ExpenseSummaryStrip
+        periodLabel="December 2026"
         rows={[summaryRow(), summaryRow({ currency: 'EUR', total_minor: 250000 })]}
         locale={LOCALE}
         isLoading={false}
@@ -143,6 +150,7 @@ describe('the period summary', () => {
   it('renders nothing at all rather than a strip of zeros', () => {
     const { container } = render(
       <ExpenseSummaryStrip
+        periodLabel="December 2026"
         rows={[]}
         locale={LOCALE}
         isLoading={false}
@@ -165,6 +173,7 @@ describe('the period summary', () => {
 
     const { rerender } = render(
       <ExpenseSummaryStrip
+        periodLabel="December 2026"
         rows={[summaryRow()]}
         locale={LOCALE}
         isLoading={false}
@@ -179,6 +188,7 @@ describe('the period summary', () => {
 
     rerender(
       <ExpenseSummaryStrip
+        periodLabel="December 2026"
         rows={[summaryRow()]}
         locale={LOCALE}
         isLoading={false}

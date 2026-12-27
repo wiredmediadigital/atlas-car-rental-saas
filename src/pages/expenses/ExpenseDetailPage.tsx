@@ -317,7 +317,7 @@ export function ExpenseDetailPage() {
                     {expense.category_name}
                     {expense.category_archived ? ' (retired)' : ''}
                   </Detail>
-                  <Detail label="Allocated to">
+                  <Detail label="Belongs to">
                     <AllocationCell expense={expense} />
                   </Detail>
                   <Detail label="Supplier">
