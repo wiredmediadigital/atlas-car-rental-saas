@@ -42,7 +42,7 @@ const product = z.object({
    * Which kind of product this line is, where the server says so.
    *
    * Optional, although `rental_extension_preview` now sends it (section 6c of
-   * 20270117100000). A payload without it leaves the line unnamed rather than
+   * 20270123100000). A payload without it leaves the line unnamed rather than
    * named wrongly, which is the right way to fail here: the only other
    * discriminator reaching the interface is the description, and
    * "<name> — extension" would claim protection for any product an agency

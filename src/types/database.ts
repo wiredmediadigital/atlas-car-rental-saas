@@ -3533,7 +3533,7 @@ type GeneratedRentalColumns =
 /**
  * The recorded protection decision and its provenance.
  *
- * 20270117100000 added these columns after 20261118100000 enumerated the
+ * 20270123100000 added these columns after 20261118100000 enumerated the
  * rental columns `authenticated` may update, so no client write privilege
  * reaches them, and a trigger refuses the write even if a later migration
  * re-runs that grant. They follow the protection recorded on the rental, or

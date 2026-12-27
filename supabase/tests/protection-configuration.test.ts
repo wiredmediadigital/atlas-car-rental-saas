@@ -1066,7 +1066,7 @@ describe('recording a decision does not invalidate an outstanding amendment quot
     )
 
     // A change of mind between the quote and its confirmation. This is the
-    // write that moved the fingerprint before 20270117100000 excluded the
+    // write that moved the fingerprint before 20270123100000 excluded the
     // decision columns from it, and it is what makes this test fail without
     // that correction.
     await db.asUser(owner.userId, (session) =>

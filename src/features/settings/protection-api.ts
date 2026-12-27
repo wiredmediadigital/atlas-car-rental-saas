@@ -72,7 +72,7 @@ export const PROTECTION_LIFECYCLE = 'full_duration_protection'
  * the two screens disagree about what a product is. `listOptionalProducts`
  * narrows its rows to the catalogue columns it needs; the RPC itself returns
  * the protection columns and `vehicle_ids` too — see `optional_product_list` in
- * `20270117100000_agency_protection_configuration.sql` and the typed return in
+ * `20270123100000_agency_protection_configuration.sql` and the typed return in
  * `src/types/database.ts` — so widening the row back out here reads columns
  * that were always on the wire.
  */

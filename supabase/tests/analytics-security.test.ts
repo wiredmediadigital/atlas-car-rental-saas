@@ -249,7 +249,7 @@ describe('nothing in the schema can bypass RLS', () => {
      * The correction entry point is narrowly scoped to an authorized manager,
      * a pre-service whole-line correction and the established billing gate.
      *
-     * And the three protection entry points added by 20270117100000, for the
+     * And the three protection entry points added by 20270123100000, for the
      * same reason as the rest of that group: none of the tables they write
      * carries a client write grant.
      *

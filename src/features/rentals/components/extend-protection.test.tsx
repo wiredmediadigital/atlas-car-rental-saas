@@ -155,7 +155,7 @@ describe('a continuing protection charge is named as one', () => {
 
   /*
    * `rental_extension_preview` sends `lifecycle_class` since section 6c of
-   * 20270117100000, but a quote issued before it does not, and the dialog must
+   * 20270123100000, but a quote issued before it does not, and the dialog must
    * not fall back on the description: "<name> — extension" would claim
    * protection for any product an agency happened to name with the word. Saying
    * nothing per line is the right failure -- the section statement above still

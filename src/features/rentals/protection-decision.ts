@@ -138,7 +138,7 @@ export interface ProtectionPackage {
  * The protection configuration `optional_product_list` now returns.
  *
  * Read structurally rather than by widening `OptionalProductRow`: the columns
- * arrived with 20270117100000 and the shared row type has not caught up, so
+ * arrived with 20270123100000 and the shared row type has not caught up, so
  * reading them here keeps this feature working without two tracks editing the
  * same interface. Every field is optional, so a row from an older list -- or a
  * test fixture that predates the columns -- still reads cleanly as "nothing

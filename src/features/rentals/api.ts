@@ -982,7 +982,7 @@ export async function checkOutRental(input: HandoverInput): Promise<Rental> {
    * The decision lives in columns on `public.rentals`, and
    * `app.r4_rental_fingerprint` hashes that row, so writing one used to move
    * the fingerprint and make `rental_early_handover_confirm` refuse the quote
-   * it had just issued. Section 6b of 20270117100000 excludes the five decision
+   * it had just issued. Section 6b of 20270123100000 excludes the five decision
    * columns, and `updated_at` with them, for a reason worth keeping in mind
    * here: every financial consequence of a decision is hashed elsewhere.
    * Accepting posts a rental line and still invalidates the quote -- correctly,
