@@ -634,3 +634,126 @@ describe('account closure', () => {
     expect(agreement).toEqual({ listed: true, agree: true })
   })
 })
+
+/**
+ * R-1 / D-9: the authorization is re-checked when it is spent, not only when it
+ * is opened.
+ *
+ * Before `20270121100000` the claim matched on `opened_by` and a live window
+ * and nothing else, so a manager who opened a session and was then demoted kept
+ * creating phone-less customers for the rest of it — up to eight hours past the
+ * moment the agency decided they should not. These tests pin both halves: the
+ * demotion ends it immediately, and nothing else about the path moved.
+ *
+ * The demotion is applied with a direct UPDATE as the superuser because that is
+ * what the product's own team screens do to the same row; what is under test is
+ * the claim's reaction to the row, not the route by which it changed.
+ */
+describe('an import authorization follows the role, not the session window', () => {
+  const demote = (userId: string, role: 'owner' | 'admin' | 'manager' | 'staff') =>
+    db.sql(`update public.organization_members set role = $1 where user_id = $2`, [role, userId])
+
+  const countOf = async (sessionId: string) => {
+    const [row] = await db.sql<{ imported_count: number }>(
+      `select imported_count from public.customer_import_sessions where id = $1`,
+      [sessionId],
+    )
+    return row!.imported_count
+  }
+
+  afterAll(async () => {
+    await demote(managerId, 'manager')
+  })
+
+  it('imports while the opener is still a manager', async () => {
+    await demote(managerId, 'manager')
+    const [session] = await openAuthorization(managerId, organizationId)
+
+    const [imported] = await importAs(managerId, organizationId, legacyRow('Still A Manager'))
+
+    expect(imported!.phone_e164).toBeNull()
+    expect(await countOf(session!.id)).toBe(1)
+  })
+
+  it('refuses the moment the opener is demoted, inside the same open window', async () => {
+    await demote(managerId, 'manager')
+    const [session] = await openAuthorization(managerId, organizationId)
+    await importAs(managerId, organizationId, legacyRow('Before Demotion'))
+    expect(await countOf(session!.id)).toBe(1)
+
+    await demote(managerId, 'staff')
+
+    await expect(
+      importAs(managerId, organizationId, legacyRow('After Demotion')),
+    ).rejects.toThrow(/country-qualified phone is required/i)
+
+    // A refused claim spends nothing: the counter is the agency's record of how
+    // much of the exception was actually used.
+    expect(await countOf(session!.id)).toBe(1)
+  })
+
+  it('leaves the session open and auditable rather than deleting it', async () => {
+    await demote(managerId, 'manager')
+    const [session] = await openAuthorization(managerId, organizationId, 'Demotion audit')
+    await demote(managerId, 'staff')
+
+    await expect(
+      importAs(managerId, organizationId, legacyRow('Audit Trail')),
+    ).rejects.toThrow(/country-qualified phone is required/i)
+
+    const [row] = await db.sql<{ closed_at: string | null; reason: string }>(
+      `select closed_at, reason from public.customer_import_sessions where id = $1`,
+      [session!.id],
+    )
+    expect(row).toMatchObject({ closed_at: null, reason: 'Demotion audit' })
+  })
+
+  it('works again if the person is restored to manager inside the window', async () => {
+    await demote(managerId, 'manager')
+    const [session] = await openAuthorization(managerId, organizationId)
+    await demote(managerId, 'staff')
+    await expect(
+      importAs(managerId, organizationId, legacyRow('While Demoted')),
+    ).rejects.toThrow(/country-qualified phone is required/i)
+
+    await demote(managerId, 'manager')
+
+    const [imported] = await importAs(managerId, organizationId, legacyRow('Restored'))
+    expect(imported!.phone_e164).toBeNull()
+    expect(await countOf(session!.id)).toBe(1)
+  })
+
+  it('still lets an owner spend their own authorization — the predicate is a minimum', async () => {
+    const [session] = await openAuthorization(ownerId, organizationId)
+
+    const [imported] = await importAs(ownerId, organizationId, legacyRow('Owner Import'))
+
+    expect(imported!.phone_e164).toBeNull()
+    expect(await countOf(session!.id)).toBe(1)
+  })
+
+  it('does not let a promotion inherit somebody else’s authorization', async () => {
+    await demote(managerId, 'manager')
+    await openAuthorization(managerId, organizationId)
+
+    // The staff member is promoted to manager. They now satisfy the new
+    // predicate — and must still be refused, because the session is not theirs.
+    await demote(staffId, 'manager')
+    try {
+      await expect(
+        importAs(staffId, organizationId, legacyRow('Borrowed Session')),
+      ).rejects.toThrow(/country-qualified phone is required/i)
+    } finally {
+      await demote(staffId, 'staff')
+    }
+  })
+
+  it('keeps the claim unreachable from a client session', async () => {
+    const [row] = await db.sql<{ anon: boolean; authed: boolean; svc: boolean }>(
+      `select has_function_privilege('anon', 'app.customer_import_session_claim(uuid,uuid)', 'EXECUTE') as anon,
+              has_function_privilege('authenticated', 'app.customer_import_session_claim(uuid,uuid)', 'EXECUTE') as authed,
+              has_function_privilege('service_role', 'app.customer_import_session_claim(uuid,uuid)', 'EXECUTE') as svc`,
+    )
+    expect(row).toEqual({ anon: false, authed: false, svc: false })
+  })
+})
