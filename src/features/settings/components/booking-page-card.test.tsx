@@ -116,6 +116,47 @@ describe('the plan', () => {
     expect(screen.getByRole('switch')).toBeEnabled()
   })
 
+  /**
+   * R-2 / D-8. The gate had never executed for any agency, and none of the
+   * tests above would have noticed: they mock `rpc`, so they proved the card
+   * reacts correctly to an answer it was never actually getting. The only
+   * definition was `app.plan_allows_public_booking`, PostgREST exposes only
+   * `public`, and every call answered PGRST202 -- which this card turns into
+   * "allowed" by design. These two pin the part that was missing.
+   */
+  it('asks for the entitlement by the name that exists in the exposed schema', async () => {
+    renderCard({ allowed: false })
+    await waitFor(() => expect(rpc).toHaveBeenCalled())
+
+    // `20270122100000` creates public.plan_allows_public_booking(uuid). If this
+    // name or its argument moves, the call 404s again and the gate silently
+    // reverts to open for every agency, with no screen looking any different.
+    expect(rpc).toHaveBeenCalledWith('plan_allows_public_booking', {
+      p_organization_id: 'org-1',
+    })
+  })
+
+  it('fails open when the lookup itself errors, and says so by staying usable', async () => {
+    // Deliberate, and recorded as a decision rather than left as a side effect:
+    // a paying agency must not lose a feature because a lookup failed. The
+    // defect was never that it fails open; it was that it failed open
+    // unconditionally, because the call could not succeed.
+    useOrganization.mockReturnValue({ ...ORGANIZATION })
+    useRole.mockReturnValue('admin')
+    rpc.mockResolvedValue({ data: null, error: { message: 'could not find the function' } })
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <BookingPageCard />
+      </QueryClientProvider>,
+    )
+
+    await waitFor(() => expect(rpc).toHaveBeenCalled())
+    expect(screen.getByRole('switch')).toBeEnabled()
+    expect(screen.queryByText(UNAVAILABLE_ON_PLAN)).not.toBeInTheDocument()
+  })
+
   it('leaves the switch usable when the entitlement cannot be read', async () => {
     // Null is the answer for an agency somebody is not a verified member of,
     // and for one that does not exist. The entitlement itself fails open, and

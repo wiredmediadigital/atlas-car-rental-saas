@@ -180,3 +180,96 @@ describe('the wrappers do not widen the public surface', () => {
     }
   })
 })
+
+/**
+ * R-2 / D-8: the entitlement wrapper, which is granted differently and
+ * deliberately.
+ *
+ * The five wrappers above are service_role-only because the Edge Function is
+ * their only caller. This one is called by a browser — Settings asks whether
+ * the agency's plan includes a public booking page — so it is granted to
+ * `authenticated`, exactly as the `app` function it wraps already was. That is
+ * the one case where "granted to authenticated" is the correct answer rather
+ * than the mistake this file exists to catch, so it is asserted explicitly
+ * instead of being folded into the list.
+ *
+ * Until `20270122100000` there was no wrapper at all, the browser's `.rpc` call
+ * answered PGRST202 every time, and the card's `?? true` turned every failure
+ * into "allowed". The gate had never executed for any agency.
+ */
+describe('the public booking entitlement wrapper', () => {
+  const WRAPPER = 'public.plan_allows_public_booking(uuid)'
+  const INNER = 'app.plan_allows_public_booking(uuid)'
+
+  it('exists in the schema PostgREST exposes', async () => {
+    const rows = await db.sql<{ proname: string }>(
+      `select p.proname
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'plan_allows_public_booking'
+          and pg_get_function_identity_arguments(p.oid) = 'p_organization_id uuid'`,
+    )
+    expect(rows).toHaveLength(1)
+  })
+
+  it('carries no privilege of its own', async () => {
+    const [row] = await db.sql<{ prosecdef: boolean; config: string[] | null }>(
+      `select p.prosecdef, p.proconfig as config
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'plan_allows_public_booking'`,
+    )
+    expect(row!.prosecdef).toBe(false)
+    expect(row!.config).toContain('search_path=""')
+  })
+
+  it('delegates rather than reimplementing the entitlement', async () => {
+    const [row] = await db.sql<{ src: string }>(
+      `select pg_get_functiondef(p.oid) as src
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'plan_allows_public_booking'`,
+    )
+    expect(row!.src).toContain('app.plan_allows_public_booking')
+  })
+
+  it('refuses anon and admits authenticated, matching the function it wraps', async () => {
+    expect(await privilege('anon', WRAPPER)).toBe(false)
+    expect(await privilege('authenticated', WRAPPER)).toBe(true)
+    expect(await privilege('service_role', WRAPPER)).toBe(true)
+
+    // The grants are copied from the inner function, not invented here.
+    expect(await privilege('anon', INNER)).toBe(false)
+    expect(await privilege('authenticated', INNER)).toBe(true)
+  })
+
+  it('leaves the inner function a definer with its own caller check', async () => {
+    const [row] = await db.sql<{ prosecdef: boolean; src: string }>(
+      `select p.prosecdef, pg_get_functiondef(p.oid) as src
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'app' and p.proname = 'plan_allows_public_booking'`,
+    )
+    expect(row!.prosecdef).toBe(true)
+    expect(row!.src).toContain('is_org_member')
+  })
+
+  it('does not expose the billing primitive the entitlement reads', async () => {
+    // plan_includes_public_booking has no caller check of its own. Wrapping the
+    // member-gated function and not this one is the whole point.
+    expect(await privilege('anon', 'app.plan_includes_public_booking(uuid)')).toBe(false)
+    expect(await privilege('authenticated', 'app.plan_includes_public_booking(uuid)')).toBe(false)
+
+    const rows = await db.sql<{ proname: string }>(
+      `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'plan_includes_public_booking'`,
+    )
+    expect(rows).toHaveLength(0)
+  })
+
+  it('corrects the comment that described the defect as the design', async () => {
+    const [row] = await db.sql<{ description: string | null }>(
+      `select obj_description(p.oid, 'pg_proc') as description
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'app' and p.proname = 'plan_includes_public_booking'`,
+    )
+    expect(row!.description).not.toMatch(/Browsers use app\./)
+    expect(row!.description).toMatch(/public\.plan_allows_public_booking/)
+  })
+})
