@@ -252,6 +252,11 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
     'validation',
   ],
   [
+    /the distance unit cannot be changed once readings exist/i,
+    'The distance unit cannot be changed now. This agency already has odometer readings, service thresholds or costs recorded in its current unit, and Pevvy stores those as plain numbers rather than converting between kilometres and miles — so changing it would make every one of them mean something different. Rentals already agreed keep the unit they were agreed under and are unaffected.',
+    'conflict',
+  ],
+  [
     /this rental is closed; no optional products can be added/i,
     'This rental is closed, so no products can be added to it.',
     'conflict',

@@ -390,7 +390,7 @@ describe('what these settings must never change', () => {
     expect(await snapshot()).toEqual(before)
   })
 
-  it('does not reinterpret an odometer reading', async () => {
+  it('refuses to let a unit change reach an odometer reading at all', async () => {
     const [vehicle] = await db.sql<{ id: string; odometer: number }>(
       `insert into public.vehicles (organization_id, make, model, registration_plate, currency,
          odometer, daily_rate_minor, pricing_model)
@@ -399,19 +399,174 @@ describe('what these settings must never change', () => {
     )
     expect(vehicle!.odometer).toBe(40000)
 
-    await updateAs(
-      adminId,
-      organizationId,
-      `update public.organization_settings set distance_unit = 'mi' where organization_id = $1`,
-    )
+    // This test used to assert that a unit change left the number alone, which
+    // was true and was the whole problem: 40,000 km became 40,000 mi, the same
+    // integer claiming 1.6 times the distance. 20270125100000 refuses the
+    // change instead, so the reading is protected rather than merely unmoved.
+    await expect(
+      updateAs(
+        adminId,
+        organizationId,
+        `update public.organization_settings set distance_unit = 'mi' where organization_id = $1`,
+      ),
+    ).rejects.toThrow(/cannot be changed once readings exist/i)
 
     const [after] = await db.sql<{ odometer: number }>(
       `select odometer from public.vehicles where id = $1`,
       [vehicle!.id],
     )
-    // The number is the number. Nothing in Pevvy converts between the two units,
-    // which is exactly why the screen warns that the change relabels rather
-    // than converts.
     expect(after!.odometer).toBe(40000)
+    expect((await settingsOf(organizationId)).distance_unit).toBe('km')
+  })
+})
+
+/**
+ * The distance unit cannot move under readings already recorded in it.
+ *
+ * E-5 shipped the control with a warning that changing the unit relabels rather
+ * than converts. The warning was true and insufficient: an agency with 40,000
+ * km on a car could switch to miles and the car would read 40,000 mi, claiming
+ * 1.6 times the distance, with its next service due at a different moment in
+ * its actual life.
+ *
+ * Rentals are deliberately not part of this. They snapshot
+ * `rentals.distance_unit` at creation, so a signed contract keeps the unit it
+ * was agreed under whatever the agency does afterwards -- which is why an
+ * agency with rentals but no odometer readings may still choose its unit.
+ */
+describe('changing the distance unit', () => {
+  const setUnit = (orgId: string, unit: string) =>
+    db.sql(
+      `update public.organization_settings set distance_unit = $2 where organization_id = $1`,
+      [orgId, unit],
+    )
+
+  const unitOf = async (orgId: string) => (await settingsOf(orgId)).distance_unit
+
+  it('is allowed for an agency that has recorded no distance at all', async () => {
+    const fresh = await signUp(db, {
+      email: 'owner@e5-nodistance.test',
+      organizationName: 'E5 No Distance Agency',
+    })
+    const orgId = fresh.organizationId!
+
+    await setUnit(orgId, 'mi')
+    expect(await unitOf(orgId)).toBe('mi')
+    await setUnit(orgId, 'km')
+    expect(await unitOf(orgId)).toBe('km')
+  })
+
+  it('is refused once a vehicle carries an odometer reading, and says why', async () => {
+    const fresh = await signUp(db, {
+      email: 'owner@e5-odo.test',
+      organizationName: 'E5 Odometer Agency',
+    })
+    const orgId = fresh.organizationId!
+
+    await db.sql(
+      `insert into public.vehicles (organization_id, make, model, registration_plate, currency,
+         odometer, daily_rate_minor, pricing_model)
+       values ($1,'Renault','Clio','E5-GUARD-1','EUR',40000,5000,'daily')`,
+      [orgId],
+    )
+
+    await expect(setUnit(orgId, 'mi')).rejects.toThrow(/cannot be changed once readings exist/i)
+    expect(await unitOf(orgId)).toBe('km')
+  })
+
+  it('is refused on a service threshold even when the odometer is zero', async () => {
+    const fresh = await signUp(db, {
+      email: 'owner@e5-threshold.test',
+      organizationName: 'E5 Threshold Agency',
+    })
+    const orgId = fresh.organizationId!
+
+    await db.sql(
+      `insert into public.vehicles (organization_id, make, model, registration_plate, currency,
+         odometer, next_service_odometer, daily_rate_minor, pricing_model)
+       values ($1,'Renault','Clio','E5-GUARD-2','EUR',0,50000,5000,'daily')`,
+      [orgId],
+    )
+
+    await expect(setUnit(orgId, 'mi')).rejects.toThrow(/cannot be changed once readings exist/i)
+  })
+
+  it('is refused on an expense recorded against a reading', async () => {
+    const fresh = await signUp(db, {
+      email: 'owner@e5-expodo.test',
+      organizationName: 'E5 Expense Odometer Agency',
+    })
+    const orgId = fresh.organizationId!
+
+    const [vehicle] = await db.sql<{ id: string }>(
+      `insert into public.vehicles (organization_id, make, model, registration_plate, currency,
+         odometer, daily_rate_minor, pricing_model)
+       values ($1,'Renault','Clio','E5-GUARD-3','EUR',0,5000,'daily') returning id`,
+      [orgId],
+    )
+    const [category] = await db.sql<{ id: string }>(
+      `select id from public.expense_categories where organization_id = $1 limit 1`,
+      [orgId],
+    )
+    await db.sql(
+      `insert into public.expenses (organization_id, vehicle_id, category_id, description,
+         amount_minor, currency, incurred_on, allocation, odometer)
+       values ($1,$2,$3,'Tyres',5000,'EUR',current_date,'vehicle',12345)`,
+      [orgId, vehicle!.id, category!.id],
+    )
+
+    await expect(setUnit(orgId, 'mi')).rejects.toThrow(/cannot be changed once readings exist/i)
+  })
+
+  it('still lets the agency save its other settings while the unit is pinned', async () => {
+    const fresh = await signUp(db, {
+      email: 'owner@e5-pinned.test',
+      organizationName: 'E5 Pinned Agency',
+    })
+    const orgId = fresh.organizationId!
+    await db.sql(
+      `insert into public.vehicles (organization_id, make, model, registration_plate, currency,
+         odometer, daily_rate_minor, pricing_model)
+       values ($1,'Renault','Clio','E5-GUARD-4','EUR',900,5000,'daily')`,
+      [orgId],
+    )
+
+    // The guard refuses one column, not the row.
+    await db.sql(
+      `update public.organization_settings
+          set first_day_of_week = 0, compliance_reminder_lead_days = 14
+        where organization_id = $1`,
+      [orgId],
+    )
+    const after = await settingsOf(orgId)
+    expect(after.first_day_of_week).toBe(0)
+    expect(after.compliance_reminder_lead_days).toBe(14)
+    expect(after.distance_unit).toBe('km')
+  })
+
+  it('does not count rentals, which keep the unit they were agreed under', async () => {
+    const fresh = await signUp(db, {
+      email: 'owner@e5-rentalunit.test',
+      organizationName: 'E5 Rental Unit Agency',
+    })
+    const orgId = fresh.organizationId!
+    const rental = await createRental(orgId)
+
+    const [row] = await db.sql<{ distance_unit: string }>(
+      `select distance_unit from public.rentals where id = $1`,
+      [rental.id],
+    )
+    expect(row!.distance_unit).toBe('km')
+
+    // A rental exists, and its unit is its own, so the agency may still choose.
+    await setUnit(orgId, 'mi')
+    expect(await unitOf(orgId)).toBe('mi')
+
+    // And the signed rental is untouched by that choice.
+    const [after] = await db.sql<{ distance_unit: string }>(
+      `select distance_unit from public.rentals where id = $1`,
+      [rental.id],
+    )
+    expect(after!.distance_unit).toBe('km')
   })
 })

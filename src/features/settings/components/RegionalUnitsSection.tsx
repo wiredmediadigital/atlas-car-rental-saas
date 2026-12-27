@@ -137,7 +137,7 @@ export function RegionalUnitsSection({ canEdit, onDirtyChange }: RegionalUnitsSe
           <Field
             layout="row"
             label="Distance unit"
-            hint="Used for odometer readings, distance allowances and excess-distance charges. Each rental records the unit it was agreed under, so changing this never reinterprets a contract already signed."
+            hint="Used for odometer readings, distance allowances and excess-distance charges. It can only be set before this agency records any distance: once a vehicle has an odometer reading, a service threshold or a cost recorded against one, the unit is fixed, because Pevvy stores those as plain numbers and converts between kilometres and miles nowhere. Rentals already agreed keep the unit they were agreed under either way."
             className="pb-5"
           >
             <Select
@@ -165,10 +165,12 @@ export function RegionalUnitsSection({ canEdit, onDirtyChange }: RegionalUnitsSe
       </Card>
 
       {unitChanging ? (
-        <Alert tone="caution" title="Existing readings are not converted">
-          {UNIT_CHANGE_CAUTION} An odometer recorded as 40,000 stays 40,000 and will simply be shown
-          in {current.distanceUnit === 'mi' ? 'miles' : 'kilometres'} from now on. Rentals already
-          agreed keep the unit they were agreed under.
+        <Alert tone="caution" title="This can only be set before any distance is recorded">
+          {UNIT_CHANGE_CAUTION} So the save is refused once this agency has an odometer reading, a
+          service threshold or a cost recorded against one — an odometer of 40,000 would otherwise
+          become 40,000 {current.distanceUnit === 'mi' ? 'miles' : 'kilometres'}, the same number
+          claiming a different distance. Rentals already agreed keep the unit they were agreed under
+          and are unaffected.
         </Alert>
       ) : null}
 

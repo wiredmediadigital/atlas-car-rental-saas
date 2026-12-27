@@ -134,8 +134,36 @@ describe('the regional units section', () => {
 
     const warning = await screen.findByText(/does not convert them/)
     expect(warning).toBeVisible()
-    expect(screen.getByText(/stays 40,000/)).toBeVisible()
-    expect(screen.getByText(/keep the unit they were agreed under/)).toBeVisible()
+    expect(screen.getByText(/would otherwise become/i)).toBeVisible()
+    expect(screen.getAllByText(/keep the unit they were agreed under/).length).toBeGreaterThan(0)
+  })
+
+  it('says the unit can only be set before any distance is recorded', () => {
+    renderSection()
+    expect(screen.getByText(/only be set before this agency records any distance/)).toBeVisible()
+    expect(screen.getByText(/converts between kilometres and miles nowhere/)).toBeVisible()
+  })
+
+  it('surfaces the database refusal as a conflict rather than a permission problem', async () => {
+    const user = userEvent.setup()
+    updateOrganizationSettings.mockRejectedValue(
+      Object.assign(new Error('refused'), {
+        code: '42501',
+        message:
+          'The distance unit cannot be changed once readings exist. This agency has odometer readings, service thresholds or costs recorded in km, and Pevvy stores them as plain numbers rather than converting between kilometres and miles, so changing the unit now would make every one of them mean something different.',
+      }),
+    )
+    renderSection({ distanceUnit: 'km' })
+
+    await user.selectOptions(distanceField(), 'mi')
+    await user.click(saveButton())
+
+    // The toast and the inline alert both carry it; one is enough to prove the
+    // sentence survived instead of being flattened.
+    const shown = await screen.findAllByText(/cannot be changed now/i)
+    expect(shown.length).toBeGreaterThan(0)
+    expect(screen.queryByText(/do not have permission/i)).toBeNull()
+    expect(screen.queryByText(/something went wrong/i)).toBeNull()
   })
 
   it('drops the warning when the unit is put back', async () => {
