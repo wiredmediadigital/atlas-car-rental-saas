@@ -348,7 +348,7 @@ export function quoteFromRows(
        * is not.
        *
        * The rows reaching this function come from
-       * `public.rental_line_item_deposits`, which until 20270114100000 was a
+       * `public.rental_line_item_deposits`, which until 20270120110000 was a
        * frozen `select *` and did not return `distance_role` at all. Every
        * below-estimate reconciliation therefore read as a discount on screen
        * while the books called it something else. `fetchRentalLineItems` is

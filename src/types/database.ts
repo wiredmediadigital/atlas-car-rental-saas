@@ -4078,12 +4078,12 @@ export interface Database {
        * Every column of `rental_line_items` plus the one derived figure.
        *
        * That is a claim about the view, not a restatement of the table. From
-       * 20261201100000 to 20270114100000 it was false: the view was created as
+       * 20261201100000 to 20270120110000 it was false: the view was created as
        * `select l.*`, PostgreSQL froze the star at creation, and the two
        * columns added to the table afterwards — `distance_role` and
        * `tax_selection_recorded` — never reached a reader of this projection.
        * The intersection below said otherwise and the compiler believed it.
-       * 20270114100000 names the columns, and
+       * 20270120110000 names the columns, and
        * supabase/tests/rental-line-item-deposits-contract.test.ts holds the
        * two lists against each other on a replayed schema.
        */

@@ -272,7 +272,7 @@ describe('the deposit projection returns the whole charge', () => {
 
   it('is still read under the caller’s row level security, and not by anon', async () => {
     /*
-     * 20270114100000 DROPS and recreates the view rather than replacing it, and
+     * 20270120110000 DROPS and recreates the view rather than replacing it, and
      * Supabase grants ALL on a new object in `public` to anon, authenticated
      * and service_role by default. A fix for a reporting defect that quietly
      * widened who can read a rental's charges would be a worse defect, so the
@@ -360,7 +360,7 @@ describe('the screen classifies a settled distance line the way the books do', (
     const ledger = await books(rentalId)
 
     // THE DEFECT, stated as the two numbers that disagreed. Before
-    // 20270114100000 `distance_role` was undefined on every row, the 4000
+    // 20270120110000 `distance_role` was undefined on every row, the 4000
     // landed in `discountMinor`, and the screen reported a discount of $40 on
     // a contract where nobody had agreed one.
     expect(quote.reversalMinor).toBe(4000)
