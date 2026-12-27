@@ -108,6 +108,11 @@ $$;
 comment on function app.guard_distance_unit_change() is
   'Refuses a change to organization_settings.distance_unit for an agency that has distance readings carrying no unit of their own. Relabelling them would silently restate the fleet.';
 
+-- A new function is granted EXECUTE to PUBLIC by default, which for a trigger
+-- function in the private schema is a surface nobody asked for. The permission
+-- matrix suite caught this one; the revoke is what it was asking for.
+revoke all on function app.guard_distance_unit_change() from public, anon, authenticated;
+
 drop trigger if exists organization_settings_guard_distance_unit on public.organization_settings;
 create trigger organization_settings_guard_distance_unit
   before update on public.organization_settings
@@ -153,10 +158,15 @@ begin
     raise exception 'Distance unit: rentals no longer snapshot the unit they were agreed under.';
   end if;
 
-  -- Neither function is a new client-callable surface.
+  -- Neither function is a new client-callable surface. A function is granted to
+  -- PUBLIC on creation unless somebody takes it away, so both are asserted.
   if has_function_privilege('anon', 'app.organization_has_distance_readings(uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'app.organization_has_distance_readings(uuid)', 'EXECUTE') then
     raise exception 'Distance unit: the predicate became client-callable.';
+  end if;
+  if has_function_privilege('anon', 'app.guard_distance_unit_change()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'app.guard_distance_unit_change()', 'EXECUTE') then
+    raise exception 'Distance unit: the trigger function is callable by a browser role.';
   end if;
 end
 $verify$;

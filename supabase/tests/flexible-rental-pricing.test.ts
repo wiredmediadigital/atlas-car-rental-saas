@@ -34,6 +34,7 @@ import {
   isWithdrawnPricingModel,
   signUp,
   withHistoricalPricing,
+  withHistoricalDistanceUnit,
 } from './support/harness'
 
 let db: TestDatabase
@@ -592,16 +593,24 @@ describe('the agreed pricing snapshot', () => {
     const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
     const rental = await makeRental(await makeVehicle(t), t)
 
-    await db.sql(
-      `update public.organization_settings set distance_unit = 'mi' where organization_id = $1`,
-      [organizationId],
-    )
+    // The agency already has a vehicle carrying an odometer, so 20270125100000
+    // refuses this change through the product. The divergence it creates is
+    // historical, still real, and still has to keep working - which is what
+    // this test is about and why the window is suspended rather than the
+    // assertion weakened.
+    await withHistoricalDistanceUnit(db, organizationId, 'mi', async () => {
+      const [settings] = await db.sql<{ distance_unit: string }>(
+        `select distance_unit from public.organization_settings where organization_id = $1`,
+        [organizationId],
+      )
+      expect(settings!.distance_unit).toBe('mi')
 
-    const [row] = await db.sql<{ distance_unit: string }>(
-      `select distance_unit from public.rentals where id = $1`,
-      [rental],
-    )
-    expect(row!.distance_unit).toBe('km')
+      const [row] = await db.sql<{ distance_unit: string }>(
+        `select distance_unit from public.rentals where id = $1`,
+        [rental],
+      )
+      expect(row!.distance_unit).toBe('km')
+    })
   })
 })
 
@@ -670,37 +679,38 @@ describe('units, money and the rest of the books', () => {
      * in miles charges per mile at the same arithmetic; what must never
      * happen is a silent 1.609 appearing anywhere.
      */
-    await db.sql(
-      `update public.organization_settings set distance_unit = 'mi' where organization_id = $1`,
-      [organizationId],
-    )
-
-    const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
-    const vehicle = await makeVehicle(t)
-    const period = nextPeriod(2)
-    seq += 1
-    const [row] = await db.sql<{ id: string }>(
-      `insert into public.rentals
+    // The agency already has vehicles carrying odometers, so 20270125100000
+    // refuses this change through the product. An agency that genuinely works
+    // in miles set its unit before it had any reading; this reproduces that
+    // state rather than weakening the arithmetic being asserted.
+    await withHistoricalDistanceUnit(db, organizationId, 'mi', async () => {
+      const t: Terms = { model: 'daily_distance', dailyRateMinor: 0, distanceRateMinor: 100 }
+      const vehicle = await makeVehicle(t)
+      const period = nextPeriod(2)
+      seq += 1
+      const [row] = await db.sql<{ id: string }>(
+        `insert into public.rentals
          (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
           daily_rate_minor, billable_days, tax_rate_bps, deposit_minor,
           pricing_model, base_charge_minor, distance_rate_minor, included_distance, distance_unit)
        values ($1,$2,$3,$4::timestamptz,$5::timestamptz,'USD','reserved',0,2,0,0,
                'daily_distance',0,100,0,'mi')
        returning id`,
-      [organizationId, vehicle, customerId, period.startsAt, period.endsAt],
-    )
-    await driveIt(row!.id, 10_000, 10_150)
+        [organizationId, vehicle, customerId, period.startsAt, period.endsAt],
+      )
+      await driveIt(row!.id, 10_000, 10_150)
 
-    const [line] = await distanceLines(row!.id)
-    // 150 units at 100 minor. Identical to the kilometre case: no factor.
-    expect(Number(line!.amount_minor)).toBe(15_000)
-    expect(line!.description).toContain('mi')
-    expect(line!.description).not.toContain('km')
+      const [line] = await distanceLines(row!.id)
+      // 150 units at 100 minor. Identical to the kilometre case: no factor.
+      expect(Number(line!.amount_minor)).toBe(15_000)
+      expect(line!.description).toContain('mi')
+      expect(line!.description).not.toContain('km')
 
-    await db.sql(
-      `update public.organization_settings set distance_unit = 'km' where organization_id = $1`,
-      [organizationId],
-    )
+      await db.sql(
+        `update public.organization_settings set distance_unit = 'km' where organization_id = $1`,
+        [organizationId],
+      )
+    })
   })
 
   it('keeps the balance and payment state right once the charge lands', async () => {

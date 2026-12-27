@@ -285,6 +285,51 @@ export async function withHistoricalPricing<T>(
   }
 }
 
+/**
+ * Moves an agency's distance unit the way history could, and the product no
+ * longer can.
+ *
+ * `20270125100000` refuses a change to `organization_settings.distance_unit`
+ * once the agency has a reading that carries no unit of its own -- an odometer,
+ * a service threshold, a cost recorded against one -- because relabelling those
+ * would silently restate the fleet.
+ *
+ * An agency whose unit differs from a rental it already agreed can therefore
+ * only have got there before the guard existed, or before it had any readings.
+ * That divergence is still real, still has to keep working, and can no longer
+ * be produced through the product -- which is exactly the shape
+ * `withHistoricalPricing` exists for. Suspending the trigger for the update and
+ * restoring it in a `finally` says so, and keeps the snapshot behaviour covered.
+ */
+export async function withHistoricalDistanceUnit<T>(
+  db: TestDatabase,
+  organizationId: string,
+  unit: 'km' | 'mi',
+  work: () => Promise<T>,
+): Promise<T> {
+  const [before] = await db.sql<{ distance_unit: string }>(
+    `select distance_unit from public.organization_settings where organization_id = $1`,
+    [organizationId],
+  )
+  const trigger = 'organization_settings_guard_distance_unit'
+  await db.sql(`alter table public.organization_settings disable trigger ${trigger}`)
+  try {
+    await db.sql(
+      `update public.organization_settings set distance_unit = $2 where organization_id = $1`,
+      [organizationId, unit],
+    )
+    return await work()
+  } finally {
+    // Restored inside the suspension: the agency has readings, so putting the
+    // unit back is a change the guard would refuse just as firmly.
+    await db.sql(
+      `update public.organization_settings set distance_unit = $2 where organization_id = $1`,
+      [organizationId, before!.distance_unit],
+    )
+    await db.sql(`alter table public.organization_settings enable trigger ${trigger}`)
+  }
+}
+
 /** The two pricing models withdrawn from new configuration on 2026-12-05. */
 export function isWithdrawnPricingModel(model: string): boolean {
   return model === 'base_distance' || model === 'base_included'
