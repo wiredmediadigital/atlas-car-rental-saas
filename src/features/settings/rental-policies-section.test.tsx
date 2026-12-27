@@ -26,11 +26,22 @@ const CLAUSE_COLUMNS = [
   'contract_footer',
 ] as const
 
-function renderSection({ canEdit = true, depositMinor = 25_000 } = {}) {
+function renderSection({
+  canEdit = true,
+  depositMinor = 25_000,
+  prefix = 'RNT',
+  leadDays = 30,
+} = {}) {
   const onDirtyChange = vi.fn()
   useOrganization.mockReturnValue({ id: 'org-1', default_currency: 'EUR' })
   useOrganizationSettings.mockReturnValue({
-    data: { organization_id: 'org-1', default_deposit_minor: depositMinor, terms_version: 3 },
+    data: {
+      organization_id: 'org-1',
+      default_deposit_minor: depositMinor,
+      rental_reference_prefix: prefix,
+      compliance_reminder_lead_days: leadDays,
+      terms_version: 3,
+    },
   })
 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -84,8 +95,19 @@ describe('the rental policies section', () => {
     ]
 
     expect(organizationId).toBe('org-1')
-    expect(changes).toEqual({ default_deposit_minor: 40_000 })
-    expect(Object.keys(changes)).toEqual(['default_deposit_minor'])
+    // Three operational columns, and the point of this test is the fourth kind
+    // that must never appear: a clause column, which would bump the contract
+    // terms version because somebody changed a deposit amount.
+    expect(changes).toEqual({
+      default_deposit_minor: 40_000,
+      rental_reference_prefix: 'RNT',
+      compliance_reminder_lead_days: 30,
+    })
+    expect(Object.keys(changes).sort()).toEqual([
+      'compliance_reminder_lead_days',
+      'default_deposit_minor',
+      'rental_reference_prefix',
+    ])
     for (const column of CLAUSE_COLUMNS) expect(changes).not.toHaveProperty(column)
   })
 
@@ -100,6 +122,8 @@ describe('the rental policies section', () => {
     await waitFor(() =>
       expect(updateOrganizationSettings).toHaveBeenCalledWith('org-1', {
         default_deposit_minor: 0,
+        rental_reference_prefix: 'RNT',
+        compliance_reminder_lead_days: 30,
       }),
     )
   })
@@ -144,6 +168,8 @@ describe('the rental policies section', () => {
     await waitFor(() =>
       expect(updateOrganizationSettings).toHaveBeenCalledWith('org-1', {
         default_deposit_minor: 12_000,
+        rental_reference_prefix: 'RNT',
+        compliance_reminder_lead_days: 30,
       }),
     )
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
@@ -171,6 +197,159 @@ describe('the rental policies section', () => {
   it('offers no way to save to somebody who may not edit', () => {
     renderSection({ canEdit: false })
     expect(depositField()).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save rental policies' })).toBeNull()
+  })
+})
+
+/**
+ * E-5: the two operational columns that had no screen in any build.
+ *
+ * `rental_reference_prefix` is read by the BEFORE INSERT trigger that builds a
+ * rental's reference, and `compliance_reminder_lead_days` by
+ * `useComplianceOptions`. Both existed, both were consumed, and neither could
+ * be changed by anybody. These assert the form refuses what the CHECK
+ * constraints refuse, rather than letting the database answer with a flattened
+ * "Something went wrong."
+ */
+describe('rental reference numbers', () => {
+  const prefixField = () => screen.getByLabelText('Reference prefix')
+
+  it('shows the stored prefix and what the next reference will look like', () => {
+    renderSection({ prefix: 'ATL' })
+    expect(prefixField()).toHaveValue('ATL')
+    expect(screen.getByText(new RegExp(`ATL-${new Date().getFullYear()}-00001`))).toBeVisible()
+  })
+
+  it('says that existing references and the counter are untouched', () => {
+    renderSection()
+    expect(screen.getByText(/Existing references.*are untouched/)).toBeVisible()
+    expect(screen.getByText(/the counter is never reset/)).toBeVisible()
+  })
+
+  it('saves a changed prefix in capitals', async () => {
+    const user = userEvent.setup()
+    renderSection({ prefix: 'RNT' })
+
+    await user.clear(prefixField())
+    await user.type(prefixField(), 'hire1')
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+
+    await waitFor(() =>
+      expect(updateOrganizationSettings).toHaveBeenCalledWith(
+        'org-1',
+        expect.objectContaining({ rental_reference_prefix: 'HIRE1' }),
+      ),
+    )
+  })
+
+  it('caps the box at eight characters, so over-length never reaches the database', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.clear(prefixField())
+    await user.type(prefixField(), 'TOOMANYCHARS')
+
+    // maxLength is the first line of the CHECK, not a substitute for it: the
+    // pattern below still runs on whatever ends up in the box.
+    expect(prefixField()).toHaveValue('TOOMANYC')
+  })
+
+  it.each([
+    ['A', 'shorter than two characters'],
+    ['AB CD', 'a space'],
+    ['AB-CD', 'punctuation'],
+  ])('refuses %s (%s) and names what is wrong', async (value) => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.clear(prefixField())
+    await user.type(prefixField(), value)
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Use 2 to 8 capital letters or digits, with no spaces or punctuation.',
+    )
+    expect(updateOrganizationSettings).not.toHaveBeenCalled()
+  })
+
+  it('refuses an empty prefix rather than sending one the database would reject', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.clear(prefixField())
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(updateOrganizationSettings).not.toHaveBeenCalled()
+  })
+})
+
+describe('compliance reminders', () => {
+  const leadField = () => screen.getByLabelText(/Warn this many days before expiry/)
+
+  it('shows the stored window', () => {
+    renderSection({ leadDays: 45 })
+    expect(leadField()).toHaveValue('45')
+  })
+
+  it('says the window does not decide whether a document is in force', () => {
+    renderSection()
+    expect(screen.getByText(/not what counts as compliant/)).toBeVisible()
+    expect(screen.getByText(/in force until its own expiry date/)).toBeVisible()
+  })
+
+  it('saves a window inside the supported range', async () => {
+    const user = userEvent.setup()
+    renderSection({ leadDays: 30 })
+
+    await user.clear(leadField())
+    await user.type(leadField(), '14')
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+
+    await waitFor(() =>
+      expect(updateOrganizationSettings).toHaveBeenCalledWith(
+        'org-1',
+        expect.objectContaining({ compliance_reminder_lead_days: 14 }),
+      ),
+    )
+  })
+
+  it.each([['0'], ['366'], ['7.5'], ['soon']])('refuses %s', async (value) => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.clear(leadField())
+    await user.type(leadField(), value)
+    await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Enter a whole number of days between 1 and 365.',
+    )
+    expect(updateOrganizationSettings).not.toHaveBeenCalled()
+  })
+
+  it('accepts the boundaries, because a CHECK of 1..365 includes both', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    for (const value of ['1', '365']) {
+      updateOrganizationSettings.mockClear()
+      await user.clear(leadField())
+      await user.type(leadField(), value)
+      await user.click(screen.getByRole('button', { name: 'Save rental policies' }))
+      await waitFor(() =>
+        expect(updateOrganizationSettings).toHaveBeenCalledWith(
+          'org-1',
+          expect.objectContaining({ compliance_reminder_lead_days: Number(value) }),
+        ),
+      )
+    }
+  })
+
+  it('offers nothing to edit without permission', () => {
+    renderSection({ canEdit: false })
+    expect(screen.getByLabelText(/Warn this many days before expiry/)).toBeDisabled()
+    expect(screen.getByLabelText('Reference prefix')).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Save rental policies' })).toBeNull()
   })
 })

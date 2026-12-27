@@ -171,11 +171,15 @@ out of the document entirely.
 
 **The logo was refused.** PNG, JPEG and WebP up to 2 MB.
 
-**I cannot find the compliance warning window or the tracking freshness
-windows.** They are agency settings, but there is no screen to change them in
-this build. The vehicle compliance panel names the window it is using — thirty
-days unless the agency's stored setting says otherwise — and the tracking
-badges describe theirs in words, starting from ten minutes and two hours.
+**I cannot find the tracking freshness windows.** They are agency settings, but
+there is no screen to change them in this build. The tracking badges describe
+theirs in words, starting from ten minutes and two hours.
+
+**Where is the compliance warning window?** Settings → Rental operations →
+Rental policies, under "Compliance reminders". It is how many days before a
+document expires you want to be warned — between 1 and 365, thirty by default.
+It decides when the warning appears and nothing else: a document is in force
+until its own expiry date whatever this is set to.
 
 ## Where to go next
 
