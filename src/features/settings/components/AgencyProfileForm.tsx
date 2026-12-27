@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 
 import { Alert, Card, CardBody, CardHeader, Field, Input, SaveBar, Select } from '@/components/ui'
@@ -31,6 +31,16 @@ export interface AgencyProfileFormProps {
   onDirtyChange: (id: SectionId, isDirty: boolean) => void
   /** Surfaced by the page above the rail, where it is visible from any section. */
   onErrorChange: (message: string | null) => void
+  /**
+   * Rendered at the foot of the Regional section.
+   *
+   * Regional holds two tables: currency, time zone and language are columns of
+   * `organizations` and save with this form, while distance unit and week start
+   * are `organization_settings` and save on their own. A section is one heading
+   * and one DOM id, so the second card is passed in here rather than mounted as
+   * a second section with the same id.
+   */
+  regionalExtra?: ReactNode
 }
 
 /**
@@ -47,6 +57,7 @@ export function AgencyProfileForm({
   onSelectSection,
   onDirtyChange,
   onErrorChange,
+  regionalExtra,
 }: AgencyProfileFormProps) {
   const organization = useOrganization()
   const { refresh } = useWorkspace()
@@ -349,6 +360,8 @@ export function AgencyProfileForm({
         ) : null}
 
         {saveBar}
+
+        {regionalExtra}
       </SettingsSection>
     </form>
   )

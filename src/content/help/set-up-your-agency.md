@@ -123,10 +123,12 @@ settings; changing them takes more access, and a banner at the top of the page
 says so. Knowing the agency's currency and time zone matters to whoever is
 writing contracts, even if they cannot change them.
 
-**I cannot find where to set the expiry-warning window or the tracking
-freshness windows.** They are agency settings, but there is no screen to change
-them in this build. They start at thirty days for a renewal warning, and ten
-minutes and two hours for tracking.
+**I cannot find where to set the tracking freshness windows.** They are agency
+settings, but there is no screen to change them in this build. They start at ten
+minutes and two hours.
+
+**The expiry-warning window** is in Settings → Rental operations → Rental
+policies, under "Compliance reminders". It starts at thirty days.
 
 **I never got the confirmation email.** Check the spam folder. The
 confirm-email screen can send another.

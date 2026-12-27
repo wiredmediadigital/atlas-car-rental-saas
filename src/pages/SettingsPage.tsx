@@ -11,6 +11,7 @@ import { AgencyProfileForm } from '@/features/settings/components/AgencyProfileF
 import { BookingPageCard } from '@/features/settings/components/BookingPageCard'
 import { LogoUploader } from '@/features/settings/components/LogoUploader'
 import { ProtectionWaiversSection } from '@/features/settings/components/ProtectionWaiversSection'
+import { RegionalUnitsSection } from '@/features/settings/components/RegionalUnitsSection'
 import { RentalPoliciesSection } from '@/features/settings/components/RentalPoliciesSection'
 import { SecurityCard } from '@/features/settings/components/SecurityCard'
 import { SettingsNav } from '@/features/settings/components/SettingsNav'
@@ -72,8 +73,42 @@ export function SettingsPage() {
     [markDirty],
   )
 
+  /**
+   * Regional is the one section fed by two forms — the agency row and
+   * `organization_settings` — so its flag is the OR of both rather than
+   * whichever reported last. Without this, saving the units would clear the
+   * rail's marker while an unsaved time zone was still sitting in the form
+   * above it.
+   */
+  const [regionalParts, setRegionalParts] = useState({ agency: false, units: false })
+  const markRegionalPart = useCallback((part: 'agency' | 'units', isDirty: boolean) => {
+    setRegionalParts((current) =>
+      current[part] === isDirty ? current : { ...current, [part]: isDirty },
+    )
+  }, [])
+  const markAgencyDirty = useCallback(
+    (id: SectionId, isDirty: boolean) => {
+      if (id === 'regional') markRegionalPart('agency', isDirty)
+      else markDirty(id, isDirty)
+    },
+    [markDirty, markRegionalPart],
+  )
+  const markRegionalUnitsDirty = useCallback(
+    (isDirty: boolean) => markRegionalPart('units', isDirty),
+    [markRegionalPart],
+  )
+
   const activeSection = resolveSectionId(location.hash, role)
-  const groups = useMemo(() => visibleGroups(role, dirty), [role, dirty])
+  /**
+   * Regional is derived rather than stored, because it is fed by two forms and
+   * the last one to report would otherwise win. Writing the combined value back
+   * into `dirty` from an effect is the same bug with an extra render.
+   */
+  const effectiveDirty = useMemo(
+    () => ({ ...dirty, regional: regionalParts.agency || regionalParts.units }),
+    [dirty, regionalParts],
+  )
+  const groups = useMemo(() => visibleGroups(role, effectiveDirty), [role, effectiveDirty])
 
   const selectSection = useCallback(
     (id: string) => {
@@ -123,8 +158,11 @@ export function SettingsPage() {
             canEdit={canEdit}
             activeSection={activeSection}
             onSelectSection={selectSection}
-            onDirtyChange={markDirty}
+            onDirtyChange={markAgencyDirty}
             onErrorChange={setFormError}
+            regionalExtra={
+              <RegionalUnitsSection canEdit={canEdit} onDirtyChange={markRegionalUnitsDirty} />
+            }
           />
 
           <SettingsSection
