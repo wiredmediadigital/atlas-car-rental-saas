@@ -7,8 +7,14 @@ export interface SettingsSection {
   readonly isDirty?: boolean
 }
 
+export interface SettingsNavGroup {
+  readonly id: string
+  readonly label: string
+  readonly sections: readonly SettingsSection[]
+}
+
 export interface SettingsNavProps {
-  sections: readonly SettingsSection[]
+  groups: readonly SettingsNavGroup[]
   activeId: string
   onSelect: (id: string) => void
 }
@@ -16,23 +22,32 @@ export interface SettingsNavProps {
 /**
  * Section navigation for Settings.
  *
- * Settings is not one form, it is six unrelated ones, and stacking them made a
- * page nobody could scan: the currency selector and the logo uploader were
- * eleven hundred pixels apart with no relationship between them. Showing one
- * section at a time is the honest structure — each section is a thing you came
- * here to change, not a step on the way to somewhere else.
+ * Settings is not one form, it is a dozen unrelated ones, and stacking them
+ * made a page nobody could scan: the currency selector and the logo uploader
+ * were eleven hundred pixels apart with no relationship between them. Showing
+ * one section at a time is the honest structure — each section is a thing you
+ * came here to change, not a step on the way to somewhere else.
+ *
+ * The sections are grouped, because a flat list of a dozen is its own kind of
+ * unscannable. The grouping is carried on the desktop rail, where there is room
+ * for a heading. Below `lg` the rail is a single scrolling row of chips and the
+ * groups are flattened away: a heading inside a horizontal strip is noise, and
+ * the chips are emitted in group order, so the ordering survives even though
+ * the labels do not.
  *
  * A section holding unsaved edits says so, because the section you are looking
  * at is no longer the only one that can be dirty.
  */
-export function SettingsNav({ sections, activeId, onSelect }: SettingsNavProps) {
+export function SettingsNav({ groups, activeId, onSelect }: SettingsNavProps) {
+  const flattened = groups.flatMap((group) => group.sections)
+
   return (
     <nav aria-label="Settings sections" className="min-w-0">
       {/* Phone and tablet: one scrollable row, bled to the page edges so the
           first and last chips are not visually trapped. */}
       <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:hidden [&::-webkit-scrollbar]:hidden">
         <ul className="flex w-max gap-1.5 pb-1">
-          {sections.map((section) => (
+          {flattened.map((section) => (
             <li key={section.id}>
               <NavButton section={section} isActive={section.id === activeId} onSelect={onSelect} />
             </li>
@@ -41,13 +56,35 @@ export function SettingsNav({ sections, activeId, onSelect }: SettingsNavProps) 
       </div>
 
       {/* Desktop: a rail that stays with the reader down a long section. */}
-      <ul className="sticky top-6 hidden space-y-0.5 lg:block">
-        {sections.map((section) => (
-          <li key={section.id}>
-            <NavButton section={section} isActive={section.id === activeId} onSelect={onSelect} />
-          </li>
+      <div className="sticky top-6 hidden space-y-4 lg:block">
+        {groups.map((group) => (
+          <div key={group.id} className="space-y-1">
+            {/*
+              A paragraph rather than a heading: the sections themselves own the
+              h2s on this page, and a second outline running beside them would
+              make the page read as if it had a dozen more. `aria-labelledby`
+              gives the list its name without that.
+            */}
+            <p
+              id={`settings-nav-${group.id}`}
+              className="text-ink-subtle px-3 text-[0.6875rem] font-medium tracking-wide uppercase"
+            >
+              {group.label}
+            </p>
+            <ul aria-labelledby={`settings-nav-${group.id}`} className="space-y-0.5">
+              {group.sections.map((section) => (
+                <li key={section.id}>
+                  <NavButton
+                    section={section}
+                    isActive={section.id === activeId}
+                    onSelect={onSelect}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
+      </div>
     </nav>
   )
 }

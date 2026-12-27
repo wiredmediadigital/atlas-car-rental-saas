@@ -152,3 +152,70 @@ it('validates extension products before rendering', () => {
     ).toEqual([])
   expect(() => extend({ ...q, additional_products: [{ ...products(1)[3], taxes: 42 }] })).toThrow()
 })
+
+/*
+ * The protection decision, as both previews now carry it.
+ *
+ * The totals above are untouched by any of this: a decision is a fact about
+ * what the customer chose, not a line of money, and widening the field must not
+ * move a single figure.
+ */
+it('reads a recorded protection decision straight off the quote', () => {
+  for (const decision of ['accepted', 'declined', 'not_applicable', 'not_recorded'] as const) {
+    expect(read({ ...fixture(), protection_decision: decision }, null).protection_decision).toBe(
+      decision,
+    )
+  }
+})
+
+it('never turns the old derived boolean into a decline', () => {
+  /*
+   * `protection_accepted: false` meant "no protection line exists", which is
+   * equally true of a rental nobody was offered cover on. The quote used to
+   * print "declined" for it.
+   */
+  const q = read({ ...fixture(), protection_accepted: false }, null)
+  expect(q.protection_decision).toBe('not_recorded')
+  expect(q.protection_decision).not.toBe('declined')
+  expect(read({ ...fixture(), protection_accepted: true }, null).protection_decision).toBe(
+    'accepted',
+  )
+})
+
+it('still parses a quote from a server that sends neither field', () => {
+  const { protection_accepted: _dropped, ...withoutProtection } = fixture()
+  const q = read(withoutProtection, null)
+  expect(q.protection_decision).toBe('not_recorded')
+  // And the money is exactly what it was.
+  expect([q.original_total_minor, q.revised_total_minor, q.financial_change_minor]).toEqual([
+    37580, 38180, 600,
+  ])
+})
+
+it('refuses a protection decision that is not one of the four', () => {
+  expect(() => read({ ...fixture(), protection_decision: 'maybe' }, null)).toThrow()
+})
+
+it('carries the decision through an extension without promoting it', () => {
+  const q = {
+    quote_id: 'extend',
+    current_starts_at: start,
+    current_ends_at: end,
+    proposed_ends_at: '2030-01-06T09:00:00Z',
+    additional_billable_days: 1,
+    current_total_minor: 38180,
+    revised_total_minor: 38680,
+    additional_hire_minor: 0,
+    additional_gross_minor: 500,
+    additional_products: [],
+    additional_tax_facts: { total_tax_minor: 0, components: [] },
+    currency: 'USD',
+  }
+  expect(extend({ ...q, protection_decision: 'accepted' }).protection_decision).toBe('accepted')
+  // A decline stays a decline across an extension; it is never promoted.
+  expect(extend({ ...q, protection_decision: 'declined' }).protection_decision).toBe('declined')
+  expect(extend({ ...q, protection_decision: 'not_applicable' }).protection_decision).toBe(
+    'not_applicable',
+  )
+  expect(extend(q).protection_decision).toBe('not_recorded')
+})

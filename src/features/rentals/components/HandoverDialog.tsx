@@ -1,5 +1,5 @@
 import { BatteryMedium, Fuel, Gauge } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import {
   Alert,
@@ -29,6 +29,17 @@ import {
   useDistanceReconciliation,
   useEarlyHandoverPreview,
 } from '../queries'
+import {
+  CHECKOUT_PROTECTION_DECISIONS,
+  CHECKOUT_PROTECTION_DECISION_LABELS,
+  describeProtectionDecision,
+  isCheckoutProtectionDecision,
+  protectionDecisionRefusal,
+  type CheckoutProtectionDecision,
+  type ProtectionCatalogueState,
+  type ProtectionPackage,
+} from '../protection-decision'
+import { formatTaxRatePpm } from '@/features/taxes/precision'
 import { handoverSchema } from '../schemas'
 
 import { ReadingsReference, type ReadingsReferenceEntry } from './ReadingsReference'
@@ -106,6 +117,34 @@ export interface HandoverDialogProps {
   currency: string
   startsAt: string
   currentDailyRateMinor: number
+  /**
+   * The protection packages this rental can be offered, in its own currency.
+   *
+   * Passed in rather than fetched. Everything else this dialog needs about the
+   * rental arrives the same way, and a catalogue read of its own would make the
+   * hand-over wait on a second request at the one moment somebody is standing
+   * at the desk.
+   */
+  protectionPackages?: readonly ProtectionPackage[]
+  /**
+   * Protection already sold on this rental, if the customer took it when they
+   * booked. The decision at hand-over confirms it rather than selling it twice.
+   */
+  acceptedProtectionPackageId?: string | null
+  /**
+   * Whether the protection catalogue has been read at all.
+   *
+   * A list that has not loaded looks exactly like an empty one, and the only
+   * answer left would be "not offered" -- written permanently, on a rental
+   * where protection may well have been on offer.
+   */
+  protectionCatalogueState?: ProtectionCatalogueState
+  /**
+   * What the rental already records, so an unchanged answer is not written
+   * again. Re-stamping the same decision moves the rentals row, and that row is
+   * inside the early-handover quote fingerprint.
+   */
+  currentProtectionDecision?: string | null
 }
 
 /**
@@ -138,6 +177,10 @@ export function HandoverDialog({
   currency,
   startsAt,
   currentDailyRateMinor,
+  protectionPackages = [],
+  acceptedProtectionPackageId = null,
+  protectionCatalogueState = 'ready',
+  currentProtectionDecision = null,
 }: HandoverDialogProps) {
   const toast = useToast()
   const checkOut = useCheckOutRental(rentalId)
@@ -168,6 +211,20 @@ export function HandoverDialog({
   const [issueAgreement, setIssueAgreement] = useState(false)
   const [acceptedQuoteToken, setAcceptedQuoteToken] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  /*
+   * THE PROTECTION DECISION STARTS UNANSWERED, AND THAT IS THE POINT.
+   *
+   * `null` is not a decline. Nothing here is preselected, nothing is inferred
+   * from inaction, and the hand-over does not proceed until somebody has said
+   * which of the three it is. The alternative -- a checkbox -- cannot express
+   * "not offered" at all and turns every unticked box into a silent decline,
+   * which is how a rental nobody discussed protection on ended up printing
+   * "declined" on a quote read aloud to a customer.
+   */
+  const [protectionDecision, setProtectionDecision] = useState<CheckoutProtectionDecision | null>(
+    null,
+  )
+  const [protectionPackageId, setProtectionPackageId] = useState<string | null>(null)
 
   /*
    * Time passes while the dialog is open. A handover minute chosen a moment too
@@ -214,6 +271,8 @@ export function HandoverDialog({
       setDailyRateInput('')
       setIssueAgreement(false)
       setAcceptedQuoteToken(null)
+      setProtectionDecision(null)
+      setProtectionPackageId(null)
       setErrors({})
     }
     onOpenChange(nextOpen)
@@ -398,6 +457,16 @@ export function HandoverDialog({
     fuelNumber,
     notes || null,
     issueAgreement,
+    /*
+     * The protection decision is part of what was quoted.
+     *
+     * A quote accepted while the customer had declined cover must not be
+     * confirmed after somebody switches the answer to accepted: the revised
+     * total on screen would no longer be the total being agreed to. Changing
+     * the decision withdraws the acceptance exactly as changing a reading does.
+     */
+    protectionDecision,
+    protectionPackageId,
   ])
   const earlyPreview = useEarlyHandoverPreview({
     rentalId,
@@ -425,6 +494,43 @@ export function HandoverDialog({
 
   const quoteAcceptanceToken = `${quoteInputKey}|${previewQuote?.quote_id ?? ''}`
 
+  /*
+   * Protection is a hand-over question. A return records what came back; it
+   * does not sell cover, and offering the control there would invite somebody
+   * to answer it twice.
+   */
+  const asksProtection = phase === 'pickup'
+  const chosenProtectionPackage =
+    protectionPackages.find((option) => option.id === protectionPackageId) ?? null
+  const protectionRefusal = asksProtection
+    ? protectionDecisionRefusal({
+        decision: protectionDecision,
+        packageId: protectionPackageId,
+        availablePackages: protectionPackages.length,
+        catalogueState: protectionCatalogueState,
+        chosenPackageChargeKnown: chosenProtectionPackage?.chargeMinor != null,
+      })
+    : null
+
+  const changeProtectionDecision = (value: string) => {
+    const next = isCheckoutProtectionDecision(value) ? value : null
+    setProtectionDecision(next)
+    /*
+     * A package belongs to an acceptance and to nothing else. Carrying it
+     * across a change to "declined" would record a customer agreeing to terms
+     * on cover they just refused.
+     */
+    if (next !== 'accepted') {
+      setProtectionPackageId(null)
+    } else if (
+      acceptedProtectionPackageId &&
+      protectionPackages.some((option) => option.id === acceptedProtectionPackageId)
+    ) {
+      setProtectionPackageId(acceptedProtectionPackageId)
+    }
+    clearFieldError('protection')
+  }
+
   const submit = async () => {
     const parsed = handoverSchema.safeParse({ odometer, fuelPercent, notes, at })
 
@@ -451,6 +557,16 @@ export function HandoverDialog({
      */
     if (previousOdometer !== null && parsed.data.odometer < previousOdometer) {
       setErrors({ odometer: odometerBelowMessage! })
+      return
+    }
+    /*
+     * The decision is refused here as well as on the button, because a button
+     * can be bypassed by a keyboard and because this is the last point before
+     * the vehicle leaves. The database refuses it again on the status change
+     * itself, which is the refusal that actually binds.
+     */
+    if (protectionRefusal !== null) {
+      setErrors({ protection: protectionRefusal })
       return
     }
     if (vehicleChanged) {
@@ -486,6 +602,39 @@ export function HandoverDialog({
         notes: parsed.data.notes,
         at: instant.toISOString(),
         ...(quoteId ? { quoteId } : {}),
+        /*
+         * Both hand-over routes carry the decision. `rental_early_handover_confirm`
+         * reaches `rental_check_out` itself, so the guard covers it either way --
+         * but the desk still has to be asked on that route, or an early handover
+         * would be the one way out of the building without an answer.
+         */
+        ...(asksProtection && protectionDecision !== null
+          ? {
+              protection: {
+                decision: protectionDecision,
+                /*
+                 * An acceptance carries the package being bought, with the
+                 * price and tax versions the desk was actually shown -- the
+                 * server refuses the sale if either has moved since.
+                 *
+                 * A decline carries what was offered, but only when that is one
+                 * thing. With several packages on the shelf, which of them the
+                 * customer turned down is not something this screen knows, and
+                 * recording an arbitrary one would be inventing the answer.
+                 */
+                packageId:
+                  protectionDecision === 'accepted'
+                    ? protectionPackageId
+                    : protectionPackages.length === 1
+                      ? (protectionPackages[0]?.id ?? null)
+                      : null,
+                expectedPriceMinor: chosenProtectionPackage?.dailyRateMinor ?? null,
+                expectedTaxVersionIds: chosenProtectionPackage?.taxVersionIds ?? [],
+                alreadyAcceptedPackageId: acceptedProtectionPackageId,
+                currentDecision: currentProtectionDecision,
+              },
+            }
+          : {}),
       })
       toast.success(
         phase === 'pickup' ? 'Vehicle handed over' : 'Return recorded',
@@ -522,6 +671,7 @@ export function HandoverDialog({
                 vehicleChanged ||
                 odometerBelowPrevious ||
                 fuelShapeInvalid ||
+                protectionRefusal !== null ||
                 (phase === 'pickup' &&
                   isEarlyHandover &&
                   (repriceEarlyHandover === null ||
@@ -713,6 +863,163 @@ export function HandoverDialog({
               onChange={(event) => setNotes(event.target.value)}
             />
           </Field>
+
+          {asksProtection ? (
+            <section
+              className="space-y-3 rounded-md border border-border p-3"
+              aria-labelledby="handover-protection-title"
+            >
+              <div>
+                <h3 id="handover-protection-title" className="text-sm font-semibold">
+                  Vehicle protection
+                </h3>
+                <p className="text-ink-subtle text-xs">
+                  Record what the customer decided. Nothing is chosen for them, and a hand-over
+                  cannot be saved until this is answered.
+                </p>
+              </div>
+
+              {/*
+                An unread catalogue is not an empty one.
+
+                Both look the same from here -- no packages, so nothing to
+                accept -- and the difference matters enormously, because the
+                answer that remains is "not offered" and a decision cannot be
+                revised once the vehicle is out. A slow or failed read would
+                otherwise write that permanently onto a rental where protection
+                was on the shelf all along. So the state is said out loud and
+                the decision waits.
+              */}
+              {protectionCatalogueState === 'loading' ? (
+                <Alert tone="caution" title="Still reading the protection packages">
+                  What this agency offers has not loaded yet. Wait for it: until it is read, this
+                  rental must not be recorded as one where protection was never offered.
+                </Alert>
+              ) : protectionCatalogueState === 'error' ? (
+                <Alert tone="critical" title="The protection packages could not be read">
+                  What this agency offers could not be loaded, so the customer&rsquo;s decision
+                  cannot be recorded against it. Refresh and try again.
+                </Alert>
+              ) : protectionPackages.length === 0 ? (
+                <Alert tone="info" title="No protection package is configured">
+                  This agency has no full-duration protection product, so there is nothing to offer
+                  on this rental. Record it as not offered.
+                </Alert>
+              ) : null}
+
+              <Field
+                label="The customer's decision"
+                required
+                {...(errors.protection ? { error: errors.protection } : {})}
+              >
+                <Select
+                  value={protectionDecision ?? ''}
+                  onChange={(event) => changeProtectionDecision(event.target.value)}
+                  disabled={protectionCatalogueState !== 'ready'}
+                  placeholder="Choose what the customer decided"
+                  options={CHECKOUT_PROTECTION_DECISIONS.filter(
+                    (value) => value !== 'accepted' || protectionPackages.length > 0,
+                  ).map((value) => ({
+                    value,
+                    label: CHECKOUT_PROTECTION_DECISION_LABELS[value],
+                  }))}
+                />
+              </Field>
+
+              {protectionDecision === 'accepted' ? (
+                <Field label="Protection package" required>
+                  <Select
+                    value={protectionPackageId ?? ''}
+                    onChange={(event) => {
+                      setProtectionPackageId(event.target.value || null)
+                      clearFieldError('protection')
+                    }}
+                    placeholder="Choose the package the customer accepted"
+                    options={protectionPackages.map((option) => ({
+                      value: option.id,
+                      label: option.name,
+                    }))}
+                  />
+                </Field>
+              ) : null}
+
+              {/*
+                The terms, said out loud before they are agreed to.
+
+                The charge is the catalogue's daily rate across the rental's
+                billable days -- and NOT the arithmetic this screen used to do
+                for itself. Daily rate times the rental's stored `billable_days`
+                is not the sum the server posts: `rental_add_optional_product`
+                derives the service period itself, and the rental's recorded day
+                count is supplied at creation and need not match it. These
+                figures come from `rental_optional_product_preview`, so what is
+                read aloud is what is charged. The server still freezes its own
+                copy inside the transaction, and every document reads that.
+              */}
+              {protectionDecision === 'accepted' &&
+              chosenProtectionPackage &&
+              chosenProtectionPackage.chargeMinor !== null ? (
+                <dl
+                  className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm"
+                  role="group"
+                  aria-label="Agreed protection terms"
+                >
+                  <dt>Agreed daily rate</dt>
+                  <dd className="text-right tabular-nums">
+                    {formatMoney(chosenProtectionPackage.dailyRateMinor, currency, { locale })}
+                  </dd>
+                  <dt>Rental duration</dt>
+                  <dd className="text-right tabular-nums">
+                    {chosenProtectionPackage.billableDays}{' '}
+                    {chosenProtectionPackage.billableDays === 1 ? 'day' : 'days'}
+                  </dd>
+                  <dt>Protection charge</dt>
+                  <dd className="text-right tabular-nums">
+                    {formatMoney(chosenProtectionPackage.chargeMinor ?? 0, currency, { locale })}
+                  </dd>
+                  {chosenProtectionPackage.taxNames.map((name, index) => (
+                    <Fragment key={`${chosenProtectionPackage.id}-${name}`}>
+                      <dt>{name}</dt>
+                      <dd className="text-right tabular-nums">
+                        {formatTaxRatePpm(chosenProtectionPackage.taxRatesPpm[index] ?? 0)}
+                      </dd>
+                    </Fragment>
+                  ))}
+                  {chosenProtectionPackage.taxNames.length === 0 ? (
+                    <>
+                      <dt>Tax</dt>
+                      <dd className="text-right">Not taxed</dd>
+                    </>
+                  ) : null}
+                  {chosenProtectionPackage.excessMinor !== null ? (
+                    <>
+                      <dt>Customer excess</dt>
+                      <dd className="text-right tabular-nums">
+                        {formatMoney(chosenProtectionPackage.excessMinor, currency, { locale })}
+                      </dd>
+                    </>
+                  ) : null}
+                </dl>
+              ) : null}
+
+              {protectionDecision === 'accepted' && chosenProtectionPackage?.terms ? (
+                <p className="text-ink-subtle text-xs">{chosenProtectionPackage.terms}</p>
+              ) : null}
+
+              {/*
+                No signature is implied anywhere here. What is recorded is what
+                a member of staff wrote down, with their name and the server's
+                clock on it. A customer signature is a separate fact, captured
+                on the agreement and stored outside the document snapshot.
+              */}
+              {protectionDecision !== null ? (
+                <p className="text-ink-subtle text-xs" role="status">
+                  Recorded as {describeProtectionDecision(protectionDecision)}, against your name
+                  and the time the hand-over is saved. This is not a customer signature.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           {phase === 'return' ? (
             <ReturnReconciliation
@@ -963,11 +1270,22 @@ export function HandoverDialog({
                       </p>
                     </div>
                   ) : null}
+                  {/*
+                    What this rental's protection decision actually is.
+
+                    This line used to read the old `protection_accepted`
+                    boolean and print "declined" for anything falsy. The boolean
+                    only ever meant "no protection line exists", which is just
+                    as true of a rental nobody was offered cover on -- so the
+                    quote told the desk a customer had refused something they
+                    were never asked about, and the desk read it aloud. Four
+                    states now, and "we were not told" is one of them.
+                  */}
                   <p className="mt-1 text-sm">
-                    Protection:{' '}
-                    {previewQuote.protection_accepted
-                      ? 'accepted for the full revised rental duration'
-                      : 'declined'}
+                    Protection: {describeProtectionDecision(previewQuote.protection_decision)}
+                    {previewQuote.protection_decision === 'accepted'
+                      ? ', continuing across the revised schedule'
+                      : ''}
                   </p>
                   {(previewQuote.optional_products ?? []).map((product) => {
                     const original = previewQuote.original_optional_products.find(

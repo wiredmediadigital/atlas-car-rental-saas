@@ -11,7 +11,7 @@ export type {
   EarlyHandoverTaxFacts,
 } from './amendment-preview'
 import { getSupabaseClient } from '@/lib/supabase/client'
-import { toAppError } from '@/lib/supabase/errors'
+import { AppError, toAppError } from '@/lib/supabase/errors'
 import { collectForExport, EXPORT_ROW_LIMIT, type CollectedRows } from '@/lib/export/csv-export'
 import type {
   Database,
@@ -49,6 +49,7 @@ import {
 } from './deposit-board'
 import { EMPTY_DEPOSIT_POSITION, type DepositPosition } from './deposits'
 import type { OptionalProductRow } from './optional-products'
+import type { CheckoutProtectionDecision } from './protection-decision'
 import { NO_ALLOCATION_POSITION, type AllocationPosition } from './ledger'
 import type { QuoteLine } from './pricing'
 
@@ -886,9 +887,111 @@ export interface HandoverInput {
   readonly notes: string | null
   readonly at: string
   readonly quoteId?: string
+  /** The customer's protection decision, at a hand-over. Absent on a return. */
+  readonly protection?: {
+    readonly decision: CheckoutProtectionDecision
+    readonly packageId: string | null
+    readonly expectedPriceMinor?: number | null
+    readonly expectedTaxVersionIds?: readonly string[]
+    readonly alreadyAcceptedPackageId?: string | null
+    /** What the rental already records, so an unchanged decision is not rewritten. */
+    readonly currentDecision?: string | null
+  }
+}
+
+/**
+ * Record the protection decision, before the vehicle is handed over.
+ *
+ * It is its own call rather than another argument to `rental_check_out`,
+ * deliberately. That function is resolved by its exact five-argument signature
+ * in `rental_early_handover_confirm` and again in the lifecycle-integrity test
+ * that reads its definition out of `pg_get_functiondef`; a sixth parameter with
+ * a default would make every five-argument call ambiguous and break early
+ * handover at runtime. The transition itself is guarded by a trigger, which is
+ * what a direct PostgREST status update would have to get past as well.
+ *
+ * ACCEPTANCE IS NOT RECORDED HERE, AND THAT IS THE SERVER'S RULE, NOT A CHOICE
+ * MADE ON THIS SIDE. `rental_record_protection_decision` refuses `accepted`
+ * outright: accepting cover means the customer is buying a product, so it is
+ * sold the way every other optional product is sold, and
+ * `app.sync_protection_decision` derives `accepted` from the presence of that
+ * non-reversed line. A decision column set to `accepted` with no charge behind
+ * it would be a rental that says the customer is covered and bills them
+ * nothing, which is the one disagreement nobody could afford.
+ *
+ * The other two carry the package that was OFFERED and refused, so a decline
+ * records what was declined rather than only that something was.
+ */
+export async function recordProtectionDecision(input: {
+  rentalId: string
+  decision: CheckoutProtectionDecision
+  packageId: string | null
+  /** The price and tax versions the desk was shown, for the server's own check. */
+  expectedPriceMinor?: number | null
+  expectedTaxVersionIds?: readonly string[]
+  /** Protection already sold on this rental, if the customer took it earlier. */
+  alreadyAcceptedPackageId?: string | null
+  /** What the rental already records. */
+  currentDecision?: string | null
+}): Promise<void> {
+  /*
+   * An unchanged decision is not written again.
+   *
+   * `rental_record_protection_decision` stamps `protection_decision_at` on
+   * every call, so re-recording the same answer would move the recorded time of
+   * a decision nobody made twice. The timestamp is meant to say when the
+   * customer answered, not when somebody last pressed the button.
+   */
+  if (input.decision !== 'accepted' && input.currentDecision === input.decision) return
+
+  if (input.decision === 'accepted') {
+    if (input.packageId === null || input.expectedPriceMinor == null) {
+      throw new AppError('validation', 'Choose the protection package the customer accepted.')
+    }
+    // Already sold at booking, and unchanged. Nothing to buy a second time.
+    if (input.alreadyAcceptedPackageId === input.packageId) return
+    const { error } = await getSupabaseClient().rpc('rental_add_optional_product', {
+      p_rental_id: input.rentalId,
+      p_product_id: input.packageId,
+      p_quantity: 1,
+      p_expected_price_minor: input.expectedPriceMinor,
+      p_expected_tax_version_ids: [...(input.expectedTaxVersionIds ?? [])],
+      p_request_id: crypto.randomUUID(),
+    })
+    if (error) throw toAppError(error)
+    return
+  }
+
+  const { error } = await getSupabaseClient().rpc('rental_record_protection_decision', {
+    p_rental_id: input.rentalId,
+    p_decision: input.decision,
+    p_offered_product_id: input.packageId,
+  })
+  if (error) throw toAppError(error)
 }
 
 export async function checkOutRental(input: HandoverInput): Promise<Rental> {
+  /*
+   * Recorded first, and on its own. If this refuses, nothing has been handed
+   * over and the rental is still reserved -- which is the right way round: a
+   * vehicle that has left without a recorded decision cannot be called back.
+   */
+  /*
+   * Recording this before the quote is confirmed is safe, and was not always.
+   *
+   * The decision lives in columns on `public.rentals`, and
+   * `app.r4_rental_fingerprint` hashes that row, so writing one used to move
+   * the fingerprint and make `rental_early_handover_confirm` refuse the quote
+   * it had just issued. Section 6b of 20270117100000 excludes the five decision
+   * columns, and `updated_at` with them, for a reason worth keeping in mind
+   * here: every financial consequence of a decision is hashed elsewhere.
+   * Accepting posts a rental line and still invalidates the quote -- correctly,
+   * because the money changed -- while a decline moves no money and no longer
+   * moves the hash.
+   */
+  if (input.protection) {
+    await recordProtectionDecision({ rentalId: input.rentalId, ...input.protection })
+  }
   const request = input.quoteId
     ? getSupabaseClient().rpc('rental_early_handover_confirm', { p_quote_id: input.quoteId })
     : getSupabaseClient().rpc('rental_check_out', {

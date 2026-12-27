@@ -18,7 +18,6 @@ export interface AddChargeFormProps {
   currency: string
   onAdd: (line: QuoteLine) => void | Promise<unknown>
   isPending?: boolean
-  rentalCommenced?: boolean
 }
 
 /**
@@ -28,13 +27,14 @@ export interface AddChargeFormProps {
  * nobody has to know that the column is signed. "Charge tax on this" is asked
  * rather than assumed: what is taxable differs by country, and a fixed rule
  * would be wrong somewhere.
+ *
+ * Protection is not addable here and this form no longer knows whether the
+ * rental has commenced. `insurance` left ADDABLE_CHARGE_KINDS, so the Type list
+ * cannot offer it at all -- see the note on that constant for why a hand-typed
+ * protection charge could never have worked. The submit-time refusal below is a
+ * backstop for the unchecked cast on the selector, not a second policy.
  */
-export function AddChargeForm({
-  currency,
-  onAdd,
-  isPending = false,
-  rentalCommenced = false,
-}: AddChargeFormProps) {
+export function AddChargeForm({ currency, onAdd, isPending = false }: AddChargeFormProps) {
   const [kind, setKind] = useState<RentalChargeKind | 'discount'>('other')
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
@@ -44,6 +44,12 @@ export function AddChargeForm({
 
   const submit = async () => {
     if (taxIds === null) return
+    if (kind === 'insurance') {
+      setError(
+        'Vehicle protection is agreed with the customer at hand-over, against a configured package. It cannot be added as a custom charge.',
+      )
+      return
+    }
     const trimmed = description.trim()
     if (trimmed === '') {
       setError('Say what this charge is for.')
@@ -116,13 +122,6 @@ export function AddChargeForm({
         </Field>
       </div>
 
-      {kind === 'insurance' && rentalCommenced ? (
-        <Alert tone="caution" title="Protection cannot be added now">
-          Vehicle protection must be agreed before the rental commences. Choose another charge type
-          for a separate service.
-        </Alert>
-      ) : null}
-
       <TaxSelectionControl
         key={taxResetKey}
         selectedTaxIds={taxIds}
@@ -137,7 +136,7 @@ export function AddChargeForm({
           size="sm"
           leadingIcon={<Plus />}
           onClick={() => void submit()}
-          disabled={taxIds === null || (kind === 'insurance' && rentalCommenced)}
+          disabled={taxIds === null}
           isLoading={isPending}
         >
           Add charge

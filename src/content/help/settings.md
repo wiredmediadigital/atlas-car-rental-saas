@@ -12,9 +12,15 @@ permission: organization.view
 
 ![The general section of Settings](/help/settings-01-general.jpg)
 
-Settings is six unrelated sections rather than one long page, so it shows one
-at a time. A half-finished edit survives a look at another section, and the
+Settings is a dozen unrelated sections rather than one long page, so it shows
+one at a time. A half-finished edit survives a look at another section, and the
 rail marks any section still holding one.
+
+The rail groups them four ways. **Agency** is who the business is — its general
+details, its regional defaults and its logo. **Rental operations** is everything
+that shapes a hire: rental policies, taxes, optional products, the contract
+wording and the public booking page. **Preferences & security** is yours rather
+than the agency's. **Administration** holds closing the account, and About.
 
 General and Regional are one form and save together — they are one record, and
 splitting the save would mean two round trips to change an address and a
@@ -61,13 +67,56 @@ sidebar, on contracts and on receipts.
 
 <!-- permission: organization.update -->
 
-**Contract terms** is where the agency's own paperwork is written. It holds the
-tax rate and what the tax is called, five policies — fuel, mileage, late
-return, damage and deposit — the full terms and conditions, and a one-line
-footer.
+**Contract terms** is where the agency's own paperwork is written, and it holds
+wording and nothing else: five clauses under **Contractual policy clauses** —
+fuel, mileage, late return, damage and deposit — then the full terms and
+conditions and a one-line footer. Seven pieces of text, all of them yours.
 
-Each policy prints as its own clause, in that order, and an empty one is left
+Each clause prints as its own paragraph, in that order, and an empty one is left
 out rather than printed blank. The terms and conditions print after them.
+
+The rest of Rental operations is configuration rather than wording, which is why
+it sits beside Contract terms rather than inside it:
+
+- **Rental policies** holds the default security deposit asked for on a new
+  reservation. Existing reservations keep the amount they were confirmed with,
+  and a manager can adjust or waive a confirmed requirement with a reason. Enter
+  0 when no deposit is required.
+- **Taxes** holds the taxes the agency charges — a code, a name, an exact rate
+  and an optional registration number that prints on documents. No jurisdiction
+  is assumed and nothing is configured for you; until a tax is added, new
+  charges are untaxed.
+- **Optional products** holds the extras staff can add to a hire, each with a
+  price, a pricing basis and the taxes that apply to it.
+- **Protection & waivers** configures the optional products that are protection
+  packages — the ones whose lifecycle is set to full-duration protection. A
+  package is created, named, priced and taxed under Optional products; this
+  section adds what makes it protection: how it is classified, the excess the
+  renter keeps, the conditions and exclusions you write for it, which vehicles
+  it applies to, and whether it is offered at checkout at all.
+
+**A package is not offered until you say so.** A package can be fully described
+and still never reach a customer: the switch is separate, and until it is on,
+staff cannot sell the package and the database refuses a hire that claims they
+did. The section says which state each package is in rather than leaving you to
+infer it.
+
+{{productName}} is not an insurer and does not assume an agency is licensed to
+act as one. A damage or theft waiver is a contractual agreement between the
+agency and the renter; liability and personal accident cover are usually
+regulated insurance products that only a licensed seller may offer. Classifying
+a package records what the agency says it sells — it is not advice that it may
+be sold. No excess, condition or exclusion is ever supplied or suggested: every
+word a renter reads is one the agency wrote.
+
+The deposit is split across two of these on purpose. The _amount_ is a number
+the product acts on, so it is a rental policy; the _clause_ explaining when it
+is taken and when it comes back is a term of the contract, so it stays in
+Contract terms. Damage splits the same way, in three places rather than two:
+the package is an optional product, its coverage conditions and exclusions are
+per-package text under Protection & waivers, and the damage clause printed on
+every contract stays under Contract terms. The first two describe one thing a
+customer may buy; the last is the agency's wording for every hire.
 
 Two things to be clear about:
 
@@ -77,8 +126,8 @@ Two things to be clear about:
   was agreed when it was issued. New wording reaches the next contract, not the
   last one.
 
-The tax rate is entered as a percentage and applied to contracts written from
-then on.
+A tax rate is entered under Taxes as an exact percentage — 9.975 is kept as
+9.975 — and applies to charges written from then on.
 
 ## Choose what you are told about
 

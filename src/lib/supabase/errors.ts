@@ -95,9 +95,136 @@ function isPostgresLikeError(error: unknown): error is PostgresLikeError {
 const CONSTRAINT_MESSAGES: ReadonlyArray<
   readonly [RegExp, string, AppErrorKind] | readonly [RegExp, string, AppErrorKind, string]
 > = [
+  /*
+   * Protection lifecycle refusals.
+   *
+   * THE SAME DEFECT, A THIRD TIME. The Wave 2 comment below and the MP-026
+   * DR-D comment further down both record it: the database raises a finished
+   * sentence, nothing here matches it, and the SQLSTATE fallback answers
+   * instead -- "Some of the values entered are not valid. Check the highlighted
+   * fields." over a dialog with no field highlighted and nothing mistyped.
+   *
+   * Two of these were unmapped for a reason worth naming on its own: the
+   * sentence moved and the pattern did not follow it. 20261224100000 rewrote
+   * the removal refusal from "locked after rental commencement" to "locked
+   * after the vehicle has been handed over" when commitment stopped following
+   * the clock and started following actual handover; the pattern here went on
+   * matching the retired wording, and the test went on asserting it. Green,
+   * over a live defect. `errors.test.ts` now reads the migration tree and
+   * fails when any protection sentence raised there has no entry here, so the
+   * next time one moves, a test says so instead of a desk.
+   *
+   * These say what the lifecycle rule is. None of them repeats why the
+   * database phrased it that way, and none says anything about another agency,
+   * another rental or another customer.
+   */
   [
-    /full-duration protection is locked after rental commencement|protection can only be selected before rental commencement|insurance charges must be agreed before rental commencement/i,
-    'Vehicle protection must be agreed before the rental commences and cannot be added or removed after it starts.',
+    /full-duration protection is locked after rental commencement|full-duration protection is locked after the vehicle has been handed over/i,
+    'Protection cannot be removed once the vehicle has been handed over. A manager can correct a charge that was posted in error.',
+    'conflict',
+  ],
+  [
+    /protection can only be selected before rental commencement|protection must be accepted before rental commencement|insurance charges must be agreed before rental commencement/i,
+    'Protection has to be agreed before the vehicle is handed over, so it can no longer be added to this rental.',
+    'conflict',
+  ],
+  [
+    /insurance charges must cover the full rental duration at the recorded daily price/i,
+    'A protection charge has to cover the whole rental at its daily price. Add it as a protection product so the duration and the price are set for you.',
+    'validation',
+  ],
+  [
+    /the optional product service period was not established/i,
+    'This product could not be priced for this rental. Refresh the rental and add it again.',
+    'conflict',
+  ],
+  [
+    /an existing protection charge has no frozen duration and tax attribution/i,
+    'The protection on this rental was recorded before its duration and tax were kept with the charge, so it cannot be changed safely. Ask a manager to review the original contract.',
+    'conflict',
+  ],
+  [
+    /insurance products must (?:use|remain) full-duration protection|insurance protection must use full-duration, per-day pricing|full-duration protection must use per-day pricing/i,
+    'A protection product is priced per day and covers the whole rental. Set its lifecycle to full-duration protection and its pricing to per day.',
+    'validation',
+  ],
+  [
+    /already has protection\. remove the protection it has before adding a different one/i,
+    'This rental already has protection. Remove the protection it has before adding a different package.',
+    'conflict',
+  ],
+  [
+    /already has protection\. remove the protection it has before recording a different decision/i,
+    'Protection is on this rental, so it is already accepted. Remove it before recording a different decision.',
+    'conflict',
+  ],
+  [
+    /record the protection decision before handing the vehicle over/i,
+    'Record whether the customer is taking protection before handing the vehicle over.',
+    'validation',
+  ],
+  [
+    /the protection decision history is append-only/i,
+    'The record of what the customer decided about protection cannot be edited or deleted. Record the new decision on the rental instead — the history keeps every earlier one, so a correction is added rather than overwritten.',
+    'conflict',
+  ],
+  [
+    /a protection decision can only be recorded before the vehicle is handed over/i,
+    'The protection decision is settled once the vehicle has been handed over and can no longer be changed.',
+    'conflict',
+  ],
+  [
+    /protection acceptance is recorded by adding the protection product/i,
+    'Add the protection product to the rental to record that the customer accepted it.',
+    'validation',
+  ],
+  [
+    /choose a supported protection decision/i,
+    'Choose whether the customer declined protection, or that none applies to this rental.',
+    'validation',
+  ],
+  [
+    /that protection package is not available in this agency/i,
+    'That protection package is no longer available. Refresh the page and choose again.',
+    'conflict',
+  ],
+  [
+    /the protection decision follows the protection recorded on this rental/i,
+    'The protection decision follows the protection on the rental. Record it from the rental rather than by editing this field.',
+    'permission',
+  ],
+  [
+    /a protection classification belongs on a full-duration protection product/i,
+    'Only a full-duration protection product can carry a protection classification. Change the product lifecycle first.',
+    'validation',
+    'lifecycleClass',
+  ],
+  [
+    /choose a supported protection classification/i,
+    'Choose one of the listed protection classifications.',
+    'validation',
+    'protectionClassification',
+  ],
+  [
+    /enter a customer excess of zero or more/i,
+    'Enter a customer excess of zero or more.',
+    'validation',
+    'customerExcessMinor',
+  ],
+  [
+    /keep the coverage conditions and exclusions under 2000 characters/i,
+    'Keep the coverage conditions and the exclusions under 2000 characters each.',
+    'validation',
+  ],
+  [
+    /enter a display position of zero or more/i,
+    'Enter a display position of zero or more.',
+    'validation',
+    'displayOrder',
+  ],
+  [
+    /those vehicles are not all in this agency fleet/i,
+    'Some of those vehicles are not in this agency fleet. Refresh the fleet list and choose again.',
     'conflict',
   ],
   [

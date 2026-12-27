@@ -201,6 +201,14 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, $3, 0)`,
     [org, product.id, tax.id],
   )
+  // The applicability list hangs off both the product and the vehicle, so it
+  // has to be purged before either of them.
+  await db.sql(
+    `insert into public.optional_product_vehicles
+       (organization_id, optional_product_id, vehicle_id, created_by)
+     values ($1, $2, $3, $4)`,
+    [org, product.id, vehicle.id, agency.owner],
+  )
   await db.sql(
     `insert into public.rental_line_item_optional_products
        (line_item_id, organization_id, rental_id, selection_id, product_id,
@@ -211,6 +219,16 @@ async function seed(agency: Agency): Promise<Seeded> {
              'other', 'standard', 'per_unit', 1500, 'EUR', 1,
              now() - interval '2 days', now() + interval '2 days', 1, now())`,
     [line.id, org, rental.id, product.id],
+  )
+  // The protection decision history. Append-only and written only by the
+  // projection, so it is seeded directly, and it references the rental, the
+  // product and the line item -- which is why it is purged before all three.
+  await db.sql(
+    `insert into public.rental_protection_decision_events
+       (organization_id, rental_id, from_decision, to_decision,
+        protection_package_id, protection_terms, line_item_id, recorded_by)
+     values ($1, $2, 'not_recorded', 'accepted', $3, '{"source":"purge fixture"}'::jsonb, $4, $5)`,
+    [org, rental.id, product.id, line.id, agency.owner],
   )
   /*
    * A pricing amendment, which carries an organization_id and therefore has to

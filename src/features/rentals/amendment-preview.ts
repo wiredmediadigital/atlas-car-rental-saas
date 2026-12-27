@@ -1,5 +1,25 @@
 import { z } from 'zod'
 import { AppError } from '@/lib/supabase/errors'
+import {
+  PROTECTION_DECISIONS,
+  resolveProtectionDecision,
+  type ProtectionDecision,
+} from './protection-decision'
+
+/*
+ * Both amendment previews describe the protection decision the same way, and
+ * both have to tolerate a server that still sends only the old boolean.
+ *
+ * `protection_accepted` was the whole answer until the decision became a
+ * recorded fact. It is kept, optional, so a preview from a database that has
+ * not yet been migrated still parses -- but it is never read as a decline. See
+ * `resolveProtectionDecision`: a false boolean means "no protection line
+ * exists", which is not the same statement as "the customer said no".
+ */
+const protectionFacts = {
+  protection_accepted: z.boolean().optional(),
+  protection_decision: z.enum(PROTECTION_DECISIONS).optional(),
+}
 
 const minor = z.int()
 const label = z.string().min(1)
@@ -18,6 +38,17 @@ const product = z.object({
   unit_price_minor: minor,
   quantity: z.int().positive(),
   billable_days: z.int().positive(),
+  /*
+   * Which kind of product this line is, where the server says so.
+   *
+   * Optional, although `rental_extension_preview` now sends it (section 6c of
+   * 20270117100000). A payload without it leaves the line unnamed rather than
+   * named wrongly, which is the right way to fail here: the only other
+   * discriminator reaching the interface is the description, and
+   * "<name> — extension" would claim protection for any product an agency
+   * happened to name with the word.
+   */
+  lifecycle_class: z.enum(['standard', 'full_duration_protection']).optional(),
 })
 
 // Both RPCs use a scalar jsonb_agg over the line's frozen snapshots. SQL NULL
@@ -91,7 +122,7 @@ const handover = z.object({
     .object({ invoice_id: label, document_number: label, status: label })
     .nullable(),
   invoice_guidance: label.nullable(),
-  protection_accepted: z.boolean(),
+  ...protectionFacts,
   optional_products: z.array(product.extend({ product_id: label, taxes: productTaxes })),
 })
 const extension = z.object({
@@ -106,6 +137,7 @@ const extension = z.object({
   additional_gross_minor: minor,
   additional_products: z.array(product.extend({ taxes: productTaxes })),
   currency,
+  ...protectionFacts,
   additional_tax_facts: z.object({
     total_tax_minor: minor,
     // The extension RPC emits rate_ppm via PostgreSQL's ->> text operator.
@@ -117,8 +149,21 @@ const extension = z.object({
   }),
 })
 
-export type EarlyHandoverPreview = z.infer<typeof handover>
-export type RentalExtensionPreview = z.infer<typeof extension>
+/**
+ * A parsed preview always carries a decision, whatever the server sent.
+ *
+ * The wire shape keeps both fields optional because an un-migrated database
+ * sends only the boolean. Everything downstream reads `protection_decision`
+ * and never has to decide for itself what a missing field meant -- that choice
+ * is made once, in `resolveProtectionDecision`, and it is the choice that stops
+ * "we were not told" being printed as "the customer said no".
+ */
+export type EarlyHandoverPreview = z.infer<typeof handover> & {
+  protection_decision: ProtectionDecision
+}
+export type RentalExtensionPreview = z.infer<typeof extension> & {
+  protection_decision: ProtectionDecision
+}
 export type EarlyHandoverTaxFacts = z.infer<typeof taxFacts>
 export type EarlyHandoverSettlement = z.infer<typeof settlement>
 
@@ -145,7 +190,7 @@ export function parseEarlyHandoverPreview(
     q.revised_total_minor - q.original_total_minor !== q.financial_change_minor
   )
     invalidPreview()
-  return q
+  return { ...q, protection_decision: resolveProtectionDecision(q) }
 }
 
 export function parseRentalExtensionPreview(value: unknown): RentalExtensionPreview {
@@ -156,5 +201,5 @@ export function parseRentalExtensionPreview(value: unknown): RentalExtensionPrev
       parsed.data.revised_total_minor
   )
     invalidPreview()
-  return parsed.data
+  return { ...parsed.data, protection_decision: resolveProtectionDecision(parsed.data) }
 }

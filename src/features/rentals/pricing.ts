@@ -124,13 +124,28 @@ export function parseKeptAmount(input: string, currency: string): number | null 
   return minor
 }
 
-/** Kinds a person can add by hand. `base_rental` comes from the period and rate. */
+/**
+ * Kinds a person can add by hand. `base_rental` comes from the period and rate.
+ *
+ * `insurance` IS DELIBERATELY NOT HERE. Protection is not an amount somebody
+ * types into a charge box: it is a decision the customer makes, against a
+ * configured package, at a recorded daily rate, for the whole rental, and it is
+ * captured at hand-over. Offering it here offered a second way to the same
+ * thing that could never work -- this form posts `quantity: 1`, while
+ * `app.capture_optional_product_line` requires an insurance charge to cover
+ * every billable day at the recorded daily price, so any rental longer than one
+ * day was refused. That refusal is correct and stays exactly as it is; what is
+ * removed is the route that could only ever reach it.
+ *
+ * This list is about what may be typed by hand. What an agency may CONFIGURE as
+ * an Optional Product is a different question, answered by
+ * OPTIONAL_PRODUCT_CHARGE_KINDS, which still includes `insurance`.
+ */
 export const ADDABLE_CHARGE_KINDS: readonly RentalChargeKind[] = [
   'additional_driver',
   'delivery',
   'collection',
   'child_seat',
-  'insurance',
   'cleaning',
   'late_return',
   'fuel',

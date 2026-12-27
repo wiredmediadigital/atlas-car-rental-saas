@@ -7,6 +7,7 @@ import { formatMoney, minorToDecimalString, parseMoneyToMinor } from '@/lib/mone
 import { toErrorMessage } from '@/lib/supabase/errors'
 
 import { billableDays } from '../pricing'
+import { describeProtectionDecision } from '../protection-decision'
 import { useExtendRental, usePeriodConflicts, useRentalExtensionPreview } from '../queries'
 
 export interface ExtendDialogProps {
@@ -210,6 +211,26 @@ export function ExtendDialog({
               aria-label="Extension financial preview"
             >
               <h3 className="text-sm font-semibold">Extension financial preview</h3>
+              {/*
+                What happens to the customer's cover over the extra days.
+
+                An extension used to show a continuing protection charge as
+                "<name> — extension", a line indistinguishable from a child
+                seat, and said nothing at all about cover when there was none to
+                charge for. Both are answers the desk is asked for at the
+                counter. The decision is the one recorded at hand-over; an
+                extension does not re-ask it, and nothing here lets it be
+                changed in passing.
+              */}
+              <p className="mt-2 text-sm" data-testid="extension-protection">
+                Vehicle protection:{' '}
+                {describeProtectionDecision(previewQuery.data.protection_decision)}
+                {previewQuery.data.protection_decision === 'accepted'
+                  ? '. It continues across the extra days at the agreed daily rate, charged below.'
+                  : previewQuery.data.protection_decision === 'not_recorded'
+                    ? '. Nothing was recorded at hand-over, so this extension adds no cover.'
+                    : '. This extension does not add cover.'}
+              </p>
               <dl className="mt-2 space-y-1 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt>Additional hire</dt>
@@ -220,7 +241,12 @@ export function ExtendDialog({
                 {previewQuery.data.additional_products.map((product) => (
                   <div className="space-y-1" key={product.line_id}>
                     <div className="flex justify-between gap-3">
-                      <dt>{product.description}</dt>
+                      <dt>
+                        {product.description}
+                        {product.lifecycle_class === 'full_duration_protection' ? (
+                          <span className="text-ink-subtle"> · Vehicle protection</span>
+                        ) : null}
+                      </dt>
                       <dd>{formatMoney(product.amount_minor, currency, { locale })}</dd>
                     </div>
                     <p className="text-ink-subtle">

@@ -1325,7 +1325,13 @@ describe('Optional Products catalogue and authoritative rental posting', () => {
     }
   }, 120_000)
 
-  it('preserves declined protection through extension and keeps per-day billing at exact 24-hour and DST boundaries', async () => {
+  // The name used to say "declined protection", which this fixture cannot
+  // show: it records no decision at all. Under the four-state decision model a
+  // rental with nothing on file is `not_recorded`, and absence is never read
+  // as a decline. The assertion was always the valuable part -- a rental with
+  // no protection posts no protection charge, and an extension invents none --
+  // and it is unchanged.
+  it('preserves an unrecorded protection decision through extension and keeps per-day billing at exact 24-hour and DST boundaries', async () => {
     const declinedRental = await createRental()
     await db.asUser(ownerId, async (session) => {
       await session.sql(`select public.rental_confirm($1)`, [declinedRental])

@@ -57,12 +57,25 @@ on receipts.
 <!-- permission: organization.update -->
 
 This is the step most worth doing before a customer signs anything. The
-contract-terms section holds the tax rate and what the tax is called, five
-policies — fuel, mileage, late return, damage and deposit — the full terms and
-conditions, and a one-line footer.
+contract-terms section, under Rental operations in Settings, holds five
+contractual policy clauses — fuel, mileage, late return, damage and deposit —
+then the full terms and conditions and a one-line footer.
 
-Each policy prints as its own clause, in that order, and an empty one is left
+Each clause prints as its own paragraph, in that order, and an empty one is left
 out rather than printed blank.
+
+Four neighbouring sections are worth a look at the same time, because a first
+hire usually needs them: **Taxes**, where the agency's tax rates and
+registration numbers are entered; **Optional products**, for the extras staff
+can add to a hire; **Rental policies**, which holds the default security
+deposit; and **Protection & waivers**, if the agency sells a damage waiver or
+similar. Those are configuration rather than wording — the deposit _amount_ is
+a rental policy, while the clause that explains the deposit to the renter is a
+contract term.
+
+If you do sell protection, note that configuring a package is not the same as
+offering it: a package reaches customers only once it is switched on at
+checkout, and staff cannot sell one that is not.
 
 {{productName}} supplies no legal text. There is no template and no default
 wording: the terms are the agency's own, written by it or by its lawyer.

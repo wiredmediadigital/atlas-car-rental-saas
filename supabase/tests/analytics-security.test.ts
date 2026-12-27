@@ -248,6 +248,36 @@ describe('nothing in the schema can bypass RLS', () => {
      * preview and timeline establish tenant membership before returning facts.
      * The correction entry point is narrowly scoped to an authorized manager,
      * a pre-service whole-line correction and the established billing gate.
+     *
+     * And the three protection entry points added by 20270117100000, for the
+     * same reason as the rest of that group: none of the tables they write
+     * carries a client write grant.
+     *
+     * optional_product_set_protection_configuration and
+     * optional_product_set_vehicles are catalogue administration. Both check
+     * administrator membership and app.billing_require_write, take the product
+     * `for update`, and validate their own arguments -- the classification
+     * against the supported set and against the product's lifecycle, the
+     * excess against zero, each vehicle against the product's own agency.
+     * public.optional_product_vehicles is readable by a member and writable by
+     * nobody, which is what makes the definer necessary.
+     *
+     * rental_early_handover_quote_set_protection writes only to an
+     * app-schema quote row the browser cannot reach, after checking that the
+     * quote is the caller's own, unconsumed and fresh, and that the package is
+     * a non-archived protection product of that same agency. It exists because
+     * accepting protection at an early handover has to be one transaction: the
+     * line cannot be posted after the handover, must exist before it, and
+     * invalidates the quote if posted between. It posts nothing itself.
+     *
+     * rental_record_protection_decision writes rentals.protection_decision and
+     * its provenance, which sit outside the column-level update grant and are
+     * additionally refused by app.guard_rental_protection_decision -- a
+     * decision a client could set is a decision nobody can rely on. It
+     * restates every check an invoker would have had: tenant membership, staff
+     * role and the billing write gate. It will not record an acceptance, which
+     * can only follow from selling the product, and it resolves the frozen
+     * terms from the catalogue and the rental rather than from its caller.
      */
     // This customer activity projection checks both tenant membership and staff role.
     expect(definerFunctions.map((row) => row.proname).sort()).toEqual([
@@ -322,6 +352,8 @@ describe('nothing in the schema can bypass RLS', () => {
       'optional_product_create',
       'optional_product_list',
       'optional_product_restore',
+      'optional_product_set_protection_configuration',
+      'optional_product_set_vehicles',
       'optional_product_update',
       'organization_request_closure',
       'organization_restore',
@@ -355,6 +387,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_deposit_requirement_history',
       'rental_early_handover_confirm',
       'rental_early_handover_preview',
+      'rental_early_handover_quote_set_protection',
       'rental_extend',
       'rental_extension_confirm',
       'rental_extension_preview',
@@ -364,6 +397,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_optional_product_timeline',
       'rental_record_no_show',
       'rental_record_no_show_taxed',
+      'rental_record_protection_decision',
       'rental_reprice',
       'rental_reschedule',
       'rental_reverse_deposit_application',

@@ -1,62 +1,34 @@
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation } from '@tanstack/react-query'
-import { type ReactNode, useCallback, useMemo, useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useCallback, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import {
-  Alert,
-  Card,
-  CardBody,
-  CardHeader,
-  Field,
-  Input,
-  PageHeader,
-  SaveBar,
-  Select,
-  useToast,
-} from '@/components/ui'
+import { Alert, Card, CardBody, CardHeader, PageHeader } from '@/components/ui'
+import { NotificationPreferences } from '@/features/notifications/components/NotificationPreferences'
 import { CloseAccountCard } from '@/features/organization/components/CloseAccountCard'
 import { ContractTermsSection } from '@/features/rentals/components/ContractTermsSection'
-import { NotificationPreferences } from '@/features/notifications/components/NotificationPreferences'
+import { OptionalProductsSection } from '@/features/rentals/components/OptionalProductsSection'
 import { AboutSection } from '@/features/settings/components/AboutSection'
-import { LogoUploader } from '@/features/settings/components/LogoUploader'
+import { AgencyProfileForm } from '@/features/settings/components/AgencyProfileForm'
 import { BookingPageCard } from '@/features/settings/components/BookingPageCard'
+import { LogoUploader } from '@/features/settings/components/LogoUploader'
+import { ProtectionWaiversSection } from '@/features/settings/components/ProtectionWaiversSection'
+import { RentalPoliciesSection } from '@/features/settings/components/RentalPoliciesSection'
 import { SecurityCard } from '@/features/settings/components/SecurityCard'
 import { SettingsNav } from '@/features/settings/components/SettingsNav'
-import { type AgencySettingsInput, agencySettingsSchema } from '@/features/settings/schemas'
-import { updateOrganization } from '@/features/workspace/api'
+import { SettingsSection } from '@/features/settings/components/SettingsSection'
+import {
+  type SectionId,
+  isSectionVisible,
+  resolveSectionId,
+  visibleGroups,
+} from '@/features/settings/sections'
+import { TaxConfigurationPanel } from '@/features/taxes/components/TaxConfigurationPanel'
 import {
   useOrganization,
   usePermission,
   useWorkspace,
 } from '@/features/workspace/workspace-context'
-import { ROLE_LABELS, hasMinRole } from '@/lib/authz/permissions'
-import { listTimeZones } from '@/lib/datetime/timezone'
-import { SUPPORTED_LOCALES, listCountries, listCurrencies } from '@/lib/i18n/regions'
-import { toErrorMessage } from '@/lib/supabase/errors'
+import { ROLE_LABELS } from '@/lib/authz/permissions'
 import { getAppName } from '@/lib/config/env'
-
-const SECTION_IDS = [
-  'general',
-  'regional',
-  'branding',
-  'contract',
-  'booking',
-  'notifications',
-  'security',
-  'account',
-  'about',
-] as const
-
-type SectionId = (typeof SECTION_IDS)[number]
-
-function isSectionId(value: string): value is SectionId {
-  return (SECTION_IDS as readonly string[]).includes(value)
-}
-
-/** Which section a field belongs to, so the rail can mark what is unsaved. */
-const REGIONAL_FIELDS = ['defaultCurrency', 'timeZone', 'locale'] as const
 
 /**
  * Agency settings.
@@ -66,34 +38,42 @@ const REGIONAL_FIELDS = ['defaultCurrency', 'timeZone', 'locale'] as const
  * because knowing the agency's currency and time zone matters to whoever is
  * writing contracts, even if they cannot change them.
  *
- * The page shows one section at a time. Every section is still mounted, hidden
- * rather than unmounted, so a half-finished edit survives a look at another
- * section and the rail can say which sections are holding one.
+ * The page shows one section at a time. Every section it renders is still
+ * mounted, hidden rather than unmounted, so a half-finished edit survives a
+ * look at another section and the rail can say which sections are holding one.
+ *
+ * Which sections exist, how they are grouped and who can see them is declared
+ * in `features/settings/sections.ts` and nowhere else. This file composes them.
  */
 export function SettingsPage() {
   const organization = useOrganization()
-  const { role, refresh } = useWorkspace()
+  const { role } = useWorkspace()
   const canEdit = usePermission('organization.update')
-  const toast = useToast()
   const navigate = useNavigate()
   const location = useLocation()
   const [formError, setFormError] = useState<string | null>(null)
-  const [isTermsDirty, setIsTermsDirty] = useState(false)
 
-  const hash = location.hash.replace('#', '')
-  // Closing the agency is an owner's and an administrator's; for anyone else the
-  // section does not exist, so a pasted #account link falls back to General
-  // rather than opening an empty page.
-  const canSeeAccount = hasMinRole(role, 'admin')
-  // Publishing the fleet and its prices is a decision about the business, so
-  // the section is administrator and above, like the agency's other public
-  // details. Below that it does not exist, and a pasted #booking link falls
-  // back to General rather than opening an empty page.
-  const canPublish = hasMinRole(role, 'admin')
-  const activeSection: SectionId =
-    isSectionId(hash) && (hash !== 'account' || canSeeAccount) && (hash !== 'booking' || canPublish)
-      ? hash
-      : 'general'
+  /*
+   * One flag per section rather than one `useState` per section. Three sections
+   * can hold an unsaved draft at once now, and a separately named boolean for
+   * each was already two too many.
+   */
+  const [dirty, setDirty] = useState<Readonly<Partial<Record<SectionId, boolean>>>>({})
+  const markDirty = useCallback((id: SectionId, isDirty: boolean) => {
+    setDirty((current) => (current[id] === isDirty ? current : { ...current, [id]: isDirty }))
+  }, [])
+
+  const markContractDirty = useCallback(
+    (isDirty: boolean) => markDirty('contract', isDirty),
+    [markDirty],
+  )
+  const markRentalPoliciesDirty = useCallback(
+    (isDirty: boolean) => markDirty('rental-policies', isDirty),
+    [markDirty],
+  )
+
+  const activeSection = resolveSectionId(location.hash, role)
+  const groups = useMemo(() => visibleGroups(role, dirty), [role, dirty])
 
   const selectSection = useCallback(
     (id: string) => {
@@ -103,146 +83,13 @@ export function SettingsPage() {
     [navigate],
   )
 
-  const countries = useMemo(() => listCountries(organization.locale), [organization.locale])
-  const currencies = useMemo(() => listCurrencies(organization.locale), [organization.locale])
-  const timeZones = useMemo(
-    () => listTimeZones().map((zone) => ({ value: zone, label: zone.replace(/_/g, ' ') })),
-    [],
-  )
-
-  const {
-    control,
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors, isSubmitting, isDirty, dirtyFields },
-  } = useForm<AgencySettingsInput>({
-    resolver: zodResolver(agencySettingsSchema),
-    defaultValues: {
-      name: organization.name,
-      legalName: organization.legal_name ?? '',
-      taxIdentifier: organization.tax_identifier ?? '',
-      email: organization.email ?? '',
-      phone: organization.phone ?? '',
-      website: organization.website ?? '',
-      addressLine1: organization.address_line1 ?? '',
-      addressLine2: organization.address_line2 ?? '',
-      city: organization.city ?? '',
-      region: organization.region ?? '',
-      postalCode: organization.postal_code ?? '',
-      countryCode: organization.country_code ?? '',
-      defaultCurrency: organization.default_currency,
-      timeZone: organization.time_zone,
-      locale: organization.locale,
-    },
-  })
-
-  const mutation = useMutation({
-    mutationFn: async (values: AgencySettingsInput) => {
-      const parsed = agencySettingsSchema.parse(values)
-      return updateOrganization(organization.id, {
-        name: parsed.name,
-        legal_name: parsed.legalName,
-        tax_identifier: parsed.taxIdentifier,
-        email: parsed.email,
-        phone: parsed.phone,
-        website: parsed.website,
-        address_line1: parsed.addressLine1,
-        address_line2: parsed.addressLine2,
-        city: parsed.city,
-        region: parsed.region,
-        postal_code: parsed.postalCode,
-        country_code: parsed.countryCode,
-        default_currency: parsed.defaultCurrency,
-        time_zone: parsed.timeZone,
-        locale: parsed.locale,
-      })
-    },
-    onSuccess: async (updated) => {
-      setFormError(null)
-      await refresh()
-      // Re-baseline the form so `isDirty` reflects the saved state.
-      reset({
-        name: updated.name,
-        legalName: updated.legal_name ?? '',
-        taxIdentifier: updated.tax_identifier ?? '',
-        email: updated.email ?? '',
-        phone: updated.phone ?? '',
-        website: updated.website ?? '',
-        addressLine1: updated.address_line1 ?? '',
-        addressLine2: updated.address_line2 ?? '',
-        city: updated.city ?? '',
-        region: updated.region ?? '',
-        postalCode: updated.postal_code ?? '',
-        countryCode: updated.country_code ?? '',
-        defaultCurrency: updated.default_currency,
-        timeZone: updated.time_zone,
-        locale: updated.locale,
-      })
-      toast.success('Settings saved')
-    },
-    onError: (error: unknown) => {
-      setFormError(toErrorMessage(error))
-    },
-  })
-
-  const isRegional = (key: string) => (REGIONAL_FIELDS as readonly string[]).includes(key)
-
-  const onSubmit = handleSubmit(
-    (values) => {
-      setFormError(null)
-      mutation.mutate(values)
-    },
-    (invalid) => {
-      /*
-       * A rejected field can be in the section the reader is not looking at.
-       *
-       * The agency form spans General and Regional, so clearing the agency name
-       * and then saving from Regional made the Save button do nothing at all:
-       * the message was rendered, correctly, inside a section that was hidden.
-       * Silence is the one answer a save button must never give — so the page
-       * moves to whichever section is holding the problem.
-       */
-      const firstInvalidKey = Object.keys(invalid)[0]
-      if (firstInvalidKey === undefined) return
-      const target: SectionId = isRegional(firstInvalidKey) ? 'regional' : 'general'
-      if (target !== activeSection) selectSection(target)
-    },
-  )
-
-  const selectedCurrency = useWatch({ control, name: 'defaultCurrency' })
-  const currencyChanged = selectedCurrency !== organization.default_currency
-  const isBusy = isSubmitting || mutation.isPending
-
-  // The agency form spans two sections, so "unsaved" has to be attributed to
-  // the section the edit was actually made in.
-  const dirtyKeys = Object.entries(dirtyFields)
-    .filter(([, value]) => Boolean(value))
-    .map(([key]) => key)
-  const isRegionalDirty = dirtyKeys.some(isRegional)
-  const isGeneralDirty = dirtyKeys.some((key) => !isRegional(key))
-
-  const sections = [
-    { id: 'general', label: 'General', isDirty: isGeneralDirty },
-    { id: 'regional', label: 'Regional', isDirty: isRegionalDirty },
-    { id: 'branding', label: 'Branding' },
-    { id: 'contract', label: 'Contract terms', isDirty: isTermsDirty },
-    ...(canPublish ? [{ id: 'booking', label: 'Booking page' }] : []),
-    { id: 'notifications', label: 'Notifications' },
-    { id: 'security', label: 'Security' },
-    ...(canSeeAccount ? [{ id: 'account', label: 'Close account' }] : []),
-    { id: 'about', label: 'About' },
-  ]
-
-  const agencySaveBar = canEdit ? (
-    <SaveBar
-      isDirty={isDirty}
-      isSaving={isBusy}
-      onDiscard={() => reset()}
-      onSave={() => void onSubmit()}
-      message="Unsaved changes to your agency settings."
-    />
-  ) : null
+  const isActive = (id: SectionId) => activeSection === id
+  /*
+   * A section this role does not have is not rendered hidden, it is not
+   * rendered at all. Hiding it would still mount the card and send its queries
+   * on behalf of somebody the database is going to refuse.
+   */
+  const has = (id: SectionId) => isSectionVisible(id, role)
 
   return (
     <div className="space-y-6">
@@ -260,7 +107,7 @@ export function SettingsPage() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-        <SettingsNav sections={sections} activeId={activeSection} onSelect={selectSection} />
+        <SettingsNav groups={groups} activeId={activeSection} onSelect={selectSection} />
 
         {/* A settings form is read line by line, not scanned across: past about
             720px the label and its control drift apart and the eye loses the
@@ -272,195 +119,17 @@ export function SettingsPage() {
             </Alert>
           ) : null}
 
-          {/* One form across General and Regional: they are one row in one
-              table, and splitting the save would mean two round trips to change
-              a currency and an address. */}
-          <form onSubmit={(event) => void onSubmit(event)} noValidate>
-            <Section
-              id="general"
-              isActive={activeSection === 'general'}
-              title="General"
-              description="Who the agency is on the paperwork it issues."
-            >
-              <Card>
-                <CardHeader
-                  title="Agency details"
-                  description="Used across the workspace and on the documents you issue."
-                />
-                <CardBody className="space-y-5">
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="Agency name" error={errors.name?.message} required>
-                      <Input disabled={!canEdit} {...register('name')} />
-                    </Field>
+          <AgencyProfileForm
+            canEdit={canEdit}
+            activeSection={activeSection}
+            onSelectSection={selectSection}
+            onDirtyChange={markDirty}
+            onErrorChange={setFormError}
+          />
 
-                    <Field
-                      label="Registered legal name"
-                      error={errors.legalName?.message}
-                      hint="If it differs from the trading name."
-                    >
-                      <Input disabled={!canEdit} {...register('legalName')} />
-                    </Field>
-                  </div>
-
-                  <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    <Field label="Tax identifier" error={errors.taxIdentifier?.message}>
-                      <Input disabled={!canEdit} {...register('taxIdentifier')} />
-                    </Field>
-
-                    <Field label="Email" error={errors.email?.message}>
-                      <Input type="email" disabled={!canEdit} {...register('email')} />
-                    </Field>
-
-                    <Field label="Phone" error={errors.phone?.message}>
-                      <Input type="tel" disabled={!canEdit} {...register('phone')} />
-                    </Field>
-                  </div>
-
-                  <Field
-                    label="Website"
-                    error={errors.website?.message}
-                    hint="For example, agency.com"
-                    className="sm:max-w-md"
-                  >
-                    <Input disabled={!canEdit} {...register('website')} />
-                  </Field>
-                </CardBody>
-              </Card>
-
-              <Card>
-                <CardHeader
-                  title="Business address"
-                  description="Appears on contracts and receipts."
-                />
-                <CardBody className="space-y-5">
-                  <div className="grid gap-5 sm:grid-cols-2">
-                    <Field label="Address line 1" error={errors.addressLine1?.message}>
-                      <Input
-                        disabled={!canEdit}
-                        autoComplete="address-line1"
-                        {...register('addressLine1')}
-                      />
-                    </Field>
-
-                    <Field label="Address line 2" error={errors.addressLine2?.message}>
-                      <Input
-                        disabled={!canEdit}
-                        autoComplete="address-line2"
-                        {...register('addressLine2')}
-                      />
-                    </Field>
-                  </div>
-
-                  <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                    <Field label="City" error={errors.city?.message}>
-                      <Input
-                        disabled={!canEdit}
-                        autoComplete="address-level2"
-                        {...register('city')}
-                      />
-                    </Field>
-
-                    <Field label="Region" error={errors.region?.message}>
-                      <Input
-                        disabled={!canEdit}
-                        autoComplete="address-level1"
-                        {...register('region')}
-                      />
-                    </Field>
-
-                    <Field label="Postal code" error={errors.postalCode?.message}>
-                      <Input
-                        disabled={!canEdit}
-                        autoComplete="postal-code"
-                        {...register('postalCode')}
-                      />
-                    </Field>
-
-                    <Field label="Country" error={errors.countryCode?.message}>
-                      <Select
-                        disabled={!canEdit}
-                        options={countries}
-                        placeholder="Choose a country"
-                        {...register('countryCode')}
-                      />
-                    </Field>
-                  </div>
-                </CardBody>
-              </Card>
-
-              {agencySaveBar}
-            </Section>
-
-            <Section
-              id="regional"
-              isActive={activeSection === 'regional'}
-              title="Regional"
-              description="How money, dates and times are recorded and displayed."
-            >
-              <Card>
-                <CardHeader
-                  title="Currency, time and language"
-                  description="These apply to this agency, not to your account."
-                />
-                <CardBody className="divide-line divide-y">
-                  <Field
-                    layout="row"
-                    label="Default currency"
-                    error={errors.defaultCurrency?.message}
-                    hint="Applies to new records. Existing ones keep the currency they were written in."
-                    required
-                    className="pb-5"
-                  >
-                    <Select
-                      disabled={!canEdit}
-                      options={currencies}
-                      {...register('defaultCurrency')}
-                    />
-                  </Field>
-
-                  <Field
-                    layout="row"
-                    label="Time zone"
-                    error={errors.timeZone?.message}
-                    hint="Pick-up and return times, and the agency's own idea of today, use this zone."
-                    required
-                    className="py-5"
-                  >
-                    <Select disabled={!canEdit} options={timeZones} {...register('timeZone')} />
-                  </Field>
-
-                  <Field
-                    layout="row"
-                    label="Language"
-                    error={errors.locale?.message}
-                    hint="Number, date and currency formatting follow it."
-                    required
-                    className="pt-5"
-                  >
-                    <Select
-                      disabled={!canEdit}
-                      options={SUPPORTED_LOCALES.map((locale) => ({ ...locale }))}
-                      {...register('locale')}
-                    />
-                  </Field>
-                </CardBody>
-              </Card>
-
-              {currencyChanged ? (
-                <Alert tone="caution" title="Existing records keep their currency">
-                  Contracts, payments and expenses already recorded in{' '}
-                  {organization.default_currency} stay in {organization.default_currency}. Only new
-                  records will default to the currency you choose here.
-                </Alert>
-              ) : null}
-
-              {agencySaveBar}
-            </Section>
-          </form>
-
-          <Section
+          <SettingsSection
             id="branding"
-            isActive={activeSection === 'branding'}
+            isActive={isActive('branding')}
             title="Branding"
             description="The mark that appears in the workspace and at the head of every document."
           >
@@ -473,66 +142,103 @@ export function SettingsPage() {
                 <LogoUploader organization={organization} canEdit={canEdit} />
               </CardBody>
             </Card>
-          </Section>
+          </SettingsSection>
 
-          <Section
+          {/*
+            Rental operations. The taxes and the product catalogue used to be
+            stacked inside Contract terms, where a tax table and a price list
+            were presented as though they were contract wording.
+          */}
+          <SettingsSection
+            id="rental-policies"
+            isActive={isActive('rental-policies')}
+            title="Rental policies"
+            description="Operational defaults applied to new hires. The wording that explains them to the renter is in Contract terms."
+          >
+            <RentalPoliciesSection canEdit={canEdit} onDirtyChange={markRentalPoliciesDirty} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="taxes"
+            isActive={isActive('taxes')}
+            title="Taxes"
+            description="The taxes this agency charges, and the registration numbers printed on its documents."
+          >
+            <TaxConfigurationPanel canEdit={canEdit} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="optional-products"
+            isActive={isActive('optional-products')}
+            title="Optional products"
+            description="Extras staff can add to a hire, with their prices and the taxes that apply to them."
+          >
+            <OptionalProductsSection canEdit={canEdit} />
+          </SettingsSection>
+
+          <SettingsSection
+            id="protection"
+            isActive={isActive('protection')}
+            title="Protection & waivers"
+            description="How each protection package is classified, the excess the renter keeps, what it covers and the vehicles it applies to."
+          >
+            <ProtectionWaiversSection canEdit={canEdit} />
+          </SettingsSection>
+
+          <SettingsSection
             id="contract"
-            isActive={activeSection === 'contract'}
+            isActive={isActive('contract')}
             title="Contract terms"
-            description="Your own wording and tax rate, printed on every contract you issue."
+            description="Your own wording, printed on every contract you issue."
           >
-            <ContractTermsSection canEdit={canEdit} onDirtyChange={setIsTermsDirty} />
-          </Section>
+            <ContractTermsSection canEdit={canEdit} onDirtyChange={markContractDirty} />
+          </SettingsSection>
 
-          {/*
-            Personal, and last: everything above this line is the agency's and
-            needs an administrator, while this is one person's own choice about
-            what they are told.
-          */}
-          <Section
-            id="notifications"
-            isActive={activeSection === 'notifications'}
-            title="Notifications"
-            description={`What ${getAppName()} tells you about in this agency. These preferences are yours alone.`}
-          >
-            <NotificationPreferences />
-          </Section>
-
-          {/*
-            Personal too, and beside Notifications for that reason: the sections
-            above decide what the agency is, these two decide what happens to
-            one person's own account. Every role has it — a second factor is
-            required of everybody, so everybody must be able to replace theirs.
-          */}
-          {canPublish ? (
-            <Section
+          {has('booking') ? (
+            <SettingsSection
               id="booking"
-              isActive={activeSection === 'booking'}
+              isActive={isActive('booking')}
               title="Booking page"
               description="A public page showing the cars you choose, where visitors can ask to hire one."
             >
               <BookingPageCard />
-            </Section>
+            </SettingsSection>
           ) : null}
 
-          <Section
+          {/*
+            Personal: everything above this line is the agency's and needs an
+            administrator, while these two are one person's own choice about
+            what they are told and how they prove it is them. Every role has
+            Security — a second factor is required of everybody, so everybody
+            must be able to replace theirs.
+          */}
+          <SettingsSection
+            id="notifications"
+            isActive={isActive('notifications')}
+            title="Notifications"
+            description={`What ${getAppName()} tells you about in this agency. These preferences are yours alone.`}
+          >
+            <NotificationPreferences />
+          </SettingsSection>
+
+          <SettingsSection
             id="security"
-            isActive={activeSection === 'security'}
+            isActive={isActive('security')}
             title="Security"
             description="How you prove it is you. These settings are yours alone."
           >
             <SecurityCard />
-          </Section>
+          </SettingsSection>
 
-          {canSeeAccount ? (
-            <Section
+          {has('account') ? (
+            <SettingsSection
               id="account"
-              isActive={activeSection === 'account'}
+              isActive={isActive('account')}
               title="Close account"
               description="Stop using this agency and have its data deleted, or take a pending closure back."
             >
               <CloseAccountCard />
-            </Section>
+            </SettingsSection>
           ) : null}
 
           {/*
@@ -540,49 +246,16 @@ export function SettingsPage() {
             is the agency's own identity; this is the only section that names who
             wrote the product, which is why it sits at the end of the rail.
           */}
-          <Section
+          <SettingsSection
             id="about"
-            isActive={activeSection === 'about'}
+            isActive={isActive('about')}
             title={`About ${getAppName()}`}
             description="The software itself: what it is, which build you are running, and who made it."
           >
             <AboutSection />
-          </Section>
+          </SettingsSection>
         </div>
       </div>
     </div>
-  )
-}
-
-interface SectionProps {
-  id: SectionId
-  isActive: boolean
-  title: string
-  description: string
-  children: ReactNode
-}
-
-/**
- * One settings section.
- *
- * Hidden rather than unmounted: an administrator who edits the address, checks
- * which currency is set and comes back should find their edit where they left
- * it, and unmounting a form is the quickest way to lose it.
- */
-function Section({ id, isActive, title, description, children }: SectionProps) {
-  return (
-    <section
-      id={`settings-${id}`}
-      aria-label={title}
-      hidden={!isActive}
-      className={isActive ? 'space-y-5' : undefined}
-    >
-      <div className="space-y-1">
-        <h2 className="text-[1.0625rem] leading-6 font-semibold tracking-tight">{title}</h2>
-        <p className="text-ink-muted max-w-2xl text-[0.8125rem] leading-5">{description}</p>
-      </div>
-
-      {children}
-    </section>
   )
 }
