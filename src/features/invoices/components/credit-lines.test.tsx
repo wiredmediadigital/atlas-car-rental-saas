@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -52,7 +52,15 @@ describe('credit scope selection', () => {
 
     expect(await screen.findByRole('radio', { name: 'Entire remaining invoice' })).toBeChecked()
     await user.type(screen.getByLabelText('Reason'), 'Customer concession')
-    expect(screen.getByRole('button', { name: 'Credit entire remaining invoice' })).toBeEnabled()
+    // T-15: the button becomes enabled on a re-render that follows the typing,
+    // so the assertion is retried rather than taken once. It is the same
+    // assertion -- `toBeEnabled`, on the same button -- and it still fails if
+    // the button never enables. What it no longer does is depend on the test
+    // runner being slower than React, which is how it passed locally at ~900ms
+    // and failed in CI at 168ms on a commit that had not touched this file.
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Credit entire remaining invoice' })).toBeEnabled(),
+    )
     expect(screen.getByText(/revised customer obligation/i).parentElement?.textContent).toContain(
       '$0.00',
     )
