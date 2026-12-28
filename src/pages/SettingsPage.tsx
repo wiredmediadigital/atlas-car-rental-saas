@@ -12,6 +12,7 @@ import { BookingPageCard } from '@/features/settings/components/BookingPageCard'
 import { LogoUploader } from '@/features/settings/components/LogoUploader'
 import { ProtectionWaiversSection } from '@/features/settings/components/ProtectionWaiversSection'
 import { RegionalUnitsSection } from '@/features/settings/components/RegionalUnitsSection'
+import { RentalChargePoliciesSection } from '@/features/settings/components/RentalChargePoliciesSection'
 import { RentalPoliciesSection } from '@/features/settings/components/RentalPoliciesSection'
 import { SecurityCard } from '@/features/settings/components/SecurityCard'
 import { SettingsNav } from '@/features/settings/components/SettingsNav'
@@ -70,9 +71,28 @@ export function SettingsPage() {
     (isDirty: boolean) => markDirty('contract', isDirty),
     [markDirty],
   )
+  /**
+   * Rental policies is fed by two forms -- the operational defaults and the
+   * charge policies -- so its flag is the OR of both, the same shape Regional
+   * already needed. Saving one must not clear the rail's marker while the
+   * other is still holding a draft.
+   */
+  const [rentalPolicyParts, setRentalPolicyParts] = useState({
+    operational: false,
+    charges: false,
+  })
+  const markRentalPolicyPart = useCallback((part: 'operational' | 'charges', isDirty: boolean) => {
+    setRentalPolicyParts((current) =>
+      current[part] === isDirty ? current : { ...current, [part]: isDirty },
+    )
+  }, [])
   const markRentalPoliciesDirty = useCallback(
-    (isDirty: boolean) => markDirty('rental-policies', isDirty),
-    [markDirty],
+    (isDirty: boolean) => markRentalPolicyPart('operational', isDirty),
+    [markRentalPolicyPart],
+  )
+  const markChargePoliciesDirty = useCallback(
+    (isDirty: boolean) => markRentalPolicyPart('charges', isDirty),
+    [markRentalPolicyPart],
   )
 
   /**
@@ -107,8 +127,12 @@ export function SettingsPage() {
    * into `dirty` from an effect is the same bug with an extra render.
    */
   const effectiveDirty = useMemo(
-    () => ({ ...dirty, regional: regionalParts.agency || regionalParts.units }),
-    [dirty, regionalParts],
+    () => ({
+      ...dirty,
+      regional: regionalParts.agency || regionalParts.units,
+      'rental-policies': rentalPolicyParts.operational || rentalPolicyParts.charges,
+    }),
+    [dirty, regionalParts, rentalPolicyParts],
   )
   const groups = useMemo(() => visibleGroups(role, effectiveDirty), [role, effectiveDirty])
 
@@ -208,7 +232,13 @@ export function SettingsPage() {
             title="Rental policies"
             description="Operational defaults applied to new hires. The wording that explains them to the renter is in Contract terms."
           >
-            <RentalPoliciesSection canEdit={canEdit} onDirtyChange={markRentalPoliciesDirty} />
+            <div className="space-y-5">
+              <RentalPoliciesSection canEdit={canEdit} onDirtyChange={markRentalPoliciesDirty} />
+              <RentalChargePoliciesSection
+                canEdit={canEdit}
+                onDirtyChange={markChargePoliciesDirty}
+              />
+            </div>
           </SettingsSection>
 
           <SettingsSection
