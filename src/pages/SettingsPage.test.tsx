@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { paths } from '@/app/routes/paths'
@@ -98,14 +98,23 @@ function renderSettings(role: OrgRole, hash: string) {
     <QueryClientProvider client={new QueryClient()}>
       <ToastProvider>
         <SecondFactorContext.Provider value={gate}>
-          <MemoryRouter initialEntries={[`/settings${hash}`]}>
-            <WorkspaceContext.Provider value={value}>
-              <Routes>
-                <Route path={paths.settings} element={<SettingsPage />} />
-                <Route path={paths.enrollFactor} element={<p>set-up screen</p>} />
-              </Routes>
-            </WorkspaceContext.Provider>
-          </MemoryRouter>
+          <WorkspaceContext.Provider value={value}>
+            {/*
+              A DATA router, because the page is mounted inside one in the app
+              and `useUnsavedChangesGuard` needs one to intercept a navigation.
+              A plain MemoryRouter here would be testing a tree that cannot
+              exist.
+            */}
+            <RouterProvider
+              router={createMemoryRouter(
+                [
+                  { path: paths.settings, element: <SettingsPage /> },
+                  { path: paths.enrollFactor, element: <p>set-up screen</p> },
+                ],
+                { initialEntries: [`/settings${hash}`] },
+              )}
+            />
+          </WorkspaceContext.Provider>
         </SecondFactorContext.Provider>
       </ToastProvider>
     </QueryClientProvider>,
