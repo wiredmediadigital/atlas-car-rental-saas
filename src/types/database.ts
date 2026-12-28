@@ -66,6 +66,55 @@ export type OptionalProductListRow = {
   vehicle_ids: string[]
 }
 
+/** E-1. The only method two gauge readings can substantiate without a tank capacity. */
+export type FuelChargeMethod = 'not_configured' | 'per_percentage_point'
+/** What counts as returning the vehicle fuelled. */
+export type FuelReturnRule = 'full_to_full' | 'same_as_pickup'
+export type LateReturnChargeMethod = 'not_configured' | 'hourly' | 'daily' | 'hourly_then_daily'
+/** E-4 has no rate and never will: a repair cost is a fact about one vehicle. */
+export type DamageChargeMethod = 'not_configured' | 'assessed'
+
+/** Where a proposed charge came from. */
+export type ProposedChargeSource =
+  'fuel_shortfall' | 'fuel_service_fee' | 'late_return' | 'damage_assessment'
+export type ProposedChargeStatus = 'proposed' | 'confirmed' | 'waived'
+
+/**
+ * A charge the agreed policy calculated and nobody has agreed to yet.
+ *
+ * It is not money. Nothing here reaches a rental total, an invoice or a
+ * balance until it is confirmed, which posts it through the ordinary taxed
+ * line-item path and records the line it became.
+ */
+export type RentalProposedChargeRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  source: ProposedChargeSource
+  kind: RentalChargeKind
+  status: ProposedChargeStatus
+  description: string
+  /** numeric, so the driver hands it back as a string. */
+  quantity: string
+  unit_amount_minor: number
+  proposed_amount_minor: number
+  currency: string
+  is_taxable: boolean
+  /** The measurements it was computed from, so the desk can see why. */
+  basis: Json
+  incident_id: string | null
+  proposed_at: string
+  proposed_by: string | null
+  decided_at: string | null
+  decided_by: string | null
+  /** Required for a waiver, and for any amount that differs from the proposal. */
+  decision_reason: string | null
+  posted_amount_minor: number | null
+  line_item_id: string | null
+  created_at: string
+  updated_at: string
+}
+
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'staff'
 export type MemberStatus = 'active' | 'suspended'
 /**
@@ -403,6 +452,38 @@ type OrganizationSettingsRow = {
   rental_reference_next: number
   rental_reference_include_year: boolean
   compliance_reminder_lead_days: number
+  /**
+   * Structured rental policy, E-1 to E-4. Every method starts
+   * `not_configured` and every rate at zero, so an agency that has set nothing
+   * proposes nothing. The free-text clauses below remain the operative
+   * contractual wording; these only decide what Pevvy calculates.
+   */
+  fuel_charge_method: FuelChargeMethod
+  fuel_return_rule: FuelReturnRule
+  fuel_tolerance_percent: number
+  /**
+   * Price per percentage point of shortfall. Fuel is recorded as a percentage
+   * and no tank capacity exists anywhere in this schema, so a per-litre price
+   * could only be derived by inventing one.
+   */
+  fuel_charge_per_percent_minor: number
+  fuel_service_fee_minor: number
+  fuel_charge_taxable: boolean
+  late_return_charge_method: LateReturnChargeMethod
+  late_return_grace_minutes: number
+  late_return_hourly_minor: number
+  late_return_daily_minor: number
+  /** Null means the late-return charge is uncapped. */
+  late_return_cap_minor: number | null
+  late_return_charge_taxable: boolean
+  damage_charge_method: DamageChargeMethod
+  /** The protection excess is a ceiling on what the customer owes, never an amount owed. */
+  damage_excess_caps_liability: boolean
+  damage_requires_evidence: boolean
+  damage_charge_taxable: boolean
+  /** Null means the agency has set no default and the desk states it per rental. */
+  default_included_distance: number | null
+  default_distance_rate_minor: number | null
   /** Agency-authored contract wording. The product ships no legal text. */
   contract_terms: string | null
   fuel_policy: string | null
@@ -1047,6 +1128,22 @@ type RentalRow = {
    * `on_return`, and a later change of policy must never restate one.
    */
   distance_billing: RentalDistanceBilling
+  /**
+   * The structured fuel, late-return and damage policy in force when this
+   * rental was created. Immutable, and null for every rental agreed before
+   * E-1 to E-4 existed -- which is the honest snapshot for one that was never
+   * agreed under a structured policy at all. The server writes it; a client
+   * that states one has it discarded.
+   */
+  rental_policy_terms: Json | null
+  /**
+   * When a member of staff recorded that the agreed protection was reviewed
+   * with the customer, and who did it. Cleared if the protection afterwards
+   * changes, because what was reviewed is then no longer what is agreed. Not a
+   * customer signature: the contract carries that.
+   */
+  protection_terms_acknowledged_at: string | null
+  protection_terms_acknowledged_by: string | null
   billable_days: number | null
   subtotal_minor: number
   extras_minor: number
@@ -5268,6 +5365,80 @@ export interface Database {
       optional_product_list: {
         Args: { p_organization_id: string }
         Returns: OptionalProductListRow[]
+      }
+      /**
+       * Creates or updates a protection package whole -- product, taxes,
+       * protection configuration and vehicle applicability -- in one
+       * transaction, so a package is never left priced but uncovered. Pass a
+       * null product id to create. An empty vehicle list means the whole fleet.
+       */
+      protection_package_upsert: {
+        Args: {
+          p_organization_id: string
+          p_product_id: string | null
+          p_name: string
+          p_description: string | null
+          p_unit_price_minor: number
+          p_currency: string
+          p_tax_ids: string[]
+          p_protection_classification: ProtectionClassification | null
+          p_customer_excess_minor: number | null
+          p_coverage_conditions: string | null
+          p_coverage_exclusions: string | null
+          p_package_group: string | null
+          p_display_order: number | null
+          p_available_for_selection: boolean
+          p_vehicle_ids: string[]
+        }
+        Returns: string
+      }
+      /**
+       * Records that a member of staff reviewed the agreed protection with the
+       * customer before handover. Creates no charge, and is not a customer
+       * signature: the contract carries that.
+       */
+      rental_acknowledge_protection_terms: {
+        Args: { p_rental_id: string }
+        Returns: RentalRow
+      }
+      /** Every proposal on a rental, decided or not. */
+      rental_proposed_charges_list: {
+        Args: { p_rental_id: string }
+        Returns: RentalProposedChargeRow[]
+      }
+      /**
+       * Posts a proposed charge through the ordinary taxed line-item path, at
+       * the proposed amount or an adjusted one with a reason. Refused once the
+       * proposal has been decided. A null tax list means the taxes the rental
+       * already carries; an empty one means no tax, deliberately.
+       */
+      rental_proposed_charge_confirm: {
+        Args: {
+          p_proposal_id: string
+          p_amount_minor?: number | null
+          p_reason?: string | null
+          p_tax_ids?: string[] | null
+        }
+        Returns: RentalProposedChargeRow
+      }
+      /** Closes a proposal without charging. The reason is required. */
+      rental_proposed_charge_waive: {
+        Args: { p_proposal_id: string; p_reason: string }
+        Returns: RentalProposedChargeRow
+      }
+      /**
+       * An authorized damage assessment against one incident, by a manager. It
+       * produces a proposal that still has to be confirmed. An accepted
+       * protection excess caps it; the excess is never itself the amount owed.
+       */
+      rental_propose_damage_charge: {
+        Args: {
+          p_rental_id: string
+          p_incident_id: string
+          p_assessed_amount_minor: number
+          p_assessment_notes: string
+        }
+        Returns: RentalProposedChargeRow
       }
       rental_add_optional_product: {
         Args: {

@@ -122,6 +122,7 @@ alter table public.rental_proposed_charges enable row level security;
 drop policy if exists rental_proposed_charges_select on public.rental_proposed_charges;
 create policy rental_proposed_charges_select
   on public.rental_proposed_charges for select
+  to authenticated
   using (app.is_org_member(organization_id));
 
 -- No INSERT, UPDATE or DELETE policy, and no grant below for them. Every write
