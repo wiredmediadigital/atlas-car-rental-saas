@@ -13,7 +13,9 @@ import {
   fetchFinancialSeries,
   fetchFinancingPosition,
   fetchDistanceRevenue,
+  fetchFleetAvailability,
   fetchFleetPerformance,
+  fetchVehicleDisposals,
   fetchGpsCoverage,
   fetchPositionSummary,
   fetchRentalOperations,
@@ -53,6 +55,10 @@ export const reportKeys = {
     ['organization', organizationId, 'reports', 'fleet', from, to] as const,
   distance: (organizationId: string, from: string, to: string) =>
     ['organization', organizationId, 'reports', 'distance', from, to] as const,
+  availability: (organizationId: string, from: string, to: string) =>
+    ['organization', organizationId, 'reports', 'availability', from, to] as const,
+  disposals: (organizationId: string, from: string, to: string) =>
+    ['organization', organizationId, 'reports', 'disposals', from, to] as const,
   utilisation: (organizationId: string, from: string, to: string, granularity: string) =>
     ['organization', organizationId, 'reports', 'utilisation', from, to, granularity] as const,
   expenses: (organizationId: string, from: string, to: string, dimension: string) =>
@@ -160,6 +166,30 @@ export function useDistanceRevenue(window: Window, enabled = true) {
     queryKey: reportKeys.distance(organization.id, window.from, window.to),
     queryFn: () =>
       fetchDistanceRevenue({ organizationId: organization.id, from: window.from, to: window.to }),
+    enabled,
+    staleTime: REPORT_STALE_MS,
+  })
+}
+
+export function useFleetAvailability(window: Window, enabled = true) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: reportKeys.availability(organization.id, window.from, window.to),
+    queryFn: () =>
+      fetchFleetAvailability({ organizationId: organization.id, from: window.from, to: window.to }),
+    enabled,
+    staleTime: REPORT_STALE_MS,
+  })
+}
+
+export function useVehicleDisposalReport(window: Window, enabled = true) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: reportKeys.disposals(organization.id, window.from, window.to),
+    queryFn: () =>
+      fetchVehicleDisposals({ organizationId: organization.id, from: window.from, to: window.to }),
     enabled,
     staleTime: REPORT_STALE_MS,
   })

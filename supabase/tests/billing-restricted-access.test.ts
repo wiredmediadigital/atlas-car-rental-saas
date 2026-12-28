@@ -812,6 +812,16 @@ describe('the gate, structurally', () => {
       // the call that permits a write. The reason is written in the header of
       // 20270113100000, which added both.
       'customer_import_session_close',
+      /*
+       * Recording that something failed. An agency behind on payment is an
+       * agency whose failures still need recording, and a product that
+       * stopped watching when an invoice lapsed would go blind exactly when
+       * somebody is most likely to be ringing about it. It writes no money,
+       * reaches no ledger, and can only increment a counter the agency itself
+       * reads. The reason is written in the header of 20270205100000, which
+       * added it.
+       */
+      'record_operational_event',
     ]
 
     /*

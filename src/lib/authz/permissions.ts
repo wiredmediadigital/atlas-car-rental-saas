@@ -143,6 +143,18 @@ export const PERMISSIONS = {
    * rental_line_items_insert, and this mirrors it so the desk is told before
    * it acts rather than refused afterwards.
    */
+  /*
+   * Retiring a vehicle from the fleet.
+   *
+   * `vehicles.delete` is already a manager's, and taking a car off the road is
+   * ordinary operational work. Recording that a vehicle was SOLD is neither:
+   * it removes the car from the fleet, frees a place against the plan's
+   * vehicle limit, and states what the agency received for it.
+   * `vehicle_dispose` requires an administrator and this mirrors it, so the
+   * interface draws the line where the database does.
+   */
+  'vehicles.retire': 'admin',
+
   'rentals.reverse_charge': 'manager',
 
   /*

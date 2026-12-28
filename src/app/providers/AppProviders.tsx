@@ -1,14 +1,40 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 
 import { ToastProvider } from '@/components/ui'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { RecordPendingTermsAcceptance } from '@/features/auth/components/RecordPendingTermsAcceptance'
 import { SecondFactorProvider } from '@/features/auth/SecondFactorProvider'
+import { reportOperationalFailure, surfaceFromQueryKey } from '@/lib/observability/report-failure'
 import { toAppError } from '@/lib/supabase/errors'
 
 function createQueryClient(): QueryClient {
   return new QueryClient({
+    /*
+     * P-9. A read that fails for a reason nobody chose is counted against the
+     * agency, so somebody can find out later that it happened. The surface is
+     * taken from the query key -- which starts ['organization', <id>, <area>,
+     * …] in this product, so the id is there and the area is the next two
+     * parts -- and everything after it is an identifier that is deliberately
+     * dropped.
+     *
+     * READS ONLY, and that is a real limit rather than an oversight. A
+     * mutation carries no key, so there is nothing to derive a surface from
+     * without annotating every call site; a failing save is reported to the
+     * person immediately, which a failing background read is not, and that is
+     * why the read is the one worth counting. The register records the gap.
+     */
+    queryCache: new QueryCache({
+      onError: (error, query) => {
+        const key = query.queryKey
+        if (key[0] !== 'organization' || typeof key[1] !== 'string') return
+        void reportOperationalFailure({
+          organizationId: key[1],
+          surface: surfaceFromQueryKey(key),
+          error,
+        })
+      },
+    }),
     defaultOptions: {
       queries: {
         // Agency data changes when a colleague changes it, not on a timer.

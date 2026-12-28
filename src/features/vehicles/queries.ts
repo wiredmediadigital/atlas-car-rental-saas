@@ -14,6 +14,10 @@ import type { VehicleImage } from '@/types/database'
 import {
   type VehicleQuery,
   archiveVehicle,
+  disposeVehicle,
+  fetchVehicleDisposals,
+  reverseVehicleDisposal,
+  type DisposeVehicleInput,
   createVehicle,
   deleteVehicle,
   fetchFleetCounts,
@@ -365,6 +369,43 @@ export function useUpdateVehicle(vehicleId: string) {
  * safe -- Return to service is refused while maintenance is still open. Showing
  * the vehicle as free before the server has agreed would be showing a lie.
  */
+/**
+ * The disposals on one vehicle, reversed ones included.
+ *
+ * Under the vehicle key, so retiring or un-retiring refreshes the detail page
+ * through the same invalidation the other restriction actions already perform.
+ */
+export function useVehicleDisposals(vehicleId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: ['organization', organization.id, 'vehicles', 'disposals', vehicleId ?? 'none'],
+    queryFn: () => fetchVehicleDisposals(vehicleId!),
+    enabled: Boolean(vehicleId),
+  })
+}
+
+export function useDisposeVehicle(vehicleId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: Omit<DisposeVehicleInput, 'vehicleId'>) =>
+      disposeVehicle({ ...input, vehicleId }),
+    onSuccess: () => invalidateVehicleRestrictions(client, organization.id),
+  })
+}
+
+export function useReverseVehicleDisposal(vehicleId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (reason: string) => reverseVehicleDisposal(vehicleId, reason),
+    onSuccess: () => invalidateVehicleRestrictions(client, organization.id),
+  })
+}
+
 export function useTakeVehicleOffRoad(vehicleId: string) {
   const organization = useOrganization()
   const client = useQueryClient()

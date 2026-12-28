@@ -165,6 +165,148 @@ export type RentalChargeReviewRow = {
   is_automatic: boolean
 }
 
+/** F-9. How a vehicle left the fleet. */
+export type VehicleDisposalMethod =
+  'sold' | 'written_off' | 'returned_to_lessor' | 'scrapped' | 'other'
+
+/**
+ * A record of a vehicle leaving the fleet.
+ *
+ * It is a record of fact and NOT an accounting entry. There is no book value
+ * here, no depreciation and no gain or loss, and recording one posts nothing
+ * to any ledger — see `20270201100000`.
+ */
+export type VehicleDisposalRow = {
+  id: string
+  organization_id: string
+  vehicle_id: string
+  method: VehicleDisposalMethod
+  disposed_on: string
+  /** Null means nobody recorded what it fetched, which is not the same as nothing. */
+  proceeds_minor: number | null
+  proceeds_currency: string | null
+  counterparty: string | null
+  reference: string | null
+  notes: string | null
+  recorded_by: string | null
+  recorded_at: string
+  reversed_at: string | null
+  reversed_by: string | null
+  reversal_reason: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** One retired vehicle, as the disposal report reports it. */
+export type ReportVehicleDisposalRow = {
+  disposal_id: string
+  vehicle_id: string
+  registration_plate: string
+  make: string
+  model: string
+  model_year: number | null
+  method: VehicleDisposalMethod
+  disposed_on: string
+  acquired_on: string | null
+  days_held: number | null
+  proceeds_minor: number | null
+  proceeds_currency: string | null
+  acquisition_price_minor: number | null
+  acquisition_currency: string | null
+  /**
+   * Proceeds less what it cost to acquire, and nothing more than that. Not a
+   * gain, not a loss, no depreciation applied. Null unless both figures are
+   * known and in one currency.
+   */
+  proceeds_less_acquisition_minor: number | null
+  counterparty: string | null
+  reference: string | null
+  recorded_at: string
+  recorded_by_name: string | null
+}
+
+/**
+ * F-6 and F-7. What kept a vehicle off the road, and how much of the time it
+ * could actually have earned.
+ *
+ * `numeric` day counts arrive as strings from PostgREST, as they do everywhere
+ * else in this file.
+ */
+export type ReportFleetAvailabilityRow = {
+  vehicle_id: string
+  registration_plate: string
+  make: string
+  model: string
+  archived_at: string | null
+  acquired_on: string | null
+  /** What the vehicle cost to buy. A lifetime figure, never a period one. */
+  acquisition_price_minor: number | null
+  acquisition_currency: string | null
+  in_service_days: number
+  rented_days: number
+  maintenance_days: number
+  available_days: number
+  calendar_utilisation_bps: number | null
+  available_utilisation_bps: number | null
+  maintenance_jobs: number
+  maintenance_cost_minor: number
+  /** What was expected to be spent. Never added to a cost. */
+  maintenance_estimate_minor: number
+  currency: string
+}
+
+/**
+ * P-9. One failure an agency could not have caused, counted by the hour.
+ *
+ * Never a payload and never a person: the surface is a fixed code the product
+ * chooses and the message is capped and single-line by the database.
+ */
+export type OperationalEventRow = {
+  id: string
+  organization_id: string
+  occurred_hour: string
+  surface: string
+  code: string
+  message: string | null
+  occurrences: number
+  first_seen_at: string
+  last_seen_at: string
+}
+
+/** P-7. One table of an agency's data, and whether it is in the export. */
+export type OrganizationExportManifestRow = {
+  table_name: string
+  disposition: 'exported' | 'retained'
+  row_count: number
+}
+
+/**
+ * P-8. One entry of an agency's audit trail.
+ *
+ * `category` is a plain string on the wire: the server decides what
+ * categories exist, and adding one there must not need a client release
+ * before it can be read.
+ */
+export type OrganizationAuditEntryRow = {
+  occurred_at: string
+  category: string
+  summary: string
+  actor_name: string | null
+  reason: string | null
+  detail: Json
+}
+
+/** P-9. What has been failing in one agency, by surface and code. */
+export type OrganizationOperationalSummaryRow = {
+  surface: string
+  code: string
+  occurrences: number
+  hours_affected: number
+  first_seen_at: string
+  last_seen_at: string
+  message: string | null
+}
+
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'staff'
 export type MemberStatus = 'active' | 'suspended'
 /**
@@ -4123,6 +4265,27 @@ export interface Database {
         >
         Relationships: []
       }
+      /**
+       * Read-only to the client. Every write goes through `vehicle_dispose`
+       * or `vehicle_disposal_reverse`, which check the role and the vehicle's
+       * commitments; there is no insert or update policy on the table.
+       */
+      vehicle_disposals: {
+        Row: VehicleDisposalRow
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      /**
+       * Read-only to the client. The one write path is
+       * `record_operational_event`, which shapes everything it stores.
+       */
+      operational_events: {
+        Row: OperationalEventRow
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       incidents: {
         Row: IncidentRow
         Insert: Insertable<
@@ -5459,6 +5622,101 @@ export interface Database {
       rental_charge_review: {
         Args: { p_rental_id: string }
         Returns: RentalChargeReviewRow[]
+      }
+      /**
+       * Records that a vehicle left the fleet and takes it out of service.
+       * Refuses one still on hire, still reserved, or with maintenance open.
+       * Posts nothing to any ledger and computes no gain or loss.
+       */
+      vehicle_dispose: {
+        Args: {
+          p_vehicle_id: string
+          p_method: VehicleDisposalMethod
+          p_disposed_on: string
+          p_proceeds_minor?: number | null
+          p_proceeds_currency?: string | null
+          p_counterparty?: string | null
+          p_reference?: string | null
+          p_notes?: string | null
+        }
+        Returns: VehicleDisposalRow
+      }
+      /** Brings a retired vehicle back, keeping the disposal and the reason. */
+      vehicle_disposal_reverse: {
+        Args: { p_vehicle_id: string; p_reason: string }
+        Returns: VehicleDisposalRow
+      }
+      /** Vehicles retired in a period, with proceeds against acquisition. */
+      report_vehicle_disposals: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: ReportVehicleDisposalRow[]
+      }
+      /**
+       * Per vehicle: days in service, on hire, in the workshop and actually
+       * available, with utilisation against each denominator.
+       */
+      report_fleet_availability: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: ReportFleetAvailabilityRow[]
+      }
+      /** Total minutes the fleet was out of service in a window. */
+      maintenance_fleet_downtime: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: number
+      }
+      /**
+       * Every table holding this agency's data, with its row count, and
+       * whether it is in the export or retained by the platform. Built from
+       * the same inventory the account purge deletes.
+       */
+      organization_export_manifest: {
+        Args: { p_organization_id: string }
+        Returns: OrganizationExportManifestRow[]
+      }
+      /**
+       * One page of one table of an agency's own data, as JSON. Secret-shaped
+       * columns are removed from every row.
+       */
+      organization_export_page: {
+        Args: {
+          p_organization_id: string
+          p_table_name: string
+          p_offset?: number
+          p_limit?: number
+        }
+        Returns: Json[]
+      }
+      /**
+       * Everything recorded about one agency, from ten tables, in one
+       * time-ordered read. Administrators only.
+       */
+      organization_audit_trail: {
+        Args: {
+          p_organization_id: string
+          p_from: string
+          p_to: string
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: OrganizationAuditEntryRow[]
+      }
+      /**
+       * Counts one failure against an agency, by hour, surface and code. Any
+       * member may report; a malformed report is dropped rather than raised.
+       */
+      record_operational_event: {
+        Args: {
+          p_organization_id: string
+          p_surface: string
+          p_code: string
+          p_message?: string | null
+        }
+        Returns: undefined
+      }
+      /** What has been failing in this agency, by surface and code. */
+      organization_operational_summary: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: OrganizationOperationalSummaryRow[]
       }
       /** Every proposal on a rental, decided or not. */
       rental_proposed_charges_list: {

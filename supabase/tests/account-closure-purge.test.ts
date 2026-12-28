@@ -130,6 +130,36 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, $3, $4, 'image/jpeg', 1000)`,
     [org, vehicle.id, at('vehicle-photos', 'front.jpg'), at('vehicle-photos', 'front-thumb.jpg')],
   )
+  /*
+   * One operational failure, so the table's emptiness after the purge proves
+   * something. P-9 counts them per agency, and an agency that has had one is
+   * the ordinary case rather than the exotic one.
+   */
+  await db.sql(
+    `insert into public.operational_events (organization_id, occurred_hour, surface, code, message)
+     values ($1, date_trunc('hour', now()), 'rentals.detail', '42501', 'Rental not found.')`,
+    [org],
+  )
+  /*
+   * A retired vehicle, on a second car. The disposal holds its vehicle with
+   * `on delete restrict`, so an agency that has ever sold a car exercises
+   * ordering the first one would not.
+   */
+  const retired = await one<{ id: string }>(
+    `insert into public.vehicles
+       (organization_id, make, model, registration_plate, currency, odometer, daily_rate_minor,
+        archived_at, status)
+     values ($1, 'Fiat', 'Panda', $2, 'EUR', 90000, 2500, now(), 'unavailable')
+     returning id`,
+    [org, `SOLD-${org.slice(0, 6)}`],
+  )
+  await db.sql(
+    `insert into public.vehicle_disposals
+       (organization_id, vehicle_id, method, disposed_on, proceeds_minor, proceeds_currency,
+        counterparty, recorded_by)
+     values ($1, $2, 'sold', current_date - 7, 250000, 'EUR', 'Trade buyer', $3)`,
+    [org, retired.id, agency.owner],
+  )
 
   const rental = await one<{ id: string }>(
     `insert into public.rentals
@@ -1266,7 +1296,9 @@ describe('purging an agency', () => {
 
   it('returns counts, and writes them to the evidence record', async () => {
     expect(counts.customers).toBe(1)
-    expect(counts.vehicles).toBe(1)
+    // Two cars: the one that was hired, and the one that was sold.
+    expect(counts.vehicles).toBe(2)
+    expect(counts.vehicle_disposals).toBe(1)
     expect(counts.expenses).toBe(2)
     for (const value of Object.values(counts)) expect(Number.isInteger(value)).toBe(true)
 

@@ -32,6 +32,17 @@ const DOUBLES_PATH = path.join(supabaseDir, 'tests/support/supabase-doubles.sql'
 
 export type QueryResult<T> = { rows: T[] }
 
+/** Every migration up to and including the one named, or all of them. */
+export function migrationsUpTo(prefix: string | undefined): string[] {
+  const all = migrationFiles()
+  if (prefix === undefined) return all
+  const index = all.findIndex((file) => file.startsWith(prefix))
+  if (index === -1) {
+    throw new Error(`No migration starts with ${prefix}; the upgrade boundary has moved.`)
+  }
+  return all.slice(0, index + 1)
+}
+
 /** Every migration file, in the order the Supabase CLI would apply them. */
 export function migrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR)
@@ -39,18 +50,52 @@ export function migrationFiles(): string[] {
     .sort()
 }
 
+export interface CreateOptions {
+  /**
+   * Stop after the migration whose filename starts with this prefix.
+   *
+   * Every test in this suite replays the whole history onto an empty
+   * database, which proves the END STATE is coherent and proves nothing about
+   * the STEP. A release applied to a database that already holds rentals is
+   * where the damage happens -- a default on a populated table, a backfill
+   * reaching contracts somebody agreed to, a constraint the existing rows do
+   * not satisfy. Stopping at a known ledger, seeding, and then calling
+   * `applyMigrationsAfter` is how that step gets exercised.
+   */
+  readonly upTo?: string
+}
+
 export class TestDatabase {
   private constructor(private readonly db: PGlite) {}
 
-  static async create(): Promise<TestDatabase> {
+  static async create(options: CreateOptions = {}): Promise<TestDatabase> {
     const db = await PGlite.create({ extensions: { btree_gist, pg_trgm, pgcrypto } })
 
     await db.exec(readFileSync(DOUBLES_PATH, 'utf8'))
-    for (const file of migrationFiles()) {
+    for (const file of migrationsUpTo(options.upTo)) {
       await db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'))
     }
 
     return new TestDatabase(db)
+  }
+
+  /**
+   * Applies every migration after the one named, in order.
+   *
+   * The counterpart to `create({ upTo })`. It refuses an unknown name rather
+   * than applying everything or nothing: a prefix that stopped matching after
+   * a rename would otherwise turn an upgrade test into a fresh-replay test
+   * that still passed.
+   */
+  async applyMigrationsAfter(prefix: string): Promise<void> {
+    const all = migrationFiles()
+    const index = all.findIndex((file) => file.startsWith(prefix))
+    if (index === -1) {
+      throw new Error(`No migration starts with ${prefix}; the upgrade boundary has moved.`)
+    }
+    for (const file of all.slice(index + 1)) {
+      await this.db.exec(readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'))
+    }
   }
 
   /** Runs SQL with the ambient superuser identity (RLS does not apply). */

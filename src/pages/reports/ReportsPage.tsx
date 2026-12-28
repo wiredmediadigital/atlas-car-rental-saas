@@ -51,7 +51,9 @@ import {
   useExpenseBreakdown,
   useFinancingPosition,
   useDistanceRevenue,
+  useFleetAvailability,
   useFleetPerformance,
+  useVehicleDisposalReport,
   useGpsCoverage,
   usePositionSummary,
   useRentalOperations,
@@ -180,6 +182,8 @@ export function ReportsPage() {
   const fleet = useFleetPerformance(window, section === 'fleet')
   const distance = useDistanceRevenue(window, section === 'fleet')
   const utilisation = useUtilisationSeries(window, period.granularity, section === 'fleet')
+  const availability = useFleetAvailability(window, section === 'fleet')
+  const disposals = useVehicleDisposalReport(window, section === 'fleet')
   const compliance = useComplianceSummary(section === 'fleet')
   const rentalOps = useRentalOperations(window, section === 'rentals')
   const rentalValues = useRentalValues(window, section === 'rentals')
@@ -450,6 +454,10 @@ export function ReportsPage() {
             onSortChange={(next) => patch({ sort: next === 'contribution' ? null : next })}
             isLoading={fleet.isPending}
             utilisationLoading={utilisation.isPending}
+            availability={availability.data ?? []}
+            availabilityLoading={availability.isPending}
+            disposals={disposals.data ?? []}
+            disposalsLoading={disposals.isPending}
           />
           {/* WP8: fleet revenue comes from payments, which cannot be split by
               what was charged. This comes from the charge ledger, which is the

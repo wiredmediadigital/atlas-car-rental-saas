@@ -208,6 +208,12 @@ function depsFor(world: World): ClosureDeps {
       Number(
         (await q<{ n: number }>(`select app.purge_expired_booking_leads($1) as n`, [limit]))[0]!.n,
       ),
+    purgeExpiredOperationalEvents: async (limit) =>
+      Number(
+        (
+          await q<{ n: number }>(`select app.purge_expired_operational_events($1) as n`, [limit])
+        )[0]!.n,
+      ),
     hasLiveSubscription: async (id) =>
       (await q<{ v: boolean }>(`select app.organization_has_live_subscription($1) as v`, [id]))[0]!
         .v,
@@ -944,6 +950,25 @@ describe('booking lead retention rides the daily drain', () => {
     const report = await runAccountClosure(deps, { now: new Date(), batchSize: 2 })
     expect(report.expiredLeadsRemoved).toBe(0)
     expect(report.expiredLeadsError).toMatch(/sweep exploded/)
+    expect(report.needsAttention).toBe(true)
+    expect((await guard(report)).status).toBe(500)
+  })
+
+  it('reddens the run when the operational sweep fails, and runs the other one anyway', async () => {
+    /*
+     * Two sweeps, caught separately. One failing must not stop the other:
+     * booking-lead retention is a promise about personal data, and neither is
+     * allowed to be cancelled by the other's bad day.
+     */
+    const real = depsFor({} as World)
+    const deps: ClosureDeps = {
+      ...real,
+      purgeExpiredOperationalEvents: () => Promise.reject(new Error('sweep exploded')),
+    }
+    const report = await runAccountClosure(deps, { now: new Date(), batchSize: 2 })
+    expect(report.expiredOperationalRemoved).toBe(0)
+    expect(report.expiredOperationalError).toMatch(/sweep exploded/)
+    expect(report.expiredLeadsError).toBeNull()
     expect(report.needsAttention).toBe(true)
     expect((await guard(report)).status).toBe(500)
   })

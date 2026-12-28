@@ -24,6 +24,8 @@ export const SECTION_IDS = [
   'booking',
   'notifications',
   'security',
+  'data',
+  'activity',
   'account',
   'about',
 ] as const
@@ -98,6 +100,18 @@ const GROUPS: readonly GroupDefinition[] = [
     id: 'administration',
     label: 'Administration',
     sections: [
+      /*
+       * Before Close account on purpose. Taking a copy of your data is the
+       * thing somebody should do before closing an agency, and a section that
+       * appeared after the closing one would be found by half the people who
+       * needed it.
+       */
+      { id: 'data', label: 'Your data', requiresRole: 'admin' },
+      /*
+       * What has happened, which is a different question from what the data
+       * is. Administrator and above, because the trail names who did what.
+       */
+      { id: 'activity', label: 'Activity log', requiresRole: 'admin' },
       // Closing the agency is an owner's and an administrator's.
       { id: 'account', label: 'Close account', requiresRole: 'admin' },
       { id: 'about', label: 'About' },

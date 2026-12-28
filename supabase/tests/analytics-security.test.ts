@@ -355,6 +355,15 @@ describe('nothing in the schema can bypass RLS', () => {
       'optional_product_set_protection_configuration',
       'optional_product_set_vehicles',
       'optional_product_update',
+      // Reads ten history tables for one agency. Administrator-checked.
+      'organization_audit_trail',
+      // The agency's own data, and the list of it. Administrator-checked, and
+      // deliberately not gated on billing: reading your own records is never
+      // conditional on paying.
+      'organization_export_manifest',
+      'organization_export_page',
+      // What has been failing in one agency. Administrator-checked.
+      'organization_operational_summary',
       'organization_request_closure',
       'organization_restore',
       'organization_tax_archive',
@@ -367,6 +376,14 @@ describe('nothing in the schema can bypass RLS', () => {
       // Writes four records as one package; checks the admin role itself.
       'protection_package_upsert',
       'record_invitation_delivery',
+      /*
+       * Counts one failure against an agency. Membership-checked, and
+       * deliberately NOT rank-checked: the failures that matter most are the
+       * ones at the desk, and requiring a rank would mean those were the ones
+       * never recorded. It writes nothing a caller controls -- the surface,
+       * the code and the message are all shaped or refused by the function.
+       */
+      'record_operational_event',
       'record_terms_acceptance',
       'remove_team_member',
       // Records a staff review on the rental. Checks the staff role itself.
@@ -429,6 +446,10 @@ describe('nothing in the schema can bypass RLS', () => {
       'team_invitations',
       'team_seat_summary',
       'transfer_organization_ownership',
+      // Retiring a vehicle and undoing it. Both check for an administrator
+      // themselves, and the table takes no client write at any role.
+      'vehicle_disposal_reverse',
+      'vehicle_dispose',
       'vehicle_limit_status',
       'vehicle_resolve_legacy_maintenance',
       'vehicle_return_to_service',

@@ -269,6 +269,21 @@ export function explainChargeReviewRow(
     }
   }
 
+  if (row.source === 'other') {
+    /*
+     * A charge somebody posted by hand since the vehicle came back. There is
+     * no policy behind it and no arithmetic to show — what there is, is when
+     * it happened, which is the only thing that makes it part of this return
+     * rather than part of the hire.
+     */
+    return {
+      facts: [{ label: 'Posted', value: when(basis.posted_at) }],
+      policy: [],
+      calculation: [{ label: 'On the contract', value: money(row.amount_minor) }],
+      note: 'Added by hand after the vehicle came back. It is already on the contract.',
+    }
+  }
+
   return EMPTY
 }
 

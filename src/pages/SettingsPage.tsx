@@ -10,6 +10,8 @@ import { AboutSection } from '@/features/settings/components/AboutSection'
 import { AgencyProfileForm } from '@/features/settings/components/AgencyProfileForm'
 import { BookingPageCard } from '@/features/settings/components/BookingPageCard'
 import { LogoUploader } from '@/features/settings/components/LogoUploader'
+import { AuditTrailSection } from '@/features/settings/components/AuditTrailSection'
+import { DataExportSection } from '@/features/settings/components/DataExportSection'
 import { ProtectionWaiversSection } from '@/features/settings/components/ProtectionWaiversSection'
 import { RegionalUnitsSection } from '@/features/settings/components/RegionalUnitsSection'
 import { RentalChargePoliciesSection } from '@/features/settings/components/RentalChargePoliciesSection'
@@ -315,6 +317,28 @@ export function SettingsPage() {
           >
             <SecurityCard />
           </SettingsSection>
+
+          {has('data') ? (
+            <SettingsSection
+              id="data"
+              isActive={isActive('data')}
+              title="Your data"
+              description="Everything Pevvy holds about this agency, in one file you can take with you."
+            >
+              <DataExportSection canExport={canEdit} />
+            </SettingsSection>
+          ) : null}
+
+          {has('activity') ? (
+            <SettingsSection
+              id="activity"
+              isActive={isActive('activity')}
+              title="Activity log"
+              description="What has happened in this agency, and how long the record is kept."
+            >
+              <AuditTrailSection />
+            </SettingsSection>
+          ) : null}
 
           {has('account') ? (
             <SettingsSection

@@ -367,6 +367,17 @@ export interface ClosureDeps {
    * schedule, so this housekeeping rides the daily drain.
    */
   purgeExpiredBookingLeads(limit: number): Promise<number>
+  /**
+   * Operational events past their fixed ninety days (P-9), which ride the
+   * same daily drain for the same reason: nothing in this deployment runs on
+   * a schedule.
+   *
+   * There is deliberately no audit sweep beside it. Audit history is kept for
+   * the life of the agency and removed only when the agency is -- see
+   * `20270204100000`, which explains why a configurable period could not be
+   * honoured.
+   */
+  purgeExpiredOperationalEvents(limit: number): Promise<number>
   /** Called between units of work; false stops the run cleanly. */
   hasTime(): boolean
 }
@@ -405,6 +416,10 @@ export interface RunReport {
   needsAttention: boolean
   /** Unconverted booking leads deleted for age on this run. */
   expiredLeadsRemoved: number
+  /** Operational events deleted for age on this run. */
+  expiredOperationalRemoved: number
+  /** Why that sweep did not run, if it did not. Counts towards needsAttention. */
+  expiredOperationalError: string | null
   /**
    * Why the retention sweep did not run, if it did not. A retention period that
    * silently stops being applied is personal data kept past the date the
@@ -641,6 +656,15 @@ export async function runAccountClosure(
     expiredLeadsError = error instanceof Error ? error.message : 'Unknown error.'
   }
 
+  // Separately, so one failing sweep does not stop the other.
+  let expiredOperationalRemoved = 0
+  let expiredOperationalError: string | null = null
+  try {
+    expiredOperationalRemoved = await deps.purgeExpiredOperationalEvents(EXPIRED_LEAD_BATCH)
+  } catch (error) {
+    expiredOperationalError = error instanceof Error ? error.message : 'Unknown error.'
+  }
+
   const closing = await deps.listClosingOrganizations()
   const lingering = await deps.listClosedWithPendingWork()
   const byId = new Map([...closing, ...lingering].map((org) => [org.id, org]))
@@ -722,8 +746,11 @@ export async function runAccountClosure(
       blocked.some((entry) => entry.due) ||
       failures > 0 ||
       outcomes.some((o) => o.unsweepableKeys > 0) ||
-      expiredLeadsError !== null,
+      expiredLeadsError !== null ||
+      expiredOperationalError !== null,
     expiredLeadsRemoved,
     expiredLeadsError,
+    expiredOperationalRemoved,
+    expiredOperationalError,
   }
 }

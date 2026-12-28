@@ -89,7 +89,14 @@ describe('the settings section table', () => {
         'Booking page',
       ],
       ['Notifications', 'Security'],
-      ['Close account', 'About'],
+      /*
+       * "Your data" before "Close account" on purpose: taking a copy is what
+       * somebody should do before closing an agency, and a section that
+       * appeared after the closing one would be found by half the people who
+       * needed it. "Activity log" sits between them because it answers a
+       * different question about the same records.
+       */
+      ['Your data', 'Activity log', 'Close account', 'About'],
     ])
   })
 
@@ -210,6 +217,8 @@ describe('the settings rail', () => {
       'Booking page',
       'Notifications',
       'Security',
+      'Your data',
+      'Activity log',
       'Close account',
       'About',
     ])

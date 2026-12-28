@@ -161,6 +161,17 @@ const PERMISSIONS_WITHOUT_A_TABLE: readonly Permission[] = [
   'rentals.decide_proposed_charge',
   'rentals.assess_damage',
   /*
+   * Retiring a vehicle has no policy of its own either, and for the same
+   * reason: `public.vehicle_disposals` carries a SELECT policy and nothing
+   * else, and `vehicle_dispose` checks for an administrator itself. The
+   * vehicles UPDATE policy that the disposal's own update passes through is
+   * already mapped to 'vehicles.update', which is a lower rank on purpose --
+   * what is being authorized here is not the row but the decision to sell the
+   * car. `fleet-retirement-and-availability.test.ts` proves both halves: a
+   * manager refused, an administrator allowed.
+   */
+  'vehicles.retire',
+  /*
    * Tracking's two administration permissions have no table policy of their own,
    * and deliberately so: connecting a provider and synchronising it happen
    * inside the `gps-provider` Edge Function, which checks the caller's role

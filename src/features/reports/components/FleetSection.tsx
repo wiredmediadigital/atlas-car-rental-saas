@@ -3,12 +3,19 @@ import { useMemo } from 'react'
 
 import { Card, CardBody, CardHeader, EmptyState, Select } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
-import type { ReportFleetRow, ReportUtilisationRow } from '@/types/database'
+import type {
+  ReportFleetAvailabilityRow,
+  ReportFleetRow,
+  ReportUtilisationRow,
+  ReportVehicleDisposalRow,
+} from '@/types/database'
 
 import { FLEET_SORTS, type FleetSort, formatBps, formatDays } from '../domain'
 import type { ReportGranularity } from '../period'
 
+import { FleetAvailabilityCardList, FleetAvailabilityTable } from './FleetAvailabilityTable'
 import { FleetPerformanceCardList, FleetPerformanceTable } from './FleetPerformanceTable'
+import { VehicleDisposalsTable } from './VehicleDisposalsTable'
 import { RankedBars } from './RankedBars'
 import { ReportMetric } from './ReportMetric'
 import { UtilisationChart } from './UtilisationChart'
@@ -21,11 +28,17 @@ import { UtilisationChart } from './UtilisationChart'
  * this product does not have, so the currency filter above governs the table and
  * the ranking together.
  *
- * Utilisation here is CALENDAR AVAILABILITY: days committed to hires against
- * days the vehicle existed in the window, bounded by acquisition and archiving.
- * It is not reduced by maintenance or off-road time, because the schema keeps no
- * history of vehicle status — subtracting downtime would mean inventing it. The
- * caption says so on screen rather than in a comment nobody reads.
+ * Utilisation at the TOP of this section is CALENDAR AVAILABILITY: days
+ * committed to hires against days the vehicle existed in the window, bounded by
+ * acquisition and archiving.
+ *
+ * Availability and downtime, below, is the same measurement net of the time a
+ * vehicle actually spent in the workshop — which `maintenance_records` has
+ * always known, through `actual_start` and `actual_completion`. Off-road time
+ * is still not subtracted anywhere, and that is still because no history of it
+ * exists: `vehicles.off_road_at` records when a vehicle went off the road and
+ * nothing records when it came back. The captions say so on screen rather than
+ * in a comment nobody reads.
  */
 
 export interface FleetSectionProps {
@@ -39,6 +52,10 @@ export interface FleetSectionProps {
   onSortChange: (sort: FleetSort) => void
   isLoading: boolean
   utilisationLoading: boolean
+  availability: readonly ReportFleetAvailabilityRow[]
+  availabilityLoading: boolean
+  disposals: readonly ReportVehicleDisposalRow[]
+  disposalsLoading: boolean
 }
 
 export function FleetSection({
@@ -52,6 +69,10 @@ export function FleetSection({
   onSortChange,
   isLoading,
   utilisationLoading,
+  availability,
+  availabilityLoading,
+  disposals,
+  disposalsLoading,
 }: FleetSectionProps) {
   const scoped = useMemo(
     () => (currency ? rows.filter((row) => row.currency === currency) : rows),
@@ -191,7 +212,7 @@ export function FleetSection({
       <Card>
         <CardHeader
           title="Utilisation over the period"
-          description="Vehicle-days committed to hires against vehicle-days available. Calendar availability — maintenance downtime is not recorded historically, so it is not subtracted."
+          description="Vehicle-days committed to hires against vehicle-days the fleet existed. Calendar availability: the table below takes workshop time out of the denominator, one vehicle at a time."
         />
         <CardBody className="p-0">
           <UtilisationChart
@@ -233,6 +254,40 @@ export function FleetSection({
             showFinancing={financed}
           />
           <FleetPerformanceCardList rows={sorted} locale={locale} isLoading={isLoading} />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="What each vehicle cost, and what it could earn"
+          description="The acquisition price beside the time the vehicle was actually able to earn. Workshop time comes from maintenance that really started; time merely scheduled is not counted, and off-road time is not included because no history of it is kept."
+        />
+        <CardBody className="p-0">
+          <FleetAvailabilityTable
+            rows={availability}
+            locale={locale}
+            isLoading={availabilityLoading}
+          />
+          <FleetAvailabilityCardList
+            rows={availability}
+            locale={locale}
+            isLoading={availabilityLoading}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Left the fleet"
+          description="What happened to each retired vehicle and what the agency received. The difference between proceeds and acquisition price is the difference between two recorded figures — not a gain or a loss, and no depreciation has been applied."
+        />
+        <CardBody className="p-0">
+          <VehicleDisposalsTable
+            rows={disposals}
+            locale={locale}
+            timeZone={timeZone}
+            isLoading={disposalsLoading}
+          />
         </CardBody>
       </Card>
 

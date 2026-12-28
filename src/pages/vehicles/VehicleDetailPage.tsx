@@ -1,5 +1,4 @@
 import {
-  ArchiveRestore,
   ArrowLeft,
   Archive as ArchiveIcon,
   Gauge,
@@ -56,9 +55,8 @@ import {
   type VehicleTab,
 } from '@/features/vehicles/components/VehicleTabs'
 import {
-  useArchiveVehicle,
+  useVehicleDisposals,
   useDeleteVehicle,
-  useRestoreVehicle,
   useUpdateOdometer,
   useUpdateVehicle,
   useVehicle,
@@ -70,7 +68,8 @@ import {
 import { type VehicleFormValues } from '@/features/vehicles/schemas'
 import { useComplianceOptions, useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
-import { formatDate, formatDateTime } from '@/lib/datetime/format'
+import { VehicleRetirement } from '@/features/vehicles/components/VehicleRetirement'
+import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
 /**
@@ -98,6 +97,14 @@ export function VehicleDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const canEdit = usePermission('vehicles.update')
+  /*
+   * Retiring a vehicle is an administrator's decision and the database says so
+   * -- `vehicle_dispose` requires `admin`. Taking a car off the road is
+   * operational and reversible by the next person on shift; selling it is
+   * neither, and the interface draws the line where the database does rather
+   * than offering a button whose only outcome is a refusal.
+   */
+  const canRetire = usePermission('vehicles.retire')
   const canDelete = usePermission('vehicles.delete')
   const canViewExpenses = usePermission('expenses.view')
   /*
@@ -141,8 +148,7 @@ export function VehicleDetailPage() {
 
   const update = useUpdateVehicle(vehicleId ?? '')
   const setOdometer = useUpdateOdometer(vehicleId ?? '')
-  const archive = useArchiveVehicle(vehicleId ?? '')
-  const restore = useRestoreVehicle(vehicleId ?? '')
+  const disposals = useVehicleDisposals(vehicleId)
   const remove = useDeleteVehicle(vehicleId ?? '')
 
   const tabParam = searchParams.get('tab')
@@ -222,37 +228,19 @@ export function VehicleDetailPage() {
 
       {error ? <Alert tone="critical">{error}</Alert> : null}
 
-      {isArchived ? (
-        <Alert
-          tone="info"
-          title="This vehicle is retired"
-          actions={
-            canEdit ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                leadingIcon={<ArchiveRestore />}
-                isLoading={restore.isPending}
-                onClick={() =>
-                  restore.mutate(undefined, {
-                    onSuccess: () => toast.success('Vehicle returned to the fleet'),
-                    onError: (cause) => setError(toErrorMessage(cause)),
-                  })
-                }
-              >
-                Return to fleet
-              </Button>
-            ) : null
-          }
-        >
-          It is kept for its contract and expense history but cannot be booked. Retired{' '}
-          {formatDate(new Date(vehicle.archived_at!), {
-            locale: organization.locale,
-            timeZone: compliance.timeZone,
-          })}
-          .
-        </Alert>
-      ) : null}
+      <VehicleRetirement
+        vehicleId={vehicle.vehicle_id}
+        isArchived={isArchived}
+        archivedAt={vehicle.archived_at}
+        currency={vehicle.currency}
+        locale={organization.locale}
+        timeZone={compliance.timeZone}
+        canRetire={canRetire}
+        disposals={disposals.data ?? []}
+        disposalsLoading={disposals.isPending}
+        isRetiring={isArchiving}
+        onRetiringChange={setIsArchiving}
+      />
 
       <PageHeader
         eyebrow="Fleet"
@@ -292,7 +280,7 @@ export function VehicleDetailPage() {
                     Record odometer
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  {!isArchived ? (
+                  {!isArchived && canRetire ? (
                     <DropdownMenuItem onSelect={() => setIsArchiving(true)}>
                       <ArchiveIcon aria-hidden="true" />
                       Retire from fleet
@@ -608,32 +596,6 @@ export function VehicleDetailPage() {
           })
         }
       />
-
-      {/* Archive */}
-      <ConfirmDialog
-        open={isArchiving}
-        onOpenChange={setIsArchiving}
-        title="Retire this vehicle from the fleet?"
-        confirmLabel="Retire vehicle"
-        isPending={archive.isPending}
-        onConfirm={() =>
-          archive.mutate(undefined, {
-            onSuccess: () => {
-              setIsArchiving(false)
-              toast.success('Vehicle retired')
-            },
-            onError: (cause) => {
-              setIsArchiving(false)
-              setError(toErrorMessage(cause))
-            },
-          })
-        }
-      >
-        <p className="text-ink-muted text-[0.8125rem] leading-6">
-          It stops appearing in the fleet and cannot be booked, but every contract, payment and
-          expense that references it stays exactly as it is. You can bring it back at any time.
-        </p>
-      </ConfirmDialog>
 
       {/* Permanent delete — only offered when nothing financial refers to it */}
       <ConfirmDialog

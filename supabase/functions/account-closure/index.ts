@@ -266,6 +266,9 @@ function buildDeps(service: SupabaseClient, deadline: number): ClosureDeps {
     purgeExpiredBookingLeads: async (limit) =>
       Number(must(await app().rpc('purge_expired_booking_leads', { p_limit: limit })) ?? 0),
 
+    purgeExpiredOperationalEvents: async (limit) =>
+      Number(must(await app().rpc('purge_expired_operational_events', { p_limit: limit })) ?? 0),
+
     hasTime: () => Date.now() < deadline,
   }
 }

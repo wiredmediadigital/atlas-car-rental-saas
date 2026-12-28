@@ -10,6 +10,8 @@ import type {
   TablesInsert,
   TablesUpdate,
   Vehicle,
+  VehicleDisposalMethod,
+  VehicleDisposalRow,
   VehicleDocument,
   VehicleFleetEntry,
   VehicleImage,
@@ -633,4 +635,70 @@ export async function fetchVehiclesForExport(
   query: VehicleQuery,
 ): Promise<CollectedRows<VehicleFleetEntry>> {
   return collectForExport((page, pageSize) => fetchVehicles({ ...query, page, pageSize }))
+}
+
+// -----------------------------------------------------------------------------
+// Retirement and disposal (F-9)
+//
+// A record of fact, not an accounting entry. Recording a disposal posts
+// nothing to any ledger, applies no depreciation and computes no gain or loss;
+// see 20270201100000 for why, at length.
+// -----------------------------------------------------------------------------
+
+export interface DisposeVehicleInput {
+  readonly vehicleId: string
+  readonly method: VehicleDisposalMethod
+  /** ISO date. */
+  readonly disposedOn: string
+  /** Null means nobody recorded what it fetched, which is not the same as nothing. */
+  readonly proceedsMinor: number | null
+  readonly proceedsCurrency: string | null
+  readonly counterparty: string | null
+  readonly reference: string | null
+  readonly notes: string | null
+}
+
+export async function disposeVehicle(input: DisposeVehicleInput): Promise<VehicleDisposalRow> {
+  const { data, error } = await getSupabaseClient().rpc('vehicle_dispose', {
+    p_vehicle_id: input.vehicleId,
+    p_method: input.method,
+    p_disposed_on: input.disposedOn,
+    p_proceeds_minor: input.proceedsMinor,
+    p_proceeds_currency: input.proceedsCurrency,
+    p_counterparty: input.counterparty,
+    p_reference: input.reference,
+    p_notes: input.notes,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+export async function reverseVehicleDisposal(
+  vehicleId: string,
+  reason: string,
+): Promise<VehicleDisposalRow> {
+  const { data, error } = await getSupabaseClient().rpc('vehicle_disposal_reverse', {
+    p_vehicle_id: vehicleId,
+    p_reason: reason,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+/**
+ * The disposals on one vehicle, newest first.
+ *
+ * A reversed one is returned too. A vehicle that was retired, brought back and
+ * retired again has a history, and a screen that showed only the live record
+ * could not answer why it left the first time.
+ */
+export async function fetchVehicleDisposals(vehicleId: string): Promise<VehicleDisposalRow[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('vehicle_disposals')
+    .select('*')
+    .eq('vehicle_id', vehicleId)
+    .order('recorded_at', { ascending: false })
+
+  if (error) throw toAppError(error)
+  return data ?? []
 }

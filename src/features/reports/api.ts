@@ -10,6 +10,7 @@ import type {
   ReportExpenseRow,
   ReportFinancingRow,
   ReportDistanceRevenueRow,
+  ReportFleetAvailabilityRow,
   ReportFleetRow,
   ReportGpsCoverageRow,
   ReportPositionSummaryRow,
@@ -17,6 +18,7 @@ import type {
   ReportRentalValueRow,
   ReportSeriesRow,
   ReportUtilisationRow,
+  ReportVehicleDisposalRow,
 } from '@/types/database'
 
 /**
@@ -117,6 +119,45 @@ export async function fetchUtilisationSeries(
     p_from: args.from,
     p_to: args.to,
     p_granularity: args.granularity,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
+}
+
+/**
+ * F-6 and F-7, which are one measurement from two sides.
+ *
+ * A separate read from the fleet report rather than more columns on it. The
+ * fleet report measures money and occupancy; this measures time, and the two
+ * answer different questions. Their shared denominator is asserted to agree in
+ * `fleet-retirement-and-availability.test.ts`.
+ */
+export async function fetchFleetAvailability(
+  args: ReportPeriodArgs,
+): Promise<ReportFleetAvailabilityRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('report_fleet_availability', {
+    p_organization_id: args.organizationId,
+    p_from: args.from,
+    p_to: args.to,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
+}
+
+/**
+ * F-9. Vehicles that left the fleet in the period.
+ *
+ * The difference between proceeds and acquisition price is computed by the
+ * server and is a difference between two recorded figures. It is not a gain,
+ * not a loss, and no depreciation has been applied to either.
+ */
+export async function fetchVehicleDisposals(
+  args: ReportPeriodArgs,
+): Promise<ReportVehicleDisposalRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('report_vehicle_disposals', {
+    p_organization_id: args.organizationId,
+    p_from: args.from,
+    p_to: args.to,
   })
   if (error) throw toAppError(error)
   return data ?? []
