@@ -51,16 +51,16 @@ async function proposalFor(label: string): Promise<{ rentalId: string; proposalI
      values ($1, 'Harness', 'Contender', $2, 'USD', 5000) returning id`,
     [fixture.organizationId, `RELB-${label}`],
   )
-  const [rental] = await setup.query<{ id: string }>(
-    `insert into public.rentals
-       (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
-        deposit_minor, tax_rate_bps, daily_rate_minor, billable_days)
-     values ($1, $2, $3, now() - interval '3 days', now() - interval '1 hour', 'USD', 'reserved',
-             0, 0, 5000, 3)
-     returning id`,
-    [fixture.organizationId, vehicle!.id, fixture.customerId],
-  )
-
+  /*
+   * THE POLICY IS CONFIGURED BEFORE THE RENTAL IS INSERTED, AND THE ORDER IS
+   * LOAD-BEARING. `rentals_set_policy_terms` is a BEFORE INSERT trigger: a
+   * rental carries the policy that was in force the moment it was created,
+   * and changing the agency's settings afterwards does not reach back into
+   * it. Written the other way round, this helper produced a rental
+   * snapshotted as `not_configured`, the engine proposed nothing, and the
+   * first test failed on an undefined proposal while the second passed on
+   * settings left behind by the first.
+   */
   await setup.query(
     `update public.organization_settings
         set fuel_charge_method = 'per_percentage_point',
@@ -70,6 +70,16 @@ async function proposalFor(label: string): Promise<{ rentalId: string; proposalI
             fuel_charge_taxable = true
       where organization_id = $1`,
     [fixture.organizationId],
+  )
+
+  const [rental] = await setup.query<{ id: string }>(
+    `insert into public.rentals
+       (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+        deposit_minor, tax_rate_bps, daily_rate_minor, billable_days)
+     values ($1, $2, $3, now() - interval '3 days', now() - interval '1 hour', 'USD', 'reserved',
+             0, 0, 5000, 3)
+     returning id`,
+    [fixture.organizationId, vehicle!.id, fixture.customerId],
   )
 
   await setup.asUser(fixture.ownerId)
