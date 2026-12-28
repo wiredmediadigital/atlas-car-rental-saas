@@ -16,10 +16,13 @@
  * cannot be run here. That one is held by construction: the claim takes the row
  * lock as its first statement, and a structural test below pins that order.
  */
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { STORAGE_BUCKETS } from '../functions/_shared/account-closure'
-import { TestDatabase, signUp } from './support/harness'
+import { MIGRATIONS_DIR, TestDatabase, migrationFiles, signUp } from './support/harness'
 
 let db: TestDatabase
 let seq = 0
@@ -1106,6 +1109,51 @@ describe('purging an agency', () => {
       [a.owner, a.connectionId],
     )
     expect(Number(rest!.n)).toBe(0)
+  })
+
+  it('verifies its inventory without depending on the database collation', () => {
+    /*
+     * REGRESSION, and one only a real PostgreSQL found.
+     *
+     * The migrations that restate `app.organization_purge_tables()` assert
+     * their own result. Three of them did it by sorting the array and
+     * comparing it with a literal: `array_agg(t order by t)` against a list
+     * written out by hand.
+     *
+     * `order by` uses the database's collation. PGlite sorts like C, where
+     * `_` (0x5F) precedes `s`, so `optional_product_taxes` comes before
+     * `optional_products`. Real PostgreSQL running `en_US.UTF-8` ignores the
+     * underscore at the primary level and puts `optional_products` first. The
+     * two arrays held the same names in a different order, so the comparison
+     * failed while the "Added" and "Missing" lists it printed were both
+     * empty -- and `supabase db push` would have stopped halfway through a
+     * staging apply on migration 248 of 253.
+     *
+     * The assertion is membership in both directions now. This test refuses
+     * the sorted-array form coming back, because the suite that caught it
+     * needs Docker and is not what somebody runs before pushing.
+     */
+    const offenders: string[] = []
+    for (const file of migrationFiles()) {
+      const sql = readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8')
+      // Only the migrations that restate the inventory and check it against a
+      // literal. `v_expected` is that literal; the sort is what broke.
+      if (!sql.includes('organization_purge_tables') || !sql.includes('v_expected')) continue
+      const flattened = sql.replace(/\s+/g, ' ').toLowerCase()
+      // Plain string matching on purpose. A regex literal here behaved
+      // differently under the test transformer than under node, which is a
+      // poor property for a guard whose whole job is to be believed.
+      if (
+        flattened.includes('array_agg(t order by t)') &&
+        !flattened.includes('array_agg(t order by t collate')
+      ) {
+        offenders.push(file)
+      }
+    }
+    expect(
+      offenders,
+      'a purge-inventory assertion that sorts without naming a collation will pass on PGlite and fail on PostgreSQL',
+    ).toEqual([])
   })
 
   it('deletes every child before the parent that would refuse the delete', async () => {

@@ -123,7 +123,6 @@ declare
     'rental_vehicle_assignments', 'rental_vehicle_inspections', 'rentals',
     'security_events', 'vehicle_documents', 'vehicle_images', 'vehicles'
   ];
-  v_sorted text[];
   v_violation text;
 begin
   v_tables := app.organization_purge_tables();
@@ -133,16 +132,36 @@ begin
       array_length(v_tables, 1), array_length(v_expected, 1);
   end if;
 
-  -- Identity in both directions. A count alone would let one table be
-  -- swapped for another and still pass, which is the whole reason this is
-  -- spelled out rather than counted.
-  select array_agg(t order by t) into v_sorted from unnest(v_tables) as t;
-  if v_sorted is distinct from v_expected then
+  /*
+   * Identity in both directions, as SET MEMBERSHIP. A count alone would let
+   * one table be swapped for another and still pass, which is why this is
+   * spelled out rather than counted.
+   *
+   * It is deliberately NOT a comparison of two sorted arrays. That is what
+   * this block did first, and it passed on PGlite and failed on real
+   * PostgreSQL: `order by` uses the database's collation, and under
+   * `en_US.UTF-8` the underscore is ignored at the primary level, so
+   * `optional_products` sorts BEFORE `optional_product_taxes` while under C
+   * collation it sorts after. The assertion then reported "Added: none.
+   * Missing: none" and refused the migration anyway -- a failure that would
+   * have stopped `supabase db push` halfway through a staging apply.
+   *
+   * Membership asks the question the assertion is actually about, and asks it
+   * the same way whatever the database is collating with.
+   */
+  if exists (select 1 from unnest(v_tables) x where not (x = any(v_expected)))
+     or exists (select 1 from unnest(v_expected) x where not (x = any(v_tables)))
+  then
     raise exception 'The purge list no longer names the same tables. Added: %. Missing: %.',
       (select coalesce(string_agg(x, ', '), 'none')
-         from unnest(v_sorted) x where not (x = any(v_expected))),
+         from unnest(v_tables) x where not (x = any(v_expected))),
       (select coalesce(string_agg(x, ', '), 'none')
-         from unnest(v_expected) x where not (x = any(v_sorted)));
+         from unnest(v_expected) x where not (x = any(v_tables)));
+  end if;
+
+  -- And no name appears twice, which a membership check on its own would miss.
+  if array_length(v_tables, 1) <> (select count(distinct t) from unnest(v_tables) as t) then
+    raise exception 'The purge list names the same table more than once.';
   end if;
 
   -- Order, against the catalog rather than against anybody's memory. Only the
