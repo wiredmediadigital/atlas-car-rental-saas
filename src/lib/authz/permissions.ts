@@ -146,6 +146,22 @@ export const PERMISSIONS = {
   'rentals.reverse_charge': 'manager',
 
   /*
+   * Deciding a charge the agreed policy proposed.
+   *
+   * The desk's own work: it is at the desk that a customer disputes a fuel
+   * gauge or explains why they were an hour late, and a decision that has to
+   * wait for a manager is a decision taken without the customer in front of
+   * anybody. `rental_proposed_charge_confirm` and `..._waive` both require
+   * staff, and this mirrors them.
+   *
+   * Assessing damage is deliberately a manager's, and the database agrees:
+   * `rental_propose_damage_charge` requires one. A damage figure is an opinion
+   * about a repair, not a reading off an instrument.
+   */
+  'rentals.decide_proposed_charge': 'staff',
+  'rentals.assess_damage': 'manager',
+
+  /*
    * Agreeing pricing other than the vehicle's own.
    *
    * The vehicle is where pricing is configured, and booking at its price list

@@ -742,6 +742,59 @@ describe('damage', () => {
     expect((await proposalsFor(rental.id)).filter((p) => p.kind === 'damage')).toHaveLength(0)
   })
 
+  it('refuses a member of staff, because a damage figure is a manager’s judgement', async () => {
+    // Confirming a fuel charge is the desk's work and staff may do it. Deciding
+    // what a repair is worth is not, and the function draws that line itself —
+    // there is no policy on the table that could, because the table takes no
+    // writes from a browser at any role.
+    await clearPolicy(organizationId)
+    await setPolicy(
+      organizationId,
+      `damage_charge_method = 'assessed', damage_requires_evidence = false`,
+    )
+    const rental = await returnedRental()
+    const incidentId = await reportIncident(rental.id, false)
+
+    await expect(
+      db.asUser(staffId, (session) =>
+        session.sql(`select public.rental_propose_damage_charge($1, $2, 25000, 'Panel')`, [
+          rental.id,
+          incidentId,
+        ]),
+      ),
+    ).rejects.toThrow(/not found/i)
+    expect((await proposalsFor(rental.id)).filter((p) => p.kind === 'damage')).toHaveLength(0)
+
+    // And the manager is allowed, so the refusal above is about the rank and
+    // not about the fixture.
+    await db.asUser(managerId, (session) =>
+      session.sql(`select public.rental_propose_damage_charge($1, $2, 25000, 'Panel')`, [
+        rental.id,
+        incidentId,
+      ]),
+    )
+    expect((await proposalsFor(rental.id)).filter((p) => p.kind === 'damage')).toHaveLength(1)
+  })
+
+  it('refuses an assessment from another agency outright', async () => {
+    await clearPolicy(organizationId)
+    await setPolicy(
+      organizationId,
+      `damage_charge_method = 'assessed', damage_requires_evidence = false`,
+    )
+    const rental = await returnedRental()
+    const incidentId = await reportIncident(rental.id, false)
+
+    await expect(
+      db.asUser(outsiderId, (session) =>
+        session.sql(`select public.rental_propose_damage_charge($1, $2, 25000, 'Panel')`, [
+          rental.id,
+          incidentId,
+        ]),
+      ),
+    ).rejects.toThrow(/not found/i)
+  })
+
   it('refuses an assessment when the agency has configured no damage policy', async () => {
     await clearPolicy(organizationId)
     const rental = await returnedRental()

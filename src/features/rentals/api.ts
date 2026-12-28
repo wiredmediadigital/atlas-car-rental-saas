@@ -35,6 +35,8 @@ import type {
   RentalLineItem,
   RentalLineItemWithDeposit,
   RentalPricingAmendment,
+  RentalChargeReviewRow,
+  RentalProposedChargeRow,
   RentalChargeKind,
   RentalStatus,
   RentalUsageRow,
@@ -1738,6 +1740,95 @@ export async function correctReturnOdometer(
     p_return_odometer: input.returnOdometer,
     p_reason: input.reason,
     p_idempotency_key: input.idempotencyKey,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+// -----------------------------------------------------------------------------
+// Proposed charges
+//
+// What the agreed policy calculated, before anybody agreed to it. None of
+// these reads or writes touches a total: a proposal becomes money only through
+// `rental_proposed_charge_confirm`, which posts it down the ordinary taxed
+// line-item path.
+// -----------------------------------------------------------------------------
+
+/**
+ * Everything the desk decides at a return, in one read.
+ *
+ * One call rather than a proposal list plus a tax lookup plus a line-item
+ * scan: the figures on the screen come from a single consistent answer, and
+ * none of the tax arithmetic happens in the browser.
+ */
+export async function fetchChargeReview(rentalId: string): Promise<RentalChargeReviewRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('rental_charge_review', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
+}
+
+export interface ConfirmProposedChargeInput {
+  readonly proposalId: string
+  /**
+   * The amount actually being charged. Null means "what the policy proposed";
+   * anything else is an adjustment and the database requires a reason for it.
+   */
+  readonly amountMinor: number | null
+  readonly reason: string | null
+  /**
+   * Null means the taxes the rental already carries. An empty array means no
+   * tax, deliberately. They are different answers and the caller gives either.
+   */
+  readonly taxIds: readonly string[] | null
+}
+
+export async function confirmProposedCharge(
+  input: ConfirmProposedChargeInput,
+): Promise<RentalProposedChargeRow> {
+  const { data, error } = await getSupabaseClient().rpc('rental_proposed_charge_confirm', {
+    p_proposal_id: input.proposalId,
+    p_amount_minor: input.amountMinor,
+    p_reason: input.reason,
+    p_tax_ids: input.taxIds === null ? null : [...input.taxIds],
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+export async function waiveProposedCharge(
+  proposalId: string,
+  reason: string,
+): Promise<RentalProposedChargeRow> {
+  const { data, error } = await getSupabaseClient().rpc('rental_proposed_charge_waive', {
+    p_proposal_id: proposalId,
+    p_reason: reason,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+export interface ProposeDamageChargeInput {
+  readonly rentalId: string
+  readonly incidentId: string
+  readonly assessedAmountMinor: number
+  readonly assessmentNotes: string
+}
+
+/**
+ * A manager's assessment of one incident, which becomes a proposal and not a
+ * charge. An accepted protection excess caps it where the agency says it does;
+ * the excess is never itself the amount owed.
+ */
+export async function proposeDamageCharge(
+  input: ProposeDamageChargeInput,
+): Promise<RentalProposedChargeRow> {
+  const { data, error } = await getSupabaseClient().rpc('rental_propose_damage_charge', {
+    p_rental_id: input.rentalId,
+    p_incident_id: input.incidentId,
+    p_assessed_amount_minor: input.assessedAmountMinor,
+    p_assessment_notes: input.assessmentNotes,
   })
   if (error) throw toAppError(error)
   return data

@@ -149,6 +149,18 @@ const PERMISSIONS_WITHOUT_A_TABLE: readonly Permission[] = [
    */
   'rentals.negotiate_pricing',
   /*
+   * Deciding and assessing a proposed charge have no policy of their own, and
+   * cannot: `public.rental_proposed_charges` carries a SELECT policy and
+   * nothing else, deliberately. Every write goes through a SECURITY DEFINER
+   * function that checks the role itself —
+   * `rental_proposed_charge_confirm` and `..._waive` require staff,
+   * `rental_propose_damage_charge` requires a manager — which is stricter
+   * than a policy, because a browser cannot write the table at any role.
+   * `rental-policy-proposals.test.ts` proves each half from every role.
+   */
+  'rentals.decide_proposed_charge',
+  'rentals.assess_damage',
+  /*
    * Tracking's two administration permissions have no table policy of their own,
    * and deliberately so: connecting a provider and synchronising it happen
    * inside the `gps-provider` Edge Function, which checks the caller's role

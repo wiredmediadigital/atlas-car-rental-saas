@@ -595,3 +595,43 @@ export async function fetchIncidentCost(incidentId: string): Promise<IncidentCos
   if (error) throw error
   return data ?? []
 }
+
+/**
+ * One rental's incidents, with the evidence count the damage policy needs.
+ *
+ * The damage assessment on a rental is always about a specific incident —
+ * `rental_propose_damage_charge` takes an incident id and refuses one that
+ * belongs to another rental — so the desk has to choose from this list and
+ * nothing wider. An agency that requires evidence before charging damage will
+ * have its assessment refused for an incident with nothing attached; the
+ * count is read here so the screen can say so before the button rather than
+ * after it.
+ */
+export interface RentalIncidentRow {
+  readonly id: string
+  readonly reference: string
+  readonly incident_type: IncidentType
+  readonly status: IncidentStatus
+  readonly responsibility: IncidentResponsibility
+  readonly occurred_at: string
+  readonly description: string
+  readonly attachment_count: number
+}
+
+export async function fetchRentalIncidents(rentalId: string): Promise<RentalIncidentRow[]> {
+  const { data, error } = await client()
+    .from('incidents')
+    .select(
+      'id, reference, incident_type, status, responsibility, occurred_at, description, incident_attachments(count)',
+    )
+    .eq('rental_id', rentalId)
+    .order('occurred_at', { ascending: false })
+  if (error) throw error
+
+  return (data ?? []).map((row) => {
+    const { incident_attachments: attachments, ...rest } = row as typeof row & {
+      incident_attachments: { count: number }[] | null
+    }
+    return { ...rest, attachment_count: attachments?.[0]?.count ?? 0 }
+  })
+}

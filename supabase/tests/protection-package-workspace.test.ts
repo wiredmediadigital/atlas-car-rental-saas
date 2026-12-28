@@ -362,9 +362,9 @@ describe('configuring a package, in one place', () => {
   })
 
   it('refuses a package from somebody who is not an administrator', async () => {
-    await expect(
-      upsert(staffId, { name: 'Sneaky cover', unitPriceMinor: 100 }),
-    ).rejects.toThrow(/administrator/i)
+    await expect(upsert(staffId, { name: 'Sneaky cover', unitPriceMinor: 100 })).rejects.toThrow(
+      /administrator/i,
+    )
   })
 
   it('refuses a package in somebody else agency', async () => {
@@ -618,7 +618,9 @@ describe('rentals without protection, which are not all the same', () => {
   it('keeps a decline and a not-applicable apart, and infers neither', async () => {
     const declined = await makeRental(await makeVehicle())
     await db.asUser(staffId, (session) =>
-      session.sql(`select public.rental_record_protection_decision($1,'declined',null)`, [declined]),
+      session.sql(`select public.rental_record_protection_decision($1,'declined',null)`, [
+        declined,
+      ]),
     )
     expect((await rentalRow(declined)).protection_decision).toBe('declined')
 
@@ -639,7 +641,9 @@ describe('rentals without protection, which are not all the same', () => {
     const rental = await makeRental(await makeVehicle())
     await expect(
       db.asUser(staffId, (session) =>
-        session.sql(`select public.rental_record_protection_decision($1,'accepted',null)`, [rental]),
+        session.sql(`select public.rental_record_protection_decision($1,'accepted',null)`, [
+          rental,
+        ]),
       ),
     ).rejects.toThrow(/recorded by adding the protection product/i)
   })
@@ -656,7 +660,9 @@ describe('rentals without protection, which are not all the same', () => {
     await addProtection(staffId, rental, pkg!.id)
     await expect(
       db.asUser(staffId, (session) =>
-        session.sql(`select public.rental_record_protection_decision($1,'declined',null)`, [rental]),
+        session.sql(`select public.rental_record_protection_decision($1,'declined',null)`, [
+          rental,
+        ]),
       ),
     ).rejects.toThrow(/already has protection/i)
   })

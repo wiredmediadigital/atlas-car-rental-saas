@@ -9,6 +9,7 @@ import {
   fetchIncidentMaintenanceLinks,
   fetchIncidentRentalOption,
   fetchIncidentRentalOptions,
+  fetchRentalIncidents,
   resolveIncident,
   updateIncident,
   uploadIncidentAttachment,
@@ -25,6 +26,24 @@ export const incidentKeys = {
   maintenanceLinks: (org: string) =>
     ['organization', org, 'incidents', 'maintenance-links'] as const,
   cost: (org: string, id: string) => ['organization', org, 'incidents', 'cost', id] as const,
+  forRental: (org: string, rentalId: string) =>
+    ['organization', org, 'incidents', 'for-rental', rentalId] as const,
+}
+
+/**
+ * The incidents a damage assessment on this rental can be made against.
+ *
+ * Under `incidentKeys.all`, so reporting or resolving an incident refreshes it
+ * through the invalidation those mutations already perform.
+ */
+export function useRentalIncidents(rentalId: string | undefined) {
+  const org = useOrganization()
+  return useQuery({
+    queryKey: incidentKeys.forRental(org.id, rentalId ?? 'none'),
+    queryFn: () => fetchRentalIncidents(rentalId!),
+    enabled: Boolean(rentalId),
+    staleTime: 15_000,
+  })
 }
 
 /**

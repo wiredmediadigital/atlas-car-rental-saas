@@ -78,6 +78,9 @@ import {
   RentalStatusBadge,
 } from '@/features/rentals/components/RentalBadges'
 import { RentalTabs, isRentalTab, type RentalTab } from '@/features/rentals/components/RentalTabs'
+import { ReturnChargeReview } from '@/features/rentals/components/ReturnChargeReview'
+import { completionBlockedReason, summariseChargeReview } from '@/features/rentals/charge-review'
+import { useRentalIncidents } from '@/features/incidents/queries'
 import { SubstituteVehicleDialog } from '@/features/rentals/components/SubstituteVehicleDialog'
 import {
   ACTION_LABELS,
@@ -98,7 +101,11 @@ import {
   useAddCharge,
   useCancelRental,
   useMoveToAccount,
+  useChargeReview,
   useCompleteRental,
+  useConfirmProposedCharge,
+  useProposeDamageCharge,
+  useWaiveProposedCharge,
   useConfirmRental,
   useDeleteRental,
   useCancelDepositRelease,
@@ -175,6 +182,8 @@ export function RentalDetailPage() {
   const canRemovePhotos = usePermission('rentals.delete')
   const canViewExpenses = usePermission('expenses.view')
   const canReverseCharge = usePermission('rentals.reverse_charge')
+  const canDecideProposedCharge = usePermission('rentals.decide_proposed_charge')
+  const canAssessDamage = usePermission('rentals.assess_damage')
   const canIssueInvoice = usePermission('invoices.issue')
   const canCorrectInvoice = usePermission('invoices.void')
   /*
@@ -277,6 +286,12 @@ export function RentalDetailPage() {
       depositQuery.refetch(),
     ])
   }
+
+  const chargeReviewQuery = useChargeReview(rentalId)
+  const confirmProposedCharge = useConfirmProposedCharge()
+  const waiveProposedCharge = useWaiveProposedCharge()
+  const proposeDamageCharge = useProposeDamageCharge(rentalId ?? '')
+  const rentalIncidentsQuery = useRentalIncidents(rentalId)
 
   const confirmRental = useConfirmRental(rentalId ?? '')
   const completeRental = useCompleteRental(rentalId ?? '')
@@ -409,6 +424,33 @@ export function RentalDetailPage() {
     )
   }, [lines])
   const drivers = driversQuery.data ?? []
+
+  /*
+   * The return review.
+   *
+   * Shown once the vehicle is back, and kept afterwards: a completed rental
+   * still has to answer "what was I charged for the fuel, and who decided
+   * that?". It is hidden before the return only because there is nothing to
+   * show -- the proposals are computed at the return and the distance engine
+   * posts at the same moment.
+   */
+  const chargeReviewRows = useMemo(() => chargeReviewQuery.data ?? [], [chargeReviewQuery.data])
+  const rentalIsOpen = rental
+    ? rental.status !== 'completed' && rental.status !== 'cancelled'
+    : false
+  const showChargeReview = Boolean(rental?.returned_at) || chargeReviewRows.length > 0
+  /*
+   * Whether THIS rental was agreed under a structured damage policy. Read from
+   * the rental's own snapshot rather than from today's settings: an agency
+   * that configured one yesterday has not thereby changed what last month's
+   * customer agreed to, and `rental_propose_damage_charge` reads the same
+   * place and refuses on the same ground.
+   */
+  const damagePolicyAgreed =
+    ((rental?.rental_policy_terms as { damage?: { method?: string } } | null)?.damage?.method ??
+      'not_configured') === 'assessed'
+
+  const completionBlocked = completionBlockedReason(summariseChargeReview(chargeReviewRows))
 
   const locale = organization.locale
   const timeZone = organization.time_zone
@@ -571,6 +613,18 @@ export function RentalDetailPage() {
       } else if (next === 'check-in') {
         setHandover('return')
       } else if (next === 'complete') {
+        /*
+         * The database refuses this while a proposal is undecided, because a
+         * completed rental takes no further charges and the proposal would
+         * simply be lost. Saying so here, with the review already on screen,
+         * is better than letting the refusal arrive as an error -- the desk
+         * finds out what to do rather than that something went wrong.
+         */
+        if (completionBlocked) {
+          toast.error('Finish the charge review first', completionBlocked)
+          document.getElementById('return-charges')?.scrollIntoView({ block: 'start' })
+          return
+        }
         await completeRental.mutateAsync()
         toast.success('Rental completed', 'The vehicle is back in the fleet.')
       }
@@ -946,6 +1000,46 @@ export function RentalDetailPage() {
         }
         counts={{ financials: lines.length }}
       />
+
+      {/*
+       * The return review, where the desk actually closes a rental.
+       *
+       * On Overview and not behind a tab of its own, because reviewing these
+       * charges is a step in bringing a vehicle back rather than a separate
+       * piece of finance work. It appears once the vehicle is back and stays
+       * afterwards as the record of what was decided, so a customer ringing
+       * next week about a fuel charge is answered from the same screen.
+       */}
+      {tab === 'overview' && showChargeReview ? (
+        <ReturnChargeReview
+          rows={chargeReviewRows}
+          isLoading={chargeReviewQuery.isPending}
+          loadError={chargeReviewQuery.error ? toErrorMessage(chargeReviewQuery.error) : null}
+          currency={currency}
+          locale={locale}
+          timeZone={timeZone}
+          canDecide={canDecideProposedCharge && rentalIsOpen}
+          canAssessDamage={canAssessDamage}
+          damagePolicyAgreed={damagePolicyAgreed}
+          incidents={rentalIncidentsQuery.data ?? []}
+          incidentsLoading={rentalIncidentsQuery.isPending}
+          isDeciding={
+            confirmProposedCharge.isPending ||
+            waiveProposedCharge.isPending ||
+            proposeDamageCharge.isPending
+          }
+          onConfirm={(decision) =>
+            confirmProposedCharge.mutateAsync({
+              proposalId: decision.proposalId,
+              amountMinor: decision.amountMinor,
+              reason: decision.reason,
+              taxIds: null,
+            })
+          }
+          onWaive={(decision) => waiveProposedCharge.mutateAsync(decision)}
+          onAssessDamage={(assessment) => proposeDamageCharge.mutateAsync(assessment)}
+        />
+      ) : null}
 
       {tab === 'overview' ? (
         <div className="grid gap-6 lg:grid-cols-2">

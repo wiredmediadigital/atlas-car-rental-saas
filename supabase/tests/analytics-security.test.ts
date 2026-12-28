@@ -379,6 +379,8 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_cancel',
       'rental_cancel_deposit_release',
       'rental_cancel_taxed',
+      // Reads one rental's return review. Membership-checked, and writes nothing.
+      'rental_charge_review',
       'rental_check_in',
       'rental_check_out',
       'rental_complete',

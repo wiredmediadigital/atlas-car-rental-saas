@@ -65,6 +65,12 @@ import {
   fetchDistanceReconciliation,
   fetchRentalLineItems,
   fetchRentalPricingAmendments,
+  fetchChargeReview,
+  confirmProposedCharge,
+  waiveProposedCharge,
+  proposeDamageCharge,
+  type ConfirmProposedChargeInput,
+  type ProposeDamageChargeInput,
   fetchRentalPayments,
   fetchRentalAllocationPosition,
   fetchRentalUsage,
@@ -149,6 +155,62 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'photo-urls', paths] as const,
   assignmentHistory: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'assignment-history', rentalId] as const,
+  chargeReview: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'rentals', 'charge-review', rentalId] as const,
+}
+
+/**
+ * What the agreed policy calculated, and what the desk has decided about it.
+ *
+ * Decided proposals are returned too, so the return review can show what was
+ * charged, what was waived and why, rather than emptying itself as decisions
+ * are made and leaving the desk unsure whether anything happened.
+ */
+export function useChargeReview(rentalId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.chargeReview(organization.id, rentalId ?? 'none'),
+    queryFn: () => fetchChargeReview(rentalId!),
+    enabled: Boolean(rentalId),
+  })
+}
+
+/**
+ * Confirming posts a line item, so the whole rental is invalidated rather than
+ * just the proposal list: the charges panel, the totals, the balance and the
+ * deposit position all move together.
+ */
+export function useConfirmProposedCharge() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: ConfirmProposedChargeInput) => confirmProposedCharge(input),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useWaiveProposedCharge() {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ proposalId, reason }: { proposalId: string; reason: string }) =>
+      waiveProposedCharge(proposalId, reason),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
+}
+
+export function useProposeDamageCharge(rentalId: string) {
+  const organization = useOrganization()
+  const client = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: Omit<ProposeDamageChargeInput, 'rentalId'>) =>
+      proposeDamageCharge({ ...input, rentalId }),
+    onSuccess: () => invalidateRentals(client, organization.id),
+  })
 }
 
 export function useOptionalProducts(includeArchived = false) {

@@ -160,12 +160,13 @@ async function seed(agency: Agency): Promise<Seeded> {
              'seeded purge correction fixture', 'test-fixture', $4)`,
     [org, assignment.id, vehicle.id, agency.owner],
   )
-  await db.sql(
+  const inspection = await one<{ id: string }>(
     `insert into public.rental_vehicle_inspections
        (organization_id, rental_id, assignment_id, phase, odometer,
         fuel_percent, notes, recorded_by)
      values ($1, $2, $3, 'pickup', 10000, 75,
-             'seeded purge inspection fixture', $4)`,
+             'seeded purge inspection fixture', $4)
+     returning id`,
     [org, rental.id, assignment.id, agency.owner],
   )
   await db.sql(
@@ -357,15 +358,34 @@ async function seed(agency: Agency): Promise<Seeded> {
      values ($1, $2, $3, 2500, 'EUR')`,
     [org, rental.id, customer.id],
   )
+  /*
+   * The half of a deposit deduction that points at the charge it settled.
+   * `payments.settles_line_item_id` holds `rental_line_items` with `on delete
+   * restrict`, so an agency that ever deducted a deposit from a charge could
+   * not be purged while payments were deleted after charges. The fixture did
+   * not have one, which is exactly why nobody noticed. It has one now.
+   */
+  await db.sql(
+    `insert into public.payments (organization_id, rental_id, customer_id, amount_minor,
+       currency, settles_line_item_id)
+     values ($1, $2, $3, 1500, 'EUR', $4)`,
+    [org, rental.id, customer.id, line.id],
+  )
   await db.sql(
     `insert into public.rental_drivers (organization_id, rental_id, customer_id) values ($1, $2, $3)`,
     [org, rental.id, customer.id],
   )
+  /*
+   * Linked to its inspection and assignment, which is what a condition photo
+   * taken during a real hand-over looks like. Both links are `on delete
+   * restrict`, and an unlinked photo exercises neither.
+   */
   await db.sql(
     `insert into public.rental_condition_photos
-       (organization_id, rental_id, phase, storage_path, content_type, byte_size)
-     values ($1, $2, 'pickup', $3, 'image/jpeg', 1000)`,
-    [org, rental.id, at('rental-documents', 'pickup.jpg')],
+       (organization_id, rental_id, phase, storage_path, content_type, byte_size,
+        assignment_id, inspection_id)
+     values ($1, $2, 'pickup', $3, 'image/jpeg', 1000, $4, $5)`,
+    [org, rental.id, at('rental-documents', 'pickup.jpg'), assignment.id, inspection.id],
   )
   await db.sql(
     `insert into public.rental_contracts
@@ -1056,6 +1076,45 @@ describe('purging an agency', () => {
       [a.owner, a.connectionId],
     )
     expect(Number(rest!.n)).toBe(0)
+  })
+
+  it('deletes every child before the parent that would refuse the delete', async () => {
+    /*
+     * The ordering the list exists for, asserted against the catalog rather
+     * than against somebody's memory of it.
+     *
+     * A matching LENGTH proves nothing on its own -- a table dropped and
+     * another added keeps the count -- and the identity check above proves
+     * only that the right tables are named, not that they are named in an
+     * order that works. What breaks a purge is a foreign key that refuses:
+     * `on delete restrict` and `no action`. A cascading key cleans up after
+     * itself whatever the order, so only the refusing ones are checked here,
+     * and those are exactly the ones a wrong order turns into a half-purged
+     * agency.
+     */
+    const keys = await db.sql<{ child: string; parent: string }>(`
+      select cc.relname as child, pc.relname as parent
+        from pg_constraint c
+        join pg_class cc on cc.oid = c.conrelid
+        join pg_class pc on pc.oid = c.confrelid
+        join pg_namespace cn on cn.oid = cc.relnamespace
+        join pg_namespace pn on pn.oid = pc.relnamespace
+       where c.contype = 'f'
+         and c.confdeltype in ('a', 'r')
+         and cn.nspname = 'public' and pn.nspname = 'public'
+         and cc.relname <> pc.relname
+    `)
+
+    const position = new Map(purgeTables.map((table, index) => [table, index]))
+    const wrong = keys.filter(({ child, parent }) => {
+      const childAt = position.get(child)
+      const parentAt = position.get(parent)
+      return childAt !== undefined && parentAt !== undefined && childAt > parentAt
+    })
+
+    expect(
+      wrong.map(({ child, parent }) => `${child} is purged after ${parent}, which refuses it`),
+    ).toEqual([])
   })
 
   it('actually had a row in every table it claims to have emptied', () => {

@@ -115,6 +115,56 @@ export type RentalProposedChargeRow = {
   updated_at: string
 }
 
+/** One tax component, as the review reports it. */
+export type ChargeReviewTax = {
+  display_name: string
+  /** Parts per million. 20% is 200000. */
+  rate_ppm: number
+  tax_minor: number
+}
+
+/**
+ * One row of the return review.
+ *
+ * `proposal` rows are what the agreed policy calculated and somebody has or
+ * has not decided. `posted` rows are charges already on the contract — the
+ * distance the engine priced by itself, and anything else charged since the
+ * vehicle came back. A posted row carries no decision and offers none: it has
+ * already happened.
+ */
+export type RentalChargeReviewRow = {
+  entry_id: string
+  entry_kind: 'proposal' | 'posted'
+  proposal_id: string | null
+  line_item_id: string | null
+  source: ProposedChargeSource | 'distance' | 'other'
+  kind: RentalChargeKind
+  status: ProposedChargeStatus | 'posted'
+  description: string
+  /** numeric, so the driver hands it back as a string. */
+  quantity: string
+  unit_amount_minor: number
+  /** What is proposed, or what was posted. */
+  amount_minor: number
+  tax_minor: number
+  total_minor: number
+  currency: string
+  is_taxable: boolean
+  /** The measurements behind the figure. */
+  basis: Json
+  taxes: ChargeReviewTax[]
+  incident_id: string | null
+  /** Proposed at, or posted at. */
+  occurred_at: string
+  decided_at: string | null
+  decided_by_name: string | null
+  decision_reason: string | null
+  /** Confirmed at an amount other than the one the policy calculated. */
+  is_adjusted: boolean
+  /** Posted by the engine without anybody deciding it. */
+  is_automatic: boolean
+}
+
 export type OrgRole = 'owner' | 'admin' | 'manager' | 'staff'
 export type MemberStatus = 'active' | 'suspended'
 /**
@@ -5400,6 +5450,15 @@ export interface Database {
       rental_acknowledge_protection_terms: {
         Args: { p_rental_id: string }
         Returns: RentalRow
+      }
+      /**
+       * Everything the desk decides at a return, in one read: the policy
+       * proposals with their tax and their decision, and the distance charges
+       * the engine posted by itself.
+       */
+      rental_charge_review: {
+        Args: { p_rental_id: string }
+        Returns: RentalChargeReviewRow[]
       }
       /** Every proposal on a rental, decided or not. */
       rental_proposed_charges_list: {
