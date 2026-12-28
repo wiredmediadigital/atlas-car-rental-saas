@@ -1,64 +1,27 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { listOptionalProducts } from '@/features/rentals/api'
+import { describeProtectionClassification } from '@/features/rentals/protection-decision'
 import { optionalProductKeys } from '@/features/rentals/optional-products'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
-import type { OptionalProductListRow, ProtectionClassification } from '@/types/database'
+import type { ProtectionClassification } from '@/types/database'
 
 /**
- * What an agency may say a protection package is.
+ * The classifications, re-exported from the rentals feature where they are
+ * defined.
  *
- * The labels describe the arrangement, not the cover. A damage waiver is the
- * agency agreeing not to pursue the renter for certain damage; insurance is a
- * regulated product sold by somebody licensed to sell it. Those are different
- * things in law, and the product must not blur them — Pevvy is neither the
- * insurer nor the waiver provider, and nothing here may imply an agency is
- * licensed to sell insurance.
- *
- * No description editorialises about what is covered. What a package covers is
- * the agency's own text, in its own words, in `coverage_conditions`.
+ * They used to be declared here as well, with the same six values — and the
+ * rental screen's own label map had drifted to three values the database
+ * cannot store. One list, in the feature that owns protection on a rental, is
+ * the only arrangement in which Settings and the desk cannot disagree about
+ * what a package is called.
  */
-export const PROTECTION_CLASSIFICATIONS: ReadonlyArray<{
-  readonly value: ProtectionClassification
-  readonly label: string
-  readonly hint: string
-}> = [
-  {
-    value: 'damage_waiver',
-    label: 'Damage waiver',
-    hint: 'A contractual agreement limiting what the renter owes for damage. Not insurance.',
-  },
-  {
-    value: 'theft_waiver',
-    label: 'Theft waiver',
-    hint: 'A contractual agreement limiting what the renter owes if the vehicle is stolen. Not insurance.',
-  },
-  {
-    value: 'liability_cover',
-    label: 'Liability cover',
-    hint: 'Cover for what the renter may owe a third party. Usually a regulated insurance product.',
-  },
-  {
-    value: 'roadside_assistance',
-    label: 'Roadside assistance',
-    hint: 'A service arrangement for breakdowns and recovery.',
-  },
-  {
-    value: 'personal_accident',
-    label: 'Personal accident',
-    hint: 'Cover for injury to the people in the vehicle. Usually a regulated insurance product.',
-  },
-  {
-    value: 'other',
-    label: 'Other',
-    hint: 'Anything the categories above do not describe.',
-  },
-]
+export { PROTECTION_CLASSIFICATIONS } from '@/features/rentals/protection-decision'
 
 export function classificationLabel(value: ProtectionClassification): string {
-  return PROTECTION_CLASSIFICATIONS.find((entry) => entry.value === value)?.label ?? value
+  return describeProtectionClassification(value)
 }
 
 /** The lifecycle class a product must carry before it can be protection. */
@@ -81,10 +44,7 @@ export function useOptionalProductsWithProtection() {
 
   return useQuery({
     queryKey: optionalProductKeys.list(organization.id, true),
-    queryFn: async () => {
-      const rows = await listOptionalProducts(organization.id)
-      return rows as unknown as OptionalProductListRow[]
-    },
+    queryFn: () => listOptionalProducts(organization.id),
   })
 }
 
@@ -134,4 +94,56 @@ export async function setProductVehicles(
     p_vehicle_ids: [...vehicleIds],
   })
   if (error) throw toAppError(error)
+}
+
+export interface ProtectionPackageInput {
+  readonly organizationId: string
+  /** Null creates. An id updates that package and nothing else. */
+  readonly productId: string | null
+  readonly name: string
+  readonly description: string | null
+  readonly unitPriceMinor: number
+  readonly currency: string
+  readonly taxIds: readonly string[]
+  readonly classification: ProtectionClassification | null
+  readonly customerExcessMinor: number | null
+  readonly coverageConditions: string | null
+  readonly coverageExclusions: string | null
+  readonly packageGroup: string | null
+  readonly displayOrder: number | null
+  readonly availableForSelection: boolean
+  /** Empty means the whole fleet, which is how the table already stores it. */
+  readonly vehicleIds: readonly string[]
+}
+
+/**
+ * A protection package, written whole.
+ *
+ * One call, one transaction. The product, its taxes, its protection
+ * configuration and the vehicles it applies to are four records, and
+ * configuring them one request at a time gives three chances to stop halfway
+ * and leave a package that is priced but covers nothing. The server function
+ * delegates to the same three it always did, so none of their rules are
+ * restated here or there.
+ */
+export async function saveProtectionPackage(input: ProtectionPackageInput): Promise<string> {
+  const { data, error } = await getSupabaseClient().rpc('protection_package_upsert', {
+    p_organization_id: input.organizationId,
+    p_product_id: input.productId,
+    p_name: input.name,
+    p_description: input.description,
+    p_unit_price_minor: input.unitPriceMinor,
+    p_currency: input.currency,
+    p_tax_ids: [...input.taxIds],
+    p_protection_classification: input.classification,
+    p_customer_excess_minor: input.customerExcessMinor,
+    p_coverage_conditions: input.coverageConditions,
+    p_coverage_exclusions: input.coverageExclusions,
+    p_package_group: input.packageGroup,
+    p_display_order: input.displayOrder,
+    p_available_for_selection: input.availableForSelection,
+    p_vehicle_ids: [...input.vehicleIds],
+  })
+  if (error) throw toAppError(error)
+  return data
 }

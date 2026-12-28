@@ -1233,7 +1233,11 @@ export function RentalDetailPage() {
               <OptionalProductTimeline rentalId={rental.id} />
 
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (
-                <OptionalProductPicker rentalId={rental.id} rentalCommenced={rentalCommenced} />
+                <OptionalProductPicker
+                  rentalId={rental.id}
+                  vehicleId={rental.vehicle_id}
+                  rentalCommenced={rentalCommenced}
+                />
               ) : null}
 
               {canUpdate && rental.status !== 'completed' && rental.status !== 'cancelled' ? (

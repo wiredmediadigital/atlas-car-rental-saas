@@ -1,4 +1,4 @@
-import type { RentalChargeKind } from '@/types/database'
+import type { ProtectionClassification, RentalChargeKind } from '@/types/database'
 
 export type OptionalProductLifecycle = 'standard' | 'full_duration_protection'
 export type OptionalProductBasis = 'per_day' | 'per_rental' | 'per_unit'
@@ -29,6 +29,26 @@ export interface OptionalProductRow {
   tax_version_ids: string[]
   tax_names: string[]
   tax_rates_ppm: number[]
+  /**
+   * The protection configuration, which `optional_product_list` has always
+   * returned and this type used not to declare.
+   *
+   * It is on the wire for every product; it is null on every product that is
+   * not a protection package, because nothing about protection is defaulted
+   * for anybody. The rental screen reads it so that a package is shown as what
+   * the agency says it is — a damage waiver, a theft waiver — rather than as
+   * its underlying financial charge kind, and so that a package restricted to
+   * some vehicles is not offered on one it does not cover.
+   */
+  package_group: string | null
+  protection_classification: ProtectionClassification | null
+  customer_excess_minor: number | null
+  coverage_conditions: string | null
+  coverage_exclusions: string | null
+  display_order: number | null
+  offered_at_checkout: boolean | null
+  /** Empty means the product applies to every vehicle in the agency. */
+  vehicle_ids: string[]
 }
 
 export const optionalProductKeys = {

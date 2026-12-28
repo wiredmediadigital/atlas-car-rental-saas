@@ -15,6 +15,27 @@ import { formatTaxRatePpm } from '@/features/taxes/precision'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { OptionalProductIcon } from './OptionalProductIcon'
 import { CHARGE_KIND_LABELS } from '../pricing'
+import { describeProtectionClassification } from '../protection-decision'
+
+/**
+ * Whether a package covers this vehicle.
+ *
+ * No rows at all means the whole fleet, which is how `optional_product_vehicles`
+ * stores it and how `app.optional_product_applies_to_vehicle` reads it. The
+ * server refuses an ineligible sale outright since `20270129100000`; filtering
+ * here is so the desk is never offered a card that previews, fails, and prints
+ * whatever sentence the refusal happened to map to.
+ */
+const appliesToVehicle = (product: OptionalProductRow, vehicleId: string | null) => {
+  // `?? []` because an absent list and an empty one mean the same thing --
+  // every vehicle -- and a picker that threw here would take the whole
+  // catalogue down rather than offer one package too many.
+  const ids = product.vehicle_ids ?? []
+  return ids.length === 0 || (vehicleId !== null && ids.includes(vehicleId))
+}
+
+const isProtection = (product: OptionalProductRow) =>
+  product.lifecycle_class === 'full_duration_protection'
 
 function OptionalProductChoice({
   rentalId,
@@ -69,16 +90,40 @@ function OptionalProductChoice({
         />
         <div className="min-w-0 flex-1">
           <p className="text-ink text-sm font-medium">{product.name}</p>
+          {/*
+            WHAT THIS PACKAGE IS, in the agency's own classification.
+
+            `charge_kind` is `insurance` for every protection package, because
+            that is the financial classification the ledger, the tax engine and
+            every existing protection line use. It is not what the thing IS. A
+            damage waiver is a contractual promise by the agency, not a policy
+            underwritten by anybody, and calling it insurance in front of a
+            customer is a claim Pevvy must never make on an agency's behalf.
+          */}
           <p className="text-ink-subtle text-xs">
-            {CHARGE_KIND_LABELS[product.charge_kind]} ·{' '}
-            {OPTIONAL_PRODUCT_BASIS_LABELS[product.pricing_basis]} ·{' '}
+            {isProtection(product)
+              ? describeProtectionClassification(product.protection_classification)
+              : CHARGE_KIND_LABELS[product.charge_kind]}{' '}
+            · {OPTIONAL_PRODUCT_BASIS_LABELS[product.pricing_basis]} ·{' '}
             {formatMoney(product.unit_price_minor, product.currency, {
               locale: organization.locale,
             })}
-            {product.lifecycle_class === 'full_duration_protection'
-              ? ' · Full-duration protection'
-              : ''}
           </p>
+          {isProtection(product) ? (
+            <p className="text-ink-subtle mt-1 text-xs">
+              {product.customer_excess_minor === null
+                ? 'No excess recorded for this package'
+                : `Customer excess ${formatMoney(product.customer_excess_minor, product.currency, {
+                    locale: organization.locale,
+                  })}`}
+              {' · '}
+              {product.vehicle_ids.length === 0
+                ? 'Applies to the whole fleet'
+                : `Applies to ${product.vehicle_ids.length} vehicle${
+                    product.vehicle_ids.length === 1 ? '' : 's'
+                  }, this one among them`}
+            </p>
+          ) : null}
           {preview.data ? (
             <p className="text-ink mt-2 text-sm font-semibold tabular-nums" data-numeric>
               Total{' '}
@@ -118,6 +163,28 @@ function OptionalProductChoice({
                       ` · ${tax.display_name} (${formatTaxRatePpm(tax.rate_ppm)}): ${formatMoney(tax.tax_minor, preview.data.currency, { locale: organization.locale })}`,
                   )}
                 </p>
+              </div>
+            </details>
+          ) : null}
+          {isProtection(product) &&
+          (product.coverage_conditions !== null || product.coverage_exclusions !== null) ? (
+            <details className="text-ink-subtle mt-2 text-xs">
+              <summary className="text-ink cursor-pointer font-medium">
+                What this package covers
+              </summary>
+              <div className="mt-2 space-y-2">
+                {product.coverage_conditions ? (
+                  <div>
+                    <p className="text-ink font-medium">Conditions</p>
+                    <p className="whitespace-pre-wrap">{product.coverage_conditions}</p>
+                  </div>
+                ) : null}
+                {product.coverage_exclusions ? (
+                  <div>
+                    <p className="text-ink font-medium">Not covered</p>
+                    <p className="whitespace-pre-wrap">{product.coverage_exclusions}</p>
+                  </div>
+                ) : null}
               </div>
             </details>
           ) : null}
@@ -171,9 +238,12 @@ function OptionalProductChoice({
  */
 export function OptionalProductPicker({
   rentalId,
+  vehicleId = null,
   rentalCommenced = false,
 }: {
   rentalId: string
+  /** The vehicle on this rental, which decides what may be sold against it. */
+  vehicleId?: string | null
   rentalCommenced?: boolean
 }) {
   const organization = useOrganization()
@@ -195,10 +265,17 @@ export function OptionalProductPicker({
    * moment the vehicle goes out; the decision is recorded at hand-over, and
    * after that it is locked by `app.guard_optional_product_reversal`.
    */
-  const eligibleProducts = (products.data ?? []).filter(
-    (product) => !(rentalCommenced && product.lifecycle_class === 'full_duration_protection'),
+  const offerable = (products.data ?? []).filter(
+    (product) => !(rentalCommenced && isProtection(product)),
   )
-  const protectionWithheld = (products.data ?? []).length !== eligibleProducts.length
+  const protectionWithheld = (products.data ?? []).length !== offerable.length
+  /*
+   * And a package restricted to some vehicles is not offered on one it does
+   * not cover. The server refuses such a sale anyway; this is so the desk is
+   * never shown a price it cannot sell at.
+   */
+  const eligibleProducts = offerable.filter((product) => appliesToVehicle(product, vehicleId))
+  const ineligibleForVehicle = offerable.length - eligibleProducts.length
   /*
    * The rental period banner is read off a real preview, so it has to be read
    * off a product this rental can actually be offered. Taking products.data[0]
@@ -243,11 +320,12 @@ export function OptionalProductPicker({
   if (products.isError || timeline.isError)
     return <Alert tone="critical">Could not load Optional Products.</Alert>
   /*
-   * Nothing configured means nothing to say. Something configured but all of it
-   * withheld is a different thing, and the note below is the only place the
-   * desk would learn where protection went.
+   * Nothing configured means nothing to say. Something configured but all of
+   * it withheld -- because the vehicle has gone out, or because none of it
+   * applies to this vehicle -- is a different thing, and the notes below are
+   * the only place the desk would learn where the catalogue went.
    */
-  if (!eligibleProducts.length && !protectionWithheld) return null
+  if (!eligibleProducts.length && !protectionWithheld && ineligibleForVehicle === 0) return null
   return (
     <section className="space-y-3" aria-labelledby="rental-products-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -268,6 +346,13 @@ export function OptionalProductPicker({
           {expanded ? 'Collapse catalogue' : 'Browse products'}
         </Button>
       </div>
+      {ineligibleForVehicle > 0 ? (
+        <p className="text-ink-subtle text-xs" data-testid="vehicle-ineligible">
+          {ineligibleForVehicle} configured product
+          {ineligibleForVehicle === 1 ? ' does' : 's do'} not apply to this vehicle, so
+          {ineligibleForVehicle === 1 ? ' it is' : ' they are'} not offered here.
+        </p>
+      ) : null}
       {protectionWithheld ? (
         <p className="text-ink-subtle text-xs" data-testid="protection-withheld">
           Vehicle protection is not listed here. It is agreed with the customer at hand-over and is

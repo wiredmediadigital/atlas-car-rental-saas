@@ -256,7 +256,10 @@ export function SettingsPage() {
             title="Optional products"
             description="Extras staff can add to a hire, with their prices and the taxes that apply to them."
           >
-            <OptionalProductsSection canEdit={canEdit} />
+            <OptionalProductsSection
+              canEdit={canEdit}
+              onManageProtection={() => selectSection('protection')}
+            />
           </SettingsSection>
 
           <SettingsSection

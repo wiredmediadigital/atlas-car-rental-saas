@@ -1,3 +1,5 @@
+import type { ProtectionClassification } from '@/types/database'
+
 import type { OptionalProductRow } from './optional-products'
 
 /**
@@ -133,30 +135,8 @@ export interface ProtectionPackage {
   readonly billableDays: number | null
 }
 
-/**
- * The protection configuration `optional_product_list` now returns.
- *
- * Read structurally rather than by widening `OptionalProductRow`: the columns
- * arrived with 20270123100000 and the shared row type has not caught up, so
- * reading them here keeps this feature working without two tracks editing the
- * same interface. Every field is optional, so a row from an older list -- or a
- * test fixture that predates the columns -- still reads cleanly as "nothing
- * recorded" instead of throwing.
- */
-interface ProtectionConfiguration {
-  readonly customer_excess_minor?: number | null
-  readonly coverage_conditions?: string | null
-  readonly coverage_exclusions?: string | null
-  readonly offered_at_checkout?: boolean | null
-  readonly display_order?: number | null
-}
-
-function configuration(row: OptionalProductRow): ProtectionConfiguration {
-  return row as OptionalProductRow & ProtectionConfiguration
-}
-
 function readExcessMinor(row: OptionalProductRow): number | null {
-  const value = configuration(row).customer_excess_minor
+  const value = row.customer_excess_minor
   return typeof value === 'number' ? value : null
 }
 
@@ -168,7 +148,7 @@ function readExcessMinor(row: OptionalProductRow): number | null {
  * what this covers and what it does not. Either may be absent.
  */
 function readTerms(row: OptionalProductRow): string | null {
-  const { coverage_conditions: conditions, coverage_exclusions: exclusions } = configuration(row)
+  const { coverage_conditions: conditions, coverage_exclusions: exclusions } = row
   const parts = [conditions, exclusions].filter(
     (part): part is string => typeof part === 'string' && part.trim() !== '',
   )
@@ -210,7 +190,7 @@ export function protectionPackagesFor(
          * stops being sold. Only an explicit false withholds it: a row from a
          * list that predates the column is still offered.
          */
-        configuration(row).offered_at_checkout !== false,
+        row.offered_at_checkout !== false,
     )
     .map((row) => ({
       id: row.id,
@@ -338,15 +318,65 @@ export function readAgreedProtection(rental: {
   }
 }
 
+/**
+ * What an agency may say a protection package is — the one list.
+ *
+ * THESE SIX ARE THE ONES THE DATABASE ACCEPTS. `optional_products` carries a
+ * check constraint naming exactly them, and
+ * `optional_product_set_protection_configuration` refuses anything else. An
+ * earlier version of the label map in this file named three values the
+ * database cannot store (`excess_reduction`, `third_party_liability`,
+ * `insurance_product`) and omitted three it can, so a package an agency
+ * classified as liability cover or personal accident read as the generic
+ * word "Protection" everywhere a customer saw it — which is the opposite of
+ * what the amendment asks for. Settings and the rental screen now share this
+ * list, so the two cannot drift again.
+ *
+ * The labels describe the ARRANGEMENT, not the cover. A damage waiver is the
+ * agency agreeing not to pursue the renter for certain damage; insurance is a
+ * regulated product sold by somebody licensed to sell it. Those are different
+ * things in law, and Pevvy is neither.
+ */
+export const PROTECTION_CLASSIFICATIONS: ReadonlyArray<{
+  readonly value: ProtectionClassification
+  readonly label: string
+  readonly hint: string
+}> = [
+  {
+    value: 'damage_waiver',
+    label: 'Damage waiver',
+    hint: 'A contractual agreement limiting what the renter owes for damage. Not insurance.',
+  },
+  {
+    value: 'theft_waiver',
+    label: 'Theft waiver',
+    hint: 'A contractual agreement limiting what the renter owes if the vehicle is stolen. Not insurance.',
+  },
+  {
+    value: 'liability_cover',
+    label: 'Liability cover',
+    hint: 'Cover for what the renter may owe a third party. Usually a regulated insurance product.',
+  },
+  {
+    value: 'roadside_assistance',
+    label: 'Roadside assistance',
+    hint: 'A service arrangement for breakdowns and recovery.',
+  },
+  {
+    value: 'personal_accident',
+    label: 'Personal accident',
+    hint: 'Cover for injury to the people in the vehicle. Usually a regulated insurance product.',
+  },
+  {
+    value: 'other',
+    label: 'Other',
+    hint: 'Anything the categories above do not describe.',
+  },
+]
+
 /** How a classification reads to a person. Never "insurance". */
-export const PROTECTION_CLASSIFICATION_LABELS: Readonly<Record<string, string>> = {
-  damage_waiver: 'Damage waiver',
-  theft_waiver: 'Theft waiver',
-  excess_reduction: 'Excess reduction',
-  roadside_assistance: 'Roadside assistance',
-  third_party_liability: 'Third-party liability',
-  insurance_product: 'Insurance product',
-}
+export const PROTECTION_CLASSIFICATION_LABELS: Readonly<Record<string, string>> =
+  Object.fromEntries(PROTECTION_CLASSIFICATIONS.map((entry) => [entry.value, entry.label]))
 
 /**
  * What to call a package in front of a customer.

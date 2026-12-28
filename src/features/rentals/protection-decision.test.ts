@@ -5,6 +5,7 @@ import {
   CHECKOUT_PROTECTION_DECISIONS,
   checkoutProtectionRefusal,
   describeProtectionClassification,
+  PROTECTION_CLASSIFICATIONS,
   describeProtectionDecision,
   isCheckoutProtectionDecision,
   protectionPackagesFor,
@@ -28,6 +29,14 @@ function product(over: Partial<OptionalProductRow> = {}): OptionalProductRow {
     tax_version_ids: ['vat-v1'],
     tax_names: ['VAT'],
     tax_rates_ppm: [200_000],
+    package_group: null,
+    protection_classification: null,
+    customer_excess_minor: null,
+    coverage_conditions: null,
+    coverage_exclusions: null,
+    display_order: null,
+    offered_at_checkout: true,
+    vehicle_ids: [],
     ...over,
   }
 }
@@ -280,9 +289,39 @@ describe('reading what was actually agreed', () => {
  * it is not what the thing is.
  */
 describe('what a package is called in front of a customer', () => {
-  it('names the real classification', () => {
+  it('names every classification the database can actually store', () => {
+    /*
+     * The six values `optional_products_classification_supported` allows.
+     *
+     * This used to name three the database cannot store and omit three it
+     * can, so a package an agency had classified as liability cover or
+     * personal accident read as the bare word "Protection" everywhere a
+     * customer saw it. The list is shared with Settings now; if the two ever
+     * drift again, one of these pairs stops matching.
+     */
     expect(describeProtectionClassification('damage_waiver')).toBe('Damage waiver')
-    expect(describeProtectionClassification('excess_reduction')).toBe('Excess reduction')
+    expect(describeProtectionClassification('theft_waiver')).toBe('Theft waiver')
+    expect(describeProtectionClassification('liability_cover')).toBe('Liability cover')
+    expect(describeProtectionClassification('roadside_assistance')).toBe('Roadside assistance')
+    expect(describeProtectionClassification('personal_accident')).toBe('Personal accident')
+    expect(describeProtectionClassification('other')).toBe('Other')
+  })
+
+  it('offers exactly those six and nothing the database would refuse', () => {
+    expect(PROTECTION_CLASSIFICATIONS.map((entry) => entry.value)).toEqual([
+      'damage_waiver',
+      'theft_waiver',
+      'liability_cover',
+      'roadside_assistance',
+      'personal_accident',
+      'other',
+    ])
+  })
+
+  it('never calls a package insurance, whatever it is classified as', () => {
+    for (const entry of PROTECTION_CLASSIFICATIONS) {
+      expect(entry.label.toLowerCase()).not.toContain('insurance')
+    }
   })
 
   it('never calls an unclassified package insurance', () => {

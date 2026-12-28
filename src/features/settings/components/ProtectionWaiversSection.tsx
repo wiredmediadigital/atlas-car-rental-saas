@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 
+import { Plus } from 'lucide-react'
+
 import { Alert, Badge, Button, Card, CardBody, CardHeader } from '@/components/ui'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { formatMoney } from '@/lib/money/money'
@@ -20,11 +22,17 @@ export interface ProtectionWaiversSectionProps {
  * Protection packages, and what an agency says about them.
  *
  * A protection package is an ordinary optional product carrying
- * `lifecycle_class = 'full_duration_protection'`. Creating one, naming it,
- * pricing it, taxing it and archiving it all belong to Optional products; this
- * section configures the protection-specific attributes on top of it. There is
- * deliberately no "add package" button here — two places to create the same
- * record is how two screens end up disagreeing about what a product is.
+ * `lifecycle_class = 'full_duration_protection'`, and this is where one is
+ * created, priced, taxed, classified and applied to vehicles. ONE workspace,
+ * which is the owner's amendment: an agency setting protection up no longer
+ * has to create a product under Optional products first and then come here to
+ * finish it, in that order, knowing both screens exist.
+ *
+ * A package still APPEARS in the Optional products catalogue, because that is
+ * what it is and that is where it is sold from. What that screen must not do
+ * is be a second place to configure protection — the price, the taxes, the
+ * classification, the excess, the cover and the vehicle applicability are
+ * written here, together, in one transaction.
  *
  * Three things this screen is careful about:
  *
@@ -41,6 +49,7 @@ export function ProtectionWaiversSection({ canEdit }: ProtectionWaiversSectionPr
   const organization = useOrganization()
   const query = useOptionalProductsWithProtection()
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [isCreating, setIsCreating] = useState(false)
 
   const packages = useMemo(
     () => (query.data ?? []).filter((row) => row.lifecycle_class === PROTECTION_LIFECYCLE),
@@ -49,6 +58,11 @@ export function ProtectionWaiversSection({ canEdit }: ProtectionWaiversSectionPr
   const active = packages.filter((row) => row.archived_at === null)
   const archived = packages.filter((row) => row.archived_at !== null)
   const editing = packages.find((row) => row.id === editingId) ?? null
+  const isEditing = editing !== null || isCreating
+  const closeForm = () => {
+    setEditingId(null)
+    setIsCreating(false)
+  }
 
   return (
     <div className="space-y-5">
@@ -72,19 +86,33 @@ export function ProtectionWaiversSection({ canEdit }: ProtectionWaiversSectionPr
         <Alert tone="critical">The protection packages could not be loaded.</Alert>
       ) : null}
 
-      {editing ? (
+      {isEditing ? (
         <ProtectionPackageForm
-          key={editing.id}
+          key={editing?.id ?? 'new'}
           product={editing}
           canEdit={canEdit}
-          onClose={() => setEditingId(null)}
+          onClose={closeForm}
         />
       ) : null}
 
       <Card>
         <CardHeader
           title="Protection packages"
-          description="Every optional product set to full-duration protection. More than one may be offered; a rental carries at most one."
+          description="More than one may be offered; a rental carries at most one at a time."
+          actions={
+            canEdit ? (
+              <Button
+                size="sm"
+                leadingIcon={<Plus />}
+                onClick={() => {
+                  setEditingId(null)
+                  setIsCreating(true)
+                }}
+              >
+                Create protection package
+              </Button>
+            ) : null
+          }
         />
         <CardBody className="space-y-4">
           {query.isPending ? <p className="text-ink-subtle text-[0.8125rem]">Loading…</p> : null}
@@ -95,10 +123,9 @@ export function ProtectionWaiversSection({ canEdit }: ProtectionWaiversSectionPr
                 No protection package is configured.
               </p>
               <p className="text-ink-subtle text-[0.75rem]">
-                A package is an optional product with its lifecycle set to{' '}
-                <strong>Full-duration protection</strong>. Create or change one under{' '}
-                <strong>Optional products</strong>, then come back here to classify it and say what
-                it covers.
+                Create one here and it is ready to sell: the price, the taxes, the excess, what it
+                covers and the vehicles it applies to are all written together. It then appears in
+                the Optional products catalogue, which is where staff sell it from.
               </p>
             </div>
           ) : null}
@@ -109,7 +136,10 @@ export function ProtectionWaiversSection({ canEdit }: ProtectionWaiversSectionPr
               row={row}
               currency={organization.default_currency}
               canEdit={canEdit}
-              onConfigure={() => setEditingId(row.id)}
+              onConfigure={() => {
+                setIsCreating(false)
+                setEditingId(row.id)
+              }}
             />
           ))}
 
@@ -125,7 +155,10 @@ export function ProtectionWaiversSection({ canEdit }: ProtectionWaiversSectionPr
                     row={row}
                     currency={organization.default_currency}
                     canEdit={canEdit}
-                    onConfigure={() => setEditingId(row.id)}
+                    onConfigure={() => {
+                      setIsCreating(false)
+                      setEditingId(row.id)
+                    }}
                   />
                 ))}
               </div>
@@ -177,13 +210,13 @@ function PackageRow({
 
       {/*
         The one fact that decides whether any of the rest matters. A package
-        that is configured but not offered is inert, and the database will
+        that is configured but not available is inert, and the database will
         refuse a rental claiming it was sold — so saying "configured" without
-        saying "offered" would be the screen telling a half-truth.
+        saying "available" would be the screen telling a half-truth.
       */}
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={isOffered ? 'positive' : 'caution'}>
-          {isOffered ? 'Offered at checkout' : 'Not offered at checkout'}
+          {isOffered ? 'Available on a rental' : 'Not available on a rental'}
         </Badge>
         {row.vehicle_ids.length === 0 ? (
           <span className="text-ink-subtle text-[0.75rem]">Applies to the whole fleet</span>
@@ -203,7 +236,7 @@ function PackageRow({
 
       {!isOffered ? (
         <p className="text-ink-subtle text-[0.75rem]">
-          Staff cannot sell this package until it is offered at checkout.
+          Staff cannot sell this package until it is made available on a rental.
         </p>
       ) : null}
 

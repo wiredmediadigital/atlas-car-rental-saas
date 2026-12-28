@@ -15,41 +15,64 @@ import {
   useToast,
 } from '@/components/ui'
 import { optionalProductKeys } from '@/features/rentals/optional-products'
+import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { useVehicleList } from '@/features/vehicles/queries'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { minorToDecimalString, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { OptionalProductListRow, ProtectionClassification } from '@/types/database'
 
-import {
-  PROTECTION_CLASSIFICATIONS,
-  setProductVehicles,
-  setProtectionConfiguration,
-} from '../protection-api'
+import { PROTECTION_CLASSIFICATIONS, saveProtectionPackage } from '../protection-api'
 
 /** How many of the fleet the picker can show before it has to say so. */
 const VEHICLE_PAGE_SIZE = 100
 
 export interface ProtectionPackageFormProps {
-  product: OptionalProductListRow
+  /** Null creates a package. A row edits that one. */
+  product: OptionalProductListRow | null
   canEdit: boolean
   onClose: () => void
 }
 
 interface Draft {
+  name: string
+  description: string
+  price: string
+  taxIds: readonly string[] | null
   packageGroup: string
   classification: string
   customerExcess: string
   coverageConditions: string
   coverageExclusions: string
   displayOrder: string
-  offeredAtCheckout: boolean
+  availableForSelection: boolean
   appliesToWholeFleet: boolean
   vehicleIds: readonly string[]
 }
 
-function initialDraft(product: OptionalProductListRow, currency: string): Draft {
+const BLANK: Draft = {
+  name: '',
+  description: '',
+  price: '',
+  taxIds: null,
+  packageGroup: '',
+  classification: '',
+  customerExcess: '',
+  coverageConditions: '',
+  coverageExclusions: '',
+  displayOrder: '',
+  availableForSelection: false,
+  appliesToWholeFleet: true,
+  vehicleIds: [],
+}
+
+function initialDraft(product: OptionalProductListRow | null, currency: string): Draft {
+  if (!product) return BLANK
   return {
+    name: product.name,
+    description: product.description ?? '',
+    price: minorToDecimalString(product.unit_price_minor, currency),
+    taxIds: product.tax_ids,
     packageGroup: product.package_group ?? '',
     classification: product.protection_classification ?? '',
     customerExcess:
@@ -59,24 +82,47 @@ function initialDraft(product: OptionalProductListRow, currency: string): Draft 
     coverageConditions: product.coverage_conditions ?? '',
     coverageExclusions: product.coverage_exclusions ?? '',
     displayOrder: product.display_order === null ? '' : String(product.display_order),
-    offeredAtCheckout: product.offered_at_checkout === true,
+    availableForSelection: product.offered_at_checkout === true,
     appliesToWholeFleet: product.vehicle_ids.length === 0,
     vehicleIds: product.vehicle_ids,
   }
 }
 
 /**
- * The protection attributes of one package.
+ * One protection package, whole.
  *
- * Everything the catalogue already owns — the name, the description, the price,
- * the currency, the taxes, archiving — belongs to Optional products and is not
- * repeated here. This form configures what makes a product a protection
- * package, and nothing else, so the two screens cannot disagree about what a
- * product is.
+ * WHAT CHANGED, AND WHY. This form used to configure only the protection
+ * attributes of a product somebody had already created under Optional
+ * products: the name, the price and the taxes were on another screen, and an
+ * agency setting protection up for the first time had to visit two screens in
+ * the right order and know the second one existed. That split is what the
+ * owner's amendment closes. Protection packages have one authoritative
+ * workspace now, and this is it.
  *
- * Nothing is defaulted. Every field arrives empty for the agency to author,
- * because an excess figure or a sentence about cover that Pevvy invented would
- * read to a renter as a term the agency had agreed to.
+ * It saves through `protection_package_upsert`, which writes the product, its
+ * taxes, its protection configuration and its vehicle applicability in ONE
+ * transaction. That matters: four separate requests give three chances to stop
+ * halfway and leave a package priced but covering nothing, or classified but
+ * applying to no vehicle.
+ *
+ * WHAT IS NOT OFFERED HERE, deliberately:
+ *
+ * - **A pricing frequency.** Protection is priced per day of the hire and the
+ *   database refuses anything else for a full-duration package, because the
+ *   cover runs for the whole hire and any authorized extension. A dropdown
+ *   whose other option is always refused would be a lie about the choice.
+ * - **A charge kind.** `insurance` is the FINANCIAL classification the ledger,
+ *   the tax engine and every existing protection line already use. What the
+ *   customer is told this package is comes from the classification below, and
+ *   a damage waiver is never called insurance anywhere a person reads it.
+ * - **Any default.** No excess, no sample conditions, no suggested exclusions.
+ *   A figure or a sentence Pevvy wrote would be read by a renter as a term the
+ *   agency had agreed to.
+ *
+ * Editing preserves the package's identity: the same product id, the same
+ * rentals attached to it, and the terms every existing rental agreed to, which
+ * were snapshotted onto the rental when it was sold and are never read back
+ * from here.
  */
 export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionPackageFormProps) {
   const organization = useOrganization()
@@ -107,27 +153,34 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
     }))
 
   const save = useMutation({
-    mutationFn: async (input: {
+    mutationFn: (input: {
+      unitPriceMinor: number
       customerExcessMinor: number | null
       displayOrder: number | null
       vehicleIds: readonly string[]
-    }) => {
-      await setProtectionConfiguration({
-        productId: product.id,
-        packageGroup: draft.packageGroup.trim() || null,
+      taxIds: readonly string[]
+    }) =>
+      saveProtectionPackage({
+        organizationId: organization.id,
+        productId: product?.id ?? null,
+        name: draft.name.trim(),
+        description: draft.description.trim() || null,
+        unitPriceMinor: input.unitPriceMinor,
+        currency: organization.default_currency,
+        taxIds: input.taxIds,
         classification: (draft.classification || null) as ProtectionClassification | null,
         customerExcessMinor: input.customerExcessMinor,
         coverageConditions: draft.coverageConditions.trim() || null,
         coverageExclusions: draft.coverageExclusions.trim() || null,
+        packageGroup: draft.packageGroup.trim() || null,
         displayOrder: input.displayOrder,
-        offeredAtCheckout: draft.offeredAtCheckout,
-      })
-      await setProductVehicles(product.id, input.vehicleIds)
-    },
+        availableForSelection: draft.availableForSelection,
+        vehicleIds: input.vehicleIds,
+      }),
     onSuccess: async () => {
       setError(null)
       await client.invalidateQueries({ queryKey: optionalProductKeys.all(organization.id) })
-      toast.success('Protection package saved')
+      toast.success(product ? 'Protection package saved' : 'Protection package created')
       onClose()
     },
     onError: (failure) => {
@@ -148,6 +201,19 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
    * went wrong" — and a message about one box has to name that box.
    */
   const submit = () => {
+    if (draft.name.trim() === '') {
+      return refuse('Give the package a name. It is what staff and the renter both see.')
+    }
+
+    const unitPriceMinor = parseMoneyToMinor(draft.price, organization.default_currency)
+    if (unitPriceMinor === null || unitPriceMinor <= 0) {
+      return refuse(`Enter a daily price above zero in ${organization.default_currency}.`)
+    }
+
+    if (draft.taxIds === null) {
+      return refuse('Choose the taxes that apply to this package, or choose no taxes.')
+    }
+
     const excess = draft.customerExcess.trim()
     let customerExcessMinor: number | null = null
     if (excess !== '') {
@@ -170,19 +236,19 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
       displayOrder = parsed
     }
 
-    if (draft.classification !== '' && product.lifecycle_class !== 'full_duration_protection') {
-      return refuse(
-        'A protection classification belongs on a full-duration protection product. Change the product lifecycle under Optional products first.',
-      )
-    }
-
     const vehicleIds = draft.appliesToWholeFleet ? [] : draft.vehicleIds
     if (!draft.appliesToWholeFleet && vehicleIds.length === 0) {
       return refuse('Choose at least one vehicle, or set the package to apply to the whole fleet.')
     }
 
     setError(null)
-    save.mutate({ customerExcessMinor, displayOrder, vehicleIds })
+    save.mutate({
+      unitPriceMinor,
+      customerExcessMinor,
+      displayOrder,
+      vehicleIds,
+      taxIds: draft.taxIds,
+    })
   }
 
   const selectedClassification = PROTECTION_CLASSIFICATIONS.find(
@@ -192,33 +258,23 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
   return (
     <Card>
       <CardHeader
-        title={`Configure ${product.name}`}
-        description="Protection attributes only. The name, price and taxes are set under Optional products."
+        title={product ? `Configure ${product.name}` : 'Create a protection package'}
+        description="Everything a package is, in one place: what it costs, what it covers, the excess the renter keeps and the vehicles it applies to."
       />
       <CardBody className="space-y-5">
         {error ? <Alert tone="critical">{error}</Alert> : null}
 
-        <Field
-          label="Offer this package at checkout"
-          hint="Until this is on, the package is configured but never offered, and the database will refuse a rental that claims it was."
-        >
-          <Switch
-            checked={draft.offeredAtCheckout}
-            disabled={!canEdit}
-            onChange={(event) => set('offeredAtCheckout', event.target.checked)}
-          />
-        </Field>
-
         <div className="grid gap-5 sm:grid-cols-2">
           <Field
-            label="Package name for grouping"
-            hint="Groups several packages under one name on screen. It enforces nothing."
+            label="Package name"
+            required
+            hint="What staff choose and what the renter is shown."
           >
             <Input
-              value={draft.packageGroup}
-              maxLength={100}
+              value={draft.name}
+              maxLength={120}
               disabled={!canEdit}
-              onChange={(event) => set('packageGroup', event.target.value)}
+              onChange={(event) => set('name', event.target.value)}
             />
           </Field>
 
@@ -239,14 +295,39 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
           </Field>
 
           <Field
+            label={`Price per day (${organization.default_currency})`}
+            required
+            hint="Tax-exclusive. Protection is priced per day of the hire, including any authorized extension — a full-duration package cannot be priced any other way."
+          >
+            <Input
+              value={draft.price}
+              inputMode="decimal"
+              disabled={!canEdit}
+              onChange={(event) => set('price', event.target.value)}
+            />
+          </Field>
+
+          <Field
             label={`Customer excess (${organization.default_currency})`}
-            hint="What the renter remains liable for. Leave empty if you have not set one — nothing is assumed."
+            hint="What the renter remains liable for. Leave it empty if you have not set one — nothing is assumed, and an excess is a ceiling on a damage charge rather than an amount owed."
           >
             <Input
               value={draft.customerExcess}
               inputMode="decimal"
               disabled={!canEdit}
               onChange={(event) => set('customerExcess', event.target.value)}
+            />
+          </Field>
+
+          <Field
+            label="Package name for grouping"
+            hint="Groups several packages under one name on screen. It enforces nothing."
+          >
+            <Input
+              value={draft.packageGroup}
+              maxLength={100}
+              disabled={!canEdit}
+              onChange={(event) => set('packageGroup', event.target.value)}
             />
           </Field>
 
@@ -262,6 +343,35 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
             />
           </Field>
         </div>
+
+        <Field label="Description" hint="A line of your own, shown beside the package.">
+          <Textarea
+            value={draft.description}
+            rows={2}
+            maxLength={500}
+            disabled={!canEdit}
+            onChange={(event) => set('description', event.target.value)}
+          />
+        </Field>
+
+        <TaxSelectionControl
+          selectedTaxIds={draft.taxIds}
+          onChange={(taxIds) => set('taxIds', taxIds)}
+          disabled={!canEdit}
+          label="Taxes on this package"
+          hint="Applied whenever the package is sold, at the rate in force on the day it is sold."
+        />
+
+        <Field
+          label="Available for selection on a rental"
+          hint="Until this is on, the package is configured but can never be sold, and the database will refuse a rental that claims it was."
+        >
+          <Switch
+            checked={draft.availableForSelection}
+            disabled={!canEdit}
+            onChange={(event) => set('availableForSelection', event.target.checked)}
+          />
+        </Field>
 
         <Field
           label="Coverage conditions"
@@ -367,7 +477,7 @@ export function ProtectionPackageForm({ product, canEdit, onClose }: ProtectionP
               Cancel
             </Button>
             <Button onClick={submit} isLoading={save.isPending}>
-              Save protection package
+              {product ? 'Save protection package' : 'Create protection package'}
             </Button>
           </div>
         ) : null}
