@@ -30,6 +30,10 @@ import {
 } from '@/features/workspace/workspace-context'
 import { ROLE_LABELS } from '@/lib/authz/permissions'
 import { getAppName } from '@/lib/config/env'
+import {
+  UnsavedChangesPrompt,
+  useUnsavedChangesGuard,
+} from '@/lib/navigation/useUnsavedChangesGuard'
 
 /**
  * Agency settings.
@@ -110,6 +114,14 @@ export function SettingsPage() {
   )
   const groups = useMemo(() => visibleGroups(role, effectiveDirty), [role, effectiveDirty])
 
+  /*
+   * E-7. Moving between sections is safe and is not guarded -- every section
+   * stays mounted, which is what E-6 built and what the rail's markers are
+   * for. Leaving the page is not safe, so it asks.
+   */
+  const anyDirty = useMemo(() => Object.values(effectiveDirty).some(Boolean), [effectiveDirty])
+  const guard = useUnsavedChangesGuard(anyDirty)
+
   const selectSection = useCallback(
     (id: string) => {
       void navigate({ hash: `#${id}` }, { replace: true })
@@ -128,6 +140,11 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
+      <UnsavedChangesPrompt
+        guard={guard}
+        description="A settings section still has edits that have not been saved."
+      />
+
       <PageHeader
         title="Settings"
         eyebrow="Agency"

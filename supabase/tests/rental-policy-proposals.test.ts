@@ -556,11 +556,11 @@ describe('late return', () => {
       rental.id,
       rental.startsAt,
     ])
-    const [{ target }] = await db.sql<{ target: string }>(
+    const [targetRow] = await db.sql<{ target: string }>(
       `select (now() + interval '1 hour')::text as target`,
     )
     await db.asUser(ownerId, (session) =>
-      extendWithAuthoritativeQuote(session, rental.id, target, 9000, 'Two more days'),
+      extendWithAuthoritativeQuote(session, rental.id, targetRow!.target, 9000, 'Two more days'),
     )
     await db.sql(`select public.rental_check_in($1, 1100, 100::smallint, null, now())`, [rental.id])
 
@@ -580,11 +580,11 @@ describe('late return', () => {
       rental.id,
       rental.startsAt,
     ])
-    const [{ target }] = await db.sql<{ target: string }>(
+    const [targetRow] = await db.sql<{ target: string }>(
       `select (now() - interval '2 hours')::text as target`,
     )
     await db.asUser(ownerId, (session) =>
-      extendWithAuthoritativeQuote(session, rental.id, target, 9000, 'Extension'),
+      extendWithAuthoritativeQuote(session, rental.id, targetRow!.target, 9000, 'Extension'),
     )
     await db.sql(`select public.rental_check_in($1, 1100, 100::smallint, null, now())`, [rental.id])
 
