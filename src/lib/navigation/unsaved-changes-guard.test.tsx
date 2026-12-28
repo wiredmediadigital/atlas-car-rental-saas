@@ -10,14 +10,12 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Outlet, RouterProvider, createMemoryRouter, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
-import {
-  UnsavedChangesPrompt,
-  useUnsavedChangesGuard,
-} from '@/lib/navigation/useUnsavedChangesGuard'
+import { UnsavedChangesPrompt } from '@/lib/navigation/UnsavedChangesPrompt'
+import { useUnsavedChangesGuard } from '@/lib/navigation/useUnsavedChangesGuard'
 
 function Editor({ startDirty = false }: { startDirty?: boolean }) {
   const [dirty, setDirty] = useState(startDirty)
@@ -109,7 +107,9 @@ describe('leaving the page', () => {
 
     function Controlled() {
       const [dirty, setDirty] = useState(true)
-      setDirtyFromOutside = setDirty
+      useEffect(() => {
+        setDirtyFromOutside = setDirty
+      }, [])
       const guard = useUnsavedChangesGuard(dirty)
       return (
         <div>
@@ -178,7 +178,7 @@ describe('refreshing or closing the tab', () => {
     renderApp()
     await user.click(screen.getByText('Edit something'))
 
-    const event = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent
+    const event = new Event('beforeunload', { cancelable: true })
     fireEvent(window, event)
 
     // `preventDefault` is the modern contract and is what browsers read now.

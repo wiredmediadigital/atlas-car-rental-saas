@@ -30,10 +30,8 @@ import {
 } from '@/features/workspace/workspace-context'
 import { ROLE_LABELS } from '@/lib/authz/permissions'
 import { getAppName } from '@/lib/config/env'
-import {
-  UnsavedChangesPrompt,
-  useUnsavedChangesGuard,
-} from '@/lib/navigation/useUnsavedChangesGuard'
+import { UnsavedChangesPrompt } from '@/lib/navigation/UnsavedChangesPrompt'
+import { useUnsavedChangesGuard } from '@/lib/navigation/useUnsavedChangesGuard'
 
 /**
  * Agency settings.
