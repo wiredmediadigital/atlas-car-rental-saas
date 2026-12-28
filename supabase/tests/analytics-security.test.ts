@@ -364,9 +364,13 @@ describe('nothing in the schema can bypass RLS', () => {
       'organization_tax_update',
       'payment_allocate',
       'preview_team_invitation',
+      // Writes four records as one package; checks the admin role itself.
+      'protection_package_upsert',
       'record_invitation_delivery',
       'record_terms_acceptance',
       'remove_team_member',
+      // Records a staff review on the rental. Checks the staff role itself.
+      'rental_acknowledge_protection_terms',
       'rental_add_charge',
       'rental_add_optional_product',
       'rental_adjust_deposit_requirement',
@@ -395,6 +399,13 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_invoice_reissue_preview',
       'rental_optional_product_preview',
       'rental_optional_product_timeline',
+      // E-4. A manager assesses; the function checks the manager role itself.
+      'rental_propose_damage_charge',
+      // Posting a proposal reaches the taxed line-item path, which is definer.
+      // Each checks the staff role and the agency's billing state itself.
+      'rental_proposed_charge_confirm',
+      'rental_proposed_charge_waive',
+      'rental_proposed_charges_list',
       'rental_record_no_show',
       'rental_record_no_show_taxed',
       'rental_record_protection_decision',

@@ -683,6 +683,18 @@ grant execute on function public.rental_propose_damage_charge(uuid, uuid, bigint
 
 -- -----------------------------------------------------------------------------
 -- 8. Purge. A proposal is tenant-owned and goes with the rental.
+--
+--    The WHOLE list is restated, in the order 20270123100000 left it, with one
+--    entry added. It has to be the whole list: the function returns an array
+--    and there is no way to append to it from here, so a partial restatement
+--    silently drops every table it leaves out. An earlier draft of this
+--    migration did exactly that -- rebuilt the array from a fragment of the
+--    previous definition and lost 46 tables -- and the account-closure suite
+--    caught it by comparing the list against the schema, which is precisely
+--    the check that exists because this function is easy to get wrong.
+--
+--    `rental_proposed_charges` references both `rentals` and
+--    `rental_line_items`, so it goes before both.
 -- -----------------------------------------------------------------------------
 
 create or replace function app.organization_purge_tables()
@@ -692,7 +704,33 @@ immutable
 set search_path = ''
 as $$
   select array[
+    'gps_positions', 'gps_unit_assignments', 'gps_sync_runs', 'gps_units',
+    'gps_provider_credentials', 'gps_provider_connections',
+    'notification_preferences', 'notification_states', 'notification_events',
+    'customer_messages',
+    'organization_team_events', 'organization_invitations', 'organization_members',
+    'expense_attachments', 'expense_change_events', 'expenses',
+    'expense_categories', 'expense_vendors',
+    'financing_documents', 'financing_change_events', 'financing_payments',
+    'financing_installments', 'financing_agreements', 'lenders',
+    'booking_leads',
+    'maintenance_documents', 'maintenance_records',
+    -- A proposed damage charge points at an incident, so it goes before one.
     'rental_proposed_charges',
+    'incident_attachments', 'incidents',
+    'rental_assignment_corrections', 'rental_vehicle_inspections',
+    'rental_assignment_backfill_anomalies', 'rental_vehicle_assignments',
+    'payment_allocations', 'rental_invoices', 'rental_pricing_amendments',
+    'rental_deposit_requirement_adjustments', 'rental_deposit_releases',
+    'rental_odometer_corrections',
+    -- These records reference customers/rentals and must precede both parents.
+    'customer_identity_decisions',
+    'customer_eligibility_commitment_approvals',
+    'customer_eligibility_events',
+    'customer_import_sessions',
+    'customer_documents', 'rental_condition_photos', 'rental_contracts',
+    -- The decision history references rentals, line items and products, so it
+    -- goes before all three.
     'rental_protection_decision_events',
     'rental_line_item_optional_products', 'optional_product_vehicles',
     'optional_product_taxes', 'optional_products',
@@ -714,6 +752,7 @@ comment on function app.organization_purge_tables() is
 do $assertions$
 declare
   v_tables text[];
+  v_parent text;
 begin
   if not exists (
     select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -774,13 +813,21 @@ begin
     raise exception 'This migration posted a financial line item.';
   end if;
 
-  -- The purge list must still name every table it named before, plus the new one.
+  -- The purge list must still name every table it named before, plus the new
+  -- one, and must still remove a child before its parents. Restating an array
+  -- is how tables get silently dropped from it, so this is checked here rather
+  -- than only by the account-closure suite.
   v_tables := app.organization_purge_tables();
-  if not ('rental_proposed_charges' = any(v_tables))
-     or not ('rental_protection_decision_events' = any(v_tables))
-     or not ('rentals' = any(v_tables))
-     or array_position(v_tables, 'rental_proposed_charges') > array_position(v_tables, 'rentals') then
-    raise exception 'The purge order no longer removes proposals before the rentals they belong to.';
+  if array_length(v_tables, 1) <> 64 then
+    raise exception 'The purge list is % entries; 64 were expected.', array_length(v_tables, 1);
   end if;
+  if not ('rental_proposed_charges' = any(v_tables)) then
+    raise exception 'Proposed charges are not removed by the agency purge.';
+  end if;
+  foreach v_parent in array array['rentals', 'rental_line_items', 'incidents'] loop
+    if array_position(v_tables, 'rental_proposed_charges') > array_position(v_tables, v_parent) then
+      raise exception 'The purge order removes % before the proposals that reference it.', v_parent;
+    end if;
+  end loop;
 end
 $assertions$;

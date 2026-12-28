@@ -231,6 +231,21 @@ async function seed(agency: Agency): Promise<Seeded> {
     [org, rental.id, product.id, line.id, agency.owner],
   )
   /*
+   * A proposed charge. It is never written by a client -- the table has no
+   * insert grant for anybody -- so it is seeded directly, like the two above.
+   * It references the rental and the line item, which is why it is purged
+   * before both.
+   */
+  await db.sql(
+    `insert into public.rental_proposed_charges
+       (organization_id, rental_id, source, kind, status, description,
+        quantity, unit_amount_minor, proposed_amount_minor, currency, is_taxable, basis)
+     values ($1, $2, 'fuel_shortfall', 'fuel', 'proposed',
+             'Purge fixture fuel shortfall', 10, 100, 1000, 'EUR', true,
+             '{"source":"purge fixture"}'::jsonb)`,
+    [org, rental.id],
+  )
+  /*
    * A pricing amendment, which carries an organization_id and therefore has to
    * be purged. Written here directly because the table has no insert grant for
    * anybody: only app.record_rental_pricing_amendment writes it, and this
