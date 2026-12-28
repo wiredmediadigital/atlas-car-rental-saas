@@ -3,25 +3,30 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { ProtectionPackage } from '../protection-decision'
+import type { AgreedProtection, ProtectionPackage } from '../protection-decision'
 
 /**
- * The customer's protection decision, recorded at hand-over.
+ * Checkout, after the Release B amendment: it shows the protection that was
+ * agreed, and it sells none.
  *
- * Protection used to be readable only as "is there a non-reversed protection
- * line on this rental". That is a two-state answer to a question with four
- * answers, and it collapsed the two that matter most: a customer who was
- * offered cover and refused it looked exactly like a rental where cover was
- * never mentioned. The early-handover quote printed "declined" for both, and
- * the desk read it aloud.
+ * WHAT CHANGED AND WHY. Protection could be bought here AND under Optional
+ * products on the rental. Two ways to buy the same thing meant two places for
+ * the price, the tax, the excess and the vehicle eligibility to disagree, and
+ * a desk that could not tell which the customer had actually agreed to. The
+ * owner found it in Release A acceptance.
  *
- * So: three answers at the desk, none of them chosen for the customer, and a
- * hand-over that does not proceed until one is given. Silence is not a decline,
- * an unticked box is not a decline, and "we were not told" has a name.
+ * There is one buying path now, and this screen does one of two things:
  *
- * Nothing here tests the database. The decision is recorded by its own call and
- * the `reserved -> active` transition is guarded by a trigger; both keep
- * refusing whatever this screen does.
+ *   * **Protection was bought.** Read the agreed terms back -- from the
+ *     RENTAL'S snapshot, not the catalogue -- and record that a member of
+ *     staff went through them with the customer.
+ *   * **Protection was not bought.** Record that the customer declined, or
+ *     that it did not apply. Those are different facts and neither follows
+ *     from silence.
+ *
+ * What has NOT changed is the part that was already right: an unread catalogue
+ * is not an empty one, and a hand-over waits rather than permanently recording
+ * "never offered" on a rental where it was.
  */
 
 type Mutation = { mutateAsync: (input: CheckoutInput) => Promise<void>; isPending: boolean }
@@ -31,7 +36,11 @@ type CheckoutInput = {
   notes: string | null
   at: string
   quoteId?: string
-  protection?: { decision: string; packageId: string | null }
+  protection?: {
+    decision: string | null
+    packageId: string | null
+    acknowledge?: boolean
+  }
 }
 type PreviewInput = { enabled: boolean; odometer: number | null; reprice: boolean }
 
@@ -69,7 +78,6 @@ const BASIC: ProtectionPackage = {
   taxVersionIds: ['vat-v1'],
   excessMinor: 100_000,
   terms: 'Covers bodywork and glass. Does not cover the interior.',
-  // What the server quotes for this rental: three days at $25.00, plus VAT.
   chargeMinor: 7_500,
   taxMinor: 1_500,
   billableDays: 3,
@@ -88,6 +96,29 @@ const PREMIUM: ProtectionPackage = {
   chargeMinor: 12_000,
   taxMinor: 0,
   billableDays: 3,
+}
+
+/**
+ * The owner's own staging figures: Premium at $40 a day, three days, 20% VAT.
+ * $120 net, $24 tax, $144 total, against a $100 excess.
+ */
+const AGREED: AgreedProtection = {
+  productId: 'premium-protection',
+  productName: 'Premium Vehicle Protection',
+  classification: 'damage_waiver',
+  unitPriceMinor: 4_000,
+  pricingBasis: 'per_day',
+  billableDays: 3,
+  serviceStartsAt: null,
+  serviceEndsAt: null,
+  currency: 'USD',
+  chargeMinor: 12_000,
+  taxes: [{ displayName: 'VAT', ratePpm: 200_000, taxMinor: 2_400 }],
+  taxMinor: 2_400,
+  totalMinor: 14_400,
+  excessMinor: 10_000,
+  conditions: 'Covers bodywork, glass and the interior.',
+  exclusions: 'Does not cover the roof.',
 }
 
 type DialogProps = Partial<React.ComponentProps<typeof HandoverDialog>>
@@ -117,7 +148,9 @@ function renderDialog(props: DialogProps = {}) {
 }
 
 const decisionBox = () => screen.getByLabelText(/customer.s decision/i)
+const reviewBox = () => screen.getByRole('checkbox')
 const handOver = () => screen.getByRole('button', { name: 'Hand over' })
+const agreedTerms = () => screen.getByRole('group', { name: /agreed protection terms/i })
 
 async function typeReadings(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/Odometer \(km\)/), '54200')
@@ -132,355 +165,266 @@ beforeEach(() => {
 })
 
 // -----------------------------------------------------------------------------
-// Nothing is decided for the customer
+// Nothing is sold here any more
 // -----------------------------------------------------------------------------
 
-describe('the protection decision is asked, never assumed', () => {
-  it('opens with no decision made and the hand-over refused', () => {
+describe('checkout does not sell protection', () => {
+  it('offers no way to choose a package when nothing was bought', () => {
     renderDialog()
-
-    expect(decisionBox()).toHaveValue('')
-    expect(handOver()).toBeDisabled()
+    expect(screen.queryByLabelText(/protection package/i)).not.toBeInTheDocument()
   })
 
-  it('offers accept, decline and not-applicable, and nothing else', () => {
-    renderDialog()
+  it('offers no way to choose a package when one was bought either', () => {
+    renderDialog({ agreedProtection: AGREED })
+    expect(screen.queryByLabelText(/protection package/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/customer.s decision/i)).not.toBeInTheDocument()
+  })
 
+  it('offers only a decline and a not-applicable when nothing was bought', () => {
+    renderDialog()
     const options = within(decisionBox()).getAllByRole('option')
-    const values = options.map((option) => option.getAttribute('value'))
-    expect(values).toContain('accepted')
-    expect(values).toContain('declined')
-    expect(values).toContain('not_applicable')
-    /*
-     * `not_recorded` describes the absence of a decision. Offering it as one
-     * would be a way of not making one, so it is deliberately not here.
-     */
-    expect(values).not.toContain('not_recorded')
+    expect(options.map((option) => option.textContent)).toEqual([
+      'Choose what the customer decided',
+      'Customer declines protection',
+      'Protection not offered or not applicable',
+    ])
   })
 
-  it('refuses the hand-over, in words, when somebody submits without deciding', async () => {
-    const user = userEvent.setup()
+  it('names where protection is bought instead, rather than leaving the desk stuck', () => {
     renderDialog()
+    expect(screen.getByText(/add it under Optional products/i)).toBeInTheDocument()
+  })
+})
+
+// -----------------------------------------------------------------------------
+// A rental where protection was bought
+// -----------------------------------------------------------------------------
+
+describe('reading back what was agreed', () => {
+  it('shows the package, the cover, the rate, the duration and the totals', () => {
+    renderDialog({ agreedProtection: AGREED })
+    const terms = agreedTerms()
+
+    expect(within(terms).getByText('Premium Vehicle Protection')).toBeInTheDocument()
+    expect(within(terms).getByText('Damage waiver')).toBeInTheDocument()
+    expect(within(terms).getByText('$40.00')).toBeInTheDocument()
+    expect(within(terms).getByText('3 days')).toBeInTheDocument()
+    expect(within(terms).getByText('$120.00')).toBeInTheDocument()
+    expect(within(terms).getByText('$24.00')).toBeInTheDocument()
+    expect(within(terms).getByText('$144.00')).toBeInTheDocument()
+    expect(within(terms).getByText('$100.00')).toBeInTheDocument()
+  })
+
+  /*
+   * Pevvy underwrites nothing and must never say it does. Every protection
+   * package carries `charge_kind = 'insurance'` because that is the financial
+   * classification the ledger has always used. It is not what the thing is.
+   */
+  it('never calls a waiver insurance', () => {
+    renderDialog({ agreedProtection: AGREED })
+    expect(within(agreedTerms()).queryByText(/insurance/i)).not.toBeInTheDocument()
+  })
+
+  it('shows what it covers and what it does not, separately', () => {
+    renderDialog({ agreedProtection: AGREED })
+    expect(screen.getByText(/Covers bodywork, glass and the interior/)).toBeInTheDocument()
+    expect(screen.getByText(/Does not cover the roof/)).toBeInTheDocument()
+  })
+
+  it('leaves a missing figure out rather than printing an empty label', () => {
+    renderDialog({
+      agreedProtection: {
+        ...AGREED,
+        excessMinor: null,
+        conditions: null,
+        exclusions: null,
+        taxes: [],
+        taxMinor: 0,
+      },
+    })
+    const terms = agreedTerms()
+    expect(within(terms).queryByText('Customer excess')).not.toBeInTheDocument()
+    expect(within(terms).getByText('Not taxed')).toBeInTheDocument()
+  })
+
+  it('sends the desk back to Optional products to change the package', () => {
+    renderDialog({ agreedProtection: AGREED })
+    expect(screen.getByText(/amend the rental under Optional products/i)).toBeInTheDocument()
+  })
+})
+
+describe('the staff acknowledgement', () => {
+  it('refuses the hand-over until somebody confirms the review', async () => {
+    const user = userEvent.setup()
+    renderDialog({ agreedProtection: AGREED })
     await typeReadings(user)
 
-    /*
-     * The button is disabled too, but a disabled button explains nothing and
-     * can be got past with a keyboard. The refusal has to be a sentence.
-     */
+    expect(handOver()).toBeDisabled()
+    await user.click(handOver())
+    expect(mutateAsync).not.toHaveBeenCalled()
+  })
+
+  it('hands over once it is confirmed, and says it was', async () => {
+    const user = userEvent.setup()
+    renderDialog({ agreedProtection: AGREED })
+    await typeReadings(user)
+    await user.click(reviewBox())
     await user.click(handOver())
 
-    expect(mutateAsync).not.toHaveBeenCalled()
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    const input = mutateAsync.mock.calls[0]![0]
+    expect(input.protection?.acknowledge).toBe(true)
+    // Nothing was decided here: the purchase was the decision.
+    expect(input.protection?.decision).toBeNull()
+  })
+
+  /*
+   * The legal distinction, said on screen rather than left to be assumed. A
+   * signature binds the customer and is captured on the agreement. This is a
+   * member of staff recording that they went through the cover.
+   */
+  it('says plainly that it is not a customer signature', () => {
+    renderDialog({ agreedProtection: AGREED })
+    const notes = screen.getAllByRole('status')
+    expect(notes.some((note) => /not a customer signature/i.test(note.textContent ?? ''))).toBe(
+      true,
+    )
+    expect(notes.some((note) => /staff confirmation/i.test(note.textContent ?? ''))).toBe(true)
+  })
+
+  it('asks about the excess specifically, because that is what the customer carries', () => {
+    renderDialog({ agreedProtection: AGREED })
+    expect(screen.getByText(/excess they remain responsible for/i)).toBeInTheDocument()
+  })
+
+  /*
+   * An agreed rental has already bought. The catalogue says what is for sale,
+   * which this rental does not need to read, so a slow list must not hold up a
+   * hand-over.
+   */
+  it('is not held up by a catalogue it does not need', async () => {
+    const user = userEvent.setup()
+    renderDialog({ agreedProtection: AGREED, protectionCatalogueState: 'loading' })
+    await typeReadings(user)
+    await user.click(reviewBox())
+    await user.click(handOver())
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+  })
+})
+
+// -----------------------------------------------------------------------------
+// A rental where nothing was bought
+// -----------------------------------------------------------------------------
+
+describe('the decision is asked, never assumed', () => {
+  it('opens with no decision made and the hand-over refused', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    expect(decisionBox()).toHaveValue('')
+    await typeReadings(user)
     expect(handOver()).toBeDisabled()
+    await user.click(handOver())
+    expect(mutateAsync).not.toHaveBeenCalled()
   })
 
   it('records a decline only when somebody actually chose it', async () => {
     const user = userEvent.setup()
-    renderDialog()
+    renderDialog({ protectionPackages: [BASIC] })
     await typeReadings(user)
     await user.selectOptions(decisionBox(), 'declined')
     await user.click(handOver())
 
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          odometer: 54_200,
-          protection: {
-            decision: 'declined',
-            packageId: null,
-            expectedPriceMinor: null,
-            expectedTaxVersionIds: [],
-            alreadyAcceptedPackageId: null,
-            currentDecision: null,
-          },
-        }),
-      ),
-    )
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    const input = mutateAsync.mock.calls[0]![0]
+    expect(input.protection?.decision).toBe('declined')
+    // One package on the shelf, so what was declined is known.
+    expect(input.protection?.packageId).toBe('basic-protection')
+    expect(input.protection?.acknowledge).toBe(false)
+  })
+
+  it('does not name which package was declined when several were on offer', async () => {
+    const user = userEvent.setup()
+    renderDialog({ protectionPackages: [BASIC, PREMIUM] })
+    await typeReadings(user)
+    await user.selectOptions(decisionBox(), 'declined')
+    await user.click(handOver())
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    expect(mutateAsync.mock.calls[0]![0].protection?.packageId).toBeNull()
   })
 
   it('keeps not-applicable distinct from declined, and never produces it by inaction', async () => {
     const user = userEvent.setup()
-    renderDialog()
+    renderDialog({ protectionPackages: [] })
     await typeReadings(user)
+    // An empty catalogue still does not answer for anybody.
+    expect(handOver()).toBeDisabled()
+
     await user.selectOptions(decisionBox(), 'not_applicable')
     await user.click(handOver())
-
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          protection: {
-            decision: 'not_applicable',
-            packageId: null,
-            expectedPriceMinor: null,
-            expectedTaxVersionIds: [],
-            alreadyAcceptedPackageId: null,
-            currentDecision: null,
-          },
-        }),
-      ),
-    )
-    const sent = mutateAsync.mock.calls[0]?.[0]
-    expect(sent?.protection?.decision).not.toBe('declined')
-  })
-})
-
-// -----------------------------------------------------------------------------
-// Accepting cover means accepting a particular cover
-// -----------------------------------------------------------------------------
-
-describe('accepting protection', () => {
-  it('will not hand over on an acceptance that does not say what was accepted', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-    await typeReadings(user)
-    await user.selectOptions(decisionBox(), 'accepted')
-
-    expect(handOver()).toBeDisabled()
-    await user.click(handOver())
-    expect(mutateAsync).not.toHaveBeenCalled()
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
+    expect(mutateAsync.mock.calls[0]![0].protection?.decision).toBe('not_applicable')
   })
 
-  it('discloses the agreed terms before they are agreed to', async () => {
+  it('says whose decision it is and does not imply a customer signature', async () => {
     const user = userEvent.setup()
     renderDialog()
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), 'basic-protection')
-
-    const terms = screen.getByRole('group', { name: /Agreed protection terms/i })
-    // $25.00 a day across three billable days, and the tax it carries.
-    expect(within(terms).getByText('$25.00')).toBeInTheDocument()
-    expect(within(terms).getByText('3 days')).toBeInTheDocument()
-    expect(within(terms).getByText('$75.00')).toBeInTheDocument()
-    expect(within(terms).getByText('VAT')).toBeInTheDocument()
-    // What the customer is liable for, which is the question they will ask.
-    expect(within(terms).getByText('Customer excess')).toBeInTheDocument()
-    expect(within(terms).getByText('$1,000.00')).toBeInTheDocument()
-  })
-
-  it('shows the cover terms so they can be read out before they are agreed to', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), 'basic-protection')
-
-    expect(screen.getByText(/Covers bodywork and glass/)).toBeInTheDocument()
-    expect(screen.getByText(/Does not cover the interior/)).toBeInTheDocument()
-  })
-
-  it('leaves excess and terms out rather than printing an empty label', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), 'premium-protection')
-
-    const terms = screen.getByRole('group', { name: /Agreed protection terms/i })
-    expect(within(terms).queryByText('Customer excess')).toBeNull()
-  })
-
-  it('says a non-taxed package is not taxed rather than inventing a zero rate', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), 'premium-protection')
-
-    const terms = screen.getByRole('group', { name: /Agreed protection terms/i })
-    expect(within(terms).getByText('Not taxed')).toBeInTheDocument()
-    expect(within(terms).getByText('$120.00')).toBeInTheDocument()
-  })
-
-  it('records the package the customer accepted', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-    await typeReadings(user)
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), 'premium-protection')
-    await user.click(handOver())
-
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          protection: {
-            decision: 'accepted',
-            packageId: 'premium-protection',
-            // The price and tax versions the desk was shown go with the sale.
-            expectedPriceMinor: 4_000,
-            expectedTaxVersionIds: [],
-            alreadyAcceptedPackageId: null,
-            currentDecision: null,
-          },
-        }),
-      ),
-    )
-  })
-
-  it('does not carry a package across to a decline', async () => {
-    /*
-     * A package belongs to an acceptance. Leaving it attached to a decline
-     * would record a customer agreeing to terms on cover they just refused.
-     */
-    const user = userEvent.setup()
-    renderDialog()
-    await typeReadings(user)
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), 'basic-protection')
     await user.selectOptions(decisionBox(), 'declined')
-
-    expect(screen.queryByLabelText(/Protection package/)).toBeNull()
-    await user.click(handOver())
-    await waitFor(() =>
-      expect(mutateAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          protection: {
-            decision: 'declined',
-            packageId: null,
-            expectedPriceMinor: null,
-            expectedTaxVersionIds: [],
-            alreadyAcceptedPackageId: null,
-            currentDecision: null,
-          },
-        }),
-      ),
+    const notes = screen.getAllByRole('status')
+    expect(notes.some((note) => /not a customer signature/i.test(note.textContent ?? ''))).toBe(
+      true,
     )
   })
-
-  it('offers the package the customer already took when they booked', async () => {
-    const user = userEvent.setup()
-    renderDialog({ acceptedProtectionPackageId: 'premium-protection' })
-    await user.selectOptions(decisionBox(), 'accepted')
-
-    expect(screen.getByLabelText(/Protection package/)).toHaveValue('premium-protection')
-  })
 })
 
 // -----------------------------------------------------------------------------
-// An agency with nothing to offer
+// An unread catalogue is not an empty one
 // -----------------------------------------------------------------------------
 
-describe('a rental with no protection on offer', () => {
-  it('says so, and does not offer acceptance as a choice', () => {
-    renderDialog({ protectionPackages: [] })
-
-    expect(screen.getByText(/No protection package is configured/i)).toBeInTheDocument()
-    const values = within(decisionBox())
-      .getAllByRole('option')
-      .map((option) => option.getAttribute('value'))
-    expect(values).not.toContain('accepted')
-    expect(values).toContain('not_applicable')
-  })
-
-  it('still requires somebody to say so', async () => {
-    const user = userEvent.setup()
-    renderDialog({ protectionPackages: [] })
-    await typeReadings(user)
-
-    expect(handOver()).toBeDisabled()
-    await user.selectOptions(decisionBox(), 'not_applicable')
-    await waitFor(() => expect(handOver()).toBeEnabled())
-  })
-})
-
-/*
- * An unread catalogue is not an empty one.
- *
- * Both render as "nothing to accept", and the only answer left is "not
- * offered" -- which cannot be revised once the vehicle is out. A slow or
- * failed read would otherwise write that permanently onto a rental where
- * protection was on the shelf the whole time.
- */
-describe('a protection catalogue that has not loaded', () => {
+describe('a catalogue nobody has read', () => {
   it('will not let the hand-over proceed as not-offered while it is still loading', async () => {
     const user = userEvent.setup()
     renderDialog({ protectionPackages: [], protectionCatalogueState: 'loading' })
-    await typeReadings(user)
-
     expect(screen.getByText(/Still reading the protection packages/i)).toBeInTheDocument()
-    expect(screen.queryByText(/No protection package is configured/i)).toBeNull()
     expect(decisionBox()).toBeDisabled()
+
+    await typeReadings(user)
     expect(handOver()).toBeDisabled()
+    await user.click(handOver())
+    expect(mutateAsync).not.toHaveBeenCalled()
   })
 
   it('says so, and still refuses, when the packages could not be read', async () => {
     const user = userEvent.setup()
     renderDialog({ protectionPackages: [], protectionCatalogueState: 'error' })
-    await typeReadings(user)
-
     expect(screen.getByText(/could not be read/i)).toBeInTheDocument()
+    await typeReadings(user)
     expect(handOver()).toBeDisabled()
+    await user.click(handOver())
     expect(mutateAsync).not.toHaveBeenCalled()
   })
 
   it('lets a genuinely empty catalogue through, once it is known to be empty', async () => {
     const user = userEvent.setup()
     renderDialog({ protectionPackages: [], protectionCatalogueState: 'ready' })
+    expect(screen.getByText(/No protection package is configured/i)).toBeInTheDocument()
     await typeReadings(user)
     await user.selectOptions(decisionBox(), 'not_applicable')
-
-    await waitFor(() => expect(handOver()).toBeEnabled())
-  })
-})
-
-/*
- * The figure read aloud has to be the figure charged.
- *
- * This screen used to multiply the daily rate by the rental's stored
- * `billable_days`. The server derives the service period itself, and that
- * stored count is supplied at creation and need not match -- so the customer
- * could be quoted a sum nobody would ever charge them.
- */
-describe('the disclosed charge comes from the server', () => {
-  it('refuses an acceptance whose charge the server has not confirmed', async () => {
-    const user = userEvent.setup()
-    const unpriced = { ...BASIC, chargeMinor: null, taxMinor: null, billableDays: null }
-    renderDialog({ protectionPackages: [unpriced] })
-    await typeReadings(user)
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), BASIC.id)
-
-    expect(screen.queryByRole('group', { name: /Agreed protection terms/i })).toBeNull()
-    expect(handOver()).toBeDisabled()
     await user.click(handOver())
-    expect(mutateAsync).not.toHaveBeenCalled()
-  })
-
-  it('shows the quoted days and charge rather than anything it worked out itself', async () => {
-    const user = userEvent.setup()
-    // Quoted for two days, although the rental records three.
-    const quoted = { ...BASIC, chargeMinor: 5_000, billableDays: 2 }
-    renderDialog({ protectionPackages: [quoted] })
-    await user.selectOptions(decisionBox(), 'accepted')
-    await user.selectOptions(screen.getByLabelText(/Protection package/), BASIC.id)
-
-    const terms = screen.getByRole('group', { name: /Agreed protection terms/i })
-    expect(within(terms).getByText('2 days')).toBeInTheDocument()
-    expect(within(terms).getByText('$50.00')).toBeInTheDocument()
-    expect(within(terms).queryByText('$75.00')).toBeNull()
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalled())
   })
 })
 
-// -----------------------------------------------------------------------------
-// What the record says, and what it does not say
-// -----------------------------------------------------------------------------
-
-describe('what is recorded', () => {
-  it('says whose decision it is and does not imply a customer signature', async () => {
-    const user = userEvent.setup()
-    renderDialog()
-    await user.selectOptions(decisionBox(), 'declined')
-
-    const section = screen.getByRole('region', { name: /Vehicle protection/i })
-    const note = within(section).getByRole('status')
-    expect(note).toHaveTextContent(/against your name and the time the hand-over is saved/i)
-    expect(note).toHaveTextContent(/not a customer signature/i)
-  })
-
-  it('is not asked at all when a vehicle is coming back', () => {
-    /*
-     * A return records what came back. It does not sell cover, and a second
-     * place to answer the same question is a second place to answer it
-     * differently.
-     */
-    renderDialog({ phase: 'return' })
-
+describe('a vehicle coming back', () => {
+  /*
+   * A return records what came back. It does not sell cover, and a second
+   * place to answer the same question is a second place to answer it
+   * differently.
+   */
+  it('is not asked about protection at all', () => {
+    renderDialog({ phase: 'return', currentOdometer: 54_000, agreedProtection: AGREED })
     expect(screen.queryByLabelText(/customer.s decision/i)).toBeNull()
+    expect(screen.queryByRole('group', { name: /agreed protection terms/i })).toBeNull()
     expect(screen.getByRole('button', { name: 'Record return' })).toBeEnabled()
   })
 })

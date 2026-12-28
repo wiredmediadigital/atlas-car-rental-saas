@@ -30,7 +30,7 @@ export type ProtectionDecision = (typeof PROTECTION_DECISIONS)[number]
  * `not_recorded` is deliberately absent. It describes the absence of a
  * decision, so offering it as one would be a way of not making one.
  */
-export const CHECKOUT_PROTECTION_DECISIONS = ['accepted', 'declined', 'not_applicable'] as const
+export const CHECKOUT_PROTECTION_DECISIONS = ['declined', 'not_applicable'] as const
 
 export type CheckoutProtectionDecision = (typeof CHECKOUT_PROTECTION_DECISIONS)[number]
 
@@ -42,7 +42,6 @@ export function isCheckoutProtectionDecision(value: string): value is CheckoutPr
 export const CHECKOUT_PROTECTION_DECISION_LABELS: Readonly<
   Record<CheckoutProtectionDecision, string>
 > = {
-  accepted: 'Customer accepts protection',
   declined: 'Customer declines protection',
   not_applicable: 'Protection not offered or not applicable',
 }
@@ -233,44 +232,176 @@ export function protectionPackagesFor(
 /** Whether the agency's protection catalogue has actually been read. */
 export type ProtectionCatalogueState = 'loading' | 'error' | 'ready'
 
+/* -------------------------------------------------------------------------- */
+/* The protection a rental has already agreed, as checkout reads it            */
+/* -------------------------------------------------------------------------- */
+
+/** The classifications a package may carry, as the catalogue records them. */
+export type ProtectionClassificationValue = string
+
+export interface AgreedProtectionTax {
+  readonly displayName: string
+  readonly ratePpm: number
+  readonly taxMinor: number
+}
+
 /**
- * Whether a decision is complete enough to hand over against.
+ * What the customer actually agreed, read from the rental's own snapshot.
  *
- * THIS FAILS CLOSED ON A CATALOGUE NOBODY HAS READ, and that is the important
- * arm. An unread catalogue looks exactly like an empty one -- no packages, so
- * nothing to accept -- and the only answer left on the control is "not
- * offered". A decision cannot be revised once the vehicle is out, so a slow
- * network would have written "no protection was offered" permanently onto a
- * rental where it was. Not knowing is not the same as knowing there is
- * nothing, so until the catalogue is read the hand-over waits.
- *
- * Accepting without a confirmed charge is refused for the same reason: the
- * figure read aloud to a customer has to be the figure they are charged.
+ * NOT FROM THE CATALOGUE, and that is why this type exists. The catalogue is
+ * what the agency sells today; `rentals.protection_terms` is what this
+ * customer agreed to, frozen when they bought it. An agency that raises its
+ * excess from 500 to 1,000 on Tuesday must not have Monday's contract read
+ * back with Tuesday's number on it.
  */
-export function protectionDecisionRefusal(input: {
+export interface AgreedProtection {
+  readonly productId: string | null
+  readonly productName: string
+  /** What it actually is. Never "insurance" because of the ledger's charge kind. */
+  readonly classification: ProtectionClassificationValue | null
+  readonly unitPriceMinor: number | null
+  readonly pricingBasis: string | null
+  readonly billableDays: number | null
+  readonly serviceStartsAt: string | null
+  readonly serviceEndsAt: string | null
+  readonly currency: string | null
+  /** The protection subtotal before tax, as posted. */
+  readonly chargeMinor: number | null
+  readonly taxes: readonly AgreedProtectionTax[]
+  readonly taxMinor: number
+  /** Subtotal plus tax, or null when the subtotal was never recorded. */
+  readonly totalMinor: number | null
+  readonly excessMinor: number | null
+  readonly conditions: string | null
+  readonly exclusions: string | null
+}
+
+const asNumber = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null
+
+const asText = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value : null
+
+/**
+ * Read the agreed protection off a rental, or null when there is none.
+ *
+ * Returns null for a rental whose decision is not `accepted`, and null for an
+ * accepted rental whose terms could not be attributed -- the legacy
+ * multi-protection shape, where the snapshot is deliberately left empty rather
+ * than naming an arbitrary one of several packages. Both mean "there is
+ * nothing here that can honestly be read aloud", which is a different thing
+ * from "there is no protection", and the caller says so differently.
+ */
+export function readAgreedProtection(rental: {
+  protection_decision?: string | null
+  protection_terms?: unknown
+}): AgreedProtection | null {
+  if (rental.protection_decision !== 'accepted') return null
+  const terms = rental.protection_terms
+  if (terms === null || typeof terms !== 'object' || Array.isArray(terms)) return null
+  const row = terms as Record<string, unknown>
+
+  const components = Array.isArray(row.tax_components) ? row.tax_components : []
+  const taxes: AgreedProtectionTax[] = components.flatMap((entry) => {
+    if (entry === null || typeof entry !== 'object') return []
+    const component = entry as Record<string, unknown>
+    const taxMinor = asNumber(component.tax_minor)
+    if (taxMinor === null) return []
+    return [
+      {
+        displayName: asText(component.display_name) ?? 'Tax',
+        ratePpm: asNumber(component.rate_ppm) ?? 0,
+        taxMinor,
+      },
+    ]
+  })
+  const taxMinor = taxes.reduce((total, tax) => total + tax.taxMinor, 0)
+  const chargeMinor = asNumber(row.charge_minor)
+
+  return {
+    productId: asText(row.product_id),
+    productName: asText(row.product_name) ?? 'Protection',
+    classification: asText(row.protection_classification),
+    unitPriceMinor: asNumber(row.unit_price_minor),
+    pricingBasis: asText(row.pricing_basis),
+    billableDays: asNumber(row.billable_days),
+    serviceStartsAt: asText(row.service_starts_at),
+    serviceEndsAt: asText(row.service_ends_at),
+    currency: asText(row.currency),
+    chargeMinor,
+    taxes,
+    taxMinor,
+    totalMinor: chargeMinor === null ? null : chargeMinor + taxMinor,
+    excessMinor: asNumber(row.customer_excess_minor),
+    conditions: asText(row.coverage_conditions),
+    exclusions: asText(row.coverage_exclusions),
+  }
+}
+
+/** How a classification reads to a person. Never "insurance". */
+export const PROTECTION_CLASSIFICATION_LABELS: Readonly<Record<string, string>> = {
+  damage_waiver: 'Damage waiver',
+  theft_waiver: 'Theft waiver',
+  excess_reduction: 'Excess reduction',
+  roadside_assistance: 'Roadside assistance',
+  third_party_liability: 'Third-party liability',
+  insurance_product: 'Insurance product',
+}
+
+/**
+ * What to call a package in front of a customer.
+ *
+ * The ledger's charge kind is `insurance` for every protection package,
+ * because that is the financial classification the tax engine and every
+ * existing line already use. It is NOT what the thing is. A damage waiver is a
+ * contractual promise by the agency, not a policy underwritten by anybody, and
+ * calling it insurance in front of a customer is both wrong and a claim Pevvy
+ * must never make on an agency's behalf.
+ */
+export function describeProtectionClassification(classification: string | null): string {
+  if (classification === null) return 'Protection'
+  return PROTECTION_CLASSIFICATION_LABELS[classification] ?? 'Protection'
+}
+
+/**
+ * Whether checkout may proceed.
+ *
+ * Two different situations, and conflating them is what produced the duplicate
+ * workflow this replaces.
+ *
+ *   * **Protection was bought.** There is nothing to decide: the decision was
+ *     made when it was sold. What checkout needs is a member of staff
+ *     confirming they went through the agreed terms with the customer.
+ *
+ *   * **Protection was not bought.** The decision is still open, and the only
+ *     answers are that the customer declined or that it did not apply.
+ *     Accepting is not on this screen at all -- accepting means buying, and
+ *     buying happens under Optional products, where the price, the tax and the
+ *     excess are decided once.
+ *
+ * The unread-catalogue arm stays exactly as it was, and for the same reason:
+ * an unread catalogue looks like an empty one, the answer that remains is "not
+ * offered", and a decision cannot be revised once the vehicle is out.
+ */
+export function checkoutProtectionRefusal(input: {
+  agreed: AgreedProtection | null
+  acknowledged: boolean
   decision: CheckoutProtectionDecision | null
-  packageId: string | null
-  availablePackages: number
   catalogueState: ProtectionCatalogueState
-  chosenPackageChargeKnown: boolean
 }): string | null {
+  if (input.agreed !== null) {
+    return input.acknowledged
+      ? null
+      : 'Confirm you have been through the agreed protection with the customer before handing the vehicle over.'
+  }
   if (input.catalogueState === 'loading') {
     return 'Wait for the protection packages to load before handing the vehicle over. Until they are read, this rental cannot be recorded as one where protection was not offered.'
   }
   if (input.catalogueState === 'error') {
-    return 'The protection packages could not be read, so the customer’s decision cannot be recorded. Refresh and try again before handing the vehicle over.'
+    return 'The protection packages could not be read, so the decision cannot be recorded. Refresh and try again before handing the vehicle over.'
   }
   if (input.decision === null) {
-    return 'Record the customer’s protection decision before handing the vehicle over.'
-  }
-  if (input.decision === 'accepted') {
-    if (input.availablePackages === 0) {
-      return 'No protection package is configured for this rental, so protection cannot be accepted.'
-    }
-    if (input.packageId === null) return 'Choose the protection package the customer accepted.'
-    if (!input.chosenPackageChargeKnown) {
-      return 'The charge for this package could not be confirmed. Refresh before accepting it, so the customer is quoted what they will be charged.'
-    }
+    return 'Record the protection decision before handing the vehicle over.'
   }
   return null
 }

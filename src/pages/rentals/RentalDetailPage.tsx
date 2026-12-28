@@ -44,6 +44,7 @@ import {
   PROTECTION_DECISION_LABELS,
   protectionPackagesFor,
   type ProtectionPricing,
+  readAgreedProtection,
 } from '@/features/rentals/protection-decision'
 import { AmendmentHistory } from '@/features/rentals/components/AmendmentHistory'
 import { ChargesPanel } from '@/features/rentals/components/ChargesPanel'
@@ -537,10 +538,14 @@ export function RentalDetailPage() {
     product_name?: string
     customer_excess_minor?: number | null
   } | null
-  const acceptedProtectionPackageId =
-    (optionalProductTimelineQuery.data ?? []).find(
-      (fact) => fact.lifecycle_class === 'full_duration_protection' && !fact.is_reversed,
-    )?.product_id ?? null
+  /*
+   * What checkout reads. The same snapshot as `protectionTerms` above, parsed
+   * whole: the package, what kind of cover it is, the rate that was agreed,
+   * the days it covers, the charge, its taxes and the excess. All of it from
+   * the rental rather than the catalogue, so a package the agency has since
+   * repriced still reads back as this customer agreed it.
+   */
+  const agreedProtection = readAgreedProtection(rental)
 
   const snapshot = {
     status: rental.status,
@@ -1394,7 +1399,7 @@ export function RentalDetailPage() {
           startsAt={rental.starts_at}
           currentDailyRateMinor={rental.daily_rate_minor}
           protectionPackages={protectionPackages}
-          acceptedProtectionPackageId={acceptedProtectionPackageId}
+          agreedProtection={agreedProtection}
           protectionCatalogueState={protectionCatalogueState}
           currentProtectionDecision={rental.protection_decision ?? null}
         />

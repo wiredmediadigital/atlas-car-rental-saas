@@ -11,7 +11,7 @@ export type {
   EarlyHandoverTaxFacts,
 } from './amendment-preview'
 import { getSupabaseClient } from '@/lib/supabase/client'
-import { AppError, toAppError } from '@/lib/supabase/errors'
+import { toAppError } from '@/lib/supabase/errors'
 import { collectForExport, EXPORT_ROW_LIMIT, type CollectedRows } from '@/lib/export/csv-export'
 import type {
   Database,
@@ -887,16 +887,39 @@ export interface HandoverInput {
   readonly notes: string | null
   readonly at: string
   readonly quoteId?: string
-  /** The customer's protection decision, at a hand-over. Absent on a return. */
+  /**
+   * What checkout does about protection. Absent on a return.
+   *
+   * There is no `accepted` here any more. Accepting protection means buying
+   * it, and buying happens under Optional products on the rental. Checkout
+   * either records that the customer declined or that it did not apply, or --
+   * where protection WAS bought -- records that a member of staff went through
+   * the agreed terms with them.
+   */
   readonly protection?: {
-    readonly decision: CheckoutProtectionDecision
+    readonly decision: CheckoutProtectionDecision | null
     readonly packageId: string | null
-    readonly expectedPriceMinor?: number | null
-    readonly expectedTaxVersionIds?: readonly string[]
-    readonly alreadyAcceptedPackageId?: string | null
     /** What the rental already records, so an unchanged decision is not rewritten. */
     readonly currentDecision?: string | null
+    /** Protection was bought, and this member of staff reviewed it with the customer. */
+    readonly acknowledge?: boolean
   }
+}
+
+/**
+ * Record that the agreed protection was reviewed with the customer.
+ *
+ * NOT A SIGNATURE. The customer's signature is captured on the contract and
+ * binds them; this is a member of staff saying they went through the cover
+ * before handing the keys over. The server records who and when, creates no
+ * charge, and clears the acknowledgement again if the protection afterwards
+ * changes -- because what was reviewed would no longer be what is agreed.
+ */
+export async function acknowledgeProtectionTerms(rentalId: string): Promise<void> {
+  const { error } = await getSupabaseClient().rpc('rental_acknowledge_protection_terms', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
 }
 
 /**
@@ -910,27 +933,26 @@ export interface HandoverInput {
  * handover at runtime. The transition itself is guarded by a trigger, which is
  * what a direct PostgREST status update would have to get past as well.
  *
- * ACCEPTANCE IS NOT RECORDED HERE, AND THAT IS THE SERVER'S RULE, NOT A CHOICE
- * MADE ON THIS SIDE. `rental_record_protection_decision` refuses `accepted`
- * outright: accepting cover means the customer is buying a product, so it is
- * sold the way every other optional product is sold, and
- * `app.sync_protection_decision` derives `accepted` from the presence of that
- * non-reversed line. A decision column set to `accepted` with no charge behind
- * it would be a rental that says the customer is covered and bills them
- * nothing, which is the one disagreement nobody could afford.
+ * ACCEPTANCE IS NOT RECORDED HERE, AND IS NO LONGER SOLD HERE EITHER.
+ * `rental_record_protection_decision` has always refused `accepted` outright:
+ * accepting cover means buying a product, so it is sold the way every other
+ * optional product is sold, and `app.sync_protection_decision` derives
+ * `accepted` from the presence of that non-reversed line. A decision column
+ * reading `accepted` with no charge behind it would be a rental that says the
+ * customer is covered and bills them nothing.
  *
- * The other two carry the package that was OFFERED and refused, so a decline
- * records what was declined rather than only that something was.
+ * Until the Release B amendment this function ALSO sold the package, by
+ * calling `rental_add_optional_product` on an `accepted` answer -- a second
+ * buying path beside the one on the rental itself, and therefore a second
+ * place for the price, the tax, the excess and the vehicle eligibility to
+ * disagree. That branch is gone. The two decisions that remain carry the
+ * package that was OFFERED and refused, so a decline records what was declined
+ * rather than only that something was.
  */
 export async function recordProtectionDecision(input: {
   rentalId: string
   decision: CheckoutProtectionDecision
   packageId: string | null
-  /** The price and tax versions the desk was shown, for the server's own check. */
-  expectedPriceMinor?: number | null
-  expectedTaxVersionIds?: readonly string[]
-  /** Protection already sold on this rental, if the customer took it earlier. */
-  alreadyAcceptedPackageId?: string | null
   /** What the rental already records. */
   currentDecision?: string | null
 }): Promise<void> {
@@ -942,25 +964,7 @@ export async function recordProtectionDecision(input: {
    * a decision nobody made twice. The timestamp is meant to say when the
    * customer answered, not when somebody last pressed the button.
    */
-  if (input.decision !== 'accepted' && input.currentDecision === input.decision) return
-
-  if (input.decision === 'accepted') {
-    if (input.packageId === null || input.expectedPriceMinor == null) {
-      throw new AppError('validation', 'Choose the protection package the customer accepted.')
-    }
-    // Already sold at booking, and unchanged. Nothing to buy a second time.
-    if (input.alreadyAcceptedPackageId === input.packageId) return
-    const { error } = await getSupabaseClient().rpc('rental_add_optional_product', {
-      p_rental_id: input.rentalId,
-      p_product_id: input.packageId,
-      p_quantity: 1,
-      p_expected_price_minor: input.expectedPriceMinor,
-      p_expected_tax_version_ids: [...(input.expectedTaxVersionIds ?? [])],
-      p_request_id: crypto.randomUUID(),
-    })
-    if (error) throw toAppError(error)
-    return
-  }
+  if (input.currentDecision === input.decision) return
 
   const { error } = await getSupabaseClient().rpc('rental_record_protection_decision', {
     p_rental_id: input.rentalId,
@@ -990,7 +994,18 @@ export async function checkOutRental(input: HandoverInput): Promise<Rental> {
    * moves the hash.
    */
   if (input.protection) {
-    await recordProtectionDecision({ rentalId: input.rentalId, ...input.protection })
+    const { acknowledge, decision, ...rest } = input.protection
+    if (decision !== null) {
+      await recordProtectionDecision({ rentalId: input.rentalId, decision, ...rest })
+    }
+    /*
+     * Second, and only when there is something to acknowledge. The server
+     * refuses an acknowledgement on a rental with no decision recorded, so the
+     * order matters: decide, then confirm the review.
+     */
+    if (acknowledge === true) {
+      await acknowledgeProtectionTerms(input.rentalId)
+    }
   }
   const request = input.quoteId
     ? getSupabaseClient().rpc('rental_early_handover_confirm', { p_quote_id: input.quoteId })

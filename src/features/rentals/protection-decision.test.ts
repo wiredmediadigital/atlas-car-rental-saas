@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest'
 import type { OptionalProductRow } from './optional-products'
 import {
   CHECKOUT_PROTECTION_DECISIONS,
+  checkoutProtectionRefusal,
+  describeProtectionClassification,
   describeProtectionDecision,
   isCheckoutProtectionDecision,
-  protectionDecisionRefusal,
   protectionPackagesFor,
+  readAgreedProtection,
   resolveProtectionDecision,
 } from './protection-decision'
 
@@ -77,67 +79,115 @@ describe('reading a protection decision off a payload', () => {
 })
 
 describe('what a member of staff may choose', () => {
-  it('offers three answers and not the absence of one', () => {
-    expect([...CHECKOUT_PROTECTION_DECISIONS]).toEqual(['accepted', 'declined', 'not_applicable'])
+  it('never offers the absence of a decision as one', () => {
     expect(isCheckoutProtectionDecision('not_recorded')).toBe(false)
-    expect(isCheckoutProtectionDecision('accepted')).toBe(true)
     expect(isCheckoutProtectionDecision('')).toBe(false)
+    expect(isCheckoutProtectionDecision('declined')).toBe(true)
   })
 })
 
 /**
- * `refuse` defaults to the state the desk is normally in: the catalogue read,
- * and the chosen package's charge confirmed by the server. Each test moves the
- * one thing it is about.
+ * `refuse` defaults to the state the desk is normally in on a rental where
+ * NOTHING was bought: the catalogue read, no protection agreed, no decision
+ * made yet. Each test moves the one thing it is about.
  */
-function refuse(over: Partial<Parameters<typeof protectionDecisionRefusal>[0]> = {}) {
-  return protectionDecisionRefusal({
+function refuse(over: Partial<Parameters<typeof checkoutProtectionRefusal>[0]> = {}) {
+  return checkoutProtectionRefusal({
+    agreed: null,
+    acknowledged: false,
     decision: null,
-    packageId: null,
-    availablePackages: 2,
     catalogueState: 'ready',
-    chosenPackageChargeKnown: true,
     ...over,
   })
 }
 
-describe('refusing an incomplete decision', () => {
+type Agreed = NonNullable<ReturnType<typeof readAgreedProtection>>
+
+const agreed = (over: Partial<Agreed> = {}): Agreed => ({
+  productId: 'product-1',
+  productName: 'Vehicle Protection',
+  classification: 'damage_waiver',
+  unitPriceMinor: 2500,
+  pricingBasis: 'per_day',
+  billableDays: 3,
+  serviceStartsAt: null,
+  serviceEndsAt: null,
+  currency: 'USD',
+  chargeMinor: 7500,
+  taxes: [],
+  taxMinor: 0,
+  totalMinor: 7500,
+  excessMinor: 50000,
+  conditions: null,
+  exclusions: null,
+  ...over,
+})
+
+/**
+ * Accepting is no longer a choice at the desk.
+ *
+ * It was, and that is what the Release B amendment removes: a package could be
+ * bought here AND under Optional products, so the price, the tax, the excess
+ * and the vehicle eligibility had two places to disagree. There is one buying
+ * path now, and this screen either records a refusal or confirms a review.
+ */
+describe('what the desk may answer', () => {
+  it('offers exactly two answers, and accepting is not one of them', () => {
+    expect([...CHECKOUT_PROTECTION_DECISIONS]).toEqual(['declined', 'not_applicable'])
+    expect(isCheckoutProtectionDecision('accepted')).toBe(false)
+  })
+})
+
+describe('a rental where nothing was bought', () => {
   it('refuses silence', () => {
     expect(refuse()).toMatch(/protection decision/i)
   })
 
-  it('refuses an acceptance that does not say what was accepted', () => {
-    expect(refuse({ decision: 'accepted' })).toMatch(/choose the protection package/i)
-  })
-
-  it('refuses an acceptance when the agency has nothing to accept', () => {
-    expect(refuse({ decision: 'accepted', availablePackages: 0 })).toMatch(/no protection package/i)
-  })
-
-  it('accepts a decline and a not-applicable without a package', () => {
+  it('accepts a decline and a not-applicable', () => {
     expect(refuse({ decision: 'declined' })).toBeNull()
     expect(refuse({ decision: 'not_applicable' })).toBeNull()
-    expect(refuse({ decision: 'not_applicable', availablePackages: 0 })).toBeNull()
+  })
+})
+
+describe('a rental where protection was bought', () => {
+  it('asks for nothing to be decided, only for the terms to have been gone through', () => {
+    const refusal = refuse({ agreed: agreed(), decision: null })
+    expect(refusal).toMatch(/been through the agreed protection/i)
+    expect(refusal).not.toMatch(/decision/i)
   })
 
-  it('accepts an acceptance that names its package', () => {
-    expect(refuse({ decision: 'accepted', packageId: 'product-1' })).toBeNull()
+  it('lets the hand-over proceed once somebody confirms the review', () => {
+    expect(refuse({ agreed: agreed(), acknowledged: true })).toBeNull()
+  })
+
+  it('does not need a decision as well, because the purchase was the decision', () => {
+    expect(refuse({ agreed: agreed(), acknowledged: true, decision: null })).toBeNull()
+  })
+
+  /*
+   * An unread catalogue cannot make an agreed rental wait. The catalogue says
+   * what is for sale; this rental has already bought. Blocking here would stop
+   * a hand-over over a list nobody needs to read.
+   */
+  it('is not held up by a catalogue it does not need', () => {
+    expect(refuse({ agreed: agreed(), acknowledged: true, catalogueState: 'loading' })).toBeNull()
+    expect(refuse({ agreed: agreed(), acknowledged: true, catalogueState: 'error' })).toBeNull()
   })
 })
 
 /*
  * An unread catalogue is not an empty one, and the difference is permanent.
  *
- * Both look identical from the dialog -- no packages, nothing to accept -- so
+ * Both look identical from the dialog -- no packages, nothing on offer -- so
  * the only answer left is "not offered". A decision cannot be revised once the
  * vehicle is out, so a slow network or a failed read would write "protection
- * was never offered" onto a rental where it was. The refusal has to come before
- * anybody can answer.
+ * was never offered" onto a rental where it was. The refusal has to come
+ * before anybody can answer.
  */
 describe('a catalogue nobody has read refuses the decision outright', () => {
   it('refuses while the packages are still loading, whatever was chosen', () => {
-    for (const decision of [null, 'declined', 'not_applicable', 'accepted'] as const) {
-      expect(refuse({ decision, catalogueState: 'loading', availablePackages: 0 })).toMatch(
+    for (const decision of [null, 'declined', 'not_applicable'] as const) {
+      expect(refuse({ decision, catalogueState: 'loading' })).toMatch(
         /wait for the protection packages/i,
       )
     }
@@ -157,15 +207,87 @@ describe('a catalogue nobody has read refuses the decision outright', () => {
   })
 })
 
-describe('accepting needs a charge the server has confirmed', () => {
-  it('refuses an acceptance whose charge is not known', () => {
-    expect(
-      refuse({ decision: 'accepted', packageId: 'product-1', chosenPackageChargeKnown: false }),
-    ).toMatch(/charge for this package could not be confirmed/i)
+describe('reading what was actually agreed', () => {
+  const snapshot = {
+    product_id: 'product-1',
+    product_name: 'Premium Vehicle Protection',
+    protection_classification: 'damage_waiver',
+    pricing_basis: 'per_day',
+    unit_price_minor: 4000,
+    currency: 'USD',
+    billable_days: 3,
+    charge_minor: 12000,
+    customer_excess_minor: 10000,
+    coverage_conditions: 'Covers bodywork, glass and the interior.',
+    coverage_exclusions: 'Does not cover the roof.',
+    tax_components: [{ display_name: 'VAT', rate_ppm: 200000, tax_minor: 2400 }],
+  }
+
+  it('reads the rental own figures, with the tax summed and the total derived', () => {
+    const result = readAgreedProtection({
+      protection_decision: 'accepted',
+      protection_terms: snapshot,
+    })
+    expect(result).not.toBeNull()
+    expect(result!.productName).toBe('Premium Vehicle Protection')
+    expect(result!.unitPriceMinor).toBe(4000)
+    expect(result!.billableDays).toBe(3)
+    expect(result!.chargeMinor).toBe(12000)
+    expect(result!.taxMinor).toBe(2400)
+    // The owner's own staging figure: $120 net plus 20% VAT is $144.
+    expect(result!.totalMinor).toBe(14400)
+    expect(result!.excessMinor).toBe(10000)
+    expect(result!.taxes[0]!.displayName).toBe('VAT')
   })
 
-  it('does not ask a decline for a charge it will never make', () => {
-    expect(refuse({ decision: 'declined', chosenPackageChargeKnown: false })).toBeNull()
+  it('reads nothing for a rental that did not accept', () => {
+    for (const decision of ['declined', 'not_applicable', 'not_recorded']) {
+      expect(
+        readAgreedProtection({ protection_decision: decision, protection_terms: snapshot }),
+      ).toBeNull()
+    }
+  })
+
+  /*
+   * An accepted rental with no attributable terms is the legacy
+   * multi-protection shape: more than one package was sold, and the server
+   * deliberately leaves the snapshot empty rather than naming an arbitrary one
+   * of them. There is nothing that can honestly be read aloud, so nothing is.
+   */
+  it('reads nothing when acceptance could not be attributed to one package', () => {
+    expect(
+      readAgreedProtection({ protection_decision: 'accepted', protection_terms: null }),
+    ).toBeNull()
+  })
+
+  it('survives a snapshot that is missing pieces rather than inventing them', () => {
+    const result = readAgreedProtection({
+      protection_decision: 'accepted',
+      protection_terms: { product_name: 'Bare' },
+    })
+    expect(result!.productName).toBe('Bare')
+    expect(result!.chargeMinor).toBeNull()
+    expect(result!.totalMinor).toBeNull()
+    expect(result!.excessMinor).toBeNull()
+    expect(result!.taxes).toEqual([])
+  })
+})
+
+/*
+ * Pevvy does not underwrite anything and must never say it does. Every
+ * protection package carries `charge_kind = 'insurance'` because that is the
+ * financial classification the ledger and the tax engine have always used --
+ * it is not what the thing is.
+ */
+describe('what a package is called in front of a customer', () => {
+  it('names the real classification', () => {
+    expect(describeProtectionClassification('damage_waiver')).toBe('Damage waiver')
+    expect(describeProtectionClassification('excess_reduction')).toBe('Excess reduction')
+  })
+
+  it('never calls an unclassified package insurance', () => {
+    expect(describeProtectionClassification(null)).toBe('Protection')
+    expect(describeProtectionClassification('something_new')).toBe('Protection')
   })
 })
 
