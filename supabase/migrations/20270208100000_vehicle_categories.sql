@@ -196,13 +196,27 @@ select v.organization_id,
 on conflict do nothing;
 
 update public.vehicles v
-   set category_id = c.id
+   set category_id = c.id,
+       -- AND the canonical name. A fleet that typed "SUV", "suv" and
+       -- "  SUV  " now points all three rows at one record, and the text has
+       -- to agree with it or the mirror is a lie from the first day. The
+       -- trigger below does this for every later write -- but it does not
+       -- exist yet when this runs, which is precisely the case a replay onto
+       -- an empty database cannot show you.
+       category = c.name
   from public.vehicle_categories c
  where c.organization_id = v.organization_id
    and lower(btrim(c.name)) = lower(btrim(v.category))
    and v.category is not null
    and btrim(v.category) <> ''
    and v.category_id is null;
+
+-- A category of nothing but spaces was never a class, and no record will ever
+-- match it. It becomes Uncategorized, which is what it always meant.
+update public.vehicles
+   set category = null
+ where category is not null
+   and btrim(category) = '';
 
 -- -----------------------------------------------------------------------------
 -- 4. The mirror
@@ -773,7 +787,11 @@ as $$
     -- A vehicle holds its category with `on delete restrict`, so the category
     -- goes after the vehicles.
     'vehicle_categories',
-    'organization_tax_versions', 'organization_taxes', 'organization_settings',
+    'organization_tax_versions', 'organization_taxes',
+    -- The record of what a retired setting last held (20270207100000), beside
+    -- the table it was retired from.
+    'retired_setting_audit',
+    'organization_settings',
     'security_events'
   ];
 $$;

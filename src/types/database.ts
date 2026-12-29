@@ -375,6 +375,20 @@ export type OperationalEventRow = {
   last_seen_at: string
 }
 
+/**
+ * The last value of a setting the product removed. Read-only, and text by
+ * construction: it is a record of something retired, not configuration.
+ */
+export type RetiredSettingAuditRow = {
+  id: string
+  organization_id: string
+  setting_key: string
+  retired_value: string | null
+  retired_in_migration: string
+  retired_at: string
+  note: string | null
+}
+
 /** P-7. One table of an agency's data, and whether it is in the export. */
 export type OrganizationExportManifestRow = {
   table_name: string
@@ -4395,6 +4409,12 @@ export interface Database {
        */
       operational_events: {
         Row: OperationalEventRow
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      retired_setting_audit: {
+        Row: RetiredSettingAuditRow
         Insert: never
         Update: never
         Relationships: []

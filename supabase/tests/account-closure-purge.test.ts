@@ -146,6 +146,18 @@ async function seed(agency: Agency): Promise<Seeded> {
     [org],
   )
   /*
+   * A retired setting's last value. The mileage retirement (20270207100000)
+   * writes one of these per agency that had a value, so an agency that has
+   * been through that upgrade carries one and the purge has to take it.
+   */
+  await db.sql(
+    `insert into public.retired_setting_audit
+       (organization_id, setting_key, retired_value, retired_in_migration, note)
+     values ($1, 'rental_policies.default_included_distance', '0', '20270207100000',
+             'Seeded purge fixture')`,
+    [org],
+  )
+  /*
    * A retired vehicle, on a second car. The disposal holds its vehicle with
    * `on delete restrict`, so an agency that has ever sold a car exercises
    * ordering the first one would not.
