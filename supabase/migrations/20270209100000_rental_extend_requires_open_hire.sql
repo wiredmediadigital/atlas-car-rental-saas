@@ -19,6 +19,20 @@
 -- comparison the late-return grace and cap are measured on, and prices days
 -- the customer did not have the vehicle for.
 --
+-- WHERE THIS BODY COMES FROM, and why that matters. `rental_extend` has been
+-- replaced six times. The live body is the one in `20261202100300`, which
+-- carries BOTH the assignment lifecycle gate added in `20261118110000` and the
+-- starting-charge amendment that file is named for. This migration reproduces
+-- that body with the guard above inserted, and nothing else altered.
+--
+-- A first draft of this file rebuilt the function from `20261127100000` -- the
+-- latest match for a lower-case `create or replace function` -- and silently
+-- reverted both of those changes. `assignment-gate-wording.test.ts` caught it,
+-- which is the only reason it is not in this release. A migration that
+-- recreates a function has to start from the body that is actually running,
+-- and "actually running" is a question about the whole chain, not about the
+-- last file that happens to match a grep.
+--
 -- WHAT THIS IS NOT. It is not a status change: no new state, no transition
 -- edited, no vehicle released earlier than before. The rental still holds its
 -- vehicle until it is completed. Nothing already extended is touched, and no
@@ -28,18 +42,12 @@
 
 set search_path = public, extensions, pg_temp;
 
-create or replace function public.rental_extend(
-  p_rental_id uuid,
-  p_new_ends_at timestamptz,
-  p_charge_minor bigint default 0,
-  p_charge_description text default null,
-  p_additional_days integer default null
-)
-returns public.rentals
-language plpgsql
-security definer
-set search_path = public, extensions, pg_temp
-as $$
+CREATE OR REPLACE FUNCTION public.rental_extend(p_rental_id uuid, p_new_ends_at timestamp with time zone, p_charge_minor bigint DEFAULT 0, p_charge_description text DEFAULT NULL::text, p_additional_days integer DEFAULT NULL::integer)
+ RETURNS rentals
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'extensions', 'pg_temp'
+AS $function$
 declare
   v_rental   public.rentals;
   v_before   public.rentals;
@@ -97,7 +105,7 @@ begin
    * it will not run again.
    */
   if v_rental.status = 'reserved'
-     and app.assignment_lifecycle_active(v_rental.organization_id) then
+     and app.assignment_lifecycle_engaged(p_rental_id, v_rental.organization_id) then
     perform app.sync_rental_assignment_schedule(
       p_rental_id, v_rental.vehicle_id, v_rental.starts_at, p_new_ends_at);
   end if;
@@ -115,16 +123,34 @@ begin
    order by l.sort_order, l.created_at limit 1;
 
   if v_line.id is not null then
-    v_quantity := v_line.quantity + v_added;
-    v_amount   := v_line.amount_minor + coalesce(p_charge_minor, 0);
-    update public.rental_line_items
-       set quantity = v_quantity,
-           amount_minor = v_amount,
-           unit_amount_minor = case
-             when v_quantity > 0 then round(v_amount / v_quantity)::bigint else v_amount end,
-           description = round(v_quantity)::integer || ' day hire'
-     where id = v_line.id
-    returning * into v_after;
+    /*
+     * WP5A. A starting charge is not a day rate, so extending a hire priced
+     * on one must not restate its line as "3 day hire". The MONEY was already
+     * right -- the amount only ever grows by p_charge_minor, so the starting
+     * charge is never charged a second time -- but the line described itself
+     * as something it is not, and that description is what prints on the
+     * agreement.
+     */
+    if v_rental.pricing_model in ('base_distance', 'base_included') then
+      v_quantity := v_line.quantity;
+      v_amount   := v_line.amount_minor + coalesce(p_charge_minor, 0);
+      update public.rental_line_items
+         set amount_minor = v_amount,
+             unit_amount_minor = v_amount
+       where id = v_line.id
+      returning * into v_after;
+    else
+      v_quantity := v_line.quantity + v_added;
+      v_amount   := v_line.amount_minor + coalesce(p_charge_minor, 0);
+      update public.rental_line_items
+         set quantity = v_quantity,
+             amount_minor = v_amount,
+             unit_amount_minor = case
+               when v_quantity > 0 then round(v_amount / v_quantity)::bigint else v_amount end,
+             description = round(v_quantity)::integer || ' day hire'
+       where id = v_line.id
+      returning * into v_after;
+    end if;
   elsif coalesce(p_charge_minor, 0) > 0 or v_added > 0 then
     insert into public.rental_line_items (
       organization_id, rental_id, kind, description, quantity,
@@ -157,21 +183,40 @@ begin
 
   return v_rental;
 end;
-$$;
+$function$
+;
+
 
 -- -----------------------------------------------------------------------------
 -- The boundaries, asserted at apply time
 -- -----------------------------------------------------------------------------
 
 do $assertions$
+declare
+  v_definition text;
 begin
-  -- The guard is in the function that was just replaced.
-  if (
-    select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname = 'rental_extend'
-       and pg_get_functiondef(p.oid) like '%already been returned%'
-  ) < 1 then
+  select pg_get_functiondef(p.oid) into v_definition
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'rental_extend'
+   limit 1;
+
+  if v_definition is null then
+    raise exception 'rental_extend is missing.';
+  end if;
+
+  -- The guard this migration exists for.
+  if v_definition not like '%already been returned%' then
     raise exception 'rental_extend does not refuse a returned rental.';
+  end if;
+
+  -- AND everything the body already carried. Recreating a function is the
+  -- easiest way in this repository to undo somebody else's work by accident,
+  -- so the two things that were nearly lost are named here.
+  if v_definition not like '%assignment_lifecycle_engaged(p_rental_id%' then
+    raise exception 'rental_extend lost the assignment lifecycle gate.';
+  end if;
+  if v_definition not like '%record_rental_pricing_amendment%' then
+    raise exception 'rental_extend lost its pricing amendment history.';
   end if;
 
   -- The return path and the completion path are untouched.
@@ -181,15 +226,10 @@ begin
   ) then
     raise exception 'The return path is missing.';
   end if;
-  if not exists (
-    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname = 'rental_complete'
-  ) then
-    raise exception 'The completion path is missing.';
-  end if;
 
-  -- A returned rental still holds its vehicle. This release does not release
-  -- it earlier, and a migration that did would be changing availability.
+  -- A returned rental still holds its vehicle, and completion still consults
+  -- the deposit position. A migration that changed either would be changing
+  -- availability or a financial safeguard, and neither belongs here.
   if not exists (
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'public' and p.proname = 'rental_complete'
