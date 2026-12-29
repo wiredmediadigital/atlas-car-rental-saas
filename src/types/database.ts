@@ -334,6 +334,50 @@ export type ReportVehicleDisposalRow = {
  * `numeric` day counts arrive as strings from PostgREST, as they do everywhere
  * else in this file.
  */
+/**
+ * One rental category's share of the fleet, over a window.
+ *
+ * Every figure is a sum of the per-vehicle reports' figures for the same
+ * window, so a category total reconciles with `ReportFleetRow` and
+ * `ReportFleetAvailabilityRow` by construction. Utilisation is weighted by
+ * vehicle-days rather than averaged across vehicles.
+ *
+ * `category_id` is null for the Uncategorized row, which is always present
+ * when the agency has unclassified vehicles -- dropping it would make the
+ * category totals disagree with the fleet totals.
+ */
+export type ReportFleetByCategoryRow = {
+  category_id: string | null
+  category_name: string | null
+  category_code: string | null
+  category_display_order: number | null
+  vehicles: number
+  currency: string
+  currency_conflict: boolean
+  rental_revenue_minor: number
+  vehicle_expense_minor: number
+  rental_expense_minor: number
+  direct_expense_minor: number
+  operating_contribution_minor: number
+  financing_cash_minor: number
+  financing_cost_minor: number
+  financing_cost_complete: boolean
+  after_financing_minor: number
+  outstanding_minor: number
+  hires_started: number
+  hires_completed: number
+  distance_units: number
+  in_service_days: number
+  rented_days: number
+  maintenance_days: number
+  available_days: number
+  /** NULL when the class was never in service during the window. */
+  calendar_utilisation_bps: number | null
+  available_utilisation_bps: number | null
+  maintenance_jobs: number
+  maintenance_cost_minor: number
+}
+
 export type ReportFleetAvailabilityRow = {
   vehicle_id: string
   registration_plate: string
@@ -5854,6 +5898,14 @@ export interface Database {
       report_fleet_availability: {
         Args: { p_organization_id: string; p_from: string; p_to: string }
         Returns: ReportFleetAvailabilityRow[]
+      }
+      /**
+       * The same money and days, rolled up to the rental category. Summed
+       * from the two reports above, so the totals cannot disagree with them.
+       */
+      report_fleet_by_category: {
+        Args: { p_organization_id: string; p_from: string; p_to: string }
+        Returns: ReportFleetByCategoryRow[]
       }
       /** Total minutes the fleet was out of service in a window. */
       maintenance_fleet_downtime: {

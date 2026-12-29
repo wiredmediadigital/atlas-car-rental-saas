@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader, EmptyState, Select } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
 import type {
   ReportFleetAvailabilityRow,
+  ReportFleetByCategoryRow,
   ReportFleetRow,
   ReportUtilisationRow,
   ReportVehicleDisposalRow,
@@ -14,6 +15,7 @@ import { FLEET_SORTS, type FleetSort, formatBps, formatDays } from '../domain'
 import type { ReportGranularity } from '../period'
 
 import { FleetAvailabilityCardList, FleetAvailabilityTable } from './FleetAvailabilityTable'
+import { FleetByCategoryCardList, FleetByCategoryTable } from './FleetByCategoryTable'
 import { FleetPerformanceCardList, FleetPerformanceTable } from './FleetPerformanceTable'
 import { VehicleDisposalsTable } from './VehicleDisposalsTable'
 import { RankedBars } from './RankedBars'
@@ -54,6 +56,8 @@ export interface FleetSectionProps {
   utilisationLoading: boolean
   availability: readonly ReportFleetAvailabilityRow[]
   availabilityLoading: boolean
+  byCategory: readonly ReportFleetByCategoryRow[]
+  byCategoryLoading: boolean
   disposals: readonly ReportVehicleDisposalRow[]
   disposalsLoading: boolean
 }
@@ -71,6 +75,8 @@ export function FleetSection({
   utilisationLoading,
   availability,
   availabilityLoading,
+  byCategory,
+  byCategoryLoading,
   disposals,
   disposalsLoading,
 }: FleetSectionProps) {
@@ -272,6 +278,21 @@ export function FleetSection({
             rows={availability}
             locale={locale}
             isLoading={availabilityLoading}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="By class"
+          description="The same money and the same days, grouped by the class each vehicle is sold as. Every figure is a sum of the vehicle rows above, so a class and its vehicles cannot disagree. Utilisation is weighted by vehicle-days, not averaged across vehicles, and vehicles in no class are shown rather than dropped."
+        />
+        <CardBody className="p-0">
+          <FleetByCategoryTable rows={byCategory} locale={locale} isLoading={byCategoryLoading} />
+          <FleetByCategoryCardList
+            rows={byCategory}
+            locale={locale}
+            isLoading={byCategoryLoading}
           />
         </CardBody>
       </Card>

@@ -20,6 +20,7 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"supabase/**/*.ts\" \"e2e/**/*.ts\" \"concurrency/**/*.ts\" \"*.{ts,js,json,md}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"supabase/**/*.ts\" \"e2e/**/*.ts\" \"concurrency/**/*.ts\" \"*.{ts,js,json,md}\"",
     "test": "node scripts/run-tests.mjs",
+    "test:certify": "node scripts/run-certification.mjs",
     "e2e": "playwright test",
     "test:concurrency": "vitest run --config concurrency/vitest.config.ts",
     "test:watch": "vitest",

@@ -11,6 +11,7 @@ import type {
   ReportFinancingRow,
   ReportDistanceRevenueRow,
   ReportFleetAvailabilityRow,
+  ReportFleetByCategoryRow,
   ReportFleetRow,
   ReportGpsCoverageRow,
   ReportPositionSummaryRow,
@@ -136,6 +137,31 @@ export async function fetchFleetAvailability(
   args: ReportPeriodArgs,
 ): Promise<ReportFleetAvailabilityRow[]> {
   const { data, error } = await getSupabaseClient().rpc('report_fleet_availability', {
+    p_organization_id: args.organizationId,
+    p_from: args.from,
+    p_to: args.to,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
+}
+
+/**
+ * F-11. The same fleet, by class.
+ *
+ * A third read rather than a client-side grouping of the other two, and
+ * deliberately so: the server sums the rows the vehicle-level reports already
+ * produce, so a category total cannot drift from the report it came from. A
+ * grouping done here would be a second calculation, and two calculations of
+ * one number eventually disagree.
+ *
+ * The Uncategorized row carries a null `category_id` and is always present
+ * when the agency has unclassified vehicles, so the classes still add up to
+ * the fleet.
+ */
+export async function fetchFleetByCategory(
+  args: ReportPeriodArgs,
+): Promise<ReportFleetByCategoryRow[]> {
+  const { data, error } = await getSupabaseClient().rpc('report_fleet_by_category', {
     p_organization_id: args.organizationId,
     p_from: args.from,
     p_to: args.to,

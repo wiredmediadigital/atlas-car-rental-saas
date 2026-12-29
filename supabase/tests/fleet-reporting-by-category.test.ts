@@ -225,11 +225,16 @@ describe('the category totals are the vehicle totals, grouped', () => {
     const rows = await byCategory()
     const { performance } = await perVehicle()
 
-    const expected = new Map<string | null, Record<string, number>>()
+    interface Totals {
+      rental_revenue_minor: number
+      operating_contribution_minor: number
+      direct_expense_minor: number
+    }
+    const expected = new Map<string | null, Totals>()
     const classOf = (vehicleId: string) => (vehicleId === unclassified ? null : classId)
     for (const vehicle of performance) {
       const key = classOf(String(vehicle.vehicle_id))
-      const into = expected.get(key) ?? {
+      const into: Totals = expected.get(key) ?? {
         rental_revenue_minor: 0,
         operating_contribution_minor: 0,
         direct_expense_minor: 0,

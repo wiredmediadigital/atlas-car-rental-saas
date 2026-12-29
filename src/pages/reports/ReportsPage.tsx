@@ -52,6 +52,7 @@ import {
   useFinancingPosition,
   useDistanceRevenue,
   useFleetAvailability,
+  useFleetByCategory,
   useFleetPerformance,
   useVehicleDisposalReport,
   useGpsCoverage,
@@ -183,6 +184,7 @@ export function ReportsPage() {
   const distance = useDistanceRevenue(window, section === 'fleet')
   const utilisation = useUtilisationSeries(window, period.granularity, section === 'fleet')
   const availability = useFleetAvailability(window, section === 'fleet')
+  const fleetByCategory = useFleetByCategory(window, section === 'fleet')
   const disposals = useVehicleDisposalReport(window, section === 'fleet')
   const compliance = useComplianceSummary(section === 'fleet')
   const rentalOps = useRentalOperations(window, section === 'rentals')
@@ -456,6 +458,8 @@ export function ReportsPage() {
             utilisationLoading={utilisation.isPending}
             availability={availability.data ?? []}
             availabilityLoading={availability.isPending}
+            byCategory={fleetByCategory.data ?? []}
+            byCategoryLoading={fleetByCategory.isPending}
             disposals={disposals.data ?? []}
             disposalsLoading={disposals.isPending}
           />
