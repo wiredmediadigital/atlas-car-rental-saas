@@ -82,6 +82,7 @@ describe('the settings section table', () => {
       ['General', 'Regional', 'Branding'],
       [
         'Rental policies',
+        'Vehicle categories',
         'Taxes',
         'Optional products',
         'Protection & waivers',
@@ -187,6 +188,7 @@ describe('the settings rail', () => {
      */
     for (const label of [
       'Rental policies',
+      'Vehicle categories',
       'Taxes',
       'Optional products',
       'Protection & waivers',
@@ -210,6 +212,7 @@ describe('the settings rail', () => {
       'Regional',
       'Branding',
       'Rental policies',
+      'Vehicle categories',
       'Taxes',
       'Optional products',
       'Protection & waivers',

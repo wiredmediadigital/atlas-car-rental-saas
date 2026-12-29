@@ -36,6 +36,8 @@ import type {
   RentalLineItemWithDeposit,
   RentalPricingAmendment,
   RentalChargeReviewRow,
+  RentalDamageAssessmentRow,
+  RentalDamageAssessmentSummary,
   RentalProposedChargeRow,
   RentalChargeKind,
   RentalStatus,
@@ -1817,13 +1819,19 @@ export interface ProposeDamageChargeInput {
 }
 
 /**
- * A manager's assessment of one incident, which becomes a proposal and not a
- * charge. An accepted protection excess caps it where the agency says it does;
- * the excess is never itself the amount owed.
+ * A manager's assessment of one incident.
+ *
+ * The ASSESSMENT is what comes back, because the assessment is what is always
+ * recorded. Where the customer is liable for something after the agreed
+ * protection, it also raises a proposal that still has to be confirmed, and
+ * `proposed_charge_id` points at it. Where the protection covers the damage in
+ * full — an agreed excess of zero, which is what a premium package sells —
+ * `customer_liable_minor` is zero, `proposed_charge_id` is null, and no charge
+ * is invented to fill the gap. The excess is a ceiling, never an amount owed.
  */
 export async function proposeDamageCharge(
   input: ProposeDamageChargeInput,
-): Promise<RentalProposedChargeRow> {
+): Promise<RentalDamageAssessmentRow> {
   const { data, error } = await getSupabaseClient().rpc('rental_propose_damage_charge', {
     p_rental_id: input.rentalId,
     p_incident_id: input.incidentId,
@@ -1832,4 +1840,21 @@ export async function proposeDamageCharge(
   })
   if (error) throw toAppError(error)
   return data
+}
+
+/**
+ * Every damage assessment on one rental, including those covered in full.
+ *
+ * An assessment that raised no charge appears in no charge review — there is
+ * nothing to decide — but an agency that assessed $350 of damage and charged
+ * nothing still has to be able to show that it did so.
+ */
+export async function fetchDamageAssessments(
+  rentalId: string,
+): Promise<RentalDamageAssessmentSummary[]> {
+  const { data, error } = await getSupabaseClient().rpc('rental_damage_assessment_list', {
+    p_rental_id: rentalId,
+  })
+  if (error) throw toAppError(error)
+  return data ?? []
 }

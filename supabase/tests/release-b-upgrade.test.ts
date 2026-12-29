@@ -140,8 +140,7 @@ describe('applying Release B to a database that already has rentals in it', () =
       `select fuel_charge_method::text, fuel_charge_per_percent_minor,
               fuel_service_fee_minor, late_return_charge_method::text,
               late_return_hourly_minor, late_return_daily_minor,
-              damage_charge_method::text, default_included_distance,
-              default_distance_rate_minor
+              damage_charge_method::text
          from public.organization_settings where organization_id = $1`,
       [organizationId],
     )
@@ -153,8 +152,6 @@ describe('applying Release B to a database that already has rentals in it', () =
       late_return_hourly_minor: 0,
       late_return_daily_minor: 0,
       damage_charge_method: 'not_configured',
-      default_included_distance: null,
-      default_distance_rate_minor: null,
     })
   })
 

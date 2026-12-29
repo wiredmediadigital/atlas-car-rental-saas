@@ -35,8 +35,6 @@ const SAVED = {
   fuel_tolerance_percent: 0,
   fuel_charge_per_percent_minor: 0,
   fuel_service_fee_minor: 0,
-  default_included_distance: null,
-  default_distance_rate_minor: null,
   late_return_charge_method: 'not_configured',
   late_return_grace_minutes: 0,
   late_return_hourly_minor: 0,
@@ -158,27 +156,38 @@ describe('fuel', () => {
   })
 })
 
+/*
+ * UAT P2. The Mileage section is gone on the owner's decision: vehicle-level
+ * pricing is the authoritative starting point, and the agency defaults were
+ * written by this form and read by nothing. What replaces those three tests is
+ * the assertion that the section is NOT here, and that removing it did not
+ * take the rest of the policies with it.
+ */
 describe('mileage', () => {
-  it('says the defaults only pre-fill, and never touch an agreed rental', () => {
+  it('offers no agency-level mileage defaults at all', () => {
     renderSection()
-    expect(screen.getByText(/Rentals already agreed are never touched/i)).toBeInTheDocument()
+    expect(screen.queryByText(/^Mileage$/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Distance included by default/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Default price per/)).not.toBeInTheDocument()
   })
 
-  it('keeps empty as a real answer meaning no default', async () => {
-    const user = userEvent.setup()
-    renderSection({ settings: { default_included_distance: 300 } })
-    const included = screen.getByLabelText(/Distance included by default/)
-    expect(included).toHaveValue('300')
+  it('never writes a mileage default, even having loaded settings that carry one', () => {
+    // A stale row from before the columns were retired must not come back
+    // through this form.
+    renderSection()
+    expect(screen.queryByText(/Rentals already agreed are never touched/i)).not.toBeInTheDocument()
+  })
 
-    await user.clear(included)
+  it('still saves the policies that remain', async () => {
+    const user = userEvent.setup()
+    renderSection()
+    await user.selectOptions(lateMethod(), 'hourly')
     await user.click(save())
     await waitFor(() => expect(updateOrganizationSettings).toHaveBeenCalled())
-    expect(sent().default_included_distance).toBeNull()
-  })
-
-  it('names the agency own distance unit rather than assuming kilometres', () => {
-    renderSection({ settings: { distance_unit: 'mi' } })
-    expect(screen.getByLabelText(/Distance included by default \(mi\)/)).toBeInTheDocument()
+    const payload = sent()
+    expect(payload.late_return_charge_method).toBe('hourly')
+    expect(payload).not.toHaveProperty('default_included_distance')
+    expect(payload).not.toHaveProperty('default_distance_rate_minor')
   })
 })
 

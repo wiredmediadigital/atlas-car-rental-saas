@@ -1023,6 +1023,11 @@ export function RentalDetailPage() {
           damagePolicyAgreed={damagePolicyAgreed}
           incidents={rentalIncidentsQuery.data ?? []}
           incidentsLoading={rentalIncidentsQuery.isPending}
+          distance={{
+            pickupOdometer: rental.pickup_odometer,
+            returnOdometer: rental.return_odometer,
+            unit: rental.distance_unit,
+          }}
           isDeciding={
             confirmProposedCharge.isPending ||
             waiveProposedCharge.isPending ||

@@ -65,6 +65,38 @@ const DISTANCE_SENTENCE =
   /^(?<prefix>.*?)(?<quantity>\d+)\s+(?<unit>[A-Za-z]+)(?:\s+at\s+(?<rate>\d+)\s+per\s+[A-Za-z]+)?(?<suffix>.*)$/
 
 /**
+ * UAT P3 — the charge read "Distance" for a quantity that is not the distance
+ * driven.
+ *
+ * `app.post_rental_distance_charge` posts the `actual` line with
+ * `quantity = public.rental_billable_distance(...)`, which is
+ * `actual − allowance` floored at zero: the EXCESS, not the distance. On
+ * RNT-2026-00067 that is 200 km against 1,400 km driven, and a customer shown
+ * "Distance: 200 km" against an odometer that moved 1,400 is being shown
+ * something untrue.
+ *
+ * ONLY THE `actual` ROLE IS RENAMED, because only its quantity is mileage
+ * beyond the included allowance. An `estimate` line carries the estimate and a
+ * `reconciliation` line carries the difference against that estimate; neither
+ * is an excess over an allowance and neither is touched. The stored prefix
+ * identifies the role exactly, which is why this does not need the column:
+ *
+ *   ''                               legacy `actual` (up to 20261203100300)
+ *   'Distance: '                     current `actual`
+ *   'Estimated distance: '           `estimate`        — left alone
+ *   'Distance over the estimate: '   `reconciliation`  — left alone
+ *   'Distance under the estimate: '  `reconciliation`  — left alone
+ *
+ * LIKE MP-023, THIS IS PRESENTATION AND NOTHING ELSE. No stored description is
+ * rewritten, no posted row is touched, no invoice snapshot is reissued and the
+ * mileage engine is not redesigned. Every charge already on a contract reads
+ * correctly from the moment this ships, which is what renaming a label ought
+ * to cost.
+ */
+const EXCESS_DISTANCE_PREFIXES = new Set(['', 'Distance: '])
+const EXCESS_DISTANCE_PREFIX = 'Excess distance: '
+
+/**
  * What a distance charge should read as, with the rate written as money.
  *
  * Returns the stored description untouched when the line is not a distance
@@ -97,7 +129,8 @@ export function describeChargeLine(
   if (legacyRate !== undefined && legacyRate !== String(rate)) return stored
 
   const amount = formatMoney(rate, currency)
-  return `${prefix}${quantity} ${unit} at ${amount} per ${unit}${suffix}`
+  const label = EXCESS_DISTANCE_PREFIXES.has(prefix ?? '') ? EXCESS_DISTANCE_PREFIX : prefix
+  return `${label}${quantity} ${unit} at ${amount} per ${unit}${suffix}`
 }
 
 /** The same thing, for a caller that has the pieces rather than a row. */

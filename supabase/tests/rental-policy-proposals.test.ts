@@ -66,8 +66,7 @@ const POLICY_COLUMNS = [
   'damage_charge_method',
   'damage_excess_caps_liability',
   'damage_requires_evidence',
-  'default_included_distance',
-  'default_distance_rate_minor',
+  // UAT P2: the agency mileage defaults were retired by 20270207100000.
 ] as const
 
 /** Reset every structured policy to the state a new agency starts in. */
@@ -81,8 +80,7 @@ async function clearPolicy(orgId: string) {
        late_return_hourly_minor = 0, late_return_daily_minor = 0,
        late_return_cap_minor = null, late_return_charge_taxable = true,
        damage_charge_method = 'not_configured', damage_excess_caps_liability = true,
-       damage_requires_evidence = true, damage_charge_taxable = true,
-       default_included_distance = null, default_distance_rate_minor = null
+       damage_requires_evidence = true, damage_charge_taxable = true
      where organization_id = $1`,
     [orgId],
   )
@@ -240,8 +238,6 @@ describe('an agency that has configured nothing', () => {
       damage_charge_method: 'not_configured',
       damage_excess_caps_liability: true,
       damage_requires_evidence: true,
-      default_included_distance: null,
-      default_distance_rate_minor: null,
     })
   })
 
@@ -916,7 +912,22 @@ describe('damage', () => {
         ]),
       )
     await assess()
-    await expect(assess()).rejects.toThrow(/duplicate key|unique/i)
+    // UAT P1. It used to be a raw unique-index violation, which reached the
+    // screen as the generic 23514 sentence. The refusal is correct; what it
+    // said was not.
+    await expect(assess()).rejects.toThrow(/This incident has already been assessed/i)
+
+    // And exactly one of each record exists, so the refusal did not half-apply.
+    const [counts] = await db.sql<{ proposals: string; assessments: string }>(
+      `select
+         (select count(*)::text from public.rental_proposed_charges
+           where rental_id = $1 and incident_id = $2) as proposals,
+         (select count(*)::text from public.rental_damage_assessments
+           where rental_id = $1 and incident_id = $2) as assessments`,
+      [rental.id, incidentId],
+    )
+    expect(counts!.proposals).toBe('1')
+    expect(counts!.assessments).toBe('1')
   })
 })
 

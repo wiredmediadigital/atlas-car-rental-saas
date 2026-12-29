@@ -80,8 +80,6 @@ type Draft = {
   fuelTolerancePercent: string
   fuelPerPercent: string
   fuelServiceFee: string
-  defaultIncludedDistance: string
-  defaultDistanceRate: string
   lateMethod: string
   lateGraceMinutes: string
   lateHourly: string
@@ -117,8 +115,6 @@ export function RentalChargePoliciesSection({
     fuelTolerancePercent: whole(settings?.fuel_tolerance_percent ?? 0),
     fuelPerPercent: money(settings?.fuel_charge_per_percent_minor ?? 0),
     fuelServiceFee: money(settings?.fuel_service_fee_minor ?? 0),
-    defaultIncludedDistance: whole(settings?.default_included_distance ?? null),
-    defaultDistanceRate: money(settings?.default_distance_rate_minor ?? null),
     lateMethod: settings?.late_return_charge_method ?? 'not_configured',
     lateGraceMinutes: whole(settings?.late_return_grace_minutes ?? 0),
     lateHourly: money(settings?.late_return_hourly_minor ?? 0),
@@ -188,11 +184,6 @@ export function RentalChargePoliciesSection({
     const serviceFee = readRequiredMoney(value('fuelServiceFee'))
     if (serviceFee === 'invalid') return refuse(INVALID_MONEY_MESSAGE)
 
-    const included = readWhole(value('defaultIncludedDistance'), 0, 10_000_000)
-    if (included === 'invalid') return refuse(INVALID_WHOLE_NUMBER_MESSAGE)
-    const distanceRate = readOptionalMoney(value('defaultDistanceRate'))
-    if (distanceRate === 'invalid') return refuse(INVALID_MONEY_MESSAGE)
-
     const grace = readWhole(value('lateGraceMinutes'), 0, 10_080)
     if (grace === 'invalid') return refuse(INVALID_GRACE_MESSAGE)
     const hourly = readRequiredMoney(value('lateHourly'))
@@ -209,8 +200,6 @@ export function RentalChargePoliciesSection({
       fuel_tolerance_percent: tolerance ?? 0,
       fuel_charge_per_percent_minor: perPercent,
       fuel_service_fee_minor: serviceFee,
-      default_included_distance: included,
-      default_distance_rate_minor: distanceRate,
       late_return_charge_method: value('lateMethod'),
       late_return_grace_minutes: grace ?? 0,
       late_return_hourly_minor: hourly,
@@ -228,7 +217,6 @@ export function RentalChargePoliciesSection({
     value('lateMethod') === 'hourly' || value('lateMethod') === 'hourly_then_daily'
   const lateUsesDays =
     value('lateMethod') === 'daily' || value('lateMethod') === 'hourly_then_daily'
-  const distanceUnit = settings?.distance_unit ?? 'km'
 
   return (
     <div className="space-y-5">
@@ -304,36 +292,21 @@ export function RentalChargePoliciesSection({
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader
-          title="Mileage"
-          description="What a new hire starts with. The excess-distance charge itself is unchanged and still posts automatically at return."
-        />
-        <CardBody className="space-y-4">
-          <Field
-            label={`Distance included by default (${distanceUnit})`}
-            hint="Pre-fills a new rental; the desk can change it on any hire. Leave it empty to go on stating it per rental, which is how it works today. Rentals already agreed are never touched."
-          >
-            <Input
-              value={value('defaultIncludedDistance')}
-              inputMode="numeric"
-              disabled={!canEdit}
-              onChange={(event) => set('defaultIncludedDistance', event.target.value)}
-            />
-          </Field>
-          <Field
-            label={`Default price per ${distanceUnit} beyond the allowance (${currency})`}
-            hint="Also only a starting figure. What is charged comes from the rate agreed on the rental itself."
-          >
-            <Input
-              value={value('defaultDistanceRate')}
-              inputMode="decimal"
-              disabled={!canEdit}
-              onChange={(event) => set('defaultDistanceRate', event.target.value)}
-            />
-          </Field>
-        </CardBody>
-      </Card>
+      {/*
+       * UAT P2 — the Mileage section is gone, on the owner's decision.
+       *
+       * Vehicle-level pricing is the authoritative starting point for a
+       * mileage allowance and rate, and a second place to state them is a
+       * second place for them to disagree. The agency-level defaults were
+       * written here and read by nothing: no rental ever took its terms from
+       * them. `20270207100000` retires the two columns, and refuses to apply
+       * if any agency had set one rather than discarding it.
+       *
+       * UNCHANGED, DELIBERATELY: the regional distance unit (Settings ->
+       * Regional units), vehicle mileage pricing and allowances, per-rental
+       * overrides, the agreed terms on every existing rental, and the
+       * automatic excess-distance calculation and posting.
+       */}
 
       <Card>
         <CardHeader

@@ -15,6 +15,7 @@ import { DataExportSection } from '@/features/settings/components/DataExportSect
 import { ProtectionWaiversSection } from '@/features/settings/components/ProtectionWaiversSection'
 import { RegionalUnitsSection } from '@/features/settings/components/RegionalUnitsSection'
 import { RentalChargePoliciesSection } from '@/features/settings/components/RentalChargePoliciesSection'
+import { VehicleCategoriesSection } from '@/features/vehicles/components/VehicleCategoriesSection'
 import { RentalPoliciesSection } from '@/features/settings/components/RentalPoliciesSection'
 import { SecurityCard } from '@/features/settings/components/SecurityCard'
 import { SettingsNav } from '@/features/settings/components/SettingsNav'
@@ -242,6 +243,24 @@ export function SettingsPage() {
               />
             </div>
           </SettingsSection>
+
+          {/*
+            Fleet classification, immediately after the rental policies: a
+            category is the class a price list is organised by. It is a
+            manager-and-above section, which is why it is guarded by has()
+            rather than rendered and disabled -- a section this role does not
+            have should not mount its card or send its query.
+          */}
+          {has('vehicle-categories') ? (
+            <SettingsSection
+              id="vehicle-categories"
+              isActive={isActive('vehicle-categories')}
+              title="Vehicle categories"
+              description="The commercial classes you hire by. Separate from what a vehicle is -- body type, fuel, transmission and seats stay on the vehicle -- and separate from what it costs."
+            >
+              <VehicleCategoriesSection canEdit={canEdit} />
+            </SettingsSection>
+          ) : null}
 
           <SettingsSection
             id="taxes"

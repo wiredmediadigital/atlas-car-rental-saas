@@ -10,8 +10,10 @@ const distance = (description: string, rateMinor: number) => ({
 
 describe('the charge the owner reported', () => {
   it('writes the rate as money rather than as minor units', () => {
+    // UAT P3 renames the actual-role line at the same time: a legacy sentence
+    // with no prefix is an `actual` line, and its quantity is the excess.
     expect(describeChargeLine(distance('300 km at 190 per km', 190), 'USD')).toBe(
-      '300 km at $1.90 per km',
+      'Excess distance: 300 km at $1.90 per km',
     )
   })
 
@@ -26,7 +28,7 @@ describe('the charge the owner reported', () => {
 
   it('composes the sentence for a line posted after the migration', () => {
     expect(describeChargeLine(distance('Distance: 300 km', 190), 'USD')).toBe(
-      'Distance: 300 km at $1.90 per km',
+      'Excess distance: 300 km at $1.90 per km',
     )
     expect(
       describeChargeLine(distance('Estimated distance: 900 km (reconciled at return)', 190), 'USD'),
@@ -47,7 +49,7 @@ describe('every rate the directive named', () => {
   for (const [minor, shown] of cases) {
     it(`writes ${minor} minor units as ${shown}`, () => {
       expect(describeChargeLine(distance(`300 km at ${minor} per km`, minor), 'USD')).toBe(
-        `300 km at ${shown} per km`,
+        `Excess distance: 300 km at ${shown} per km`,
       )
     })
   }
@@ -56,21 +58,21 @@ describe('every rate the directive named', () => {
 describe('agencies that are not American and do not use kilometres', () => {
   it('keeps the agency’s own distance unit', () => {
     expect(describeChargeLine(distance('120 mi at 250 per mi', 250), 'USD')).toBe(
-      '120 mi at $2.50 per mi',
+      'Excess distance: 120 mi at $2.50 per mi',
     )
   })
 
   it('writes a currency with no minor unit without inventing decimals', () => {
     // JPY has no subdivision: 190 is ¥190, not ¥1.90.
     expect(describeChargeLine(distance('300 km at 190 per km', 190), 'JPY')).toBe(
-      '300 km at ¥190 per km',
+      'Excess distance: 300 km at ¥190 per km',
     )
   })
 
   it('writes a currency with three decimals at three decimals', () => {
     // KWD is subdivided into 1,000 fils.
     const written = describeChargeLine(distance('300 km at 1900 per km', 1900), 'KWD')
-    expect(written).toContain('300 km at ')
+    expect(written).toContain('Excess distance: 300 km at ')
     expect(written).toContain('1.900')
     expect(written).toContain(' per km')
   })
@@ -125,6 +127,21 @@ describe('what it refuses to touch', () => {
     expect(describeChargeLine(distance('300 km at 250 per km', 190), 'USD')).toBe(
       '300 km at 250 per km',
     )
+  })
+
+  it('leaves the estimate and the reconciliation lines named as they were', () => {
+    // UAT P3 renames only the line whose quantity is mileage beyond the
+    // allowance. The estimate carries the estimate, and the reconciliation
+    // carries the difference against it; neither is an excess.
+    expect(
+      describeChargeLine(distance('Estimated distance: 900 km (reconciled at return)', 190), 'USD'),
+    ).toBe('Estimated distance: 900 km at $1.90 per km (reconciled at return)')
+    expect(
+      describeChargeLine(
+        distance('Distance over the estimate: 200 km driven against 900 km estimated', 190),
+        'USD',
+      ),
+    ).toBe('Distance over the estimate: 200 km at $1.90 per km driven against 900 km estimated')
   })
 
   it('passes a null or empty description straight through', () => {

@@ -26,6 +26,7 @@ import type { RentalChargeReviewRow } from '@/types/database'
 
 import {
   CHARGE_REVIEW_CATEGORY_LABELS,
+  chargeReviewCategoryLabel,
   chargeReviewStatus,
   explainChargeReviewRow,
   summariseChargeReview,
@@ -100,6 +101,16 @@ export interface ReturnChargeReviewProps {
   readonly damagePolicyAgreed: boolean
   readonly incidents: readonly RentalIncidentRow[]
   readonly incidentsLoading: boolean
+  /**
+   * The rental's odometer readings and distance unit, for the excess distance
+   * explanation. Measurements only — every money figure still comes from the
+   * posted row.
+   */
+  readonly distance?: {
+    readonly pickupOdometer: number | null
+    readonly returnOdometer: number | null
+    readonly unit: string
+  }
   /** True while any decision is in flight. Every button waits for it. */
   readonly isDeciding: boolean
   readonly onConfirm: (decision: ConfirmDecision) => Promise<unknown>
@@ -138,6 +149,7 @@ export function ReturnChargeReview({
   damagePolicyAgreed,
   incidents,
   incidentsLoading,
+  distance,
   isDeciding,
   onConfirm,
   onWaive,
@@ -262,7 +274,7 @@ export function ReturnChargeReview({
     <Card id="return-charges">
       <CardHeader
         title="Charges from this return"
-        description="What the agreed policy calculated, and what has already been posted. Nothing here is charged to the customer until you say so."
+        description="Review charges arising from this return. Excess distance is calculated and posted automatically. Other proposed charges require staff confirmation before being added to the rental."
         actions={
           canDecide && canAssessDamage && damagePolicyAgreed ? (
             <Button
@@ -295,8 +307,9 @@ export function ReturnChargeReview({
                 : `${summary.undecided} charges need a decision`
             }
           >
-            This rental cannot be completed until each one is confirmed or waived. Nothing has been
-            charged to the customer yet.
+            This rental cannot be completed until each one is confirmed or waived. None of these
+            proposed charges is on the rental yet. Excess distance, where there is any, is posted
+            automatically and is shown below as already posted.
           </Alert>
         ) : null}
 
@@ -309,16 +322,20 @@ export function ReturnChargeReview({
           <ul className="divide-line divide-y">
             {rows.map((row) => {
               const status = chargeReviewStatus(row)
-              const explanation = explainChargeReviewRow(row, { currency, locale, timeZone })
+              const explanation = explainChargeReviewRow(row, {
+                currency,
+                locale,
+                timeZone,
+                distance,
+              })
               const isOpen = expanded === row.entry_id
-              const category = row.source
               return (
                 <li key={row.entry_id} className="py-3">
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-ink text-[0.8125rem] font-medium">
-                          {CHARGE_REVIEW_CATEGORY_LABELS[category] ?? 'Charge'}
+                          {chargeReviewCategoryLabel(row)}
                         </span>
                         <Badge tone={TONE[status.tone] ?? 'neutral'}>{status.label}</Badge>
                       </div>

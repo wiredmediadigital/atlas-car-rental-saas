@@ -21,8 +21,29 @@ export const CHARGE_REVIEW_CATEGORY_LABELS: Record<ChargeReviewCategory, string>
   fuel_service_fee: 'Refuelling service',
   late_return: 'Late return',
   damage_assessment: 'Damage',
-  distance: 'Distance driven',
+  distance: 'Excess distance',
   other: 'Other charge',
+}
+
+/**
+ * UAT P3. The label for one row, which for distance depends on WHICH distance
+ * line it is.
+ *
+ * The `actual` line's quantity is `actual − allowance`: the excess, and the
+ * only distance quantity that is mileage beyond the included allowance. The
+ * `estimate` line carries the estimate and the `reconciliation` line carries
+ * the difference against it, so calling either "Excess distance" would be a
+ * second wrong label in place of the first. `distance_role` comes from the
+ * review's own `basis` and says which is which.
+ */
+export function chargeReviewCategoryLabel(row: RentalChargeReviewRow): string {
+  if (row.source !== 'distance') {
+    return CHARGE_REVIEW_CATEGORY_LABELS[row.source as ChargeReviewCategory] ?? 'Charge'
+  }
+  const role = (row.basis as Record<string, unknown> | null)?.distance_role
+  if (role === 'estimate') return 'Estimated distance'
+  if (role === 'reconciliation') return 'Distance against the estimate'
+  return CHARGE_REVIEW_CATEGORY_LABELS.distance
 }
 
 export type ChargeReviewTone = 'neutral' | 'caution' | 'positive' | 'muted'
@@ -107,6 +128,18 @@ export interface ExplainOptions {
   readonly currency: string
   readonly locale: string
   readonly timeZone: string
+  /**
+   * The rental's own odometer readings and distance unit, for the excess
+   * distance explanation. These are MEASUREMENTS, not money: the charge, the
+   * rate, the excess and the tax all still come from the posted row, and
+   * nothing on this screen recomputes an amount. Absent — a rental with no
+   * return reading yet — the distance row keeps its short explanation.
+   */
+  readonly distance?: {
+    readonly pickupOdometer: number | null
+    readonly returnOdometer: number | null
+    readonly unit: string
+  }
 }
 
 export function explainChargeReviewRow(
@@ -259,12 +292,75 @@ export function explainChargeReviewRow(
   }
 
   if (row.source === 'distance') {
-    return {
+    const role = text(basis.distance_role)
+    const generic: ChargeReviewExplanation = {
       facts: [{ label: 'Posted', value: when(basis.posted_at) }],
       policy: [],
       calculation: [{ label: 'On the contract', value: money(row.amount_minor) }],
       note:
         'An odometer reading is objective, so distance is priced and posted at the return ' +
+        'without waiting for a decision. It is shown here so the desk can see it, not to be charged again.',
+    }
+
+    /*
+     * UAT P3 — show the arithmetic, which is the whole point of the
+     * expansion. RNT-2026-00067: 34,600 out, 36,000 in, 1,400 driven against
+     * 1,200 included, 200 km excess at $1.90, $380.00 net, $76.00 VAT,
+     * $456.00 gross.
+     *
+     * Only the `actual` line has an allowance behind it. An `estimate` or a
+     * `reconciliation` line is measured against the estimate, not against an
+     * allowance, and keeps the generic explanation.
+     */
+    if (role !== null && role !== 'actual') return generic
+
+    const out = number(options.distance?.pickupOdometer)
+    const back = number(options.distance?.returnOdometer)
+    const unit = options.distance?.unit ?? ''
+    const excess = Number(row.quantity)
+    if (out === null || back === null || !Number.isFinite(excess)) return generic
+
+    /*
+     * NOT ONE FIGURE HERE IS RECOMPUTED. The excess is the quantity that was
+     * charged, the rate is the unit amount that was charged, and the three
+     * money figures are the row's own. The allowance is derived as
+     * `actual − excess` rather than from the allowance rule, precisely so
+     * that this screen cannot one day disagree with the engine about what the
+     * allowance was: it reports the allowance the posted charge implies.
+     */
+    const actual = back - out
+    const allowance = actual - excess
+    const distance = (value: number) =>
+      `${value.toLocaleString(options.locale)}${unit === '' ? '' : ` ${unit}`}`
+
+    return {
+      facts: [
+        { label: 'Odometer out', value: distance(out) },
+        { label: 'Odometer in', value: distance(back) },
+        { label: 'Distance driven', value: distance(actual) },
+      ],
+      policy: [
+        { label: 'Included allowance', value: distance(allowance) },
+        {
+          label: 'Agreed rate',
+          value: `${money(row.unit_amount_minor)}${unit === '' ? '' : ` per ${unit}`}`,
+        },
+      ],
+      calculation: [
+        { label: 'Excess distance', value: distance(excess) },
+        {
+          label: 'Comes to',
+          value: `${excess.toLocaleString(options.locale)} × ${money(row.unit_amount_minor)} = ${money(row.amount_minor)}`,
+        },
+        ...(row.tax_minor > 0
+          ? [
+              { label: 'Tax', value: money(row.tax_minor) },
+              { label: 'Total', value: money(row.total_minor) },
+            ]
+          : []),
+      ],
+      note:
+        'An odometer reading is objective, so excess distance is priced and posted at the return ' +
         'without waiting for a decision. It is shown here so the desk can see it, not to be charged again.',
     }
   }

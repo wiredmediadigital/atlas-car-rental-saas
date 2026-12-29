@@ -229,7 +229,7 @@ describe('applying Release B to a populated Release A database, on real PostgreS
     const [row] = await rows<Record<string, unknown>>(
       `select fuel_charge_method::text, fuel_charge_per_percent_minor::int,
               late_return_charge_method::text, late_return_hourly_minor::int,
-              damage_charge_method::text, default_included_distance, default_distance_rate_minor
+              damage_charge_method::text
          from public.organization_settings where organization_id = $1`,
       [organizationId],
     )
@@ -239,8 +239,6 @@ describe('applying Release B to a populated Release A database, on real PostgreS
       late_return_charge_method: 'not_configured',
       late_return_hourly_minor: 0,
       damage_charge_method: 'not_configured',
-      default_included_distance: null,
-      default_distance_rate_minor: null,
     })
   })
 

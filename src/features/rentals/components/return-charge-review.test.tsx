@@ -186,6 +186,33 @@ describe('what the desk is shown', () => {
     ).toBeInTheDocument()
   })
 
+  /*
+   * UAT P4. The section used to say "Nothing here is charged to the customer
+   * until you say so", while excess distance was being posted automatically
+   * the whole time. Both sentences below are the owner's wording.
+   */
+  it('separates what posts itself from what waits for a decision', () => {
+    renderReview({ rows: [FUEL, DISTANCE] })
+
+    expect(
+      screen.getByText(
+        /Excess distance is calculated and posted automatically\. Other proposed charges require staff confirmation before being added to the rental\./i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText(/Nothing here is charged to the customer until you say so/i),
+    ).toBeNull()
+  })
+
+  it('does not tell the desk nothing has been charged when distance already has', () => {
+    renderReview({ rows: [FUEL, DISTANCE] })
+
+    expect(
+      screen.getByText(/None of these proposed charges is on the rental yet/i),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing has been\s+charged to the customer yet/i)).toBeNull()
+  })
+
   it('shows the amount, the tax and what the customer pays, as given', () => {
     renderReview()
 

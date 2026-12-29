@@ -1175,6 +1175,57 @@ const CONSTRAINT_MESSAGES: ReadonlyArray<
   ],
 
   /*
+   * DAMAGE ASSESSMENT (20270206100000). UAT P1.
+   *
+   * RNT-2026-00065 / INC-2026-00003. The assessment of $350 against a
+   * zero-excess package failed, and what the manager was shown was the generic
+   * 23514 fallback: "some of the values entered are not valid. Check the
+   * highlighted fields." Nothing was highlighted, because nothing entered was
+   * wrong. That defect is fixed at its source -- a fully covered assessment is
+   * now recorded and raises no charge -- but the refusals that REMAIN correct
+   * must each say what they mean, so that a real refusal is never again
+   * indistinguishable from a fault.
+   *
+   * The configuration refusal is raised with 42501 because the schema has one
+   * code for "this is not allowed here". It is not a permission problem: the
+   * manager has the role, the agency has not set the policy. Left to the
+   * pass-through it would read "You do not have permission to do that" and
+   * send them to the wrong screen.
+   */
+  [
+    /has not configured a structured damage policy/i,
+    'This agency has not set up a damage policy, so damage cannot be assessed here yet. Set it in Settings, Rental policies. Until then, damage is charged by adding a charge to the rental directly.',
+    'validation',
+  ],
+  [
+    /this incident has already been assessed/i,
+    'This incident has already been assessed. A revised figure is a revision of that assessment, not a second one — open the existing assessment to change it, so the customer cannot be charged twice for one incident.',
+    'conflict',
+  ],
+  [
+    /requires evidence before damage is charged/i,
+    'This agency requires evidence before damage is charged, and this incident has nothing attached. Add the photographs or the report to the incident first.',
+    'validation',
+  ],
+  [
+    /that incident does not belong to this rental/i,
+    'That incident belongs to a different rental. Choose one recorded against this hire.',
+    'validation',
+  ],
+  [
+    /state the assessed amount/i,
+    'Enter what the damage was assessed at. It is the full cost of the damage, before any protection is applied — the cover is worked out from it.',
+    'validation',
+    'assessedAmount',
+  ],
+  [
+    /record what the assessment found/i,
+    'Record what the assessment found. It is what the customer and the insurer are shown, so a figure on its own is not enough.',
+    'validation',
+    'assessmentNotes',
+  ],
+
+  /*
    * ASSIGNING MONEY ON ACCOUNT (20261203100100, 20261115100500). MP-022.
    *
    * Every refusal below is raised with errcode 23514 and is already a sentence

@@ -17,6 +17,7 @@ export const SECTION_IDS = [
   'regional',
   'branding',
   'rental-policies',
+  'vehicle-categories',
   'taxes',
   'optional-products',
   'protection',
@@ -71,6 +72,14 @@ const GROUPS: readonly GroupDefinition[] = [
     label: 'Rental operations',
     sections: [
       { id: 'rental-policies', label: 'Rental policies' },
+      /*
+       * Immediately after the rental policies, because a category is the
+       * class a price list is organised by. It is fleet configuration rather
+       * than a rental policy, but an agency setting up its commercial terms
+       * reaches for both in the same sitting, and a separate group of one
+       * would be a rail entry nobody finds.
+       */
+      { id: 'vehicle-categories', label: 'Vehicle categories', requiresRole: 'manager' },
       { id: 'taxes', label: 'Taxes' },
       { id: 'optional-products', label: 'Optional products' },
       /*
