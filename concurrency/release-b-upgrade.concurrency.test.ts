@@ -35,12 +35,23 @@ import {
 
 /** The last migration of the deployed Release A ledger. */
 const RELEASE_A_FINAL = '20270125100000'
+/**
+ * The last migration of Release B.
+ *
+ * This file used to take "everything after Release A" to mean Release B,
+ * which was true while Release B was the tip of the branch and stopped being
+ * true the moment Release C existed. Naming the far end as well keeps "all
+ * eleven" an assertion about Release B rather than about whatever happens to
+ * be newest, and lets the same container prove Release C applies on top.
+ */
+const RELEASE_B_FINAL = '20270205100000'
 
 let db: DisposablePostgres
 let client: pg.Client
 let organizationId: string
 let rentalId: string
 let releaseBFiles: string[]
+let releaseCFiles: string[]
 
 const rows = async <T>(sql: string, params: unknown[] = []): Promise<T[]> =>
   (await client.query(sql, params)).rows as T[]
@@ -67,8 +78,12 @@ beforeAll(async () => {
   const boundary = all.findIndex((file) => file.includes(RELEASE_A_FINAL))
   if (boundary === -1) throw new Error(`No migration matches ${RELEASE_A_FINAL}`)
 
+  const releaseBEnd = all.findIndex((file) => file.includes(RELEASE_B_FINAL))
+  if (releaseBEnd === -1) throw new Error(`No migration matches ${RELEASE_B_FINAL}`)
+
   const releaseA = all.slice(0, boundary + 1)
-  releaseBFiles = all.slice(boundary + 1)
+  releaseBFiles = all.slice(boundary + 1, releaseBEnd + 1)
+  releaseCFiles = all.slice(releaseBEnd + 1)
 
   db = await startDisposablePostgres({ label: 'relb-upgrade' })
 
@@ -149,16 +164,22 @@ beforeAll(async () => {
      * already in this database, and `replayMigrations` would lay them down a
      * second time.
      */
-    for (const [index, file] of releaseBFiles.entries()) {
-      try {
-        await psql(db.containerName, readFileSync(file, 'utf8'))
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : String(error)
-        throw new Error(
-          `Release B migration ${index + 1} of ${releaseBFiles.length} ` +
-            `(${file.split(/[\\/]/).pop()}) failed on real PostgreSQL: ${detail}`,
-          { cause: error },
-        )
+    const staged: [string, string[]][] = [
+      ['Release B', releaseBFiles],
+      ['Release C', releaseCFiles],
+    ]
+    for (const [release, files] of staged) {
+      for (const [index, file] of files.entries()) {
+        try {
+          await psql(db.containerName, readFileSync(file, 'utf8'))
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error)
+          throw new Error(
+            `${release} migration ${index + 1} of ${files.length} ` +
+              `(${file.split(/[\\/]/).pop()}) failed on real PostgreSQL: ${detail}`,
+            { cause: error },
+          )
+        }
       }
     }
   } catch (error) {
@@ -176,6 +197,15 @@ afterAll(async () => {
 describe('applying Release B to a populated Release A database, on real PostgreSQL', () => {
   it('applies all eleven, which is the thing PGlite could not establish', () => {
     expect(releaseBFiles).toHaveLength(11)
+  })
+
+  it('then applies the six of Release C on top of them', () => {
+    // The same container, in a third stage: Release C against a database that
+    // has Release A's data in it and Release B's schema over the top. This is
+    // the only place the Release C migrations meet real PostgreSQL rather
+    // than PGlite, and the only place the categories backfill runs against
+    // rows inserted before the categories existed.
+    expect(releaseCFiles).toHaveLength(6)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {
@@ -202,8 +232,16 @@ describe('applying Release B to a populated Release A database, on real PostgreS
               (select count(distinct t)::int from unnest(app.organization_purge_tables()) t)
                 as distinct_names`,
     )
-    expect(row!.total).toBe(66)
-    expect(row!.distinct_names).toBe(66)
+    /*
+     * 69, not the 66 Release B left behind. Release C adds three tenant-owned
+     * tables and each one has to be purged with the agency that owns it:
+     * `rental_damage_assessments` (20270206100000), `retired_setting_audit`
+     * (20270207100000) and `vehicle_categories` (20270208100000). The count
+     * is stated rather than derived so that a table arriving without a purge
+     * entry, or an entry arriving twice, is a failure here.
+     */
+    expect(row!.total).toBe(69)
+    expect(row!.distinct_names).toBe(69)
   })
 
   it('orders the purge so no restricting foreign key is violated', async () => {

@@ -66,3 +66,5 @@ e2e-artifacts/
 .qa-scratch/
 .qa-identities.local.json
 qa-storage-state/
+concurrency-run.log
+certification-run.log
