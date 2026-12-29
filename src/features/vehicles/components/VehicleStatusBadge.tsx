@@ -37,22 +37,48 @@ const VEHICLE_STATUS: Record<VehicleStatus, { label: string; tone: BadgeTone; hi
   },
 }
 
-export function vehicleStatusLabel(status: VehicleStatus): string {
-  return VEHICLE_STATUS[status].label
+/**
+ * The car is back, but the rental it was out on has not been closed.
+ *
+ * UAT. A vehicle that had been handed back still read "Rented. Currently out
+ * with a customer", which was not true of the car and contradicted the rental
+ * beside it, whose own badge has said "Returned" since W2-F09.
+ *
+ * It is NOT a sixth status and it changes no availability rule: the rental
+ * still holds the vehicle until it is completed, `effective_status` is still
+ * `rented` and `is_available_now` is still false. The only thing corrected is
+ * what the screen says is happening, which is the thing that was wrong.
+ */
+const RETURNED = {
+  label: 'Returned',
+  tone: 'info',
+  hint: 'Back on the lot. The rental is open until it is completed.',
+} as const
+
+function presentation(status: VehicleStatus, returnedAt?: string | null) {
+  if (status === 'rented' && returnedAt) return RETURNED
+  return VEHICLE_STATUS[status]
 }
 
-export function vehicleStatusHint(status: VehicleStatus): string {
-  return VEHICLE_STATUS[status].hint
+export function vehicleStatusLabel(status: VehicleStatus, returnedAt?: string | null): string {
+  return presentation(status, returnedAt).label
+}
+
+export function vehicleStatusHint(status: VehicleStatus, returnedAt?: string | null): string {
+  return presentation(status, returnedAt).hint
 }
 
 export function VehicleStatusBadge({
   status,
+  returnedAt,
   className,
 }: {
   status: VehicleStatus
+  /** When the vehicle's open rental recorded its return, if it has. */
+  returnedAt?: string | null
   className?: string
 }) {
-  const { label, tone } = VEHICLE_STATUS[status]
+  const { label, tone } = presentation(status, returnedAt)
   return (
     <Badge tone={tone} withDot className={className}>
       {label}

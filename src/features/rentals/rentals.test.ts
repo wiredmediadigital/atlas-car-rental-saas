@@ -6,6 +6,7 @@ import {
   canTransition,
   describeRentalState,
   isTerminal,
+  nextStep,
   primaryAction,
   rentalStateLabel,
 } from './lifecycle'
@@ -462,6 +463,67 @@ describe('the lifecycle', () => {
       'complete',
     )
     expect(primaryAction(rental({ status: 'completed' }))).toBeNull()
+  })
+
+  /*
+   * UAT. "Complete rental" went missing from a rental whose vehicle was back.
+   * It was not removed: completing is blocked while a deposit is held, and the
+   * screen only ever rendered an AVAILABLE action, so the step and the
+   * explanation both vanished at once.
+   */
+  describe('the step a rental is on, blocked or not', () => {
+    it('is the step itself, not the first thing that happens to be possible', () => {
+      const blocked = rental({
+        status: 'active',
+        returnedAt: '2028-06-02T10:00:00Z',
+        depositHeldMinor: 50_000,
+      })
+
+      expect(primaryAction(blocked)).toBeNull()
+      expect(nextStep(blocked)).toBe('complete')
+      expect(actionState('complete', blocked).available).toBe(false)
+      expect(actionState('complete', blocked).reason).toMatch(/deposit/i)
+    })
+
+    it('follows the lifecycle for every state', () => {
+      expect(nextStep(rental())).toBe('confirm')
+      expect(nextStep(rental({ status: 'reserved' }))).toBe('check-out')
+      expect(nextStep(rental({ status: 'active' }))).toBe('check-in')
+      expect(nextStep(rental({ status: 'active', returnedAt: '2028-06-02T10:00:00Z' }))).toBe(
+        'complete',
+      )
+      expect(nextStep(rental({ status: 'completed' }))).toBeNull()
+      expect(nextStep(rental({ status: 'cancelled' }))).toBeNull()
+    })
+
+    it('still names check-out when the deposit is what is in the way', () => {
+      const blocked = rental({ status: 'reserved', depositCheckoutShortfallMinor: 35_000 })
+      expect(primaryAction(blocked)).toBeNull()
+      expect(nextStep(blocked)).toBe('check-out')
+      expect(actionState('check-out', blocked).reason).toMatch(/deposit/i)
+    })
+  })
+
+  /*
+   * UAT. Extending was offered after the vehicle had physically come back.
+   * `public.rental_extend` refuses it too; this is the screen agreeing.
+   */
+  describe('extending', () => {
+    it('is offered while the vehicle is out', () => {
+      expect(actionState('extend', rental({ status: 'active' })).available).toBe(true)
+      expect(actionState('extend', rental({ status: 'reserved' })).available).toBe(true)
+    })
+
+    it('is withheld once the return has been recorded', () => {
+      const returned = rental({ status: 'active', returnedAt: '2028-06-02T10:00:00Z' })
+      expect(actionState('extend', returned).available).toBe(false)
+      expect(actionState('extend', returned).reason).toMatch(/vehicle is back/i)
+    })
+
+    it('is withheld on a rental that is closed', () => {
+      expect(actionState('extend', rental({ status: 'completed' })).available).toBe(false)
+      expect(actionState('extend', rental({ status: 'cancelled' })).available).toBe(false)
+    })
   })
 })
 

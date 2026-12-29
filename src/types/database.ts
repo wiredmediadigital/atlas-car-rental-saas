@@ -1239,12 +1239,25 @@ type VehicleFleetRow = {
   current_rental_reference: string | null
   current_customer_id: string | null
   current_rental_ends_at: string | null
+  /**
+   * When the open rental recorded its return, or null while the vehicle is
+   * still out. A rented vehicle with a value here is back on the lot and
+   * waiting for its rental to be completed -- it is still held, and
+   * `is_available_now` is still false.
+   */
+  current_rental_returned_at: string | null
   next_rental_id: string | null
   next_rental_reference: string | null
   next_customer_id: string | null
   next_rental_starts_at: string | null
   effective_status: VehicleStatus
   is_available_now: boolean
+  /** The assigned rental category, or null for Uncategorized. */
+  category_id: string | null
+  category_name: string | null
+  category_code: string | null
+  category_display_order: number | null
+  acriss_code: string | null
   acquisition_method: VehicleAcquisitionMethod | null
   acquired_on: string | null
   acquisition_price_minor: number | null

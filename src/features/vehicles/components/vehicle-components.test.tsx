@@ -8,7 +8,7 @@ import type { FleetStatusCountsRow, VehicleFleetEntry, VehicleStatus } from '@/t
 
 import { FleetSummary } from './FleetSummary'
 import { VehicleCardList } from './VehicleCardList'
-import { VehicleStatusBadge, vehicleStatusLabel } from './VehicleStatusBadge'
+import { VehicleStatusBadge, vehicleStatusHint, vehicleStatusLabel } from './VehicleStatusBadge'
 import { VehicleTable } from './VehicleTable'
 
 const COMPLIANCE: ComplianceOptions = {
@@ -57,6 +57,12 @@ function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEn
     current_rental_reference: null,
     current_customer_id: null,
     current_rental_ends_at: null,
+    current_rental_returned_at: null,
+    category_id: null,
+    category_name: null,
+    category_code: null,
+    category_display_order: null,
+    acriss_code: null,
     next_rental_id: null,
     next_rental_reference: null,
     next_customer_id: null,
@@ -101,6 +107,33 @@ describe('VehicleStatusBadge', () => {
 
     render(<VehicleStatusBadge status={status} />)
     expect(screen.getByText(label)).toBeInTheDocument()
+  })
+
+  /*
+   * UAT. A vehicle that had been handed back still read "Rented. Currently out
+   * with a customer" -- which contradicted the rental next to it, whose badge
+   * has said "Returned" since W2-F09.
+   */
+  it('says the car is back once its rental has recorded the return', () => {
+    expect(vehicleStatusLabel('rented', '2028-06-02T10:00:00Z')).toBe('Returned')
+    expect(vehicleStatusHint('rented', '2028-06-02T10:00:00Z')).toMatch(
+      /open until it is completed/i,
+    )
+
+    render(<VehicleStatusBadge status="rented" returnedAt="2028-06-02T10:00:00Z" />)
+    expect(screen.getByText('Returned')).toBeInTheDocument()
+  })
+
+  it('still says Rented while the car is out', () => {
+    expect(vehicleStatusLabel('rented', null)).toBe('Rented')
+    expect(vehicleStatusLabel('rented')).toBe('Rented')
+  })
+
+  it('changes nothing for a status that has no open rental', () => {
+    // A recorded return is only meaningful against a rented vehicle. Passing
+    // one with any other status must not quietly rename it.
+    expect(vehicleStatusLabel('maintenance', '2028-06-02T10:00:00Z')).toBe('In maintenance')
+    expect(vehicleStatusLabel('available', '2028-06-02T10:00:00Z')).toBe('Available')
   })
 })
 

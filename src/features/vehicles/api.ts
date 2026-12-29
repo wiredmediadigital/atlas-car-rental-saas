@@ -52,12 +52,15 @@ export interface VehicleQuery {
   /** An exact body shape, or absent for any. */
   readonly bodyType?: BodyType | null
   /**
-   * One commercial category, by name, or the string 'none' for Uncategorized.
+   * One rental category, by its identifier, or the string 'none' for
+   * Uncategorized.
    *
-   * By NAME rather than by id because that is what `vehicle_fleet` projects,
-   * and a name is unique per agency and kept in step with the assignment by
-   * the database. Filtering here rather than in the browser keeps the list,
-   * its pagination and the CSV export telling the same story.
+   * By IDENTIFIER. It was by name while `vehicle_fleet` projected only the
+   * mirrored text; the view now carries `category_id`, so the filter is a key
+   * comparison that a rename cannot break and that cannot collide with a
+   * category of the same name in another agency. Filtering here rather than
+   * in the browser keeps the list, its pagination and the CSV export telling
+   * the same story.
    */
   readonly category?: string | null
   readonly drivetrain?: Drivetrain | null
@@ -170,8 +173,8 @@ export async function fetchVehicles(query: VehicleQuery): Promise<VehiclePage> {
     // for an agency partway through classifying its fleet.
     request =
       query.category === 'none'
-        ? request.is('category', null)
-        : request.eq('category', query.category)
+        ? request.is('category_id', null)
+        : request.eq('category_id', query.category)
   }
 
   if (query.drivetrain != null) {

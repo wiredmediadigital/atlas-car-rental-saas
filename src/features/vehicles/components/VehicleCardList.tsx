@@ -86,7 +86,10 @@ export function VehicleCardList({
                 <p className="identifier text-ink-muted mt-0.5">{vehicle.registration_plate}</p>
 
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <VehicleStatusBadge status={vehicle.effective_status} />
+                  <VehicleStatusBadge
+                    status={vehicle.effective_status}
+                    returnedAt={vehicle.current_rental_returned_at}
+                  />
                   {vehicle.maintenance_id && vehicle.maintenance_reference ? (
                     <Badge tone="caution">{vehicle.maintenance_reference}</Badge>
                   ) : vehicle.upcoming_maintenance_reference ? (

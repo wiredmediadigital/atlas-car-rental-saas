@@ -1,7 +1,7 @@
 import { CalendarSearch, Plus, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
-import { Alert, Badge, Button, Field, Input, Skeleton } from '@/components/ui'
+import { Alert, Badge, Button, Field, Input, Select, Skeleton } from '@/components/ui'
 import { evaluateVehicleCompliance, type ComplianceOptions } from '@/lib/compliance/expiry'
 import { billableDays } from '@/features/rentals/pricing'
 import { formatDateTime } from '@/lib/datetime/format'
@@ -64,10 +64,52 @@ export function AvailabilitySearch({
   )
 
   const availableIds = useMemo(() => new Set(query.data ?? []), [query.data])
-  const matches = useMemo(
-    () => vehicles.filter((vehicle) => availableIds.has(vehicle.vehicle_id)),
-    [vehicles, availableIds],
-  )
+
+  /**
+   * The classes actually present in this fleet, taken from the vehicles
+   * already on screen rather than fetched again. An agency cannot filter by a
+   * category none of its cars carries, and the list cannot drift from the one
+   * the assignments imply.
+   */
+  const categories = useMemo(() => {
+    const seen = new Map<string, { id: string; name: string; order: number }>()
+    let uncategorized = false
+    for (const vehicle of vehicles) {
+      if (vehicle.category_id === null) {
+        uncategorized = true
+        continue
+      }
+      if (!seen.has(vehicle.category_id)) {
+        seen.set(vehicle.category_id, {
+          id: vehicle.category_id,
+          name: vehicle.category_name ?? 'Category',
+          order: vehicle.category_display_order ?? Number.MAX_SAFE_INTEGER,
+        })
+      }
+    }
+    const sorted = [...seen.values()].sort(
+      (left, right) => left.order - right.order || left.name.localeCompare(right.name),
+    )
+    return { sorted, uncategorized }
+  }, [vehicles])
+
+  const [categoryId, setCategoryId] = useState<string | null>(null)
+
+  /*
+   * The category NARROWS what availability already answered. It is applied
+   * after the identifier set, never instead of it, so a class filter cannot
+   * surface a vehicle that is committed, retired, in the workshop or barred by
+   * a booking restriction -- `vehicles_available_between()` has already had
+   * the only say on that.
+   */
+  const matches = useMemo(() => {
+    const available = vehicles.filter((vehicle) => availableIds.has(vehicle.vehicle_id))
+    if (categoryId === null) return available
+    if (categoryId === 'none') return available.filter((vehicle) => vehicle.category_id === null)
+    return available.filter((vehicle) => vehicle.category_id === categoryId)
+  }, [vehicles, availableIds, categoryId])
+
+  const isFilteredByCategory = categoryId !== null
 
   const days = isValid && startsAt && endsAt ? billableDays(startsAt, endsAt) : 0
 
@@ -94,6 +136,25 @@ export function AvailabilitySearch({
         </Field>
       </div>
 
+      {categories.sorted.length > 0 || categories.uncategorized ? (
+        <Field label="Class">
+          <Select
+            value={categoryId ?? ''}
+            onChange={(event) =>
+              setCategoryId(event.target.value === '' ? null : event.target.value)
+            }
+            options={[
+              { value: '', label: 'Any class' },
+              ...(categories.uncategorized ? [{ value: 'none', label: 'Uncategorized' }] : []),
+              ...categories.sorted.map((category) => ({
+                value: category.id,
+                label: category.name,
+              })),
+            ]}
+          />
+        </Field>
+      ) : null}
+
       {isValid && startsAt && endsAt ? (
         <p className="text-ink-muted text-[0.75rem]">
           {formatDateTime(startsAt, { locale, timeZone })} to{' '}
@@ -111,9 +172,17 @@ export function AvailabilitySearch({
           ))}
         </ul>
       ) : !isValid ? null : matches.length === 0 ? (
-        <Alert tone="caution" title="Nothing is free for that period">
-          Every vehicle in service is committed over these dates or off the road. Try a different
-          period, or free a vehicle up first.
+        <Alert
+          tone="caution"
+          title={
+            isFilteredByCategory
+              ? 'Nothing in that class is free for that period'
+              : 'Nothing is free for that period'
+          }
+        >
+          {isFilteredByCategory
+            ? 'Other classes may still have something. Clear the class filter to see everything that is free.'
+            : 'Every vehicle in service is committed over these dates or off the road. Try a different period, or free a vehicle up first.'}
         </Alert>
       ) : (
         <>

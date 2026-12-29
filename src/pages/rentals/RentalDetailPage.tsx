@@ -86,7 +86,7 @@ import {
   ACTION_LABELS,
   describeRentalState,
   actionState,
-  primaryAction,
+  nextStep,
   type RentalAction,
 } from '@/features/rentals/lifecycle'
 import { baseChargeMismatch, parseKeptAmount, quoteFromRows } from '@/features/rentals/pricing'
@@ -601,7 +601,8 @@ export function RentalDetailPage() {
   }
 
   const state = (action: RentalAction) => actionState(action, snapshot)
-  const next = primaryAction(snapshot)
+  const next = nextStep(snapshot)
+  const nextState = next ? state(next) : null
 
   const runPrimary = async () => {
     try {
@@ -741,11 +742,19 @@ export function RentalDetailPage() {
         description={describeRentalState(rental.status, rental.returned_at)}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {/*
+              UAT. The step is shown even when it is blocked, disabled and with
+              the reason in the alert below, rather than disappearing. A desk
+              that has just taken a car back and sees no "Complete rental"
+              anywhere has no way to find out that a held deposit is what is
+              stopping it.
+            */}
             {canUpdate && next ? (
               <Button
                 variant="primary"
                 leadingIcon={<Check />}
                 onClick={() => void runPrimary()}
+                disabled={!nextState?.available}
                 isLoading={confirmRental.isPending || completeRental.isPending}
               >
                 {ACTION_LABELS[next]}
@@ -854,9 +863,9 @@ export function RentalDetailPage() {
         taxFacts={recordedTaxes}
       />
 
-      {next && !state(next).available ? (
+      {next && nextState && !nextState.available ? (
         <Alert tone="caution" title={`Cannot ${ACTION_LABELS[next].toLowerCase()} yet`}>
-          {state(next).reason}
+          {nextState.reason}
         </Alert>
       ) : null}
 

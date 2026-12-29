@@ -72,7 +72,10 @@ export function VehicleIdentityCard({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <VehicleStatusBadge status={vehicle.effective_status} />
+              <VehicleStatusBadge
+                status={vehicle.effective_status}
+                returnedAt={vehicle.current_rental_returned_at}
+              />
               {/* Said either way round. A missing "Bookable now" is an absence,
                   and an absence is not something a person reads. */}
               <Badge tone="neutral">
@@ -82,7 +85,7 @@ export function VehicleIdentityCard({
           </div>
 
           <p className="text-ink-muted text-[0.8125rem] leading-5">
-            {vehicleStatusHint(vehicle.effective_status)}
+            {vehicleStatusHint(vehicle.effective_status, vehicle.current_rental_returned_at)}
           </p>
 
           {!isArchived ? (

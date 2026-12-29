@@ -165,7 +165,10 @@ export function VehicleTable({
 
                     <td className="px-3 py-3">
                       <div className="flex flex-col items-start gap-1">
-                        <VehicleStatusBadge status={vehicle.effective_status} />
+                        <VehicleStatusBadge
+                          status={vehicle.effective_status}
+                          returnedAt={vehicle.current_rental_returned_at}
+                        />
                         {context ? (
                           <span className="text-ink-subtle text-[0.6875rem]">{context}</span>
                         ) : null}

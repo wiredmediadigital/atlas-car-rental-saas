@@ -26,7 +26,7 @@ export interface FleetFilters {
   bodyType: BodyType | null
   drivetrain: Drivetrain | null
   /**
-   * The commercial category, by name, or the string 'none' for Uncategorized.
+   * The rental category, by its identifier, or 'none' for Uncategorized.
    *
    * Uncategorized is a filter somebody actually wants: it is the to-do list
    * for an agency partway through classifying its fleet, and a filter that
@@ -211,7 +211,7 @@ export function FleetToolbar({
               options={[
                 { value: '', label: 'Any category' },
                 { value: 'none', label: 'Uncategorized' },
-                ...categories.map((category) => ({ value: category.name, label: category.name })),
+                ...categories.map((category) => ({ value: category.id, label: category.name })),
               ]}
             />
           </label>

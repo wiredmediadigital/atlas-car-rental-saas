@@ -207,6 +207,18 @@ export function actionState(action: RentalAction, rental: RentalSnapshot): Renta
 
     case 'extend':
       if (!holdsVehicle(rental.status)) return no('Only a live rental can be extended.')
+      /*
+       * UAT. Extending was offered on a rental whose vehicle was already back,
+       * because `active` was read as "live" and the recorded return was not
+       * consulted. There is nothing left to extend: the hire has physically
+       * ended, and adding days to it would move `ends_at` past a return that
+       * already happened -- which is what the late-return and excess-distance
+       * calculations hang off. `public.rental_extend` refuses this too, so a
+       * browser that has not caught up is refused by the database as well.
+       */
+      if (rental.returnedAt !== null) {
+        return no('The vehicle is back. Complete the rental instead of extending it.')
+      }
       return ok
 
     case 'substitute-vehicle':
@@ -236,13 +248,43 @@ export function actionState(action: RentalAction, rental: RentalSnapshot): Renta
   }
 }
 
-/** The single action the desk is most likely to want next. */
+/** The single action the desk is most likely to want next, and can take now. */
 export function primaryAction(rental: RentalSnapshot): RentalAction | null {
   const order: RentalAction[] = ['confirm', 'check-out', 'check-in', 'complete']
   for (const action of order) {
     if (actionState(action, rental).available) return action
   }
   return null
+}
+
+/**
+ * Where this rental stands in its journey, whether or not the step can be
+ * taken yet.
+ *
+ * UAT. "Complete rental" went missing from a returned rental. It had not been
+ * removed: `primaryAction` returns only an AVAILABLE action, and completing is
+ * blocked while a deposit is still held. So the button was not rendered, the
+ * "cannot do this yet" alert beside it is written to fire on a blocked primary
+ * action and therefore never fired either, and the screen went silent at
+ * exactly the moment the desk needed telling what was in the way.
+ *
+ * This answers the other question -- which step is this rental ON -- from the
+ * lifecycle alone, so the screen can show that step and say why it is blocked.
+ * It grants nothing: `actionState` still decides whether the action may be
+ * taken, and the database decides again after that.
+ */
+export function nextStep(rental: RentalSnapshot): RentalAction | null {
+  switch (rental.status) {
+    case 'draft':
+      return 'confirm'
+    case 'reserved':
+      return 'check-out'
+    case 'active':
+      return rental.returnedAt === null ? 'check-in' : 'complete'
+    case 'completed':
+    case 'cancelled':
+      return null
+  }
 }
 
 export const ACTION_LABELS: Readonly<Record<RentalAction, string>> = {

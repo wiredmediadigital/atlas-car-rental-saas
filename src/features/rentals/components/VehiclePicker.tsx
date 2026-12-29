@@ -1,6 +1,7 @@
 import { CarFront, Check } from 'lucide-react'
+import { useState } from 'react'
 
-import { Alert, Skeleton } from '@/components/ui'
+import { Alert, Field, Select, Skeleton } from '@/components/ui'
 import { useVehicleList } from '@/features/vehicles/queries'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
@@ -37,6 +38,7 @@ export function VehiclePicker({
 }: VehiclePickerProps) {
   const availabilityQuery = useAvailableVehicles(from, to, excludeRentalId)
   const fleetQuery = useVehicleList({ sort: 'newest', pageSize: 100 })
+  const [categoryId, setCategoryId] = useState<string | null>(null)
 
   if (!from || !to) {
     return (
@@ -73,44 +75,103 @@ export function VehiclePicker({
     )
   }
 
-  return (
-    <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 sm:grid sm:grid-cols-2 sm:space-y-0 sm:gap-2">
-      {vehicles.map((vehicle) => {
-        const isSelected = vehicle.vehicle_id === selectedId
+  /*
+   * The classes among the cars that are actually free, taken from those rows
+   * rather than fetched separately. The filter NARROWS this list: it is
+   * applied after availability, never instead of it, so choosing a class can
+   * never offer a vehicle that is committed, retired or off the road.
+   */
+  const classes = new Map<string, { name: string; order: number }>()
+  let hasUncategorized = false
+  for (const vehicle of vehicles) {
+    if (vehicle.category_id === null) {
+      hasUncategorized = true
+      continue
+    }
+    if (!classes.has(vehicle.category_id)) {
+      classes.set(vehicle.category_id, {
+        name: vehicle.category_name ?? 'Category',
+        order: vehicle.category_display_order ?? Number.MAX_SAFE_INTEGER,
+      })
+    }
+  }
+  const classOptions = [...classes.entries()]
+    .map(([id, value]) => ({ id, ...value }))
+    .sort((left, right) => left.order - right.order || left.name.localeCompare(right.name))
 
-        return (
-          <li key={vehicle.vehicle_id}>
-            <button
-              type="button"
-              onClick={() => onSelect(vehicle)}
-              aria-pressed={isSelected}
-              className={cn(
-                'border-line hover:border-line-strong flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-start transition-colors',
-                'focus-visible:outline-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2',
-                isSelected && 'border-brand-400 bg-brand-50/40',
-              )}
-            >
-              <CarFront className="text-ink-subtle size-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="text-ink block truncate text-[0.8125rem] font-medium">
-                  {vehicle.make} {vehicle.model}
-                  {vehicle.model_year ? ` ${vehicle.model_year}` : ''}
-                </span>
-                <span className="identifier text-ink-subtle block truncate text-[0.6875rem]">
-                  {vehicle.registration_plate}
-                </span>
-              </span>
-              <span data-numeric="" className="text-ink shrink-0 text-[0.8125rem]">
-                {formatMoney(vehicle.daily_rate_minor, vehicle.currency, { locale })}
-                <span className="text-ink-subtle text-[0.6875rem]">/day</span>
-              </span>
-              {isSelected ? (
-                <Check className="text-brand-600 size-4 shrink-0" aria-hidden="true" />
-              ) : null}
-            </button>
-          </li>
-        )
-      })}
-    </ul>
+  const shown =
+    categoryId === null
+      ? vehicles
+      : categoryId === 'none'
+        ? vehicles.filter((vehicle) => vehicle.category_id === null)
+        : vehicles.filter((vehicle) => vehicle.category_id === categoryId)
+
+  const offersAChoiceOfClass =
+    classOptions.length > 1 || (classOptions.length === 1 && hasUncategorized)
+
+  return (
+    <div className="space-y-2">
+      {offersAChoiceOfClass ? (
+        <Field label="Class">
+          <Select
+            value={categoryId ?? ''}
+            onChange={(event) =>
+              setCategoryId(event.target.value === '' ? null : event.target.value)
+            }
+            options={[
+              { value: '', label: 'Any class' },
+              ...(hasUncategorized ? [{ value: 'none', label: 'Uncategorized' }] : []),
+              ...classOptions.map((option) => ({ value: option.id, label: option.name })),
+            ]}
+          />
+        </Field>
+      ) : null}
+
+      {shown.length === 0 ? (
+        <Alert tone="caution" title="Nothing in that class is free for these dates">
+          Other classes still have something. Choose "Any class" to see everything that is free.
+        </Alert>
+      ) : (
+        <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 sm:grid sm:grid-cols-2 sm:space-y-0 sm:gap-2">
+          {shown.map((vehicle) => {
+            const isSelected = vehicle.vehicle_id === selectedId
+
+            return (
+              <li key={vehicle.vehicle_id}>
+                <button
+                  type="button"
+                  onClick={() => onSelect(vehicle)}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    'border-line hover:border-line-strong flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-start transition-colors',
+                    'focus-visible:outline-brand-500 focus-visible:outline-2 focus-visible:outline-offset-2',
+                    isSelected && 'border-brand-400 bg-brand-50/40',
+                  )}
+                >
+                  <CarFront className="text-ink-subtle size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="text-ink block truncate text-[0.8125rem] font-medium">
+                      {vehicle.make} {vehicle.model}
+                      {vehicle.model_year ? ` ${vehicle.model_year}` : ''}
+                    </span>
+                    <span className="identifier text-ink-subtle block truncate text-[0.6875rem]">
+                      {vehicle.registration_plate}
+                      {vehicle.category_name ? ` · ${vehicle.category_name}` : ''}
+                    </span>
+                  </span>
+                  <span data-numeric="" className="text-ink shrink-0 text-[0.8125rem]">
+                    {formatMoney(vehicle.daily_rate_minor, vehicle.currency, { locale })}
+                    <span className="text-ink-subtle text-[0.6875rem]">/day</span>
+                  </span>
+                  {isSelected ? (
+                    <Check className="text-brand-600 size-4 shrink-0" aria-hidden="true" />
+                  ) : null}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
   )
 }
