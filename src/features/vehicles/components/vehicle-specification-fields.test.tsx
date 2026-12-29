@@ -71,7 +71,10 @@ const EQUIPPED_VEHICLE = {
   vehicle_equipment: ['bluetooth', 'reversing_camera'],
 }
 
-function renderForm(defaultValues?: Parameters<typeof VehicleForm>[0]['defaultValues']) {
+function renderForm(
+  defaultValues?: Parameters<typeof VehicleForm>[0]['defaultValues'],
+  categories?: Parameters<typeof VehicleForm>[0]['categories'],
+) {
   const onSubmit = vi.fn()
   render(
     <VehicleForm
@@ -80,6 +83,7 @@ function renderForm(defaultValues?: Parameters<typeof VehicleForm>[0]['defaultVa
       onSubmit={onSubmit}
       onCancel={vi.fn()}
       {...(defaultValues ? { defaultValues } : {})}
+      {...(categories ? { categories } : {})}
     />,
   )
   return { onSubmit }
@@ -101,19 +105,39 @@ describe('recording what a vehicle is', () => {
     expect(screen.getByLabelText(box('Luggage capacity'))).toBeInTheDocument()
   })
 
-  it('keeps Category as its own question, and stops its hint suggesting body types', () => {
+  it('keeps Category as its own question, chosen from the agency own list', () => {
     /*
-     * THE ONE PLACE EXISTING BEHAVIOUR CHANGED. `category` keeps its column,
-     * its free text and its place on the public page; what changed is the
-     * hint, which used to read "Economy, SUV, Van…" and so invited an agency
-     * to type a body shape into the box meant for its commercial class.
+     * Category is the agency's commercial class and has its own box, separate
+     * from body type. It used to be free text with a hint reading
+     * "Economy, SUV, Van…", which invited an agency to type a body shape into
+     * the box meant for its commercial class. It is now CHOSEN from the
+     * agency's own categories, which is what stops one fleet carrying "SUV"
+     * and "Suv" as two classes.
+     *
+     * No categories are passed here, so the only option is Uncategorized --
+     * which is a working state, not a failure.
      */
     renderForm()
 
     const category = screen.getByLabelText(box('Category'))
     expect(category).toBeInTheDocument()
-    expect(screen.getByText(/Your own class/)).toBeInTheDocument()
+    expect(category.tagName).toBe('SELECT')
+    expect(within(category).getByRole('option', { name: 'Uncategorized' })).toBeInTheDocument()
     expect(screen.queryByText(/Economy, SUV, Van/)).not.toBeInTheDocument()
+  })
+
+  it('offers the agency own categories to choose from', () => {
+    renderForm(undefined, [
+      { id: 'cat-1', name: 'Economy' },
+      { id: 'cat-2', name: 'SUV' },
+    ])
+
+    // Scoped to the Category box: "SUV" is also a body type, two boxes along,
+    // which is the very confusion these two fields exist to keep apart.
+    const category = within(screen.getByLabelText(box('Category')))
+    expect(category.getByRole('option', { name: 'Uncategorized' })).toBeInTheDocument()
+    expect(category.getByRole('option', { name: 'Economy' })).toBeInTheDocument()
+    expect(category.getByRole('option', { name: 'SUV' })).toBeInTheDocument()
   })
 
   it('submits the structured specifications that were chosen', async () => {

@@ -9,6 +9,7 @@ import { useMemo } from 'react'
 
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { AppError } from '@/lib/supabase/errors'
+import { fetchVehicleCategories } from './categories'
 import type { VehicleImage } from '@/types/database'
 
 import {
@@ -57,6 +58,8 @@ export const vehicleKeys = {
     ['organization', organizationId, 'vehicles', 'counts'] as const,
   limit: (organizationId: string) => ['organization', organizationId, 'vehicles', 'limit'] as const,
   makes: (organizationId: string) => ['organization', organizationId, 'vehicles', 'makes'] as const,
+  categories: (organizationId: string) =>
+    ['organization', organizationId, 'vehicles', 'categories'] as const,
   detail: (organizationId: string, vehicleId: string) =>
     ['organization', organizationId, 'vehicles', 'detail', vehicleId] as const,
   usage: (organizationId: string, vehicleId: string) =>
@@ -148,6 +151,24 @@ export function useVehicleMakes() {
   return useQuery({
     queryKey: vehicleKeys.makes(organization.id),
     queryFn: () => fetchVehicleMakes(organization.id),
+    staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * The agency's active commercial categories.
+ *
+ * One hook, used by the fleet list's filter and by both vehicle forms, so
+ * there is one cache entry and one place that decides archived classes are
+ * left out: filtering or assigning by a class nobody can use any more belongs
+ * in a report, not on a working screen.
+ */
+export function useVehicleCategories() {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: vehicleKeys.categories(organization.id),
+    queryFn: () => fetchVehicleCategories(organization.id),
     staleTime: 5 * 60_000,
   })
 }

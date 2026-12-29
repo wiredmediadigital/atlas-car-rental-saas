@@ -118,8 +118,10 @@ async function seed(agency: Agency): Promise<Seeded> {
   )
 
   const vehicle = await one<{ id: string }>(
-    `insert into public.vehicles (organization_id, make, model, registration_plate, currency, daily_rate_minor)
-     values ($1, 'Peugeot', '208', 'AB-123-CD', 'EUR', 5000) returning id`,
+    // The category text resolves to a vehicle_categories row, which is itself
+    // tenant-owned and has to be purged with everything else.
+    `insert into public.vehicles (organization_id, make, model, registration_plate, currency, daily_rate_minor, category)
+     values ($1, 'Peugeot', '208', 'AB-123-CD', 'EUR', 5000, 'Purge fixture class') returning id`,
     [org],
   )
   await db.sql(
@@ -356,6 +358,22 @@ async function seed(agency: Agency): Promise<Seeded> {
       at('incident-documents', `${incident.id}/incident-report.pdf`),
       agency.owner,
     ],
+  )
+  /*
+   * A damage assessment, which points at the incident above and at the rental.
+   * This one raised no charge -- the protection covered it in full -- which is
+   * precisely the row that would be missed if the purge inventory only knew
+   * about proposals.
+   */
+  await db.sql(
+    `insert into public.rental_damage_assessments
+       (organization_id, rental_id, incident_id, assessed_amount_minor, currency,
+        protection_decision, excess_caps_liability, excess_minor,
+        customer_liable_minor, covered_by_protection_minor, capped_at_excess,
+        assessment_notes, assessed_by)
+     values ($1, $2, $3, 35000, 'EUR', 'accepted', true, 0, 0, 35000, true,
+             'Seeded purge assessment fixture', $4)`,
+    [org, rental.id, incident.id, agency.owner],
   )
   const maintenance = await one<{ id: string }>(
     `insert into public.maintenance_records

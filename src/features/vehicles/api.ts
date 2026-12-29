@@ -51,6 +51,15 @@ export interface VehicleQuery {
   readonly compliance?: ComplianceFilter
   /** An exact body shape, or absent for any. */
   readonly bodyType?: BodyType | null
+  /**
+   * One commercial category, by name, or the string 'none' for Uncategorized.
+   *
+   * By NAME rather than by id because that is what `vehicle_fleet` projects,
+   * and a name is unique per agency and kept in step with the assignment by
+   * the database. Filtering here rather than in the browser keeps the list,
+   * its pagination and the CSV export telling the same story.
+   */
+  readonly category?: string | null
   readonly drivetrain?: Drivetrain | null
   /**
    * A FLOOR, not an exact count, for seats and for doors.
@@ -154,6 +163,15 @@ export async function fetchVehicles(query: VehicleQuery): Promise<VehiclePage> {
    */
   if (query.bodyType != null) {
     request = request.eq('body_type', query.bodyType)
+  }
+
+  if (query.category != null) {
+    // Uncategorized is a filter somebody actually wants: it is the to-do list
+    // for an agency partway through classifying its fleet.
+    request =
+      query.category === 'none'
+        ? request.is('category', null)
+        : request.eq('category', query.category)
   }
 
   if (query.drivetrain != null) {

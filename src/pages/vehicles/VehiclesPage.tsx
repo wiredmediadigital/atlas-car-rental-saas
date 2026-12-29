@@ -34,6 +34,7 @@ import {
   useFleetCounts,
   useVehicleLimit,
   useVehicleList,
+  useVehicleCategories,
   useVehicleMakes,
   useVehicleThumbnails,
 } from '@/features/vehicles/queries'
@@ -96,6 +97,10 @@ export function VehiclesPage() {
       compliance: ['any', 'expired', 'unrecorded'].includes(compliance)
         ? (compliance as ComplianceFilter)
         : 'any',
+      // Not validated against a list: an agency renames its own categories,
+      // and a stale bookmark filtering on a name nobody uses any more shows
+      // an empty list, which is the truthful answer rather than an error.
+      category: searchParams.get('category'),
       bodyType: isBodyType(body) ? body : null,
       drivetrain: isDrivetrain(drive) ? drive : null,
       minSeats: Number.isInteger(seats) && seats > 0 ? seats : null,
@@ -150,6 +155,10 @@ export function VehiclesPage() {
           if (patch.compliance === 'any') params.delete('compliance')
           else params.set('compliance', patch.compliance)
         }
+        if (patch.category !== undefined) {
+          if (patch.category === null) params.delete('category')
+          else params.set('category', patch.category)
+        }
         if (patch.bodyType !== undefined) {
           if (patch.bodyType === null) params.delete('body')
           else params.set('body', patch.bodyType)
@@ -200,6 +209,12 @@ export function VehiclesPage() {
   const countsQuery = useFleetCounts()
   const limitQuery = useVehicleLimit()
   const makesQuery = useVehicleMakes()
+  /*
+   * The agency's active categories, for the filter. Archived ones are left
+   * out: filtering by a class nobody can assign any more belongs in a report,
+   * not on the counter screen.
+   */
+  const categoriesQuery = useVehicleCategories()
 
   /*
    * One definition of "which vehicles", shared by the list on screen and the
@@ -212,6 +227,7 @@ export function VehiclesPage() {
       makes: filters.makes,
       modelYear: filters.modelYear,
       compliance: filters.compliance,
+      category: filters.category,
       bodyType: filters.bodyType,
       drivetrain: filters.drivetrain,
       minSeats: filters.minSeats,
@@ -282,6 +298,7 @@ export function VehiclesPage() {
     (filters.makes.length > 0 ? 1 : 0) +
     (filters.modelYear !== null ? 1 : 0) +
     (filters.compliance !== 'any' ? 1 : 0) +
+    (filters.category !== null ? 1 : 0) +
     (filters.bodyType !== null ? 1 : 0) +
     (filters.drivetrain !== null ? 1 : 0) +
     (filters.minSeats !== null ? 1 : 0) +
@@ -376,6 +393,7 @@ export function VehiclesPage() {
           onChange={handleFilterChange}
           availableMakes={makesQuery.data ?? []}
           availableYears={availableYears}
+          categories={categoriesQuery.data ?? []}
           activeFilterCount={activeFilterCount}
           onClearAll={clearAll}
         />

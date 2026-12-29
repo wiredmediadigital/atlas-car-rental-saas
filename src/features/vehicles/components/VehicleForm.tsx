@@ -42,6 +42,15 @@ import {
 export interface VehicleFormProps {
   currency: string
   defaultValues?: VehicleFormInput
+  /**
+   * The agency's active commercial categories, for the Category field.
+   *
+   * Passed in rather than fetched here so the form stays a pure component:
+   * a query inside it would make every screen that renders it, and every test
+   * that exercises a field with nothing to do with categories, need a query
+   * client and a workspace. Defaults to empty, which is a working state.
+   */
+  categories?: readonly { readonly id: string; readonly name: string }[]
   submitLabel: string
   isSubmitting?: boolean
   /**
@@ -69,6 +78,7 @@ export interface VehicleFormProps {
 export function VehicleForm({
   currency,
   defaultValues,
+  categories = [],
   submitLabel,
   isSubmitting = false,
   submitError,
@@ -78,6 +88,32 @@ export function VehicleForm({
   const distanceUnit = useDistanceUnit()
   const [formError, setFormError] = useState<string | null>(null)
   const schema = useMemo(() => buildVehicleSchema(currency), [currency])
+
+  /*
+   * The agency's categories, PASSED IN rather than fetched here.
+   *
+   * The form is a pure component everywhere else in this file, and a query
+   * inside it would make every screen that renders it -- and every test that
+   * exercises a field with nothing to do with categories -- need a query
+   * client and a workspace. The pages that own the data fetch it.
+   *
+   * An empty list is a working state, not a failure: the field still offers
+   * Uncategorized and whatever this vehicle already carries, so a lookup that
+   * was unavailable can never silently drop a vehicle's class.
+   */
+  const currentCategory = defaultValues?.category ?? ''
+  const categoryOptions = useMemo(() => {
+    const options = categories.map((category) => ({
+      value: category.name,
+      label: category.name,
+    }))
+    // An archived class this vehicle still carries stays selectable, so an
+    // edit about the odometer cannot quietly reclassify the car.
+    if (currentCategory !== '' && !options.some((o) => o.value === currentCategory)) {
+      options.push({ value: currentCategory, label: `${currentCategory} (archived)` })
+    }
+    return options
+  }, [categories, currentCategory])
 
   const {
     register,
@@ -273,22 +309,38 @@ export function VehicleForm({
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {/*
-              THE HINT, NOT THE COLUMN. `category` is free text and stays free
-              text: it is the agency's own commercial class, it is what their
-              price list is organised by, and it is on the public booking page.
-              What changed is only what the hint SUGGESTS. It used to read
-              "Economy, SUV, Van…", which mixed a rental class with two body
-              shapes and is how one box came to mean two things -- an agency
-              typing "SUV" here had nowhere to say whether that SUV was the
-              four-wheel-drive one. Body type is a structured field now, two
-              boxes along, and the hint stops competing with it.
+              THE AGENCY'S OWN COMMERCIAL CLASS, now chosen from the agency's
+              own list rather than typed.
+
+              It used to be free text, which is how one fleet ended up with
+              "SUV" and "Suv" and a composition report that counted them as
+              two classes. The categories are managed in Fleet → Categories;
+              this field picks one of them, and the empty option is
+              Uncategorized, which is a real state and not a gap to be filled.
+
+              The FIELD IS STILL `category`, carrying the name, because the
+              database resolves a stated name to the category record and keeps
+              the two in step. That means this form, the CSV import and any
+              older caller all converge on one record per class without the
+              save path, the fleet view or the public booking page changing.
+
+              Body type, fuel, transmission, seats and drivetrain remain
+              separate fields: they describe the vehicle, not what it is sold
+              as.
             */}
             <Field
               label="Category"
               error={fieldError('category')}
-              hint="Your own class: Economy, Compact, Premium…"
+              hint={
+                categoryOptions.length === 0
+                  ? 'No categories yet. Add them in Fleet, Categories.'
+                  : 'Your own commercial class. Leave it blank for Uncategorized.'
+              }
             >
-              <Input {...register('category')} />
+              <Select
+                options={[{ value: '', label: 'Uncategorized' }, ...categoryOptions]}
+                {...register('category')}
+              />
             </Field>
 
             <Field label="Fuel" error={fieldError('fuelType')}>

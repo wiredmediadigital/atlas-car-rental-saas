@@ -5,12 +5,18 @@ import { Link, useNavigate } from 'react-router-dom'
 import { paths, vehicleDetailPath } from '@/app/routes/paths'
 import { PageHeader, useToast } from '@/components/ui'
 import { VehicleForm } from '@/features/vehicles/components/VehicleForm'
-import { useCreateVehicle } from '@/features/vehicles/queries'
+import { useCreateVehicle, useVehicleCategories } from '@/features/vehicles/queries'
 import type { VehicleFormValues } from '@/features/vehicles/schemas'
 import { useOrganization } from '@/features/workspace/workspace-context'
 
 export function VehicleNewPage() {
   const organization = useOrganization()
+  /*
+   * The agency's categories, for the vehicle form's Category field. The page
+   * owns the fetch so the form can stay a pure component.
+   */
+  const categoriesQuery = useVehicleCategories()
+
   const navigate = useNavigate()
   const toast = useToast()
   const create = useCreateVehicle()
@@ -55,6 +61,7 @@ export function VehicleNewPage() {
 
       <VehicleForm
         currency={organization.default_currency}
+        categories={categoriesQuery.data ?? []}
         submitLabel="Add vehicle"
         isSubmitting={create.isPending}
         submitError={error}

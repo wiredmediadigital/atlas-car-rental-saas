@@ -124,6 +124,54 @@ export type ChargeReviewTax = {
 }
 
 /**
+ * A damage assessment, which is a record in its own right.
+ *
+ * The assessed figure is kept whole and the split is recorded beside it, so an
+ * assessment survives its commercial outcome. `customer_liable_minor` of zero
+ * — full cover, nothing owed — is ordinary, and `proposed_charge_id` is then
+ * null because no charge was raised. Nothing here touches a deposit.
+ */
+export type RentalDamageAssessmentRow = {
+  id: string
+  organization_id: string
+  rental_id: string
+  incident_id: string
+  assessed_amount_minor: number
+  currency: string
+  protection_decision: string | null
+  excess_caps_liability: boolean
+  excess_minor: number | null
+  customer_liable_minor: number
+  covered_by_protection_minor: number
+  capped_at_excess: boolean
+  assessment_notes: string
+  assessed_by: string | null
+  assessed_at: string
+  /** Null where the damage was covered in full and no charge was raised. */
+  proposed_charge_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** One assessment as the rental screen reads it, with the names resolved. */
+export type RentalDamageAssessmentSummary = {
+  id: string
+  incident_id: string
+  incident_reference: string
+  assessed_amount_minor: number
+  customer_liable_minor: number
+  covered_by_protection_minor: number
+  excess_minor: number | null
+  capped_at_excess: boolean
+  protection_decision: string | null
+  assessment_notes: string
+  assessed_at: string
+  assessed_by_name: string | null
+  proposed_charge_id: string | null
+  currency: string
+}
+
+/**
  * One row of the return review.
  *
  * `proposal` rows are what the agreed policy calculated and somebody has or
@@ -176,6 +224,60 @@ export type VehicleDisposalMethod =
  * here, no depreciation and no gain or loss, and recording one posts nothing
  * to any ledger — see `20270201100000`.
  */
+/**
+ * An agency's own commercial vehicle class.
+ *
+ * Separate from a vehicle's attributes — body type, fuel, transmission, seats,
+ * drivetrain — which describe what the vehicle is rather than what it is sold
+ * as. It carries no pricing of any kind: vehicle-level pricing is
+ * authoritative, and category-level templates are a later, separate feature.
+ */
+export type VehicleCategoryRow = {
+  id: string
+  organization_id: string
+  name: string
+  code: string | null
+  description: string | null
+  image_path: string | null
+  display_order: number
+  /** Archived rather than deleted; a class the fleet has carried is history. */
+  archived_at: string | null
+  archived_by: string | null
+  created_at: string
+  created_by: string | null
+  updated_at: string
+}
+
+/** One category as the management screen reads it, with its vehicle counts. */
+export type VehicleCategoryListRow = {
+  id: string
+  name: string
+  code: string | null
+  description: string | null
+  image_path: string | null
+  display_order: number
+  archived_at: string | null
+  /** Every vehicle ever assigned, archived ones included. */
+  vehicle_count: number
+  /** Those still on the books. */
+  active_vehicle_count: number
+}
+
+/**
+ * How the fleet divides across categories, including an Uncategorized row —
+ * which a join from the category table could never produce, and which is the
+ * number an agency partway through classifying its fleet most wants.
+ */
+export type FleetCompositionRow = {
+  category_id: string | null
+  category_name: string
+  display_order: number
+  vehicle_count: number
+  available_count: number
+  rented_count: number
+  archived_count: number
+}
+
 export type VehicleDisposalRow = {
   id: string
   organization_id: string
@@ -673,9 +775,6 @@ type OrganizationSettingsRow = {
   damage_excess_caps_liability: boolean
   damage_requires_evidence: boolean
   damage_charge_taxable: boolean
-  /** Null means the agency has set no default and the desk states it per rental. */
-  default_included_distance: number | null
-  default_distance_rate_minor: number | null
   /** Agency-authored contract wording. The product ships no legal text. */
   contract_terms: string | null
   fuel_policy: string | null
@@ -754,7 +853,21 @@ type VehicleRow = {
   transmission: TransmissionType | null
   seats: number | null
   doors: number | null
+  /**
+   * The assigned commercial category. Null is Uncategorized, which is a real
+   * and supported state rather than a gap to be filled.
+   */
+  category_id: string | null
+  /**
+   * The assigned category's name, maintained by the database as a projection
+   * of `category_id` for the readers that still select it — the fleet views
+   * and the public booking page. Never written independently: whatever a
+   * caller states is resolved to a category record, so the two cannot
+   * disagree. Prefer `category_id` in new code.
+   */
   category: string | null
+  /** Optional ACRISS code, stated by the agency and derived from nothing. */
+  acriss_code: string | null
   body_type: BodyType | null
   drivetrain: Drivetrain | null
   /** A count of bags. Null is unrecorded; 0 is a vehicle with no boot. */
@@ -4764,6 +4877,56 @@ export interface Database {
         Args: { p_organization_id: string }
         Returns: VehicleLimitStatusRow[]
       }
+      /** Creates one commercial category. Manager and above. */
+      vehicle_category_create: {
+        Args: {
+          p_organization_id: string
+          p_name: string
+          p_code?: string | null
+          p_description?: string | null
+          p_display_order?: number | null
+          p_image_path?: string | null
+        }
+        Returns: VehicleCategoryRow
+      }
+      vehicle_category_update: {
+        Args: {
+          p_category_id: string
+          p_name: string
+          p_code?: string | null
+          p_description?: string | null
+          p_display_order?: number | null
+          p_image_path?: string | null
+        }
+        Returns: VehicleCategoryRow
+      }
+      /** Retires a category. Refused while any vehicle still carries it. */
+      vehicle_category_archive: {
+        Args: { p_category_id: string }
+        Returns: VehicleCategoryRow
+      }
+      vehicle_category_restore: {
+        Args: { p_category_id: string }
+        Returns: VehicleCategoryRow
+      }
+      vehicle_category_list: {
+        Args: { p_organization_id: string; p_include_archived?: boolean }
+        Returns: VehicleCategoryListRow[]
+      }
+      /**
+       * Assigns one category to one or many vehicles, or null for
+       * Uncategorized. Writes the assignment and nothing else — no rate, no
+       * allowance, no deposit, and no existing rental. Returns how many
+       * vehicles actually moved.
+       */
+      vehicle_set_category: {
+        Args: { p_vehicle_ids: string[]; p_category_id: string | null }
+        Returns: number
+      }
+      fleet_composition_by_category: {
+        Args: { p_organization_id: string }
+        Returns: FleetCompositionRow[]
+      }
       vehicles_import_batch: {
         Args: { p_organization_id: string; p_rows: Json }
         Returns: Vehicle[]
@@ -5744,9 +5907,11 @@ export interface Database {
         Returns: RentalProposedChargeRow
       }
       /**
-       * An authorized damage assessment against one incident, by a manager. It
-       * produces a proposal that still has to be confirmed. An accepted
-       * protection excess caps it; the excess is never itself the amount owed.
+       * A manager assessment of one incident. The assessed figure is always
+       * recorded in full; where the customer is liable for something after the
+       * agreed protection, it also raises a proposal that still has to be
+       * confirmed. A zero customer liability is a valid outcome and produces
+       * no charge, so the ASSESSMENT is what comes back, not the proposal.
        */
       rental_propose_damage_charge: {
         Args: {
@@ -5755,7 +5920,12 @@ export interface Database {
           p_assessed_amount_minor: number
           p_assessment_notes: string
         }
-        Returns: RentalProposedChargeRow
+        Returns: RentalDamageAssessmentRow
+      }
+      /** Every damage assessment on one rental, charged or covered in full. */
+      rental_damage_assessment_list: {
+        Args: { p_rental_id: string }
+        Returns: RentalDamageAssessmentSummary[]
       }
       rental_add_optional_product: {
         Args: {

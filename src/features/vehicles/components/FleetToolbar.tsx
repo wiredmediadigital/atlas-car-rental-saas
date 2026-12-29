@@ -25,6 +25,14 @@ export interface FleetFilters {
    */
   bodyType: BodyType | null
   drivetrain: Drivetrain | null
+  /**
+   * The commercial category, by name, or the string 'none' for Uncategorized.
+   *
+   * Uncategorized is a filter somebody actually wants: it is the to-do list
+   * for an agency partway through classifying its fleet, and a filter that
+   * could not express it would make that job guesswork.
+   */
+  category: string | null
   minSeats: number | null
   minDoors: number | null
   /** Features a vehicle must have ALL of. */
@@ -37,6 +45,8 @@ export interface FleetToolbarProps {
   onChange: (patch: Partial<FleetFilters>) => void
   availableMakes: readonly string[]
   availableYears: readonly number[]
+  /** The agency's active categories, for the category filter. */
+  categories: readonly { readonly id: string; readonly name: string }[]
   activeFilterCount: number
   onClearAll: () => void
 }
@@ -71,6 +81,7 @@ export function FleetToolbar({
   onChange,
   availableMakes,
   availableYears,
+  categories,
   activeFilterCount,
   onClearAll,
 }: FleetToolbarProps) {
@@ -190,6 +201,21 @@ export function FleetToolbar({
             the reason everything else here is: a counter screen that is mostly
             filter controls is a counter screen nobody can find a car on.
           */}
+          <label className="space-y-1.5">
+            <span className="text-ink block text-[0.8125rem] font-medium">Category</span>
+            <Select
+              value={filters.category ?? ''}
+              onChange={(event) =>
+                onChange({ category: event.target.value === '' ? null : event.target.value })
+              }
+              options={[
+                { value: '', label: 'Any category' },
+                { value: 'none', label: 'Uncategorized' },
+                ...categories.map((category) => ({ value: category.name, label: category.name })),
+              ]}
+            />
+          </label>
+
           <label className="space-y-1.5">
             <span className="text-ink block text-[0.8125rem] font-medium">Body type</span>
             <Select

@@ -128,6 +128,10 @@ const noMutation = vi.hoisted(() => () => ({
 }))
 
 vi.mock('@/features/vehicles/queries', () => ({
+  // The edit form offers a Category box built from the agency's own classes.
+  // These tests are about everything else on the page, so the agency has
+  // none and the box offers Uncategorized alone.
+  useVehicleCategories: () => ({ data: [] }),
   vehicleKeys: {
     documents: (organizationId: string, vehicleId: string) => [
       'organization',

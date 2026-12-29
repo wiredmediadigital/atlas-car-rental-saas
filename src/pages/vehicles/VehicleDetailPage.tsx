@@ -60,6 +60,7 @@ import {
   useUpdateOdometer,
   useUpdateVehicle,
   useVehicle,
+  useVehicleCategories,
   useVehicleImages,
   useVehiclePhotoUrls,
   useVehicleReadings,
@@ -90,6 +91,11 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 export function VehicleDetailPage() {
   const { vehicleId } = useParams<{ vehicleId: string }>()
   const organization = useOrganization()
+  /*
+   * The agency's categories, for the vehicle form's Category field. The page
+   * owns the fetch so the form can stay a pure component.
+   */
+  const categoriesQuery = useVehicleCategories()
   const compliance = useComplianceOptions()
   const distanceUnit = useDistanceUnit()
   const navigate = useNavigate()
@@ -570,6 +576,7 @@ export function VehicleDetailPage() {
           <VehicleForm
             currency={vehicle.currency}
             defaultValues={vehicleToFormInput(vehicle)}
+            categories={categoriesQuery.data ?? []}
             submitLabel="Save changes"
             isSubmitting={update.isPending}
             submitError={saveError}

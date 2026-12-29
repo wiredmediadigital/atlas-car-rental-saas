@@ -316,6 +316,8 @@ describe('nothing in the schema can bypass RLS', () => {
       'financing_activate_agreement',
       'financing_generate_schedule',
       'financing_void_payment',
+      // Fleet composition by category. A read that checks membership itself.
+      'fleet_composition_by_category',
       'gps_claim_action',
       'gps_claim_sync',
       'gps_disconnect_connection',
@@ -406,6 +408,9 @@ describe('nothing in the schema can bypass RLS', () => {
       'rental_correct_return_odometer',
       'rental_create_taxed',
       'rental_create_taxed_with_optional_products',
+      // UAT P1. Reads one rental's damage assessments, including those that
+      // raised no charge. It checks membership on the rental itself.
+      'rental_damage_assessment_list',
       'rental_deposit_position',
       'rental_deposit_requirement_history',
       'rental_early_handover_confirm',
@@ -446,6 +451,13 @@ describe('nothing in the schema can bypass RLS', () => {
       'team_invitations',
       'team_seat_summary',
       'transfer_organization_ownership',
+      // Vehicle categories. Each checks membership and the manager role on the
+      // agency itself, and the table takes no client write at any role.
+      'vehicle_category_archive',
+      'vehicle_category_create',
+      'vehicle_category_list',
+      'vehicle_category_restore',
+      'vehicle_category_update',
       // Retiring a vehicle and undoing it. Both check for an administrator
       // themselves, and the table takes no client write at any role.
       'vehicle_disposal_reverse',
@@ -453,6 +465,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'vehicle_limit_status',
       'vehicle_resolve_legacy_maintenance',
       'vehicle_return_to_service',
+      'vehicle_set_category',
       'vehicle_take_off_road',
       'vehicles_import_batch',
     ])

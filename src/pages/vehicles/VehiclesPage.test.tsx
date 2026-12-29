@@ -16,6 +16,10 @@ const state = vi.hoisted<TestState>(() => ({
 
 vi.mock('@/features/vehicles/queries', () => ({
   useVehicleLimit: () => ({ data: state.limit }),
+  // The fleet list offers a category filter; this page's tests are about the
+  // limit, so the agency has no categories and the filter simply offers
+  // Any category and Uncategorized.
+  useVehicleCategories: () => ({ data: [] }),
   useFleetCounts: () => ({
     data: {
       total: 5,
