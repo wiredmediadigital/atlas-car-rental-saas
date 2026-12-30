@@ -3,8 +3,10 @@ import { defineConfig } from 'vitest/config'
 /**
  * The concurrency suite is deliberately NOT part of `npm run test`.
  *
- * It needs Docker, stands up a real PostgreSQL and replays 162 migrations into
- * it, which takes about a minute and a half before the first assertion runs.
+ * It needs Docker, stands up a real PostgreSQL and replays every migration in
+ * `supabase/migrations/` into it — 263 at the time of writing, and the figure
+ * is derived from the directory rather than fixed here — which takes some
+ * minutes before the first assertion runs.
  * Putting that in the canonical chain would make every run slow and would make
  * the chain fail on a machine without Docker — neither of which is the same
  * thing as a test failure.
