@@ -199,13 +199,22 @@ describe('applying Release B to a populated Release A database, on real PostgreS
     expect(releaseBFiles).toHaveLength(11)
   })
 
-  it('then applies the six of Release C on top of them', () => {
-    // The same container, in a third stage: Release C against a database that
-    // has Release A's data in it and Release B's schema over the top. This is
-    // the only place the Release C migrations meet real PostgreSQL rather
-    // than PGlite, and the only place the categories backfill runs against
-    // rows inserted before the categories existed.
-    expect(releaseCFiles).toHaveLength(6)
+  it('then applies the nine of Release C, corrections included, on top of them', () => {
+    /*
+     * The same container, in a third stage: Release C against a database that
+     * has Release A's data in it and Release B's schema over the top. This is
+     * the only place the Release C migrations meet real PostgreSQL rather
+     * than PGlite, and the only place the categories backfill runs against
+     * rows inserted before the categories existed.
+     *
+     * SIX BECAME NINE with the owner UAT remediation, and the number is
+     * stated rather than derived on purpose: a count that reads "everything
+     * after Release B" silently retargets itself at whatever is newest and
+     * stops asserting what its name says. The three additions are the
+     * assessment read model, the category reassignment correction and the
+     * archive refusal wording.
+     */
+    expect(releaseCFiles).toHaveLength(9)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {

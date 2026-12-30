@@ -64,6 +64,31 @@ export function migrationFiles(directory = MIGRATIONS) {
 }
 
 /**
+ * How a disposable container is removed, and why `--volumes` is on it.
+ *
+ * ID-07. Every container this harness starts is given an ANONYMOUS volume by
+ * the `postgres` image, for `/var/lib/postgresql/data`. `docker rm --force`
+ * removes the container and leaves that volume behind, so a full concurrency
+ * run left one orphan per test file -- fourteen of them, about 1 GB, on
+ * 2026-12-29 -- and three cleanups have now been done by hand for what the
+ * harness should do itself.
+ *
+ * `--volumes` IS NARROW AND IS THE WHOLE FIX. On `docker rm` it removes only
+ * the anonymous volumes created with THIS container. It cannot touch a named
+ * volume, a volume another container references, or anything the harness did
+ * not create: Docker refuses to remove a named volume this way at all. There
+ * is no prune here, no filter, and nothing that reaches beyond the container
+ * being removed -- which matters, because this machine holds hundreds of
+ * unrelated volumes that are not this harness's business.
+ *
+ * Exported so the argument list can be asserted without starting Docker. The
+ * empirical half is the volume count across a certification run.
+ */
+export function containerRemovalArgs(name) {
+  return ['rm', '--force', '--volumes', name]
+}
+
+/**
  * Starts a disposable PostgreSQL and returns how to reach it and how to stop it.
  *
  * Docker containers are named for the process and removed with `--rm`. In
@@ -139,7 +164,7 @@ export async function startDisposablePostgres({ label = 'concurrency' } = {}) {
 
   const stop = async () => {
     try {
-      await run('docker', ['rm', '--force', name])
+      await run('docker', containerRemovalArgs(name))
     } catch {
       // Already gone, which is the outcome we wanted.
     }
