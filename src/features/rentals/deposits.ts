@@ -58,7 +58,15 @@ export const EMPTY_DEPOSIT_POSITION: DepositPosition = {
   settlement: 'not_required',
 }
 
-/** What the desk should see on the badge, in words rather than a database label. */
+/**
+ * The derived settlement value in words rather than a database label.
+ *
+ * NOT the panel badge any more: RC-UAT-009 moved that to `depositStatus`,
+ * which answers where the deposit stands now rather than everything that has
+ * ever happened to it. This remains the vocabulary for the value the database
+ * derives, and the exhaustive switch is what guarantees a new settlement state
+ * cannot reach a reader as a raw identifier.
+ */
 export function settlementLabel(settlement: DepositSettlement): string {
   switch (settlement) {
     case 'not_required':
@@ -140,11 +148,17 @@ export interface DepositAction {
  * decides what to show, and an action that would certainly be refused is worse
  * than no button at all.
  *
+ * RC-UAT-008. `canRefund` used to read `hasPayableRelease || available > 0`,
+ * and that `|| available > 0` is the defect owner UAT found: with no
+ * authorization at all, held money alone put a working Record refund on the
+ * screen, and the money left. A refund now requires an authorization it can
+ * be recorded against, which is what `public.rental_settle_deposit_release`
+ * will accept and the only thing the payments guard now permits.
+ *
  * `hasPayableRelease` rather than `hasOpenRelease`: an authorization standing
  * against a deposit that has since been emptied cannot be paid, because the
  * money to pay it with is gone. Offering "Record refund" there opens a dialog
- * whose only possible outcome is a refusal — which is the shape of the defect
- * on RNT-2026-00008, read from the other end.
+ * whose only possible outcome is a refusal.
  */
 export function availableActions(
   position: DepositPosition,
@@ -155,24 +169,42 @@ export function availableActions(
     canCollect: true,
     canApply: options.isManager && available > 0 && options.hasOutstandingCharges,
     canAuthorizeRelease: options.isManager && available > 0,
-    canRefund: options.isManager && (options.hasPayableRelease || available > 0),
+    canRefund: options.isManager && options.hasPayableRelease,
   }
 }
 
 /**
- * Where "Record refund" goes.
+ * Why Record refund is unavailable, or null when it is available.
  *
- * Named and exported rather than left as a ternary on the page, because this
- * one decision IS the defect owner acceptance scenario 6 found: with an
- * authorization awaiting payment, the button opened the ordinary refund dialog
- * and wrote an unlinked payment, leaving the authorization open and the
- * deposit reporting as settled. When there is an authorization that can be
- * paid, paying it IS the refund.
+ * RC-UAT-008 asks for the prerequisite to be explained rather than for the
+ * control to vanish. A button that is simply absent teaches nobody the
+ * sequence; a disabled one carrying this sentence says what to do first.
+ *
+ * The three cases are genuinely different and have different next actions:
+ * nothing is held, so there is nothing to return; something is held and
+ * nothing is approved, which is the owner's finding; and something is
+ * approved but the money behind it has since gone.
  */
-export type RefundRoute = 'settle-authorization' | 'ordinary-refund'
+export function refundBlockedReason(
+  position: DepositPosition,
+  options: { isManager: boolean; hasOpenRelease: boolean; hasPayableRelease: boolean },
+): string | null {
+  if (!options.isManager) return null
+  if (options.hasPayableRelease) return null
 
-export function refundRoute(payableReleaseCount: number): RefundRoute {
-  return payableReleaseCount > 0 ? 'settle-authorization' : 'ordinary-refund'
+  /*
+   * The stranded authorization first, because it is the more specific fact and
+   * the one with a different answer: cancel it, rather than authorize another.
+   * An empty deposit with no authorization standing against it is simply
+   * finished.
+   */
+  if (options.hasOpenRelease) {
+    return 'The authorized return is for more than the deposit still holds, so it cannot be paid.'
+  }
+  if (position.held_minor <= 0) {
+    return 'There is no deposit money left to return on this rental.'
+  }
+  return 'Authorize the return of these funds first. A deposit refund is recorded against the authorization that approved it.'
 }
 
 /**
@@ -253,4 +285,149 @@ export function checkoutDepositReadiness(position: DepositPosition): CheckoutDep
 
   const shortfallMinor = Math.max(requiredMinor - availableMinor, 0)
   return { isSatisfied: shortfallMinor === 0, requiredMinor, availableMinor, shortfallMinor }
+}
+
+/**
+ * The badge over the deposit panel, as a statement about where the deposit
+ * stands NOW.
+ *
+ * RC-UAT-009. `settlement` is a derivation over everything that has ever
+ * happened to the deposit, and it is right to be: the filters, the board and
+ * the reports all read it, and it is not changed here or anywhere else. But as
+ * a badge it answered the wrong question. The owner refunded $500 in full and
+ * then collected $500 again, and the panel said "Partly refunded" — true of
+ * the history, and misleading about a deposit that is whole.
+ *
+ * So the badge reports the current position and leaves the history to the
+ * figures beneath it, which state every cumulative total separately.
+ *
+ * An unpaid authorization still comes first. Money promised to a customer and
+ * not yet returned is the one fact that outranks everything else here.
+ */
+export interface DepositStatus {
+  readonly label: string
+  readonly tone: 'neutral' | 'info' | 'caution' | 'positive'
+}
+
+export function depositStatus(position: DepositPosition): DepositStatus {
+  if (position.release_pending_minor > 0) {
+    return { label: 'Return authorized', tone: 'caution' }
+  }
+  if (position.required_minor === 0 && position.collected_minor === 0) {
+    return { label: 'No deposit required', tone: 'neutral' }
+  }
+  if (position.held_minor > 0) {
+    if (position.required_minor === 0) {
+      return { label: 'Held, not required', tone: 'info' }
+    }
+    // Measured against the requirement in force, not against what was ever
+    // collected: a requirement met is a requirement met, whatever was
+    // refunded on the way here.
+    if (position.held_minor < position.required_minor) {
+      return { label: 'Partly funded', tone: 'caution' }
+    }
+    return { label: 'Held', tone: 'info' }
+  }
+  if (position.outstanding_minor > 0) {
+    return { label: 'Not collected', tone: 'caution' }
+  }
+  // Nothing held and nothing owed: the deposit is finished, and which way it
+  // went is worth saying.
+  if (position.applied_minor > 0 && position.refunded_minor > 0) {
+    return { label: 'Settled', tone: 'positive' }
+  }
+  if (position.applied_minor > 0) return { label: 'Applied in full', tone: 'positive' }
+  if (position.refunded_minor > 0) return { label: 'Refunded in full', tone: 'positive' }
+  return { label: 'Settled', tone: 'positive' }
+}
+
+/**
+ * Where the CURRENT requirement stands against the money currently held.
+ *
+ * Separate from both the cumulative totals and the settlement derivation,
+ * because it is the question the desk actually asks — is this rental's deposit
+ * covered — and neither of the others answers it.
+ */
+export type FundingState = 'none_required' | 'funded' | 'short'
+
+export interface FundingPosition {
+  readonly state: FundingState
+  readonly requiredMinor: number
+  readonly heldMinor: number
+  readonly shortfallMinor: number
+}
+
+export function fundingPosition(position: DepositPosition): FundingPosition {
+  const requiredMinor = Math.max(position.required_minor, 0)
+  const heldMinor = Math.max(position.held_minor, 0)
+  if (requiredMinor === 0) {
+    return { state: 'none_required', requiredMinor, heldMinor, shortfallMinor: 0 }
+  }
+  const shortfallMinor = Math.max(requiredMinor - heldMinor, 0)
+  return {
+    state: shortfallMinor > 0 ? 'short' : 'funded',
+    requiredMinor,
+    heldMinor,
+    shortfallMinor,
+  }
+}
+
+/**
+ * The customer's money that is still held after their requirement was waived
+ * or cut, and what to do about it.
+ *
+ * RC-UAT-009. Waiving a requirement is not a refund, a release, an
+ * authorization or any other disposal of funds, and the database is right not
+ * to treat it as one. What was missing is that the screen said nothing: the
+ * requirement read $0.00, $500.00 of somebody else's money sat on the contract
+ * and nothing connected the two.
+ *
+ * Driven by the requirement history rather than by the figures alone, because
+ * the sentence makes a claim about what happened. A rental where the desk
+ * simply took more than it asked for has held funds above its requirement too,
+ * and nobody waived anything.
+ */
+export interface RequirementChangeFact {
+  readonly kind: 'adjust' | 'waive'
+  readonly previousMinor: number
+  readonly requiredMinor: number
+}
+
+export function heldAfterRequirementDrop(
+  position: DepositPosition,
+  history: readonly RequirementChangeFact[],
+): { kind: 'waive' | 'adjust'; heldMinor: number; requiredMinor: number } | null {
+  const last = history.at(-1)
+  if (!last) return null
+  if (last.requiredMinor >= last.previousMinor) return null
+  if (position.held_minor <= 0) return null
+  if (position.held_minor <= position.required_minor) return null
+
+  return {
+    kind: last.kind,
+    heldMinor: position.held_minor,
+    requiredMinor: position.required_minor,
+  }
+}
+
+/**
+ * That fact as the sentence the owner asked for, with the real held balance.
+ *
+ * `cash` is passed in rather than imported so the wording can be asserted
+ * exactly, in one currency and one locale, without a formatting library
+ * standing between the test and the sentence.
+ */
+export function heldAfterRequirementDropMessage(
+  fact: { kind: 'waive' | 'adjust'; heldMinor: number; requiredMinor: number },
+  cash: (minor: number) => string,
+): string {
+  const opening =
+    fact.kind === 'waive'
+      ? 'Deposit requirement waived.'
+      : `Deposit requirement reduced to ${cash(fact.requiredMinor)}.`
+
+  return (
+    `${opening} You are still holding ${cash(fact.heldMinor)} of the customer's money.` +
+    ' Authorize the return of these funds when appropriate.'
+  )
 }

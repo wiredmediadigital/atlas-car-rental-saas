@@ -1,6 +1,6 @@
 import { Check, Circle, Clock3 } from 'lucide-react'
 
-import { settlementLabel, type DepositPosition } from '@/features/rentals/deposits'
+import { depositStatus, type DepositPosition } from '@/features/rentals/deposits'
 import type { RentalTab } from '@/features/rentals/components/RentalTabs'
 import { formatMoney } from '@/lib/money/money'
 
@@ -163,7 +163,7 @@ export function RentalLifecycleProgress({
         <span>Payment: {paymentLabel}</span> · {paymentPosition}
         {factsReady ? (
           <>
-            {' · '}Deposit: {settlementLabel(depositPosition.settlement)}
+            {' · '}Deposit: {depositStatus(depositPosition).label}
             {depositPosition.held_minor > 0
               ? ` · ${formatMoney(depositPosition.held_minor, currency)} held`
               : ''}

@@ -1670,13 +1670,21 @@ export async function cancelDepositRelease(
   return firstRow(data as unknown as DepositRelease | DepositRelease[])
 }
 
-/** Records that the authorized money has actually gone back to the customer. */
+/**
+ * Records that the authorized money has actually gone back to the customer.
+ *
+ * RC-UAT-008. `amountMinor` may be less than the authorization, which consumes
+ * that much of it and leaves the rest standing: a $500 approval settled $200
+ * at a time is two refunds against one approval, not two approvals. Omitted,
+ * it returns whatever the authorization still has outstanding.
+ */
 export async function settleDepositRelease(input: {
   releaseId: string
   method: PaymentMethod
   paidAt?: string
   reference?: string
   idempotencyKey?: string
+  amountMinor?: number
 }): Promise<DepositRelease> {
   const { data, error } = await getSupabaseClient().rpc('rental_settle_deposit_release', {
     p_release_id: input.releaseId,
@@ -1684,6 +1692,7 @@ export async function settleDepositRelease(input: {
     p_paid_at: input.paidAt ?? null,
     p_reference: input.reference ?? null,
     p_idempotency_key: input.idempotencyKey ?? null,
+    p_amount_minor: input.amountMinor ?? null,
   })
   if (error) throw toAppError(error)
   return firstRow(data as unknown as DepositRelease | DepositRelease[])

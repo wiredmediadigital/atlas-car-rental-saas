@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { Alert, Button, Dialog, DialogContent, Field, Input, Select } from '@/components/ui'
 import { useToast } from '@/components/ui'
-import { formatMoney } from '@/lib/money/money'
+import { formatMoney, minorToDecimalString, parseMoneyToMinor } from '@/lib/money/money'
 import { toDateTimeLocalValue, fromDateTimeLocalValue } from '@/lib/datetime/timezone'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import type { DepositRelease, PaymentMethod } from '@/types/database'
@@ -52,10 +52,14 @@ const REFERENCE_PLACEHOLDERS: Readonly<Record<PaymentMethod, string>> = {
  * while the authorization still read "awaiting payment" — both true of what
  * had been written, and together a contradiction.
  *
- * This dialog fulfils the authorization instead. The amount is the authorized
- * amount and is NOT editable: an authorization is a promise of a specific sum,
- * and paying a different one is a different decision that belongs upstream, in
- * cancelling and re-authorizing.
+ * This dialog fulfils the authorization instead.
+ *
+ * RC-UAT-008 made the amount editable, downwards. The owner's required
+ * sequence returns $200 of a $500 authorization and expects $300 to stay
+ * authorized, so a refund has to be able to draw part of an approval. It can
+ * never exceed what the approval has left: that ceiling is enforced in
+ * `public.rental_settle_deposit_release`, inside the same locks, and this only
+ * saves the desk a refusal it can see coming.
  */
 export function SettleReleaseDialog({
   open,
@@ -71,12 +75,35 @@ export function SettleReleaseDialog({
   const first = releases[0]
   const [releaseId, setReleaseId] = useState(first?.id ?? '')
   const selected = releases.find((release) => release.id === releaseId) ?? first
+  const outstanding = selected ? Number(selected.amount_minor) - Number(selected.settled_minor) : 0
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [paidAt, setPaidAt] = useState(() => toDateTimeLocalValue(new Date(), timeZone))
   const [reference, setReference] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [amount, setAmount] = useState(() =>
+    first
+      ? minorToDecimalString(Number(first.amount_minor) - Number(first.settled_minor), currency)
+      : '',
+  )
 
   const cash = (minor: number) => formatMoney(minor, currency, { locale })
+
+  /*
+   * Choosing a different authorization refills the amount with that one's
+   * outstanding balance. Leaving the previous figure in place would offer to
+   * pay one approval the sum another was approved for, which is the kind of
+   * carry-over a desk does not look twice at.
+   */
+  function chooseRelease(id: string) {
+    setReleaseId(id)
+    setError(null)
+    const next = releases.find((release) => release.id === id)
+    if (next) {
+      setAmount(
+        minorToDecimalString(Number(next.amount_minor) - Number(next.settled_minor), currency),
+      )
+    }
+  }
 
   async function submit() {
     setError(null)
@@ -90,14 +117,28 @@ export function SettleReleaseDialog({
       return
     }
 
+    const amountMinor = parseMoneyToMinor(amount, currency)
+    if (amountMinor === null || amountMinor <= 0) {
+      setError(`Enter the amount being returned, in ${currency}.`)
+      return
+    }
+    if (amountMinor > outstanding) {
+      setError(
+        `Only ${cash(outstanding)} of this authorization is still outstanding.` +
+          ' Authorize the rest separately if more is to be returned.',
+      )
+      return
+    }
+
     try {
       await settle.mutateAsync({
         releaseId: selected.id,
         method,
         paidAt: returnedAt.toISOString(),
         reference: reference.trim() || undefined,
+        amountMinor,
       })
-      toast.success(`${cash(Number(selected.amount_minor))} returned to the customer.`)
+      toast.success(`${cash(amountMinor)} returned to the customer.`)
       onOpenChange(false)
     } catch (failure) {
       setError(toErrorMessage(failure))
@@ -129,29 +170,42 @@ export function SettleReleaseDialog({
         <div className="space-y-4">
           <Alert tone="info" title="This pays an authorization">
             The deposit money that was authorized for return goes back to the customer, and the
-            authorization is marked as paid. Both happen together.
+            authorization is drawn down by the same amount. Both happen together. Returning less
+            than the full amount leaves the rest authorized.
           </Alert>
 
           {releases.length > 1 ? (
             <Field label="Which authorization" required>
               <Select
                 value={releaseId}
-                onChange={(event) => setReleaseId(event.target.value)}
-                options={releases.map((release) => ({
-                  value: release.id,
-                  label: release.reason
-                    ? `${cash(Number(release.amount_minor))} — ${release.reason}`
-                    : cash(Number(release.amount_minor)),
-                }))}
+                onChange={(event) => chooseRelease(event.target.value)}
+                options={releases.map((release) => {
+                  const left = Number(release.amount_minor) - Number(release.settled_minor)
+                  return {
+                    value: release.id,
+                    label: release.reason ? `${cash(left)} — ${release.reason}` : cash(left),
+                  }
+                })}
               />
             </Field>
           ) : null}
 
           <Field
-            label="Amount"
-            hint="The authorized amount. To return a different sum, cancel this authorization and authorize the new one."
+            label={`Amount (${currency})`}
+            hint={
+              selected && Number(selected.settled_minor) > 0
+                ? `${cash(outstanding)} of the ${cash(Number(selected.amount_minor))} authorized is still outstanding. Returning less leaves the rest authorized.`
+                : `${cash(outstanding)} is authorized. Returning less leaves the rest authorized.`
+            }
           >
-            <Input value={selected ? cash(Number(selected.amount_minor)) : ''} readOnly disabled />
+            <Input
+              value={amount}
+              inputMode="decimal"
+              onChange={(event) => {
+                setAmount(event.target.value)
+                setError(null)
+              }}
+            />
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">

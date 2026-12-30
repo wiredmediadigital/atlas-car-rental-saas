@@ -25,6 +25,7 @@ function release(over: Partial<DepositRelease> = {}): DepositRelease {
     authorized_by: 'user-1',
     settled_payment_id: null,
     settled_at: null,
+    settled_minor: 0,
     cancelled_at: null,
     cancelled_by: null,
     cancel_reason: null,
@@ -80,9 +81,11 @@ describe('DepositPanel', () => {
     })
 
     expect(screen.getByText('Required')).toBeInTheDocument()
-    expect(screen.getByText('Collected')).toBeInTheDocument()
+    // RC-UAT-009: the cumulative totals say so, because the badge above them
+    // now reports the current position and the two must not be confused.
+    expect(screen.getByText('Collected in total')).toBeInTheDocument()
     expect(screen.getByText('Applied to charges')).toBeInTheDocument()
-    expect(screen.getByText('Refunded')).toBeInTheDocument()
+    expect(screen.getByText('Refunded in total')).toBeInTheDocument()
     expect(screen.getByText('Held')).toBeInTheDocument()
   })
 
@@ -513,7 +516,7 @@ describe('authorization history — every authorization, not only the open ones'
     expect(screen.getByRole('button', { name: /record refund/i })).toBeInTheDocument()
   })
 
-  it('hides Record refund when nothing is held and nothing is authorized', () => {
+  it('disables Record refund when there is nothing left to return', () => {
     panel({
       position: position({
         required_minor: 20_000,
@@ -526,7 +529,34 @@ describe('authorization history — every authorization, not only the open ones'
       canManageDeposits: true,
       onRecordRefund: vi.fn(),
     })
-    expect(screen.queryByRole('button', { name: /record refund/i })).not.toBeInTheDocument()
+    const button = screen.getByRole('button', { name: /record refund/i })
+    expect(button).toBeDisabled()
+    expect(
+      screen.getByText('There is no deposit money left to return on this rental.'),
+    ).toBeInTheDocument()
+  })
+
+  it('disables Record refund and names the prerequisite when nothing is authorized', () => {
+    /*
+     * RC-UAT-008 as the owner met it: $500 held, no authorization, and a
+     * working Record refund. The control stays visible and says what has to
+     * happen first, because a button that simply vanishes teaches nobody the
+     * sequence.
+     */
+    panel({
+      position: position({
+        required_minor: 50_000,
+        collected_minor: 50_000,
+        held_minor: 50_000,
+        available_minor: 50_000,
+        settlement: 'held',
+      }),
+      canManageDeposits: true,
+      onRecordRefund: vi.fn(),
+    })
+    const button = screen.getByRole('button', { name: /record refund/i })
+    expect(button).toBeDisabled()
+    expect(screen.getByText(/authorize the return of these funds first/i)).toBeInTheDocument()
   })
 })
 
@@ -626,18 +656,20 @@ describe('an authorization the deposit can no longer pay', () => {
 
   it('does not report the deposit as settled', () => {
     panel({ position: stranded, releases: [open] })
-    expect(screen.getByText('Release authorized')).toBeInTheDocument()
+    expect(screen.getByText('Return authorized')).toBeInTheDocument()
     expect(screen.queryByText('Settled')).not.toBeInTheDocument()
   })
 
-  it('offers no refund, because the only outcome would be a refusal', () => {
+  it('offers no working refund, because the only outcome would be a refusal', () => {
     panel({
       position: stranded,
       releases: [open],
       canManageDeposits: true,
       onRecordRefund: vi.fn(),
     })
-    expect(screen.queryByRole('button', { name: /record refund/i })).not.toBeInTheDocument()
+    const button = screen.getByRole('button', { name: /record refund/i })
+    expect(button).toBeDisabled()
+    expect(screen.getByText(/more than the deposit still holds/i)).toBeInTheDocument()
   })
 
   it('says why, and what can be done instead', () => {
@@ -669,5 +701,106 @@ describe('an authorization the deposit can no longer pay', () => {
       onRecordRefund: vi.fn(),
     })
     expect(screen.getByRole('button', { name: /record refund/i })).toBeInTheDocument()
+  })
+})
+
+/*
+ * RC-UAT-009. The owner waived a $500 requirement while $500 of the customer's
+ * money was still held, and nothing on the panel joined those two facts: the
+ * requirement read $0.00, the held balance read $500.00, and the screen was
+ * silent about what that meant or what to do next.
+ */
+describe('a requirement waived while funds are still held', () => {
+  const waived = position({
+    required_minor: 0,
+    collected_minor: 100_000,
+    refunded_minor: 50_000,
+    held_minor: 50_000,
+    available_minor: 50_000,
+    settlement: 'partially_refunded',
+  })
+
+  const waiverHistory = [
+    {
+      id: 'change-1',
+      previousMinor: 50_000,
+      requiredMinor: 0,
+      kind: 'waive' as const,
+      reason: 'managers approval - premium client',
+      actorId: 'user-1',
+      createdAt: '2026-12-29T10:00:00Z',
+    },
+  ]
+
+  it('says the money is still held, with the real balance', () => {
+    panel({ position: waived, requirementHistory: waiverHistory })
+
+    expect(
+      screen.getByText(
+        /Deposit requirement waived\. You are still holding €500\.00 of the customer's money\./i,
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Authorize the return of these funds when appropriate/i),
+    ).toBeInTheDocument()
+  })
+
+  it('offers the existing Authorize return action from the notice', () => {
+    const onAuthorizeRelease = vi.fn()
+    panel({
+      position: waived,
+      requirementHistory: waiverHistory,
+      canManageDeposits: true,
+      onAuthorizeRelease,
+    })
+
+    // Two now: the header action and the one beside the explanation.
+    expect(screen.getAllByRole('button', { name: /authorize return/i }).length).toBeGreaterThan(1)
+  })
+
+  it('does not call it waived on a rental where nobody waived anything', () => {
+    panel({ position: waived, requirementHistory: [] })
+    expect(screen.queryByText(/Deposit requirement waived/i)).not.toBeInTheDocument()
+  })
+
+  it('still reports the deposit as held rather than partly refunded', () => {
+    panel({ position: waived, requirementHistory: waiverHistory })
+    expect(screen.getByText('Held, not required')).toBeInTheDocument()
+    expect(screen.queryByText('Partly refunded')).not.toBeInTheDocument()
+  })
+})
+
+describe('the current funding position, stated separately from the history', () => {
+  it('calls a met requirement fully funded however much was refunded before it', () => {
+    panel({
+      position: position({
+        required_minor: 50_000,
+        collected_minor: 100_000,
+        refunded_minor: 50_000,
+        held_minor: 50_000,
+        available_minor: 50_000,
+        settlement: 'partially_refunded',
+      }),
+    })
+
+    expect(screen.getByText(/fully funded/i)).toBeInTheDocument()
+    // The badge, not the figure label beneath it, which is also "Held".
+    expect(screen.getAllByText('Held').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Partly refunded')).not.toBeInTheDocument()
+  })
+
+  it('names the shortfall when the requirement is genuinely not met', () => {
+    panel({
+      position: position({
+        required_minor: 50_000,
+        collected_minor: 20_000,
+        held_minor: 20_000,
+        outstanding_minor: 30_000,
+        available_minor: 20_000,
+        settlement: 'partially_collected',
+      }),
+    })
+
+    expect(screen.getByText(/short by/i)).toBeInTheDocument()
   })
 })

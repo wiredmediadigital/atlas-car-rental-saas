@@ -1,6 +1,6 @@
 import { Banknote, HandCoins, PencilLine, ShieldCheck, Undo2 } from 'lucide-react'
 
-import { Badge, Button, Card, CardBody, CardHeader } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardBody, CardHeader } from '@/components/ui'
 import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
 import { cn } from '@/lib/utils/cn'
@@ -8,8 +8,11 @@ import type { DepositRelease } from '@/types/database'
 
 import {
   availableActions,
-  settlementLabel,
-  settlementTone,
+  depositStatus,
+  fundingPosition,
+  heldAfterRequirementDrop,
+  heldAfterRequirementDropMessage,
+  refundBlockedReason,
   type DepositPosition,
 } from '../deposits'
 import type { DepositRequirementChange } from '../api'
@@ -115,7 +118,10 @@ export function DepositPanel({
    * left in -- offering to pay it leads to a dialog that can only be refused.
    */
   const payableReleases = openReleases.filter(
-    (release) => Number(release.amount_minor) <= position.held_minor,
+    // Outstanding, not approved: RC-UAT-008 lets an authorization be drawn in
+    // parts, so what has to be covered is what it has left.
+    (release) =>
+      Number(release.amount_minor) - Number(release.settled_minor) <= position.held_minor,
   )
 
   const actions = availableActions(position, {
@@ -123,6 +129,27 @@ export function DepositPanel({
     hasOutstandingCharges,
     hasPayableRelease: payableReleases.length > 0,
   })
+
+  /*
+   * RC-UAT-008. Record refund is now offered only against an authorization
+   * that can be paid, and where it is not offered it says why rather than
+   * disappearing. A control that vanishes teaches nobody the sequence.
+   */
+  const refundBlocked = refundBlockedReason(position, {
+    isManager: canManageDeposits,
+    hasOpenRelease: openReleases.length > 0,
+    hasPayableRelease: payableReleases.length > 0,
+  })
+
+  const status = depositStatus(position)
+  const funding = fundingPosition(position)
+
+  /*
+   * RC-UAT-009. A waived or reduced requirement does not dispose of money
+   * already taken, and the owner was left holding $500 against a $0
+   * requirement with nothing on screen joining those two facts.
+   */
+  const droppedRequirement = heldAfterRequirementDrop(position, requirementHistory)
 
   /*
    * Collection is offered whenever anything is still to collect, and also on a
@@ -185,9 +212,9 @@ export function DepositPanel({
       hint: 'The requirement now in force',
     },
     {
-      label: 'Collected',
+      label: 'Collected in total',
       value: position.collected_minor,
-      hint: 'Taken from the customer',
+      hint: 'Every collection on this rental',
     },
     {
       label: 'Applied to charges',
@@ -195,9 +222,9 @@ export function DepositPanel({
       hint: 'Used to settle charges, not refunded',
     },
     {
-      label: 'Refunded',
+      label: 'Refunded in total',
       value: position.refunded_minor,
-      hint: 'Returned to the customer',
+      hint: 'Every refund returned to the customer',
     },
     {
       label: 'Held',
@@ -229,9 +256,7 @@ export function DepositPanel({
         title="Security deposit"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={settlementTone(position.settlement)}>
-              {settlementLabel(position.settlement)}
-            </Badge>
+            <Badge tone={status.tone}>{status.label}</Badge>
             {onAdjustRequirement ? (
               <Button
                 variant="secondary"
@@ -268,10 +293,50 @@ export function DepositPanel({
                 Record refund
               </Button>
             ) : null}
+            {onRecordRefund && !actions.canRefund && refundBlocked ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<Undo2 />}
+                  disabled
+                  title={refundBlocked}
+                  aria-describedby="deposit-refund-blocked"
+                >
+                  Record refund
+                </Button>
+                <span id="deposit-refund-blocked" className="sr-only">
+                  {refundBlocked}
+                </span>
+              </>
+            ) : null}
           </div>
         }
       />
       <CardBody className="space-y-4">
+        {droppedRequirement ? (
+          <Alert
+            tone="caution"
+            title="Funds are still held"
+            {...(onAuthorizeRelease && actions.canAuthorizeRelease
+              ? {
+                  actions: (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<Banknote />}
+                      onClick={onAuthorizeRelease}
+                    >
+                      Authorize return
+                    </Button>
+                  ),
+                }
+              : {})}
+          >
+            {heldAfterRequirementDropMessage(droppedRequirement, cash)}
+          </Alert>
+        ) : null}
+
         <DepositRequirementHistory
           currency={currency}
           locale={locale}
@@ -299,6 +364,29 @@ export function DepositPanel({
             </div>
           ))}
         </dl>
+
+        {/*
+          RC-UAT-009. The requirement in force against the money held right
+          now, said plainly. The cumulative totals above answer a different
+          question and must not be read as this one: a deposit refunded in full
+          and then collected again is funded, however long its history is.
+        */}
+        {isLoading ? null : funding.state === 'short' ? (
+          <p className="text-ink-subtle text-[0.75rem]">
+            <strong>Short by {cash(funding.shortfallMinor)}</strong> — {cash(funding.heldMinor)}{' '}
+            held against {cash(funding.requiredMinor)} required.
+          </p>
+        ) : funding.state === 'funded' ? (
+          <p className="text-ink-subtle text-[0.75rem]">
+            <strong>Fully funded</strong> — {cash(funding.heldMinor)} held against{' '}
+            {cash(funding.requiredMinor)} required.
+          </p>
+        ) : position.held_minor > 0 ? (
+          <p className="text-ink-subtle text-[0.75rem]">
+            <strong>No deposit is required on this rental</strong>, and {cash(position.held_minor)}{' '}
+            of the customer&rsquo;s money is still held.
+          </p>
+        ) : null}
 
         {position.release_pending_minor > 0 ? (
           <p className="text-ink-subtle mt-4 text-[0.75rem]">

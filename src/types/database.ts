@@ -1944,6 +1944,12 @@ export type RentalDepositReleaseRow = {
   authorized_by: string | null
   settled_payment_id: string | null
   settled_at: string | null
+  /**
+   * How much of this authorization has actually been refunded. Outstanding
+   * authorization is `amount_minor - settled_minor`; the row closes when they
+   * meet, and `amount_minor` is never rewritten.
+   */
+  settled_minor: number
   cancelled_at: string | null
   cancelled_by: string | null
   cancel_reason: string | null
@@ -5218,6 +5224,8 @@ export interface Database {
           p_paid_at?: string | null
           p_reference?: string | null
           p_idempotency_key?: string | null
+          /** Null returns whatever the authorization still has outstanding. */
+          p_amount_minor?: number | null
         }
         Returns: Json
       }

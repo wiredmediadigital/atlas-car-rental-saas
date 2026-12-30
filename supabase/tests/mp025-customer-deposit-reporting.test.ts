@@ -77,12 +77,20 @@ async function collect(rentalId: string, amountMinor: number) {
   )
 }
 
+/**
+ * RC-UAT-008: a deposit refund is authorized first, then recorded against that
+ * authorization. What this file reports on is the held position afterwards,
+ * which is the same either way -- but there is no unauthorized route to it.
+ */
 async function refund(rentalId: string, amountMinor: number) {
+  const [release] = await db.asUser(ownerId, (session) =>
+    session.sql<{ id: string }>(
+      `select id from public.rental_authorize_deposit_release($1, $2, 'Agreed at return')`,
+      [rentalId, amountMinor],
+    ),
+  )
   await db.asUser(ownerId, (session) =>
-    session.sql(`select public.rental_record_payment($1, $2, 'outbound', 'deposit')`, [
-      rentalId,
-      amountMinor,
-    ]),
+    session.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release!.id]),
   )
 }
 

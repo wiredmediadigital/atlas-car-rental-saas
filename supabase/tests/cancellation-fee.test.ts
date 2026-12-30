@@ -696,7 +696,17 @@ describe('voiding has to leave the books standing', () => {
   it('refuses to void a deposit that has been given back', async () => {
     const id = await bookedAt(24_750)
     const [taken] = await record(id, 15_000, 'inbound', 'deposit')
-    await record(id, 15_000, 'outbound', 'deposit')
+    // RC-UAT-008: given back means authorized and then recorded, which is now
+    // the only way deposit money leaves.
+    const [release] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 15000, 'Returned')`,
+        [id],
+      ),
+    )
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release!.id]),
+    )
 
     await db.expectRejection(() => voidIt(taken!.id), /more than was taken/i)
   })

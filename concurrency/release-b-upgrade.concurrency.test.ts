@@ -207,14 +207,15 @@ describe('applying Release B to a populated Release A database, on real PostgreS
      * than PGlite, and the only place the categories backfill runs against
      * rows inserted before the categories existed.
      *
-     * SIX BECAME NINE with the owner UAT remediation, and the number is
-     * stated rather than derived on purpose: a count that reads "everything
-     * after Release B" silently retargets itself at whatever is newest and
-     * stops asserting what its name says. The three additions are the
-     * assessment read model, the category reassignment correction and the
-     * archive refusal wording.
+     * SIX BECAME NINE with the owner UAT remediation, and TEN with the
+     * deposit refund authorization control. The number is stated rather than
+     * derived on purpose: a count that reads "everything after Release B"
+     * silently retargets itself at whatever is newest and stops asserting
+     * what its name says. The four additions are the assessment read model,
+     * the category reassignment correction, the archive refusal wording and
+     * RC-UAT-008.
      */
-    expect(releaseCFiles).toHaveLength(9)
+    expect(releaseCFiles).toHaveLength(10)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {

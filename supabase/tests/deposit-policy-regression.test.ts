@@ -542,10 +542,19 @@ describe('applying and refunding the deposit does not rewrite what was required'
         charge!.id,
       ]),
     )
+    /*
+     * RC-UAT-008: authorized first, then recorded. The requirement is what
+     * this test is about, and a requirement is not money -- neither the
+     * authorization nor the refund may rewrite it.
+     */
+    const [release] = await db.asUser(ownerId, (session) =>
+      session.sql<{ id: string }>(
+        `select id from public.rental_authorize_deposit_release($1, 14000, 'Agreed at return')`,
+        [rental],
+      ),
+    )
     await db.asUser(ownerId, (session) =>
-      session.sql(`select public.rental_record_payment($1, 14000, 'outbound', 'deposit')`, [
-        rental,
-      ]),
+      session.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release!.id]),
     )
 
     const p = await position(rental)

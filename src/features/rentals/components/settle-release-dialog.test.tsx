@@ -25,6 +25,7 @@ function release(over: Partial<DepositRelease> = {}): DepositRelease {
     authorized_by: 'user-1',
     settled_payment_id: null,
     settled_at: null,
+    settled_minor: 0,
     cancelled_at: null,
     cancelled_by: null,
     cancel_reason: null,
@@ -75,21 +76,49 @@ describe('paying an authorized return', () => {
     expect(settle.mock.calls[0]![0]).toMatchObject({ releaseId: 'release-1' })
   })
 
-  it('sends no amount of its own: the authorization decides the sum', async () => {
-    const { settle } = openDialog()
+  it('sends the amount being returned, defaulting to the whole authorization', async () => {
+    const { settle } = openDialog({ releases: [release({ amount_minor: 5_000 })] })
     await record()
 
-    // rental_settle_deposit_release reads the amount from the authorization.
-    // A dialog that sent its own could pay a different sum than was approved.
-    expect(settle.mock.calls[0]![0]).not.toHaveProperty('amountMinor')
+    // The ceiling is the authorization's, and the database enforces it inside
+    // the same locks. What the dialog sends is what the desk is returning.
+    expect(settle.mock.calls[0]![0]).toMatchObject({ amountMinor: 5_000 })
   })
 
-  it('shows the authorized amount, and will not let it be edited', () => {
-    openDialog({ releases: [release({ amount_minor: 5_000 })] })
+  it('offers the outstanding balance, not the approved figure, on a part-paid one', () => {
+    /*
+     * RC-UAT-008. A $500 approval with $200 already returned has $300 left,
+     * and offering $500 would be offering to pay the same approval twice.
+     */
+    openDialog({ releases: [release({ amount_minor: 50_000, settled_minor: 20_000 })] })
 
     const amount: HTMLInputElement = screen.getByLabelText(/amount/i)
-    expect(amount.value).toContain('50.00')
-    expect(amount).toHaveAttribute('readonly')
+    expect(amount.value).toContain('300.00')
+  })
+
+  it('returns part of an authorization when the desk enters less', async () => {
+    const { settle } = openDialog({ releases: [release({ amount_minor: 50_000 })] })
+    const user = userEvent.setup()
+
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '200.00')
+    await record()
+
+    expect(settle.mock.calls[0]![0]).toMatchObject({ amountMinor: 20_000 })
+  })
+
+  it('refuses more than the authorization has outstanding, before asking the database', async () => {
+    const { settle } = openDialog({ releases: [release({ amount_minor: 50_000 })] })
+    const user = userEvent.setup()
+
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '501.00')
+    await record()
+
+    expect(settle).not.toHaveBeenCalled()
+    expect(screen.getByText(/still outstanding/i)).toBeInTheDocument()
   })
 
   it('says plainly that this pays the authorization', () => {

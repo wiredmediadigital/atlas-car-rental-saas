@@ -87,6 +87,25 @@ const collect = (rentalId: string, amount: number, userId = ownerId) =>
     s.sql(`select public.rental_record_payment($1, $2, 'inbound', 'deposit')`, [rentalId, amount]),
   )
 
+/**
+ * Authorize the return, then record the refund against it.
+ *
+ * RC-UAT-008 made the authorization mandatory, so there is no one-call refund
+ * any more. The route matters to these tests only in that it is the route the
+ * money now takes; what they assert is the board figures it leaves behind.
+ */
+const refundInFull = async (rentalId: string, amount: number, userId: string) => {
+  const [release] = await db.asUser(userId, (s) =>
+    s.sql<{ id: string }>(
+      `select id from public.rental_authorize_deposit_release($1, $2, 'Agreed at return')`,
+      [rentalId, amount],
+    ),
+  )
+  await db.asUser(userId, (s) =>
+    s.sql(`select public.rental_settle_deposit_release($1, 'cash')`, [release!.id]),
+  )
+}
+
 const authorize = (rentalId: string, amount: number, userId = ownerId) =>
   db.asUser(userId, (s) =>
     s.sql(`select public.rental_authorize_deposit_release($1, $2, 'Agreed')`, [rentalId, amount]),
@@ -223,9 +242,9 @@ describe('the board carries the deposit beside each contract', () => {
      */
     const rental = await makeRental({ deposit: 10_000 })
     await collect(rental, 10_000)
-    await db.asUser(ownerId, (s) =>
-      s.sql(`select public.rental_record_payment($1, 10000, 'outbound', 'deposit')`, [rental]),
-    )
+    // RC-UAT-008: a refund is authorized first, then recorded against that
+    // authorization. Two calls, because the approval is a prerequisite.
+    await refundInFull(rental, 10_000, ownerId)
 
     const row = await board(rental)
     expect(row).toBeDefined()
@@ -367,9 +386,7 @@ describe('the agency totals', () => {
     // Finished: collected and fully returned. Contributes nothing.
     const c = await make(10_000)
     await collect(c, 10_000, soloOwner)
-    await db.asUser(soloOwner, (s) =>
-      s.sql(`select public.rental_record_payment($1, 10000, 'outbound', 'deposit')`, [c]),
-    )
+    await refundInFull(c, 10_000, soloOwner)
 
     // Never required one. Contributes nothing.
     await make(0)

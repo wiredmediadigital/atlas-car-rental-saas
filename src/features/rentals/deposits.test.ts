@@ -11,7 +11,11 @@ import {
   type DepositSettlement,
   bindingApplyLimit,
   checkoutDepositReadiness,
-  refundRoute,
+  depositStatus,
+  fundingPosition,
+  heldAfterRequirementDrop,
+  heldAfterRequirementDropMessage,
+  refundBlockedReason,
 } from './deposits'
 
 const position = (over: Partial<DepositPosition> = {}): DepositPosition => ({
@@ -193,12 +197,27 @@ describe('availableActions', () => {
     ).toBe(true)
   })
 
-  it('offers a refund while anything is still held', () => {
+  it('offers no refund without an authorization, however much is held', () => {
+    /*
+     * RC-UAT-008, and the single assertion that inverts. Held money alone used
+     * to be enough to put a working Record refund on the screen, and owner UAT
+     * recorded a refund that way with no approval behind it.
+     */
     expect(
       availableActions(held, {
         isManager: true,
         hasOutstandingCharges: false,
         hasPayableRelease: false,
+      }).canRefund,
+    ).toBe(false)
+  })
+
+  it('offers a refund once there is an authorization it can pay', () => {
+    expect(
+      availableActions(held, {
+        isManager: true,
+        hasOutstandingCharges: false,
+        hasPayableRelease: true,
       }).canRefund,
     ).toBe(true)
   })
@@ -352,21 +371,49 @@ describe('availableActions when an authorization can no longer be paid', () => {
 })
 
 /*
- * The single decision owner acceptance scenario 6 turned on: which route
- * "Record refund" takes. It took the ordinary one while an authorization was
- * awaiting payment, wrote an unlinked payment, and left the two disagreeing.
+ * RC-UAT-008. There is one route now, and the question is no longer which one
+ * to take but whether the prerequisite is met and how to say so.
  */
-describe('refundRoute', () => {
-  it('pays the authorization when there is one that can be paid', () => {
-    expect(refundRoute(1)).toBe('settle-authorization')
+describe('refundBlockedReason', () => {
+  const manager = { isManager: true, hasOpenRelease: false, hasPayableRelease: false }
+
+  it('says nothing when there is an authorization that can be paid', () => {
+    expect(
+      refundBlockedReason(position({ held_minor: 50_000 }), {
+        ...manager,
+        hasOpenRelease: true,
+        hasPayableRelease: true,
+      }),
+    ).toBeNull()
   })
 
-  it('takes the ordinary refund route when there is none', () => {
-    expect(refundRoute(0)).toBe('ordinary-refund')
+  it('names the prerequisite when money is held and nothing is authorized', () => {
+    // The owner's finding. $500 held, no approval, and Record refund worked.
+    const reason = refundBlockedReason(position({ held_minor: 50_000 }), manager)
+    expect(reason).toBe(
+      'Authorize the return of these funds first. A deposit refund is recorded against the authorization that approved it.',
+    )
   })
 
-  it('pays an authorization even when several are waiting', () => {
-    expect(refundRoute(3)).toBe('settle-authorization')
+  it('says there is nothing to return when nothing is held', () => {
+    expect(refundBlockedReason(position({ held_minor: 0 }), manager)).toBe(
+      'There is no deposit money left to return on this rental.',
+    )
+  })
+
+  it('distinguishes an authorization the deposit can no longer cover', () => {
+    expect(
+      refundBlockedReason(position({ held_minor: 1_000 }), {
+        ...manager,
+        hasOpenRelease: true,
+      }),
+    ).toBe('The authorized return is for more than the deposit still holds, so it cannot be paid.')
+  })
+
+  it('stays quiet for staff who could not record one anyway', () => {
+    expect(
+      refundBlockedReason(position({ held_minor: 50_000 }), { ...manager, isManager: false }),
+    ).toBeNull()
   })
 })
 
@@ -433,5 +480,158 @@ describe('checkoutDepositReadiness', () => {
 
     expect(readiness.isSatisfied).toBe(true)
     expect(readiness.shortfallMinor).toBe(0)
+  })
+})
+
+/*
+ * RC-UAT-009. The badge said "Partly refunded" about a deposit that had been
+ * refunded in full and then collected in full again. True of the history, and
+ * the wrong answer to the question a badge is asked.
+ */
+describe('depositStatus', () => {
+  it('reports a recollected deposit as held, not as partly refunded', () => {
+    // The owner's rental exactly: $500 taken, $500 returned, $500 taken again.
+    const recollected = position({
+      required_minor: 50_000,
+      collected_minor: 100_000,
+      refunded_minor: 50_000,
+      held_minor: 50_000,
+      available_minor: 50_000,
+      settlement: 'partially_refunded',
+    })
+    expect(depositStatus(recollected)).toEqual({ label: 'Held', tone: 'info' })
+  })
+
+  it('says both facts when a requirement was waived and money is still held', () => {
+    const waived = position({
+      required_minor: 0,
+      collected_minor: 100_000,
+      refunded_minor: 50_000,
+      held_minor: 50_000,
+      available_minor: 50_000,
+      settlement: 'partially_refunded',
+    })
+    expect(depositStatus(waived).label).toBe('Held, not required')
+  })
+
+  it('puts an unpaid authorization ahead of everything else', () => {
+    const promised = position({
+      required_minor: 50_000,
+      collected_minor: 50_000,
+      held_minor: 50_000,
+      release_pending_minor: 50_000,
+      available_minor: 0,
+      settlement: 'release_pending',
+    })
+    expect(depositStatus(promised)).toEqual({ label: 'Return authorized', tone: 'caution' })
+  })
+
+  it('still calls a genuinely underfunded requirement what it is', () => {
+    const short = position({
+      required_minor: 50_000,
+      collected_minor: 20_000,
+      held_minor: 20_000,
+      outstanding_minor: 30_000,
+      available_minor: 20_000,
+      settlement: 'partially_collected',
+    })
+    expect(depositStatus(short)).toEqual({ label: 'Partly funded', tone: 'caution' })
+  })
+
+  it('names how a finished deposit finished', () => {
+    const base = { required_minor: 50_000, collected_minor: 50_000, held_minor: 0 }
+    expect(depositStatus(position({ ...base, refunded_minor: 50_000 })).label).toBe(
+      'Refunded in full',
+    )
+    expect(depositStatus(position({ ...base, applied_minor: 50_000 })).label).toBe(
+      'Applied in full',
+    )
+    expect(
+      depositStatus(position({ ...base, applied_minor: 20_000, refunded_minor: 30_000 })).label,
+    ).toBe('Settled')
+  })
+
+  it('says nothing was required when nothing was required', () => {
+    expect(depositStatus(position()).label).toBe('No deposit required')
+  })
+})
+
+describe('fundingPosition', () => {
+  it('calls a met requirement funded, whatever was refunded on the way', () => {
+    expect(
+      fundingPosition(
+        position({ required_minor: 50_000, collected_minor: 100_000, held_minor: 50_000 }),
+      ),
+    ).toEqual({ state: 'funded', requiredMinor: 50_000, heldMinor: 50_000, shortfallMinor: 0 })
+  })
+
+  it('measures the shortfall against the requirement in force', () => {
+    expect(fundingPosition(position({ required_minor: 50_000, held_minor: 20_000 }))).toMatchObject(
+      { state: 'short', shortfallMinor: 30_000 },
+    )
+  })
+
+  it('has no opinion where no deposit is required', () => {
+    expect(fundingPosition(position({ required_minor: 0, held_minor: 50_000 }))).toMatchObject({
+      state: 'none_required',
+      shortfallMinor: 0,
+    })
+  })
+})
+
+describe('heldAfterRequirementDrop', () => {
+  const waiver = { kind: 'waive' as const, previousMinor: 50_000, requiredMinor: 0 }
+  const held = position({ required_minor: 0, collected_minor: 100_000, held_minor: 50_000 })
+
+  it('fires when a waiver leaves the customer’s money on the contract', () => {
+    expect(heldAfterRequirementDrop(held, [waiver])).toEqual({
+      kind: 'waive',
+      heldMinor: 50_000,
+      requiredMinor: 0,
+    })
+  })
+
+  it('says the sentence the owner asked for, with the real held balance', () => {
+    const fact = heldAfterRequirementDrop(held, [waiver])!
+    expect(heldAfterRequirementDropMessage(fact, (minor) => `$${(minor / 100).toFixed(2)}`)).toBe(
+      "Deposit requirement waived. You are still holding $500.00 of the customer's money." +
+        ' Authorize the return of these funds when appropriate.',
+    )
+  })
+
+  it('names the new requirement when it was reduced rather than waived', () => {
+    const reduced = position({
+      required_minor: 20_000,
+      collected_minor: 50_000,
+      held_minor: 50_000,
+    })
+    const fact = heldAfterRequirementDrop(reduced, [
+      { kind: 'adjust', previousMinor: 50_000, requiredMinor: 20_000 },
+    ])!
+    expect(heldAfterRequirementDropMessage(fact, (minor) => `$${(minor / 100).toFixed(2)}`)).toBe(
+      "Deposit requirement reduced to $200.00. You are still holding $500.00 of the customer's money." +
+        ' Authorize the return of these funds when appropriate.',
+    )
+  })
+
+  it('stays silent when nothing is held', () => {
+    expect(heldAfterRequirementDrop(position({ required_minor: 0 }), [waiver])).toBeNull()
+  })
+
+  it('stays silent when the requirement was raised', () => {
+    expect(
+      heldAfterRequirementDrop(held, [{ kind: 'adjust', previousMinor: 0, requiredMinor: 50_000 }]),
+    ).toBeNull()
+  })
+
+  it('does not claim a waiver on a rental where the desk simply took more', () => {
+    // Held above the requirement, and nobody changed anything. The sentence
+    // makes a claim about history, so it is driven by history.
+    expect(
+      heldAfterRequirementDrop(
+        position({ required_minor: 20_000, collected_minor: 50_000, held_minor: 50_000 }),
+        [],
+      ),
+    ).toBeNull()
   })
 })

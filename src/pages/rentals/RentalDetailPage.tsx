@@ -131,11 +131,7 @@ import { useOrganization, usePermission, useRole } from '@/features/workspace/wo
 import { collectionPlace, returnPlace } from '@/features/rentals/places'
 import { formatDateTime } from '@/lib/datetime/format'
 import { toErrorMessage } from '@/lib/supabase/errors'
-import {
-  EMPTY_DEPOSIT_POSITION,
-  checkoutDepositReadiness,
-  refundRoute,
-} from '@/features/rentals/deposits'
+import { EMPTY_DEPOSIT_POSITION, checkoutDepositReadiness } from '@/features/rentals/deposits'
 import { TaxSelectionControl } from '@/features/taxes/components/TaxSelectionControl'
 import { useRentalTaxDocumentFacts } from '@/features/taxes/queries'
 
@@ -228,7 +224,13 @@ export function RentalDetailPage() {
            * offering to pay it opens a dialog whose only possible outcome is a
            * refusal. That is the state RNT-2026-00008 was left in.
            */
-          Number(release.amount_minor) <= depositPosition.held_minor,
+          /*
+           * Outstanding, not approved. RC-UAT-008 let an authorization be
+           * drawn in parts, so a $500 approval with $200 already returned is
+           * payable while $300 is held, not only while $500 is.
+           */
+          Number(release.amount_minor) - Number(release.settled_minor) <=
+            depositPosition.held_minor,
       ),
     [depositReleasesQuery.data, depositPosition.held_minor],
   )
@@ -1359,10 +1361,13 @@ export function RentalDetailPage() {
               ? {
                   onApply: () => setDepositAction('apply'),
                   onAuthorizeRelease: () => setDepositAction('authorize'),
-                  onRecordRefund: () =>
-                    refundRoute(payableReleases.length) === 'settle-authorization'
-                      ? setIsSettlingRelease(true)
-                      : setPayment('refund-deposit'),
+                  /*
+                   * RC-UAT-008. There is one route now. The ordinary refund
+                   * dialog is not a fallback any more: the database refuses an
+                   * unauthorized deposit refund by any route, so a button that
+                   * opened it could only ever end in a refusal.
+                   */
+                  onRecordRefund: () => setIsSettlingRelease(true),
                   onCancelRelease: (releaseId: string) => {
                     void cancelDepositRelease
                       .mutateAsync({ releaseId })
@@ -1383,7 +1388,6 @@ export function RentalDetailPage() {
             isCancelled={rental.status === 'cancelled'}
             onRecordCharge={() => setPayment('charge')}
             onTakeDeposit={() => setPayment('deposit')}
-            onRefundDeposit={() => setPayment('refund-deposit')}
             onRefund={() => setPayment('refund')}
             onKeepOnAccount={() => {
               setKeepDraft(minorToDecimalString(Math.max(-rental.balance_due_minor, 0), currency))
