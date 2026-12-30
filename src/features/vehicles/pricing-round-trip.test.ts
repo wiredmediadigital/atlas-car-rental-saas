@@ -36,6 +36,7 @@ const BASE = {
   registration_plate: 'DEMO-009',
   vin: null,
   color: null,
+  category_id: null,
   category: null,
   fuel_type: 'petrol' as const,
   transmission: 'automatic' as const,

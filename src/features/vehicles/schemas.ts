@@ -225,6 +225,40 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
           ),
 
         color: optionalText(40),
+        /*
+         * THE AUTHORITATIVE CATEGORY RELATIONSHIP, and what the form selects.
+         *
+         * `category` below is kept, and is still what the CSV import carries,
+         * because an import has only ever had a name to go on. It is NOT what
+         * the edit form sends: a save that stated a name and left
+         * `category_id` untouched is exactly how owner UAT's reassignment of
+         * DEMO-017 was swallowed by the mirror trigger and put straight back
+         * on SUV. `toRow` sends the identifier where there is one and the name
+         * only where there is not.
+         *
+         * Not `.uuid()`: the options are the agency's own categories, and an
+         * identifier that is not one of them is refused by the tenant-scoped
+         * foreign key on `vehicles (category_id, organization_id)` -- the
+         * check that actually holds the boundary, rather than a shape test
+         * that would also accept another agency's category.
+         *
+         * THE KEY IS OPTIONAL, and that is the contract rather than an
+         * oversight: the CSV import has a category COLUMN and no identifier,
+         * because an identifier is not something a person types into a
+         * spreadsheet. A caller that has one sends it and it is
+         * authoritative; a caller that has only a name sends the name below
+         * and the database resolves it. An absent key is null, never a
+         * cleared assignment — the form always sends the field, so clearing
+         * is an empty string and means Uncategorized.
+         */
+        categoryId: z
+          .string()
+          .trim()
+          .optional()
+          .transform((value) => {
+            const trimmed = (value ?? '').trim()
+            return trimmed === '' ? null : trimmed
+          }),
         category: optionalText(60),
         fuelType: z
           .enum(['petrol', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'lpg', 'cng', 'other'])
@@ -466,6 +500,7 @@ export function emptyVehicleForm(currency: string): VehicleFormInput {
     registrationPlate: '',
     vin: '',
     color: '',
+    categoryId: '',
     category: '',
     fuelType: null,
     transmission: null,

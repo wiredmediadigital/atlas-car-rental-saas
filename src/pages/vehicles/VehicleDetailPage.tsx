@@ -577,6 +577,9 @@ export function VehicleDetailPage() {
             currency={vehicle.currency}
             defaultValues={vehicleToFormInput(vehicle)}
             categories={categoriesQuery.data ?? []}
+            // Labels an archived category this vehicle still carries. Read
+            // only: the save states the identifier, never the name.
+            currentCategoryName={vehicle.category}
             submitLabel="Save changes"
             isSubmitting={update.isPending}
             submitError={saveError}

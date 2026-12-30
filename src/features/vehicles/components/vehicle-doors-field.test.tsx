@@ -33,6 +33,7 @@ const EXISTING_VEHICLE = {
   registration_plate: 'DEMO-010',
   vin: null,
   color: null,
+  category_id: null,
   category: null,
   fuel_type: 'diesel' as const,
   transmission: 'manual' as const,

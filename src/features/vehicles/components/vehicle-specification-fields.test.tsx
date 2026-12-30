@@ -39,6 +39,14 @@ const LEGACY_VEHICLE = {
   registration_plate: 'OLD-001',
   vin: null,
   color: 'Red',
+  /*
+   * An identifier AND the mirror, because that is the only state a vehicle
+   * can be in: `app.set_vehicle_category_mirror` keeps the two in step on
+   * every write, and `supabase/tests/vehicle-categories.test.ts` asserts no
+   * row in the fleet disagrees. A fixture carrying a name with no identifier
+   * would be modelling a row the database cannot hold.
+   */
+  category_id: 'cat-economy',
   category: 'Economy',
   fuel_type: 'petrol' as const,
   transmission: 'manual' as const,
@@ -138,6 +146,51 @@ describe('recording what a vehicle is', () => {
     expect(category.getByRole('option', { name: 'Uncategorized' })).toBeInTheDocument()
     expect(category.getByRole('option', { name: 'Economy' })).toBeInTheDocument()
     expect(category.getByRole('option', { name: 'SUV' })).toBeInTheDocument()
+  })
+
+  it('offers each category by its identifier, not by its name', () => {
+    /*
+     * RC-UAT-004. The option's VALUE is what a save sends. While it was the
+     * name, a reassignment stated text and left `category_id` untouched, and
+     * the mirror trigger wrote the old name straight back over the new one --
+     * which is how DEMO-017 kept returning to SUV.
+     */
+    renderForm(undefined, [
+      { id: 'cat-1', name: 'Economy' },
+      { id: 'cat-2', name: 'SUV' },
+    ])
+
+    const category = within(screen.getByLabelText(box('Category')))
+    expect(category.getByRole('option', { name: 'Economy' })).toHaveValue('cat-1')
+    expect(category.getByRole('option', { name: 'SUV' })).toHaveValue('cat-2')
+    expect(category.getByRole('option', { name: 'Uncategorized' })).toHaveValue('')
+  })
+
+  it('submits the chosen category identifier', async () => {
+    const user = userEvent.setup()
+    const { onSubmit } = renderForm(undefined, [
+      { id: 'cat-1', name: 'Economy' },
+      { id: 'cat-2', name: 'SUV' },
+    ])
+
+    await fillIdentity(user)
+    await user.selectOptions(screen.getByLabelText(box('Category')), 'cat-2')
+    await user.click(screen.getByRole('button', { name: 'Save vehicle' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ categoryId: 'cat-2' })
+  })
+
+  it('submits Uncategorized as no category at all', async () => {
+    const user = userEvent.setup()
+    const { onSubmit } = renderForm(undefined, [{ id: 'cat-1', name: 'Economy' }])
+
+    await fillIdentity(user)
+    await user.selectOptions(screen.getByLabelText(box('Category')), '')
+    await user.click(screen.getByRole('button', { name: 'Save vehicle' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ categoryId: null })
   })
 
   it('submits the structured specifications that were chosen', async () => {
@@ -333,7 +386,10 @@ describe('a vehicle that predates all of this', () => {
       // Everything it had, kept.
       seats: 5,
       doors: 5,
-      category: 'Economy',
+      // The IDENTIFIER is what a save carries. The name is the database's
+      // projection of it and is never sent -- RC-UAT-004.
+      categoryId: 'cat-economy',
+      category: null,
       // Everything it did not have, still not had.
       bodyType: null,
       drivetrain: null,

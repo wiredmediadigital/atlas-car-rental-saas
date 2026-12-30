@@ -51,6 +51,12 @@ export interface VehicleFormProps {
    * client and a workspace. Defaults to empty, which is a working state.
    */
   categories?: readonly { readonly id: string; readonly name: string }[]
+  /**
+   * The name of the category this vehicle currently carries, for LABELLING an
+   * archived one that is not in `categories`. Read and never sent: the save
+   * states an identifier, and the name is the database's projection of it.
+   */
+  currentCategoryName?: string | null
   submitLabel: string
   isSubmitting?: boolean
   /**
@@ -79,6 +85,7 @@ export function VehicleForm({
   currency,
   defaultValues,
   categories = [],
+  currentCategoryName = null,
   submitLabel,
   isSubmitting = false,
   submitError,
@@ -101,19 +108,32 @@ export function VehicleForm({
    * Uncategorized and whatever this vehicle already carries, so a lookup that
    * was unavailable can never silently drop a vehicle's class.
    */
-  const currentCategory = defaultValues?.category ?? ''
+  const currentCategoryId = defaultValues?.categoryId ?? ''
   const categoryOptions = useMemo(() => {
+    /*
+     * KEYED BY IDENTIFIER, not by name. The option's value is what the save
+     * sends, and `category_id` is the authoritative relationship: a form that
+     * sent only a name left the identifier untouched, and the mirror trigger
+     * wrote the old name straight back over the new one -- the reassignment
+     * defect owner UAT found on DEMO-017.
+     */
     const options = categories.map((category) => ({
-      value: category.name,
+      value: category.id,
       label: category.name,
     }))
-    // An archived class this vehicle still carries stays selectable, so an
-    // edit about the odometer cannot quietly reclassify the car.
-    if (currentCategory !== '' && !options.some((o) => o.value === currentCategory)) {
-      options.push({ value: currentCategory, label: `${currentCategory} (archived)` })
+    // An archived category this vehicle still carries stays selectable, so an
+    // edit about the odometer cannot quietly reclassify the car. Matched on
+    // the identifier, because a retired category can share a name with an
+    // active one -- the unique index excludes archived rows precisely so a
+    // name can be reused after it has been retired.
+    if (currentCategoryId !== '' && !options.some((o) => o.value === currentCategoryId)) {
+      options.push({
+        value: currentCategoryId,
+        label: `${currentCategoryName ?? 'Current category'} (archived)`,
+      })
     }
     return options
-  }, [categories, currentCategory])
+  }, [categories, currentCategoryId, currentCategoryName])
 
   const {
     register,
@@ -318,11 +338,19 @@ export function VehicleForm({
               this field picks one of them, and the empty option is
               Uncategorized, which is a real state and not a gap to be filled.
 
-              The FIELD IS STILL `category`, carrying the name, because the
-              database resolves a stated name to the category record and keeps
-              the two in step. That means this form, the CSV import and any
-              older caller all converge on one record per class without the
-              save path, the fleet view or the public booking page changing.
+              THE FIELD CARRIES THE CATEGORY'S IDENTIFIER, not its name.
+
+              It carried the name until owner UAT found that reassigning
+              DEMO-017 from SUV to Premium SUV saved and then reverted: the
+              save stated new text and left `category_id` untouched, and the
+              mirror trigger, finding an identifier it had no reason to think
+              stale, wrote the old name back over the new one. `category_id`
+              is the authoritative relationship and is now what this field
+              selects and what `toRow` sends.
+
+              The CSV import still carries a name and nothing else, and still
+              converges on one record per class, because the database still
+              resolves stated text when no identifier is given.
 
               Body type, fuel, transmission, seats and drivetrain remain
               separate fields: they describe the vehicle, not what it is sold
@@ -330,7 +358,7 @@ export function VehicleForm({
             */}
             <Field
               label="Category"
-              error={fieldError('category')}
+              error={fieldError('categoryId') ?? fieldError('category')}
               hint={
                 categoryOptions.length === 0
                   ? 'No categories yet. Add them in Fleet, Categories.'
@@ -339,7 +367,7 @@ export function VehicleForm({
             >
               <Select
                 options={[{ value: '', label: 'Uncategorized' }, ...categoryOptions]}
-                {...register('category')}
+                {...register('categoryId')}
               />
             </Field>
 
@@ -680,6 +708,16 @@ export function vehicleToFormInput(vehicle: {
   registration_plate: string
   vin: string | null
   color: string | null
+  /*
+   * Required, not optional. `category_id` is the authoritative relationship
+   * and the Category field now selects it; an optional key here would let a
+   * row that does not carry it compile, open the field on Uncategorized and
+   * save that over a real assignment on an edit about something else -- the
+   * same failure mode `doors` and the specification columns are required for.
+   * `public.vehicle_fleet` has projected it since 20270210100000.
+   */
+  category_id: string | null
+  /** The mirror, still read: it is what labels an archived category. */
   category: string | null
   fuel_type: VehicleFormInput['fuelType']
   transmission: VehicleFormInput['transmission']
@@ -724,7 +762,19 @@ export function vehicleToFormInput(vehicle: {
     registrationPlate: vehicle.registration_plate,
     vin: vehicle.vin ?? '',
     color: vehicle.color ?? '',
-    category: vehicle.category ?? '',
+    categoryId: vehicle.category_id ?? '',
+    /*
+     * DELIBERATELY NOT SEEDED from the vehicle's mirror.
+     *
+     * The form selects an identifier; the name is a projection of it. Seeding
+     * the name here would mean every save shipped the name the form was
+     * OPENED with beside the identifier the reader chose — the contradiction
+     * that reverted DEMO-017 from Premium SUV to SUV. The CSV import builds
+     * these values itself and still carries a name; a form save never does.
+     * The archived category's label comes from `currentCategoryName`, which
+     * is read and never sent.
+     */
+    category: '',
     fuelType: vehicle.fuel_type,
     transmission: vehicle.transmission,
     seats: vehicle.seats === null ? '' : String(vehicle.seats),

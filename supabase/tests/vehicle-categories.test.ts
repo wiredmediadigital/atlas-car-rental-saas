@@ -527,6 +527,280 @@ describe('category text still works, and still ends in one record', () => {
 })
 
 // ---------------------------------------------------------------------------
+// RC-UAT-004: reassigning a vehicle that already has a category
+//
+// Owner UAT, DEMO-017. Premium SUV was created, archived, restored and offered
+// for selection correctly; changing the vehicle from SUV to Premium SUV saved
+// and then reverted to SUV, every time, with no error.
+//
+// The cause was two things meeting. The edit form sent the category's NAME and
+// left `category_id` untouched, and `app.set_vehicle_category_mirror` opened
+// with "an assignment wins outright" -- so on an UPDATE it read the unchanged
+// identifier, wrote its name back over the stated one, and returned before
+// reaching the branch that resolves text. The resolution branch was reachable
+// only for a vehicle that had no category yet, which is why CREATING worked.
+//
+// Both halves are corrected: the form now sends the identifier, and the
+// trigger now recognises an explicit reassignment by name. These tests hold
+// the database half, and the owner's own sequence end to end.
+// ---------------------------------------------------------------------------
+
+describe('reassigning a vehicle that already carries a category', () => {
+  const setCategoryText = (vehicleId: string, text: string | null) =>
+    db.sql(`update public.vehicles set category = $2 where id = $1`, [vehicleId, text])
+
+  it('moves the vehicle when the save states a different name', async () => {
+    const vehicle = await makeVehicle(organizationId, { category: 'Estate' })
+    const before = await categoryOf(vehicle)
+
+    await setCategoryText(vehicle, 'Grand Estate')
+
+    const after = await categoryOf(vehicle)
+    expect(after.category).toBe('Grand Estate')
+    expect(after.category_id).not.toBe(before.category_id)
+    expect(after.category_id).not.toBeNull()
+  })
+
+  it('moves it to an existing category rather than creating a second one', async () => {
+    const [target] = await createCategory(managerId, organizationId, 'Crossover')
+    const vehicle = await makeVehicle(organizationId, { category: 'Hatchback' })
+
+    await setCategoryText(vehicle, 'Crossover')
+
+    const after = await categoryOf(vehicle)
+    expect(after.category_id).toBe(target!.id)
+    expect(after.category).toBe('Crossover')
+    expect(
+      (await listCategories(managerId, organizationId, true)).filter(
+        (c) => c.name.toLowerCase() === 'crossover',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('matches on capitals, so a reassignment cannot split a class in two', async () => {
+    await createCategory(managerId, organizationId, 'Pickup')
+    const vehicle = await makeVehicle(organizationId, { category: 'Coupe' })
+
+    await setCategoryText(vehicle, 'PICKUP')
+
+    const after = await categoryOf(vehicle)
+    // The canonical name wins, exactly as it does on an insert.
+    expect(after.category).toBe('Pickup')
+    expect(
+      (await listCategories(managerId, organizationId, true)).filter(
+        (c) => c.name.toLowerCase() === 'pickup',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('moves it to Uncategorized when the name is cleared', async () => {
+    const vehicle = await makeVehicle(organizationId, { category: 'Roadster' })
+
+    await setCategoryText(vehicle, '')
+
+    const after = await categoryOf(vehicle)
+    expect(after.category_id).toBeNull()
+    expect(after.category).toBeNull()
+  })
+
+  it('leaves the assignment alone when the save restates the same name', async () => {
+    const vehicle = await makeVehicle(organizationId, { category: 'Limousine' })
+    const before = await categoryOf(vehicle)
+
+    await setCategoryText(vehicle, 'Limousine')
+
+    expect(await categoryOf(vehicle)).toEqual(before)
+  })
+
+  it('still lets an explicit identifier win outright over stated text', async () => {
+    const [target] = await createCategory(managerId, organizationId, 'Prestige')
+    const vehicle = await makeVehicle(organizationId, { category: 'Saloon' })
+
+    // Both stated at once, disagreeing. The identifier is authoritative and
+    // the mirror is rewritten from it -- the contract 20270208100000 set.
+    await db.sql(`update public.vehicles set category_id = $2, category = $3 where id = $1`, [
+      vehicle,
+      target!.id,
+      'Saloon',
+    ])
+
+    const after = await categoryOf(vehicle)
+    expect(after.category_id).toBe(target!.id)
+    expect(after.category).toBe('Prestige')
+  })
+
+  it('treats a category rename reaching its vehicles as a rename, not a reassignment', async () => {
+    const [category] = await createCategory(managerId, organizationId, 'Compact Van')
+    const vehicle = await makeVehicle(organizationId)
+    await assign(managerId, [vehicle], category!.id)
+
+    await db.asUser(managerId, (session) =>
+      session.sql(`select public.vehicle_category_update($1, $2, null, null, null, null)`, [
+        category!.id,
+        'City Van',
+      ]),
+    )
+
+    const after = await categoryOf(vehicle)
+    // Same record, new name. A reassignment would have created a second
+    // category called "City Van" and moved the vehicle into it.
+    expect(after.category_id).toBe(category!.id)
+    expect(after.category).toBe('City Van')
+    expect(
+      (await listCategories(managerId, organizationId, true)).filter(
+        (c) => c.name.toLowerCase() === 'city van',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('never lets the text and the assignment disagree, after all of that', async () => {
+    const [row] = await db.sql<{ n: string }>(
+      `select count(*)::text n from public.vehicles v
+         left join public.vehicle_categories c on c.id = v.category_id
+        where coalesce(v.category,'') is distinct from coalesce(c.name,'')`,
+    )
+    expect(row!.n).toBe('0')
+  })
+})
+
+describe('reassignment changes nothing commercial', () => {
+  it('moves no rate, allowance, excess rate, odometer or retirement', async () => {
+    const vehicle = await makeVehicle(organizationId, { category: 'Touring' })
+    const [before] = await db.sql<{
+      daily_rate_minor: number
+      distance_rate_minor: number
+      included_distance: number
+      base_charge_minor: number
+      pricing_model: string
+      odometer: number
+      archived_at: string | null
+      status: string
+      currency: string
+    }>(
+      `select daily_rate_minor, distance_rate_minor, included_distance, base_charge_minor,
+              pricing_model::text, odometer, archived_at, status::text, currency
+         from public.vehicles where id = $1`,
+      [vehicle],
+    )
+
+    await db.sql(`update public.vehicles set category = 'Grand Touring' where id = $1`, [vehicle])
+
+    const [after] = await db.sql<typeof before>(
+      `select daily_rate_minor, distance_rate_minor, included_distance, base_charge_minor,
+              pricing_model::text, odometer, archived_at, status::text, currency
+         from public.vehicles where id = $1`,
+      [vehicle],
+    )
+    expect(after).toEqual(before)
+  })
+
+  it('leaves an existing reservation and its agreed terms exactly as they were', async () => {
+    const vehicle = await makeVehicle(organizationId, { category: 'Executive' })
+    const [rental] = await db.sql<{ id: string }>(
+      `insert into public.rentals (organization_id, vehicle_id, customer_id, reference,
+         starts_at, ends_at, status, currency, daily_rate_minor, included_distance,
+         distance_rate_minor)
+       select $1, $2, c.id, 'RNT-CAT-REASSIGN', now() + interval '10 days',
+              now() + interval '14 days', 'reserved', 'EUR', 7500, 1200, 190
+         from public.customers c where c.organization_id = $1 limit 1
+       returning id`,
+      [organizationId, vehicle],
+    )
+
+    // No customer in this fixture agency is not a failure of the correction.
+    if (rental === undefined) return
+
+    const terms = async () =>
+      (
+        await db.sql<{
+          status: string
+          daily_rate_minor: number
+          included_distance: number
+          distance_rate_minor: number
+        }>(
+          `select status::text, daily_rate_minor, included_distance, distance_rate_minor
+             from public.rentals where id = $1`,
+          [rental.id],
+        )
+      )[0]
+
+    const before = await terms()
+    await db.sql(`update public.vehicles set category = 'Chauffeur' where id = $1`, [vehicle])
+    expect(await terms()).toEqual(before)
+  })
+})
+
+describe("the owner's own sequence, end to end", () => {
+  it('creates, archives, restores, assigns, and the assignment survives a reload', async () => {
+    // A fleet that already has the class the vehicle starts in, and eleven
+    // vehicles in it, so the counts can be checked the way the owner checks
+    // them.
+    const [suv] = await createCategory(managerId, organizationId, 'Owner SUV', 'OSUV')
+    const fleet: string[] = []
+    for (let i = 0; i < 3; i += 1) fleet.push(await makeVehicle(organizationId))
+    await assign(managerId, fleet, suv!.id)
+
+    // 1. Create a custom category.
+    const [premium] = await createCategory(managerId, organizationId, 'Owner Premium SUV', 'OPSUV')
+
+    // 2. Archive it while unassigned, and 3. restore it.
+    await db.asUser(managerId, (session) =>
+      session.sql(`select public.vehicle_category_archive($1)`, [premium!.id]),
+    )
+    await db.asUser(managerId, (session) =>
+      session.sql(`select public.vehicle_category_restore($1)`, [premium!.id]),
+    )
+    const restored = (await listCategories(managerId, organizationId, true)).find(
+      (c) => c.id === premium!.id,
+    )
+    expect(restored?.archived_at).toBeNull()
+
+    // 4-6. Assign one vehicle to it the way the edit form now does: as the
+    // signed-in manager, naming the identifier, and nothing else.
+    const subject = fleet[0]!
+    await db.asUser(managerId, (session) =>
+      session.sql(`update public.vehicles set category_id = $2 where id = $1`, [
+        subject,
+        premium!.id,
+      ]),
+    )
+
+    // 7-8. Reload it. This is the assertion the defect failed.
+    const after = await categoryOf(subject)
+    expect(after.category_id).toBe(premium!.id)
+    expect(after.category).toBe('Owner Premium SUV')
+
+    // 9. The counts, and a downstream reader.
+    const counts = await listCategories(managerId, organizationId, true)
+    expect(counts.find((c) => c.id === suv!.id)?.active_vehicle_count).toBe(fleet.length - 1)
+    expect(counts.find((c) => c.id === premium!.id)?.active_vehicle_count).toBe(1)
+
+    const [fleetRow] = await db.asUser(managerId, (session) =>
+      session.sql<{ category_id: string | null; category_name: string | null }>(
+        `select category_id, category_name from public.vehicle_fleet where vehicle_id = $1`,
+        [subject],
+      ),
+    )
+    expect(fleetRow?.category_id).toBe(premium!.id)
+    expect(fleetRow?.category_name).toBe('Owner Premium SUV')
+
+    // 10. Back where it came from.
+    await db.asUser(managerId, (session) =>
+      session.sql(`update public.vehicles set category_id = $2 where id = $1`, [subject, suv!.id]),
+    )
+    expect((await categoryOf(subject)).category).toBe('Owner SUV')
+
+    // 11. And to Uncategorized, which is a real state.
+    await db.asUser(managerId, (session) =>
+      session.sql(`update public.vehicles set category_id = null where id = $1`, [subject]),
+    )
+    const uncategorized = await categoryOf(subject)
+    expect(uncategorized.category_id).toBeNull()
+    expect(uncategorized.category).toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
 // ACRISS, and the line this release does not cross
 // ---------------------------------------------------------------------------
 

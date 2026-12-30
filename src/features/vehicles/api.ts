@@ -326,6 +326,7 @@ interface VehicleWritePayload {
   registration_plate: string
   vin: string | null
   color: string | null
+  category_id: string | null
   category: string | null
   fuel_type: FuelType | null
   transmission: TransmissionType | null
@@ -360,8 +361,14 @@ interface VehicleWritePayload {
  * not named here cannot be touched by editing a vehicle. Putting the key back
  * and leaving the form field out would clear the column for every vehicle
  * anybody edits, silently and one at a time.
+ *
+ * EXPORTED FOR TESTS, deliberately. RC-UAT-004 was a defect in exactly this
+ * mapping — the payload omitted `category_id` — and it reached the owner
+ * because nothing asserted what a save actually sends. The form test proves
+ * the field produces an identifier; this is the half that proves the
+ * identifier reaches the write.
  */
-function toRow(values: VehicleFormValues): VehicleWritePayload {
+export function toRow(values: VehicleFormValues): VehicleWritePayload {
   return {
     make: values.make,
     model: values.model,
@@ -369,6 +376,24 @@ function toRow(values: VehicleFormValues): VehicleWritePayload {
     registration_plate: values.registrationPlate,
     vin: values.vin,
     color: values.color,
+    /*
+     * BOTH SENT VERBATIM, because the two callers never both have one.
+     *
+     * The EDIT FORM selects `categoryId` and carries no name at all —
+     * `vehicleToFormInput` deliberately does not seed one, so the name the
+     * form was opened with can never be shipped beside a newly chosen
+     * identifier. That contradiction is the defect: owner UAT's reassignment
+     * of DEMO-017 stated "Premium SUV" while leaving the identifier on SUV,
+     * and the identifier won.
+     *
+     * The CSV IMPORT builds these values itself from a `category` column and
+     * has no identifier to give. The database resolves the name to a record,
+     * exactly as before.
+     *
+     * So a save states one or the other, never both, and nothing has to
+     * guess which the caller meant.
+     */
+    category_id: values.categoryId,
     category: values.category,
     fuel_type: values.fuelType,
     transmission: values.transmission,
