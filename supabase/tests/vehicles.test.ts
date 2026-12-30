@@ -518,6 +518,86 @@ describe('derived availability', () => {
     expect(afterwards.map((row) => row.vehicles_available_between)).toContain(id)
   })
 
+  it('still holds a vehicle that is back but whose rental is not completed', async () => {
+    /*
+     * RC-UAT-013. THE ACCEPTED POLICY, asserted rather than assumed.
+     *
+     * Owner UAT accepted that physical return and administrative completion
+     * are different events, and that a vehicle stays held until the rental is
+     * COMPLETED. Release C changed what the screen can tell you about a held
+     * vehicle; it did not change when the vehicle is released, and this is
+     * the test that stops it drifting.
+     *
+     * There is no 'returned' rental status, and that IS the model: the hire
+     * stays `active` and `returned_at` records that the car is back. A status
+     * for it would be a second place for the lifecycle to be decided.
+     */
+    const id = await createVehicle(agencyA.organizationId, 'RC13-RETURNED')
+    await db.sql(
+      `insert into public.rentals
+         (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status,
+          returned_at)
+       values ($1, $2, $3, '2032-06-01T09:00:00Z', '2032-06-10T09:00:00Z', 'EUR', 'active',
+               '2032-06-04T09:00:00Z')`,
+      [agencyA.organizationId, id, customerA],
+    )
+
+    const during = await db.asUser(agencyA.userId, (session) =>
+      session.sql<{ vehicles_available_between: string }>(
+        `select * from public.vehicles_available_between($1, '2032-06-05T09:00:00Z', '2032-06-07T09:00:00Z')`,
+        [agencyA.organizationId],
+      ),
+    )
+    // Back on the lot, and still not bookable for the period it is committed
+    // to. Releasing it at physical return would be a different policy.
+    expect(during.map((row) => row.vehicles_available_between)).not.toContain(id)
+  })
+
+  it('never offers a retired vehicle, whatever the period', async () => {
+    const id = await createVehicle(agencyA.organizationId, 'RETIRED-1')
+    await db.sql(`update public.vehicles set archived_at = now() where id = $1`, [id])
+
+    const available = await db.asUser(agencyA.userId, (session) =>
+      session.sql<{ vehicles_available_between: string }>(
+        `select * from public.vehicles_available_between($1, '2033-01-01T09:00:00Z', '2033-01-03T09:00:00Z')`,
+        [agencyA.organizationId],
+      ),
+    )
+    expect(available.map((row) => row.vehicles_available_between)).not.toContain(id)
+  })
+
+  it('treats the boundary as a handover, not an overlap', async () => {
+    /*
+     * One hire ending exactly when the next begins is the ordinary turnaround
+     * an agency runs on, and must not read as a conflict. The pair of
+     * assertions below is the whole boundary rule: touching is free, one
+     * second of genuine overlap is not.
+     */
+    const id = await createVehicle(agencyA.organizationId, 'BOUNDARY-1')
+    await db.sql(
+      `insert into public.rentals
+         (organization_id, vehicle_id, customer_id, starts_at, ends_at, currency, status)
+       values ($1, $2, $3, '2032-07-01T09:00:00Z', '2032-07-05T09:00:00Z', 'EUR', 'reserved')`,
+      [agencyA.organizationId, id, customerA],
+    )
+
+    const touching = await db.asUser(agencyA.userId, (session) =>
+      session.sql<{ vehicles_available_between: string }>(
+        `select * from public.vehicles_available_between($1, '2032-07-05T09:00:00Z', '2032-07-08T09:00:00Z')`,
+        [agencyA.organizationId],
+      ),
+    )
+    expect(touching.map((row) => row.vehicles_available_between)).toContain(id)
+
+    const oneSecondInside = await db.asUser(agencyA.userId, (session) =>
+      session.sql<{ vehicles_available_between: string }>(
+        `select * from public.vehicles_available_between($1, '2032-07-04T23:59:59Z', '2032-07-08T09:00:00Z')`,
+        [agencyA.organizationId],
+      ),
+    )
+    expect(oneSecondInside.map((row) => row.vehicles_available_between)).not.toContain(id)
+  })
+
   // An overdue hire is the one case where a later period cannot be promised:
   // the contract is active, the car is still with the customer, and its real
   // end date is unknown. vehicle_fleet already calls that 'rented'; the booking

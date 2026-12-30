@@ -176,7 +176,7 @@ export function AvailabilitySearch({
           tone="caution"
           title={
             isFilteredByCategory
-              ? 'Nothing in that class is free for that period'
+              ? 'Nothing in that category is free for that period'
               : 'Nothing is free for that period'
           }
         >

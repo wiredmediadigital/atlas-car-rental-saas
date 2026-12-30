@@ -328,6 +328,116 @@ describe('utilisation is weighted by vehicle-days', () => {
   })
 })
 
+describe('reassigning a vehicle moves its figures and changes no total', () => {
+  it('redistributes between the categories and leaves the fleet exactly where it was', async () => {
+    /*
+     * RC-UAT-004 and RC-UAT-014 together. Now that a reassignment actually
+     * persists, the reporting consequence is worth asserting: a category is
+     * a GROUPING, so moving a vehicle moves its figures from one row to
+     * another and the fleet total must not move at all.
+     *
+     * The report groups by the category a vehicle carries NOW, for every
+     * period -- there is no historical class attribution and none is
+     * invented here. That is a disclosed product decision, and it is why
+     * this test restates the past rather than asserting it was preserved.
+     */
+    const fleetTotals = (rows: Awaited<ReturnType<typeof byCategory>>) => ({
+      vehicles: rows.reduce((sum, row) => sum + Number(row.vehicles), 0),
+      revenue: rows.reduce((sum, row) => sum + Number(row.rental_revenue_minor), 0),
+      contribution: rows.reduce((sum, row) => sum + Number(row.operating_contribution_minor), 0),
+      expense: rows.reduce((sum, row) => sum + Number(row.direct_expense_minor), 0),
+      inService: rows.reduce((sum, row) => sum + Number(row.in_service_days), 0),
+      rented: rows.reduce((sum, row) => sum + Number(row.rented_days), 0),
+    })
+
+    const before = await byCategory()
+    const beforeTotals = fleetTotals(before)
+    const beforeClass = before.find((row) => row.category_id === classId)!
+
+    const [premium] = await db.sql<{ id: string }>(
+      `insert into public.vehicle_categories (organization_id, name, code, display_order)
+       values ($1,'Intermediate Plus','INTP',20) returning id`,
+      [organizationId],
+    )
+    await db.sql(`update public.vehicles set category_id = $2 where id = $1`, [
+      shortServing,
+      premium!.id,
+    ])
+
+    try {
+      const after = await byCategory()
+      const afterTotals = fleetTotals(after)
+
+      // Nothing about the fleet changed. A category carries no money of its
+      // own, so there is none to create or destroy by regrouping.
+      expect(afterTotals.vehicles).toBe(beforeTotals.vehicles)
+      expect(afterTotals.revenue).toBe(beforeTotals.revenue)
+      expect(afterTotals.contribution).toBe(beforeTotals.contribution)
+      expect(afterTotals.expense).toBe(beforeTotals.expense)
+      expect(afterTotals.inService).toBeCloseTo(beforeTotals.inService, 6)
+      expect(afterTotals.rented).toBeCloseTo(beforeTotals.rented, 6)
+
+      // And the figures moved, rather than being duplicated or dropped.
+      const afterClass = after.find((row) => row.category_id === classId)!
+      const afterPremium = after.find((row) => row.category_id === premium!.id)!
+      expect(afterPremium).toBeDefined()
+      expect(Number(afterClass.vehicles) + Number(afterPremium.vehicles)).toBe(
+        Number(beforeClass.vehicles),
+      )
+      expect(
+        Number(afterClass.rental_revenue_minor) + Number(afterPremium.rental_revenue_minor),
+      ).toBe(Number(beforeClass.rental_revenue_minor))
+      expect(Number(afterClass.rented_days) + Number(afterPremium.rented_days)).toBeCloseTo(
+        Number(beforeClass.rented_days),
+        6,
+      )
+
+      // The remaining class is now one vehicle, so its weighted utilisation
+      // is that vehicle's own -- which is the point of weighting by
+      // vehicle-days rather than averaging percentages.
+      expect(Number(afterClass.vehicles)).toBe(1)
+    } finally {
+      // Put the fixture back, so the tests after this one read the fleet the
+      // setup built rather than the one this test rearranged.
+      await db.sql(`update public.vehicles set category_id = $2 where id = $1`, [
+        shortServing,
+        classId,
+      ])
+      await db.sql(`delete from public.vehicle_categories where id = $1`, [premium!.id])
+    }
+  })
+
+  it('leaves a reassigned vehicle own figures untouched', async () => {
+    // The vehicle-level report is the authority the category rows are
+    // grouped from, and regrouping must not reach into it.
+    const before = (await perVehicle()).performance.find(
+      (row) => String(row.vehicle_id) === shortServing,
+    )
+    const [spare] = await db.sql<{ id: string }>(
+      `insert into public.vehicle_categories (organization_id, name, display_order)
+       values ($1,'Temporary',30) returning id`,
+      [organizationId],
+    )
+    await db.sql(`update public.vehicles set category_id = $2 where id = $1`, [
+      shortServing,
+      spare!.id,
+    ])
+
+    try {
+      const after = (await perVehicle()).performance.find(
+        (row) => String(row.vehicle_id) === shortServing,
+      )
+      expect(after).toEqual(before)
+    } finally {
+      await db.sql(`update public.vehicles set category_id = $2 where id = $1`, [
+        shortServing,
+        classId,
+      ])
+      await db.sql(`delete from public.vehicle_categories where id = $1`, [spare!.id])
+    }
+  })
+})
+
 describe('what it must not do', () => {
   it('reports Uncategorized explicitly rather than dropping it', async () => {
     const rows = await byCategory()

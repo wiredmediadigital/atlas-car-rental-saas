@@ -128,7 +128,7 @@ export function VehiclePicker({
       ) : null}
 
       {shown.length === 0 ? (
-        <Alert tone="caution" title="Nothing in that class is free for these dates">
+        <Alert tone="caution" title="Nothing in that category is free for these dates">
           Other categories still have something. Choose "Any category" to see everything that is
           free.
         </Alert>
