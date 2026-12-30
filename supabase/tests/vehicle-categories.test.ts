@@ -261,7 +261,8 @@ describe('managing categories', () => {
 // ---------------------------------------------------------------------------
 
 describe('a category vehicles still carry', () => {
-  it('refuses to be archived, and says how many vehicles to move first', async () => {
+  it('refuses to be archived, and names the action rather than the obstacle', async () => {
+    // RC-UAT-005. Singular, and no "(s)".
     const [category] = await createCategory(managerId, organizationId, 'Luxury')
     const vehicle = await makeVehicle(organizationId)
     await assign(managerId, [vehicle], category!.id)
@@ -270,7 +271,56 @@ describe('a category vehicles still carry', () => {
       db.asUser(managerId, (session) =>
         session.sql(`select public.vehicle_category_archive($1)`, [category!.id]),
       ),
-    ).rejects.toThrow(/still on 1 vehicle\(s\), so it cannot be archived/i)
+    ).rejects.toThrow(/Reassign the 1 vehicle in this category before archiving it\./i)
+  })
+
+  it('counts the vehicles in the plural when there is more than one', async () => {
+    const [category] = await createCategory(managerId, organizationId, 'Luxury Plus')
+    const fleet = [await makeVehicle(organizationId), await makeVehicle(organizationId)]
+    await assign(managerId, fleet, category!.id)
+
+    await expect(
+      db.asUser(managerId, (session) =>
+        session.sql(`select public.vehicle_category_archive($1)`, [category!.id]),
+      ),
+    ).rejects.toThrow(/Reassign the 2 vehicles in this category before archiving it\./i)
+  })
+
+  it('separates the retired vehicles, which cannot usefully be reassigned', async () => {
+    /*
+     * An agency told to move one vehicle, which moves that vehicle and is
+     * refused again, has been sent looking for a car that is no longer in the
+     * fleet list. The refusal condition is unchanged -- any vehicle at all,
+     * retired included -- but the two halves are now counted apart.
+     */
+    const [category] = await createCategory(managerId, organizationId, 'Mixed')
+    const active = await makeVehicle(organizationId)
+    const retired = await makeVehicle(organizationId)
+    await assign(managerId, [active, retired], category!.id)
+    await db.sql(`update public.vehicles set archived_at = now() where id = $1`, [retired])
+
+    await expect(
+      db.asUser(managerId, (session) =>
+        session.sql(`select public.vehicle_category_archive($1)`, [category!.id]),
+      ),
+    ).rejects.toThrow(
+      /Reassign the 1 vehicle in this category.*One retired vehicle also carries it\./is,
+    )
+  })
+
+  it('says so plainly when only retired vehicles still carry it', async () => {
+    const [category] = await createCategory(managerId, organizationId, 'Retired Only')
+    const retired = await makeVehicle(organizationId)
+    await assign(managerId, [retired], category!.id)
+    await db.sql(`update public.vehicles set archived_at = now() where id = $1`, [retired])
+
+    await expect(
+      db.asUser(managerId, (session) =>
+        session.sql(`select public.vehicle_category_archive($1)`, [category!.id]),
+      ),
+    ).rejects.toThrow(
+      /A retired vehicle still carries this category, so it cannot be archived yet\./i,
+    )
   })
 
   it('cannot be deleted at all, because the catalog refuses it', async () => {

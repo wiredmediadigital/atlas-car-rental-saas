@@ -34,17 +34,19 @@ function renderAt(ui: React.ReactElement) {
 }
 
 describe('the counter', () => {
-  it('shows "5 of 5" beside the heading', () => {
+  it('shows "5 of 5 vehicle slots used" beside the heading', () => {
     renderAt(<PageHeader title="Vehicles" titleAddon={<VehicleLimitCounter />} />)
 
     const heading = screen.getByRole('heading', { name: 'Vehicles' })
-    expect(within(heading.parentElement!).getByText('5 of 5')).toBeTruthy()
+    // RC-UAT-007: the numbers are labelled. A retired vehicle is not in the
+    // numerator, so the denominator is what the plan covers and nothing else.
+    expect(within(heading.parentElement!).getByText(/5 of 5 vehicle slots used/)).toBeTruthy()
   })
 
   it('shows the count from day one, not only at the ceiling', () => {
     state.status = { limit: 20, count: 2, tier: 'pro' }
     renderAt(<VehicleLimitCounter />)
-    expect(screen.getByText('2 of 20')).toBeTruthy()
+    expect(screen.getByText(/2 of 20 vehicle slots used/)).toBeTruthy()
   })
 
   it('hides the counter when there is no limit', () => {

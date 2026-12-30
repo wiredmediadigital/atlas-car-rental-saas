@@ -1,8 +1,19 @@
+import type { ComponentType } from 'react'
+
 import { cn } from '@/lib/utils/cn'
 
 export interface SettingsSection {
   readonly id: string
   readonly label: string
+  /**
+   * The mark beside the label, from `sections.ts`.
+   *
+   * Decorative and `aria-hidden`: the label is what names the section, and a
+   * reader using a screen reader hears exactly what they heard before. It is
+   * rendered at the primary sidebar's size and weight so Settings reads as
+   * part of the same application rather than a second one.
+   */
+  readonly icon: ComponentType<{ className?: string }>
   /** Marks the section as holding edits that have not been saved. */
   readonly isDirty?: boolean
 }
@@ -111,6 +122,7 @@ function NavButton({
           : 'text-ink-muted hover:bg-surface-inset hover:text-ink border-transparent',
       )}
     >
+      <section.icon className="size-4 shrink-0" aria-hidden="true" />
       <span className="flex-1">{section.label}</span>
       {section.isDirty ? (
         <>

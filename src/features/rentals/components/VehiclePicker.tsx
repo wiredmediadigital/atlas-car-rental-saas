@@ -112,14 +112,14 @@ export function VehiclePicker({
   return (
     <div className="space-y-2">
       {offersAChoiceOfClass ? (
-        <Field label="Class">
+        <Field label="Category">
           <Select
             value={categoryId ?? ''}
             onChange={(event) =>
               setCategoryId(event.target.value === '' ? null : event.target.value)
             }
             options={[
-              { value: '', label: 'Any class' },
+              { value: '', label: 'Any category' },
               ...(hasUncategorized ? [{ value: 'none', label: 'Uncategorized' }] : []),
               ...classOptions.map((option) => ({ value: option.id, label: option.name })),
             ]}
@@ -129,7 +129,8 @@ export function VehiclePicker({
 
       {shown.length === 0 ? (
         <Alert tone="caution" title="Nothing in that class is free for these dates">
-          Other classes still have something. Choose "Any class" to see everything that is free.
+          Other categories still have something. Choose "Any category" to see everything that is
+          free.
         </Alert>
       ) : (
         <ul className="max-h-72 space-y-2 overflow-y-auto pr-1 sm:grid sm:grid-cols-2 sm:space-y-0 sm:gap-2">

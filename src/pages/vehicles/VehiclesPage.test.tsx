@@ -94,7 +94,7 @@ describe('the Vehicles page and the fleet limit', () => {
     renderPage()
 
     const heading = screen.getByRole('heading', { name: 'Vehicles' })
-    expect(within(heading.parentElement!).getByText('5 of 5')).toBeTruthy()
+    expect(within(heading.parentElement!).getByText(/5 of 5 vehicle slots used/)).toBeTruthy()
     expect(screen.getByRole('status').textContent).toContain(
       'Starter covers 5 vehicles. You have 5.',
     )
@@ -112,7 +112,7 @@ describe('the Vehicles page and the fleet limit', () => {
     state.limit = { limit: 5, count: 4, tier: 'starter' }
     renderPage()
 
-    expect(screen.getByText('4 of 5')).toBeTruthy()
+    expect(screen.getByText(/4 of 5 vehicle slots used/)).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.getByRole('link', { name: 'Add vehicle' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Import' })).toBeTruthy()

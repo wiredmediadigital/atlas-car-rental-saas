@@ -319,6 +319,38 @@ export function VehicleCategoriesSection({ canEdit }: VehicleCategoriesSectionPr
   )
 }
 
+/**
+ * Why Archive is unavailable, or null when it is available.
+ *
+ * RC-UAT-005. Worded to match `public.vehicle_category_archive`, which is the
+ * authority: the two must not disagree, or a reader is told to move five
+ * vehicles by the screen and six by the refusal. Retired vehicles are counted
+ * separately because a retired vehicle cannot usefully be reassigned.
+ */
+function occupiedReason(category: {
+  vehicle_count: number
+  active_vehicle_count: number
+}): string | null {
+  const active = category.active_vehicle_count
+  const retired = category.vehicle_count - active
+  if (active + retired === 0) return null
+
+  if (active > 0) {
+    const vehicles = active === 1 ? '1 vehicle' : `${active} vehicles`
+    const tail =
+      retired === 0
+        ? ''
+        : retired === 1
+          ? ' One retired vehicle also carries it.'
+          : ` ${retired} retired vehicles also carry it.`
+    return `Reassign the ${vehicles} in this category before archiving it.${tail}`
+  }
+
+  return retired === 1
+    ? 'A retired vehicle still carries this category, so it cannot be archived yet.'
+    : `${retired} retired vehicles still carry this category, so it cannot be archived yet.`
+}
+
 function CategoryRow({
   category,
   canEdit,
@@ -379,15 +411,35 @@ function CategoryRow({
               >
                 Edit
               </Button>
+              {/*
+                RC-UAT-005. The action is disabled while the category is
+                occupied, and SAYS WHY rather than only looking dead: a
+                disabled control with no explanation is a dead end.
+
+                This is a courtesy, not the boundary.
+                `public.vehicle_category_archive` refuses an occupied
+                category whatever the screen offers, and counts retired
+                vehicles too -- which is why the count here is
+                `vehicle_count` and not `active_vehicle_count`.
+              */}
               <Button
                 size="sm"
                 variant="ghost"
                 leadingIcon={<ArchiveRestore />}
-                disabled={busy}
+                disabled={busy || category.vehicle_count > 0}
+                title={occupiedReason(category) ?? undefined}
+                aria-describedby={
+                  occupiedReason(category) === null ? undefined : `category-occupied-${category.id}`
+                }
                 onClick={onArchive}
               >
                 Archive
               </Button>
+              {occupiedReason(category) === null ? null : (
+                <span id={`category-occupied-${category.id}`} className="sr-only">
+                  {occupiedReason(category)}
+                </span>
+              )}
             </>
           )}
         </div>

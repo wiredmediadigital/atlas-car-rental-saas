@@ -1,3 +1,23 @@
+import {
+  Bell,
+  Building2,
+  CarFront,
+  Database,
+  FileSignature,
+  Globe,
+  History,
+  Info,
+  Lock,
+  Package,
+  Palette,
+  Receipt,
+  Ruler,
+  ScrollText,
+  ShieldCheck,
+  UserRoundX,
+} from 'lucide-react'
+import type { ComponentType } from 'react'
+
 import { hasMinRole, type OrgRole } from '@/lib/authz/permissions'
 
 /**
@@ -44,6 +64,18 @@ interface SectionDefinition {
   readonly id: SectionId
   readonly label: string
   /**
+   * The mark beside the label on the rail.
+   *
+   * Drawn from the same lucide set and rendered at the same size as the
+   * primary sidebar's, so the two navigations read as one application rather
+   * than two. Decorative: the label is the name, and the icon is marked
+   * `aria-hidden` where it is drawn. It lives in this table because this
+   * table is the single source of truth for what a section IS -- declaring it
+   * in the page would put section identity back in two places, which is the
+   * duplication this file exists to have removed.
+   */
+  readonly icon: ComponentType<{ className?: string }>
+  /**
    * The minimum role the section needs to exist at all. Absent means everyone
    * in the agency has it — which is not the same as everyone being able to
    * change it; editing is `organization.update` and is handled per control.
@@ -62,16 +94,16 @@ const GROUPS: readonly GroupDefinition[] = [
     id: 'agency',
     label: 'Agency',
     sections: [
-      { id: 'general', label: 'General' },
-      { id: 'regional', label: 'Regional' },
-      { id: 'branding', label: 'Branding' },
+      { id: 'general', label: 'General', icon: Building2 },
+      { id: 'regional', label: 'Regional', icon: Ruler },
+      { id: 'branding', label: 'Branding', icon: Palette },
     ],
   },
   {
     id: 'rental-operations',
     label: 'Rental operations',
     sections: [
-      { id: 'rental-policies', label: 'Rental policies' },
+      { id: 'rental-policies', label: 'Rental policies', icon: ScrollText },
       /*
        * Immediately after the rental policies, because a category is the
        * class a price list is organised by. It is fleet configuration rather
@@ -79,30 +111,35 @@ const GROUPS: readonly GroupDefinition[] = [
        * reaches for both in the same sitting, and a separate group of one
        * would be a rail entry nobody finds.
        */
-      { id: 'vehicle-categories', label: 'Vehicle categories', requiresRole: 'manager' },
-      { id: 'taxes', label: 'Taxes' },
-      { id: 'optional-products', label: 'Optional products' },
+      {
+        id: 'vehicle-categories',
+        label: 'Vehicle categories',
+        icon: CarFront,
+        requiresRole: 'manager',
+      },
+      { id: 'taxes', label: 'Taxes', icon: Receipt },
+      { id: 'optional-products', label: 'Optional products', icon: Package },
       /*
        * Between Optional products and Contract terms on purpose: a protection
        * package is an optional product, and what it covers is the sentence
        * before the contract wording that governs it.
        */
-      { id: 'protection', label: 'Protection & waivers' },
-      { id: 'contract', label: 'Contract terms' },
+      { id: 'protection', label: 'Protection & waivers', icon: ShieldCheck },
+      { id: 'contract', label: 'Contract terms', icon: FileSignature },
       /*
        * Publishing the fleet and its prices is a decision about the business,
        * so the section is administrator and above, like the agency's other
        * public details.
        */
-      { id: 'booking', label: 'Booking page', requiresRole: 'admin' },
+      { id: 'booking', label: 'Booking page', icon: Globe, requiresRole: 'admin' },
     ],
   },
   {
     id: 'preferences',
     label: 'Preferences & security',
     sections: [
-      { id: 'notifications', label: 'Notifications' },
-      { id: 'security', label: 'Security' },
+      { id: 'notifications', label: 'Notifications', icon: Bell },
+      { id: 'security', label: 'Security', icon: Lock },
     ],
   },
   {
@@ -115,15 +152,15 @@ const GROUPS: readonly GroupDefinition[] = [
        * appeared after the closing one would be found by half the people who
        * needed it.
        */
-      { id: 'data', label: 'Your data', requiresRole: 'admin' },
+      { id: 'data', label: 'Your data', icon: Database, requiresRole: 'admin' },
       /*
        * What has happened, which is a different question from what the data
        * is. Administrator and above, because the trail names who did what.
        */
-      { id: 'activity', label: 'Activity log', requiresRole: 'admin' },
+      { id: 'activity', label: 'Activity log', icon: History, requiresRole: 'admin' },
       // Closing the agency is an owner's and an administrator's.
-      { id: 'account', label: 'Close account', requiresRole: 'admin' },
-      { id: 'about', label: 'About' },
+      { id: 'account', label: 'Close account', icon: UserRoundX, requiresRole: 'admin' },
+      { id: 'about', label: 'About', icon: Info },
     ],
   },
 ]
@@ -154,6 +191,7 @@ export function resolveSectionId(hash: string, role: OrgRole | null | undefined)
 export interface VisibleSection {
   readonly id: SectionId
   readonly label: string
+  readonly icon: ComponentType<{ className?: string }>
   readonly isDirty?: boolean
 }
 
@@ -181,6 +219,7 @@ export function visibleGroups(
       .map((section) => ({
         id: section.id,
         label: section.label,
+        icon: section.icon,
         ...(dirty[section.id] === true ? { isDirty: true } : {}),
       })),
   })).filter((group) => group.sections.length > 0)

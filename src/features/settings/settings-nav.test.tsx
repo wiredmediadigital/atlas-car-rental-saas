@@ -166,6 +166,52 @@ function renderNav(role: OrgRole, activeId = 'general', dirty = {}) {
   return { ...result, onSelect }
 }
 
+describe('the icons beside the labels', () => {
+  it('gives every section an icon, so the rail is never half decorated', () => {
+    // RC-UAT-018. The icon lives in the section table rather than in the page,
+    // so a section added without one cannot compile — and this asserts the
+    // table itself is complete for every role.
+    for (const role of ALL_ROLES) {
+      for (const group of visibleGroups(role)) {
+        for (const section of group.sections) {
+          // A lucide icon is a forwardRef object, not a bare function.
+          expect(section.icon, `${role} / ${section.id}`).toBeTruthy()
+        }
+      }
+    }
+  })
+
+  it('leaves the accessible name of every section exactly the label', () => {
+    /*
+     * The icon is decoration. A reader using a screen reader must hear the
+     * same words they heard before it existed, so the icon is aria-hidden and
+     * the button's name is still the label and nothing else.
+     */
+    render(<SettingsNav groups={visibleGroups('owner')} activeId="general" onSelect={vi.fn()} />)
+
+    for (const group of visibleGroups('owner')) {
+      for (const section of group.sections) {
+        // Twice: once in the rail, once in the mobile row.
+        const buttons = screen.getAllByRole('button', { name: section.label })
+        expect(buttons.length, section.id).toBe(2)
+      }
+    }
+  })
+
+  it('keeps the unsaved-edit announcement beside the icon, not replaced by it', () => {
+    render(
+      <SettingsNav
+        groups={visibleGroups('owner', { regional: true })}
+        activeId="general"
+        onSelect={vi.fn()}
+      />,
+    )
+
+    const regional = screen.getAllByRole('button', { name: /Regional/ })[0]!
+    expect(within(regional).getByText('has unsaved changes')).toBeInTheDocument()
+  })
+})
+
 describe('the settings rail', () => {
   it('names each group, and names the list it heads', () => {
     renderNav('owner')

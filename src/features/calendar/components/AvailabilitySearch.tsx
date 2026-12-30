@@ -137,14 +137,14 @@ export function AvailabilitySearch({
       </div>
 
       {categories.sorted.length > 0 || categories.uncategorized ? (
-        <Field label="Class">
+        <Field label="Category">
           <Select
             value={categoryId ?? ''}
             onChange={(event) =>
               setCategoryId(event.target.value === '' ? null : event.target.value)
             }
             options={[
-              { value: '', label: 'Any class' },
+              { value: '', label: 'Any category' },
               ...(categories.uncategorized ? [{ value: 'none', label: 'Uncategorized' }] : []),
               ...categories.sorted.map((category) => ({
                 value: category.id,
@@ -181,7 +181,7 @@ export function AvailabilitySearch({
           }
         >
           {isFilteredByCategory
-            ? 'Other classes may still have something. Clear the class filter to see everything that is free.'
+            ? 'Other categories may still have something. Clear the category filter to see everything that is free.'
             : 'Every vehicle in service is committed over these dates or off the road. Try a different period, or free a vehicle up first.'}
         </Alert>
       ) : (

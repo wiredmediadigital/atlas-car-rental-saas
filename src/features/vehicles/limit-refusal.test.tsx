@@ -197,7 +197,7 @@ describe('the database refusal and the Vehicles page', () => {
     backend.limitRow = { vehicle_limit: 5, vehicle_count: 4, tier: 'starter' }
     renderAs('owner')
     // Below the limit, so the page itself says nothing yet.
-    expect(await screen.findByText('4 of 5')).toBeTruthy()
+    expect(await screen.findByText(/4 of 5 vehicle slots used/)).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
 
     expect(await refuse('add')).toBe(OWNER_SENTENCE)
