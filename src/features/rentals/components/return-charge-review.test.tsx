@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RentalIncidentRow } from '@/features/incidents/api'
 import { AppError } from '@/lib/supabase/errors'
-import type { RentalChargeReviewRow } from '@/types/database'
+import type { RentalChargeReviewRow, RentalDamageAssessmentRow } from '@/types/database'
 
 /**
  * The return review, which is where a rental is actually closed.
@@ -144,9 +144,35 @@ const INCIDENT: RentalIncidentRow = {
   attachment_count: 2,
 }
 
+/*
+ * What the assessment call resolves with. The screen reads the SPLIT from it
+ * to say which successful outcome happened, so a mock resolving `undefined`
+ * would no longer be exercising the real contract.
+ */
+const COVERED_ASSESSMENT: RentalDamageAssessmentRow = {
+  id: 'assessment-1',
+  organization_id: 'org-1',
+  rental_id: 'rental-1',
+  incident_id: 'incident-1',
+  assessed_amount_minor: 35000,
+  currency: 'USD',
+  protection_decision: 'accepted',
+  excess_caps_liability: true,
+  excess_minor: 0,
+  customer_liable_minor: 0,
+  covered_by_protection_minor: 35000,
+  capped_at_excess: true,
+  assessment_notes: 'Scratch on rear passenger door.',
+  assessed_by: 'user-1',
+  assessed_at: '2026-12-29T10:00:00.000Z',
+  proposed_charge_id: null,
+  created_at: '2026-12-29T10:00:00.000Z',
+  updated_at: '2026-12-29T10:00:00.000Z',
+}
+
 const onConfirm = vi.fn<(input: unknown) => Promise<unknown>>()
 const onWaive = vi.fn<(input: unknown) => Promise<unknown>>()
-const onAssessDamage = vi.fn<(input: unknown) => Promise<unknown>>()
+const onAssessDamage = vi.fn<(input: unknown) => Promise<RentalDamageAssessmentRow>>()
 
 function renderReview(overrides: Partial<ReturnChargeReviewProps> = {}) {
   const props: ReturnChargeReviewProps = {
@@ -162,6 +188,7 @@ function renderReview(overrides: Partial<ReturnChargeReviewProps> = {}) {
     incidents: [INCIDENT],
     incidentsLoading: false,
     isDeciding: false,
+    assessedIncidentIds: [],
     onConfirm,
     onWaive,
     onAssessDamage,
@@ -173,7 +200,7 @@ function renderReview(overrides: Partial<ReturnChargeReviewProps> = {}) {
 beforeEach(() => {
   onConfirm.mockReset().mockResolvedValue(undefined)
   onWaive.mockReset().mockResolvedValue(undefined)
-  onAssessDamage.mockReset().mockResolvedValue(undefined)
+  onAssessDamage.mockReset().mockResolvedValue(COVERED_ASSESSMENT)
 })
 
 describe('what the desk is shown', () => {
@@ -456,6 +483,82 @@ describe('assessing damage', () => {
     await user.click(screen.getByRole('button', { name: /assess damage/i }))
     expect(screen.getByText(/there is nothing to assess/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /record the assessment/i })).toBeDisabled()
+  })
+
+  it('offers no incident that was assessed without producing a charge', async () => {
+    /*
+     * RC-UAT-001's second face. An assessment covered in full raises no
+     * proposal, so `rows` never learns of it and the incident stayed on offer
+     * afterwards. The database refuses the second attempt -- one assessment
+     * per incident -- but only after the reader has filled the form in again.
+     */
+    const user = userEvent.setup()
+    renderReview({ assessedIncidentIds: ['incident-1'] })
+
+    await user.click(screen.getByRole('button', { name: /assess damage/i }))
+    expect(screen.getByText(/there is nothing to assess/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /record the assessment/i })).toBeDisabled()
+  })
+
+  it('says the assessment was recorded and that no charge was raised', async () => {
+    const user = userEvent.setup()
+    renderReview()
+
+    await user.click(screen.getByRole('button', { name: /assess damage/i }))
+    await user.selectOptions(screen.getByLabelText(/which incident/i), 'incident-1')
+    await user.type(screen.getByLabelText(/assessed amount/i), '350')
+    await user.type(screen.getByLabelText(/what the assessment found/i), 'Scratch, one panel.')
+    await user.click(screen.getByRole('button', { name: /record the assessment/i }))
+
+    // The form closed on success and said nothing at all, so "recorded,
+    // covered in full" and "nothing happened" looked identical.
+    expect(await screen.findByText(/Damage assessment recorded/i)).toBeInTheDocument()
+    expect(screen.getByText(/no customer charge was raised/i)).toBeInTheDocument()
+    expect(screen.getByText(/\$350\.00 assessed/)).toBeInTheDocument()
+  })
+
+  it('says when an assessment did produce a charge awaiting confirmation', async () => {
+    const user = userEvent.setup()
+    onAssessDamage.mockResolvedValue({
+      ...COVERED_ASSESSMENT,
+      customer_liable_minor: 10_000,
+      covered_by_protection_minor: 25_000,
+      excess_minor: 10_000,
+      proposed_charge_id: 'charge-1',
+    })
+    renderReview()
+
+    await user.click(screen.getByRole('button', { name: /assess damage/i }))
+    await user.selectOptions(screen.getByLabelText(/which incident/i), 'incident-1')
+    await user.type(screen.getByLabelText(/assessed amount/i), '350')
+    await user.type(screen.getByLabelText(/what the assessment found/i), 'Scratch, one panel.')
+    await user.click(screen.getByRole('button', { name: /record the assessment/i }))
+
+    expect(
+      await screen.findByText(/\$100\.00 is proposed as a customer charge/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/still has to be confirmed/i)).toBeInTheDocument()
+  })
+
+  it('never closes the form silently when the assessment is refused', async () => {
+    const user = userEvent.setup()
+    onAssessDamage.mockRejectedValue(
+      new AppError('conflict', 'This agency requires evidence before damage is charged.'),
+    )
+    renderReview()
+
+    await user.click(screen.getByRole('button', { name: /assess damage/i }))
+    await user.selectOptions(screen.getByLabelText(/which incident/i), 'incident-1')
+    await user.type(screen.getByLabelText(/assessed amount/i), '350')
+    await user.type(screen.getByLabelText(/what the assessment found/i), 'Scratch, one panel.')
+    await user.click(screen.getByRole('button', { name: /record the assessment/i }))
+
+    expect(
+      await screen.findByText(/requires evidence before damage is charged/i),
+    ).toBeInTheDocument()
+    // Still open, with the drafts intact, and nothing claimed to have worked.
+    expect(screen.getByLabelText(/which incident/i)).toBeInTheDocument()
+    expect(screen.queryByText(/Damage assessment recorded/i)).not.toBeInTheDocument()
   })
 
   it('offers an incident again once its assessment was waived', async () => {

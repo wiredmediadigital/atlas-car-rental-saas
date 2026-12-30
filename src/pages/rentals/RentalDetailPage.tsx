@@ -78,6 +78,7 @@ import {
   RentalStatusBadge,
 } from '@/features/rentals/components/RentalBadges'
 import { RentalTabs, isRentalTab, type RentalTab } from '@/features/rentals/components/RentalTabs'
+import { DamageAssessments } from '@/features/rentals/components/DamageAssessments'
 import { ReturnChargeReview } from '@/features/rentals/components/ReturnChargeReview'
 import { completionBlockedReason, summariseChargeReview } from '@/features/rentals/charge-review'
 import { useRentalIncidents } from '@/features/incidents/queries'
@@ -102,6 +103,7 @@ import {
   useCancelRental,
   useMoveToAccount,
   useChargeReview,
+  useDamageAssessments,
   useCompleteRental,
   useConfirmProposedCharge,
   useProposeDamageCharge,
@@ -292,6 +294,12 @@ export function RentalDetailPage() {
   const waiveProposedCharge = useWaiveProposedCharge()
   const proposeDamageCharge = useProposeDamageCharge(rentalId ?? '')
   const rentalIncidentsQuery = useRentalIncidents(rentalId)
+  /*
+   * RC-UAT-001. The reader that was missing. An assessment covered in full by
+   * the agreed protection raises no proposal, so it appears in no charge
+   * review and nothing else on this page would ever have asked for it.
+   */
+  const damageAssessmentsQuery = useDamageAssessments(rentalId)
 
   const confirmRental = useConfirmRental(rentalId ?? '')
   const completeRental = useCompleteRental(rentalId ?? '')
@@ -1052,6 +1060,34 @@ export function RentalDetailPage() {
           }
           onWaive={(decision) => waiveProposedCharge.mutateAsync(decision)}
           onAssessDamage={(assessment) => proposeDamageCharge.mutateAsync(assessment)}
+          assessedIncidentIds={(damageAssessmentsQuery.data ?? []).map((a) => a.incident_id)}
+        />
+      ) : null}
+
+      {/*
+       * RC-UAT-002. Damage assessments, as a section of their own.
+       *
+       * BELOW THE CHARGE REVIEW AND SEPARATE FROM IT, because an assessment
+       * and a charge are different events. The review is what the desk has to
+       * DECIDE; this is what the agency FOUND, whether or not the customer
+       * ever owed anything for it. An assessment covered in full by the agreed
+       * protection correctly produces no charge, appears in no review, and
+       * before this section had nowhere at all to appear.
+       *
+       * Shown whenever the rental has an incident or an assessment, and empty
+       * rather than absent: "nothing was assessed" and "an assessment you
+       * cannot see" are indistinguishable when the card is missing, which is
+       * exactly how the defect reached the owner.
+       */}
+      {tab === 'overview' &&
+      ((damageAssessmentsQuery.data?.length ?? 0) > 0 ||
+        (rentalIncidentsQuery.data?.length ?? 0) > 0) ? (
+        <DamageAssessments
+          assessments={damageAssessmentsQuery.data ?? []}
+          isLoading={damageAssessmentsQuery.isPending}
+          currency={currency}
+          locale={locale}
+          timeZone={timeZone}
         />
       ) : null}
 

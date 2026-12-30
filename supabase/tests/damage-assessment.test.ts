@@ -572,6 +572,116 @@ describe('reading assessments back', () => {
     expect(rows[0]!.proposed_charge_id).toBeNull()
   })
 
+  it('carries what the incident said happened, so the record reads on its own', async () => {
+    /*
+     * RC-UAT-002. The acceptance surface shows "Scratch on rear passenger
+     * door" beside INC-2026-00003. The reference alone identifies the
+     * incident without saying what it was, and nothing in the browser can
+     * derive the description from it.
+     */
+    await setDamagePolicy(false)
+    const rental = await returnedRental()
+    await recordProtection(rental.id, 'accepted', 0)
+    const incidentId = await reportIncident(rental.id, true)
+    await assess(rental.id, incidentId, 35_000, 'Covered in full')
+
+    const [description] = await db.sql<{ description: string }>(
+      `select description from public.incidents where id = $1`,
+      [incidentId],
+    )
+    const rows = await db.asUser(staffId, (session) =>
+      session.sql<{ incident_description: string }>(
+        `select * from public.rental_damage_assessment_list($1)`,
+        [rental.id],
+      ),
+    )
+
+    expect(rows[0]!.incident_description).toBe(description!.description)
+  })
+
+  it('says a covered assessment raised no charge, rather than leaving a blank', async () => {
+    await setDamagePolicy(false)
+    const rental = await returnedRental()
+    await recordProtection(rental.id, 'accepted', 0)
+    const incidentId = await reportIncident(rental.id, true)
+    await assess(rental.id, incidentId, 35_000, 'Covered in full')
+
+    const rows = await db.asUser(staffId, (session) =>
+      session.sql<{ proposed_charge_id: string | null; proposed_charge_status: string | null }>(
+        `select * from public.rental_damage_assessment_list($1)`,
+        [rental.id],
+      ),
+    )
+
+    expect(rows[0]!.proposed_charge_id).toBeNull()
+    // Null is the outcome "no charge was raised", not a missing value.
+    expect(rows[0]!.proposed_charge_status).toBeNull()
+  })
+
+  it('reports the status of the charge an assessment did raise', async () => {
+    await setDamagePolicy(false)
+    const rental = await returnedRental()
+    await recordProtection(rental.id, 'accepted', 10_000)
+    const incidentId = await reportIncident(rental.id, true)
+    await assess(rental.id, incidentId, 35_000, 'Above the excess')
+
+    const rows = await db.asUser(staffId, (session) =>
+      session.sql<{
+        customer_liable_minor: number
+        proposed_charge_id: string | null
+        proposed_charge_status: string | null
+      }>(`select * from public.rental_damage_assessment_list($1)`, [rental.id]),
+    )
+
+    expect(rows[0]!.customer_liable_minor).toBe(10_000)
+    expect(rows[0]!.proposed_charge_id).not.toBeNull()
+    // Still a proposal. Assessing is not deciding, and the status says so.
+    expect(rows[0]!.proposed_charge_status).toBe('proposed')
+  })
+
+  it('keeps the terms an assessment was decided under when the catalogue changes', async () => {
+    /*
+     * The protection terms are COPIED into the assessment at the moment it is
+     * made. A package reconfigured next month must not restate what an
+     * assessment was decided under, or last quarter's assessments silently
+     * acquire this quarter's excess.
+     */
+    await setDamagePolicy(false)
+    const rental = await returnedRental()
+    await recordProtection(rental.id, 'accepted', 0)
+    const incidentId = await reportIncident(rental.id, true)
+    await assess(rental.id, incidentId, 35_000, 'Covered in full')
+
+    const read = async () =>
+      (
+        await db.asUser(staffId, (session) =>
+          session.sql<{
+            excess_minor: number | null
+            customer_liable_minor: number
+            covered_by_protection_minor: number
+            protection_decision: string | null
+          }>(`select * from public.rental_damage_assessment_list($1)`, [rental.id]),
+        )
+      )[0]!
+
+    const before = await read()
+    expect(before.excess_minor).toBe(0)
+    expect(before.customer_liable_minor).toBe(0)
+
+    // The agency raises the excess on every product it sells...
+    await db.sql(`update public.optional_products set customer_excess_minor = 50000`)
+    // ...and the rental's own agreed terms are restated too, which is the
+    // stronger case: the assessment copied them, so even this must not reach
+    // back and rewrite what was already decided.
+    await recordProtection(rental.id, 'accepted', 50_000)
+
+    const after = await read()
+    expect(after).toEqual(before)
+    expect(after.excess_minor).toBe(0)
+    expect(after.customer_liable_minor).toBe(0)
+    expect(after.covered_by_protection_minor).toBe(35_000)
+  })
+
   it('shows one agency nothing of another agency', async () => {
     const other = await signUp(db, {
       email: 'owner@otherdamage.test',

@@ -158,6 +158,8 @@ export type RentalDamageAssessmentSummary = {
   id: string
   incident_id: string
   incident_reference: string
+  /** What the incident said happened, shown beside the reference. */
+  incident_description: string
   assessed_amount_minor: number
   customer_liable_minor: number
   covered_by_protection_minor: number
@@ -168,6 +170,12 @@ export type RentalDamageAssessmentSummary = {
   assessed_at: string
   assessed_by_name: string | null
   proposed_charge_id: string | null
+  /**
+   * The status of the charge this assessment raised — 'proposed', 'confirmed'
+   * or 'waived'. Null where the assessment raised no charge at all, which is
+   * an outcome and not a missing value.
+   */
+  proposed_charge_status: string | null
   currency: string
 }
 

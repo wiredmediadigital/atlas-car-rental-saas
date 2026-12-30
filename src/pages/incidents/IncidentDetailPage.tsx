@@ -34,6 +34,7 @@ import {
   vehicleLabel,
 } from '@/features/incidents/presentation'
 import { maintenanceStatusLabels } from '@/features/maintenance/presentation'
+import { IncidentDamageAssessment } from '@/features/rentals/components/IncidentDamageAssessment'
 import { IncidentCostPanel } from '@/features/incidents/components/IncidentCostPanel'
 import { RelatedMaintenance } from '@/features/maintenance/components/RelatedMaintenance'
 import { useMaintenanceForIncident } from '@/features/maintenance/queries'
@@ -365,6 +366,19 @@ export function IncidentDetailPage() {
             ) : null}
           </CardBody>
         </Card>
+        {/* RC-UAT-002: the assessment, read through the relationship it
+            already has — the same record the rental shows, not a second one.
+            Above the costs deliberately: an assessment is what the damage was
+            judged to be worth, not money the agency has spent. */}
+        {incidentId ? (
+          <IncidentDamageAssessment
+            incidentId={incidentId}
+            rentalId={row.rental_id}
+            locale={organization.locale}
+            timeZone={compliance.timeZone}
+          />
+        ) : null}
+
         {/* MP-006: a cost can now name the incident it came from, so what the
             incident cost is a figure the agency can actually see. */}
         {incidentId ? <IncidentCostPanel incidentId={incidentId} /> : null}

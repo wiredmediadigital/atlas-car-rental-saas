@@ -22,7 +22,7 @@ import { formatDateTime } from '@/lib/datetime/format'
 import { formatMoney, parseMoneyToMinor } from '@/lib/money/money'
 import { toErrorMessage } from '@/lib/supabase/errors'
 import { cn } from '@/lib/utils/cn'
-import type { RentalChargeReviewRow } from '@/types/database'
+import type { RentalChargeReviewRow, RentalDamageAssessmentRow } from '@/types/database'
 
 import {
   CHARGE_REVIEW_CATEGORY_LABELS,
@@ -115,7 +115,21 @@ export interface ReturnChargeReviewProps {
   readonly isDeciding: boolean
   readonly onConfirm: (decision: ConfirmDecision) => Promise<unknown>
   readonly onWaive: (decision: WaiveDecision) => Promise<unknown>
-  readonly onAssessDamage: (assessment: DamageAssessment) => Promise<unknown>
+  /*
+   * Resolves with the ASSESSMENT, which is what is always recorded. The
+   * screen reads `customer_liable_minor` from it to say which of the two
+   * successful outcomes happened, rather than guessing from the absence of a
+   * new charge row — an absence that also means "nothing happened".
+   */
+  readonly onAssessDamage: (assessment: DamageAssessment) => Promise<RentalDamageAssessmentRow>
+  /*
+   * Incidents already assessed on this rental. RC-UAT-001's second face: a
+   * zero-liability assessment raises no proposal, so `rows` never learns of
+   * it and the incident stayed in the Assess list afterwards — inviting a
+   * second attempt the database correctly refuses. The refusal is the
+   * boundary; not offering the mistake is the courtesy.
+   */
+  readonly assessedIncidentIds: readonly string[]
 }
 
 function FactList({ title, facts }: { title: string; facts: readonly ChargeReviewFact[] }) {
@@ -154,6 +168,7 @@ export function ReturnChargeReview({
   onConfirm,
   onWaive,
   onAssessDamage,
+  assessedIncidentIds,
 }: ReturnChargeReviewProps) {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [adjusting, setAdjusting] = useState<RentalChargeReviewRow | null>(null)
@@ -166,6 +181,16 @@ export function ReturnChargeReview({
   const [notesDraft, setNotesDraft] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  /*
+   * RC-UAT-003. What actually happened, said out loud.
+   *
+   * The form closed on success and said nothing, so "recorded, covered in
+   * full, no charge" and "nothing happened" looked identical — and with no
+   * section reading assessments back, they stayed identical afterwards. The
+   * two successful outcomes are now named, and so is the one that produces a
+   * charge to confirm.
+   */
+  const [assessmentNotice, setAssessmentNotice] = useState<string | null>(null)
 
   const money = (minor: number) => formatMoney(minor, currency, { locale })
   const summary = summariseChargeReview(rows)
@@ -243,17 +268,45 @@ export function ReturnChargeReview({
       return
     }
     setFormError(null)
-    await run(() =>
-      onAssessDamage({
+    setAssessmentNotice(null)
+    /*
+     * Not through `run`, because the outcome has to be read from what came
+     * back. `run`'s contract is unchanged for every other action: the dialog
+     * closes only on success, and a refusal stays on screen with its reason.
+     */
+    setSubmitError(null)
+    try {
+      const assessment = await onAssessDamage({
         incidentId: incidentDraft,
         assessedAmountMinor: minor,
         assessmentNotes: notesDraft.trim(),
-      }),
-    )
+      })
+      closeDialogs()
+      setAssessmentNotice(
+        assessment.customer_liable_minor > 0
+          ? `Assessment recorded. ${money(assessment.customer_liable_minor)} is proposed as a customer charge and still has to be confirmed.`
+          : `Assessment recorded for the full ${money(assessment.assessed_amount_minor)} assessed. The agreed protection covers it, so no customer charge was raised.`,
+      )
+    } catch (error) {
+      // Never silently closed. The dialog stays, with the drafts intact and
+      // the reason on screen.
+      setSubmitError(toErrorMessage(error))
+    }
   }
 
+  /*
+   * What can still be assessed.
+   *
+   * An incident drops out once it has a live proposal OR an assessment. The
+   * second half is the correction: an assessment covered in full raises no
+   * proposal, so `rows` never knew about it and the incident stayed on offer
+   * — the one-assessment-per-incident rule then refused the second attempt,
+   * correctly, but only after the reader had filled the form in again.
+   */
   const assessable = incidents.filter(
-    (incident) => !rows.some((row) => row.incident_id === incident.id && row.status !== 'waived'),
+    (incident) =>
+      !assessedIncidentIds.includes(incident.id) &&
+      !rows.some((row) => row.incident_id === incident.id && row.status !== 'waived'),
   )
 
   if (isLoading) {
@@ -295,6 +348,18 @@ export function ReturnChargeReview({
         {loadError ? (
           <Alert tone="critical" title="The charge review could not be read">
             {loadError}
+          </Alert>
+        ) : null}
+
+        {/*
+         * RC-UAT-003. Explicit success, naming which outcome happened. It
+         * points at the Damage assessments section rather than at this one,
+         * because an assessment that raised no charge is correctly absent
+         * from the list below and a reader sent here would find nothing.
+         */}
+        {assessmentNotice ? (
+          <Alert tone="positive" title="Damage assessment recorded">
+            {assessmentNotice} It is shown in full under Damage assessments.
           </Alert>
         ) : null}
 
@@ -575,7 +640,14 @@ export function ReturnChargeReview({
       <Dialog open={assessing} onOpenChange={(open) => (open ? undefined : closeDialogs())}>
         <DialogContent
           title="Assess damage"
-          description="An assessment of one reported incident. It becomes a proposed charge, which still has to be confirmed."
+          /*
+           * RC-UAT-003. The old sentence — "It becomes a proposed charge,
+           * which still has to be confirmed" — was not true of the ordinary
+           * case. Damage a customer bought cover against produces an
+           * assessment and NO charge at all, and a reader told otherwise goes
+           * looking for a charge that was never meant to exist.
+           */
+          description="Record the assessed damage for this incident. Any customer liability is calculated using the agreed protection terms. A customer charge is proposed only where an amount is payable, and must be confirmed separately."
         >
           <div className="space-y-4">
             {incidentsLoading ? (

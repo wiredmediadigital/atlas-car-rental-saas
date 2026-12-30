@@ -69,6 +69,7 @@ import {
   confirmProposedCharge,
   waiveProposedCharge,
   proposeDamageCharge,
+  fetchDamageAssessments,
   type ConfirmProposedChargeInput,
   type ProposeDamageChargeInput,
   fetchRentalPayments,
@@ -157,6 +158,15 @@ export const rentalKeys = {
     ['organization', organizationId, 'rentals', 'assignment-history', rentalId] as const,
   chargeReview: (organizationId: string, rentalId: string) =>
     ['organization', organizationId, 'rentals', 'charge-review', rentalId] as const,
+  /*
+   * Under the `rentals` prefix deliberately, so `invalidateRentals` already
+   * carries it. An assessment covered in full by protection changes no money,
+   * so nothing else on the page refetches when one is recorded; behind a key
+   * outside that prefix it would stay invisible until somebody reloaded the
+   * browser by hand.
+   */
+  damageAssessments: (organizationId: string, rentalId: string) =>
+    ['organization', organizationId, 'rentals', 'damage-assessments', rentalId] as const,
 }
 
 /**
@@ -172,6 +182,27 @@ export function useChargeReview(rentalId: string | undefined) {
   return useQuery({
     queryKey: rentalKeys.chargeReview(organization.id, rentalId ?? 'none'),
     queryFn: () => fetchChargeReview(rentalId!),
+    enabled: Boolean(rentalId),
+  })
+}
+
+/**
+ * Every damage assessment on one rental, charged or covered in full.
+ *
+ * RC-UAT-001. `fetchDamageAssessments` and the function behind it were both
+ * written, typed and covered by database tests when the assessment record was
+ * introduced — and then nothing called either of them. An assessment with no
+ * customer liability raises no proposal by design, so it appears in no charge
+ * review; with no hook and no section reading it, a $350 assessment against a
+ * zero excess was recorded correctly and then could not be seen anywhere in
+ * the application. This is the reader that was missing.
+ */
+export function useDamageAssessments(rentalId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: rentalKeys.damageAssessments(organization.id, rentalId ?? 'none'),
+    queryFn: () => fetchDamageAssessments(rentalId!),
     enabled: Boolean(rentalId),
   })
 }
