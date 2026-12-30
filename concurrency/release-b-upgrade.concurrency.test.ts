@@ -52,6 +52,12 @@ let organizationId: string
 let rentalId: string
 let releaseBFiles: string[]
 let releaseCFiles: string[]
+let ownerId: string
+let customerId: string
+/** Deposit history written on the OLD schema, the only way it could be. */
+let settledReleaseId: string
+let openReleaseId: string
+let strayRefundId: string
 
 const rows = async <T>(sql: string, params: unknown[] = []): Promise<T[]> =>
   (await client.query(sql, params)).rows as T[]
@@ -102,6 +108,7 @@ beforeAll(async () => {
       `insert into auth.users (email, raw_user_meta_data)
        values ('owner@relb-upgrade.invalid', '{"full_name":"Upgrade Owner"}'::jsonb) returning id`,
     )
+    ownerId = owner!.id
     await client.query(`set request.jwt.claim.sub = '${owner!.id}'`)
     await client.query(`set request.jwt.claims = '{"aal":"aal2"}'`)
     await client.query('set role authenticated')
@@ -124,6 +131,7 @@ beforeAll(async () => {
        values ($1, 'Upgrade', 'Customer') returning id`,
       [organizationId],
     )
+    customerId = customer!.id
 
     /*
      * Returned late and nearly empty: exactly what the new proposal engine
@@ -155,6 +163,68 @@ beforeAll(async () => {
        values ($1, $2, $3, 15000, 'USD')`,
       [organizationId, rentalId, customer!.id],
     )
+
+    /*
+     * DEPOSIT HISTORY, WRITTEN THE OLD WAY, BEFORE RC-UAT-008 EXISTS.
+     *
+     * This is the state 20270215100000 has to meet on a real agency: an
+     * authorization settled in full under the old single-payment function, an
+     * authorization still open, and a refund recorded with NO authorization
+     * behind it at all -- which is precisely what the owner's UAT did and what
+     * the migration must leave alone. There is no `settled_minor` column here
+     * yet, which is the point.
+     *
+     * Written as the table owner, which is how every one of these got there:
+     * through a SECURITY DEFINER function the guard exempts.
+     */
+    await client.query(
+      `insert into public.payments
+         (organization_id, rental_id, customer_id, direction, purpose, method,
+          amount_minor, currency, paid_at)
+       values ($1, $2, $3, 'inbound', 'deposit', 'cash', 50000, 'USD',
+               now() - interval '9 days')`,
+      [organizationId, rentalId, customerId],
+    )
+
+    const [oldRefund] = await rows<{ id: string }>(
+      `insert into public.payments
+         (organization_id, rental_id, customer_id, direction, purpose, method,
+          amount_minor, currency, paid_at)
+       values ($1, $2, $3, 'outbound', 'deposit', 'cash', 20000, 'USD',
+               now() - interval '8 days')
+       returning id`,
+      [organizationId, rentalId, customerId],
+    )
+    const [settled] = await rows<{ id: string }>(
+      `insert into public.rental_deposit_releases
+         (organization_id, rental_id, amount_minor, currency, reason, authorized_by,
+          settled_payment_id, settled_at)
+       values ($1, $2, 20000, 'USD', 'Returned at close', $3, $4, now() - interval '8 days')
+       returning id`,
+      [organizationId, rentalId, ownerId, oldRefund!.id],
+    )
+    settledReleaseId = settled!.id
+
+    const [open] = await rows<{ id: string }>(
+      `insert into public.rental_deposit_releases
+         (organization_id, rental_id, amount_minor, currency, reason, authorized_by)
+       values ($1, $2, 10000, 'USD', 'Agreed, not yet paid', $3)
+       returning id`,
+      [organizationId, rentalId, ownerId],
+    )
+    openReleaseId = open!.id
+
+    // The owner's finding, as history: a refund nobody authorized.
+    const [stray] = await rows<{ id: string }>(
+      `insert into public.payments
+         (organization_id, rental_id, customer_id, direction, purpose, method,
+          amount_minor, currency, paid_at)
+       values ($1, $2, $3, 'outbound', 'deposit', 'cash', 5000, 'USD',
+               now() - interval '6 days')
+       returning id`,
+      [organizationId, rentalId, customerId],
+    )
+    strayRefundId = stray!.id
 
     before = await money()
 
@@ -312,5 +382,155 @@ describe('applying Release B to a populated Release A database, on real PostgreS
       [rentalId],
     )
     expect(row!.status).toBe('completed')
+  })
+})
+
+/**
+ * RC-UAT-008 meeting a populated database on real PostgreSQL.
+ *
+ * The migration adds a column to an existing table and backfills it, closes a
+ * route that was open, and reorders the agency purge. Every one of those is a
+ * claim about rows that are already there, and PGlite replays migrations onto
+ * an empty schema. This is the only place the claim is tested.
+ */
+describe('historical deposit authorizations and refunds across the upgrade', () => {
+  const asOwner = async <T>(sql: string, params: unknown[] = []): Promise<T[]> => {
+    await client.query(`set request.jwt.claim.sub = '${ownerId}'`)
+    await client.query(`set request.jwt.claims = '{"aal":"aal2"}'`)
+    await client.query('set role authenticated')
+    try {
+      return (await client.query(sql, params)).rows as T[]
+    } finally {
+      await client.query('reset role')
+      await client.query('reset request.jwt.claim.sub')
+      await client.query('reset request.jwt.claims')
+    }
+  }
+
+  const position = async () => {
+    const [row] = await rows<{
+      collected_minor: string
+      applied_minor: string
+      refunded_minor: string
+      held_minor: string
+      release_pending_minor: string
+      available_minor: string
+    }>(`select * from app.rental_deposit_position($1)`, [rentalId])
+    return {
+      collected: Number(row!.collected_minor),
+      applied: Number(row!.applied_minor),
+      refunded: Number(row!.refunded_minor),
+      held: Number(row!.held_minor),
+      pending: Number(row!.release_pending_minor),
+      available: Number(row!.available_minor),
+    }
+  }
+
+  it('backfills an authorization settled under the old function as fully drawn', async () => {
+    const [row] = await rows<{
+      amount_minor: string
+      settled_minor: string
+      settled_at: Date | null
+      settled_payment_id: string | null
+      authorized_by: string | null
+      reason: string | null
+    }>(
+      `select amount_minor::text, settled_minor::text, settled_at, settled_payment_id,
+              authorized_by, reason
+         from public.rental_deposit_releases where id = $1`,
+      [settledReleaseId],
+    )
+    expect(Number(row!.settled_minor)).toBe(20000)
+    expect(Number(row!.amount_minor)).toBe(20000)
+    // Attribution, timestamp and reason are untouched by the backfill.
+    expect(row!.settled_at).not.toBeNull()
+    expect(row!.settled_payment_id).not.toBeNull()
+    expect(row!.authorized_by).toBe(ownerId)
+    expect(row!.reason).toBe('Returned at close')
+  })
+
+  it('leaves an authorization that was never paid at zero, and still outstanding', async () => {
+    const [row] = await rows<{ settled_minor: string; settled_at: Date | null }>(
+      `select settled_minor::text, settled_at from public.rental_deposit_releases where id = $1`,
+      [openReleaseId],
+    )
+    expect(Number(row!.settled_minor)).toBe(0)
+    expect(row!.settled_at).toBeNull()
+    expect((await position()).pending).toBe(10000)
+  })
+
+  it('keeps the unauthorized historical refund exactly as it was', async () => {
+    const [row] = await rows<{
+      amount_minor: string
+      deposit_release_id: string | null
+      voided_at: Date | null
+    }>(
+      `select amount_minor::text, deposit_release_id, voided_at
+         from public.payments where id = $1`,
+      [strayRefundId],
+    )
+    expect(Number(row!.amount_minor)).toBe(5000)
+    // No authorization was manufactured behind it, and it was not reversed.
+    expect(row!.deposit_release_id).toBeNull()
+    expect(row!.voided_at).toBeNull()
+  })
+
+  it('reconciles the whole deposit after the upgrade', async () => {
+    const p = await position()
+    expect(p).toEqual({
+      collected: 50000,
+      applied: 0,
+      refunded: 25000,
+      held: 25000,
+      pending: 10000,
+      available: 15000,
+    })
+    expect(p.collected - p.refunded - p.applied).toBe(p.held)
+  })
+
+  it('refuses a new unauthorized refund on that same populated agency', async () => {
+    await expect(
+      asOwner(
+        `select public.rental_record_payment(
+           $1::uuid, 5000, 'outbound'::public.payment_direction,
+           'deposit'::public.payment_purpose, 'cash'::public.payment_method,
+           now(), null, null, null)`,
+        [rentalId],
+      ),
+    ).rejects.toThrow(/authorized/i)
+
+    expect((await position()).refunded).toBe(25000)
+  })
+
+  it('lets the standing authorization be drawn in part, and keeps the rest', async () => {
+    await asOwner(
+      `select public.rental_settle_deposit_release(
+         $1::uuid, 'cash'::public.payment_method, now(), null, null, 4000)`,
+      [openReleaseId],
+    )
+
+    const [row] = await rows<{ settled_minor: string; settled_at: Date | null }>(
+      `select settled_minor::text, settled_at from public.rental_deposit_releases where id = $1`,
+      [openReleaseId],
+    )
+    expect(Number(row!.settled_minor)).toBe(4000)
+    expect(row!.settled_at, 'a part-paid approval stays open').toBeNull()
+
+    const p = await position()
+    expect(p.refunded).toBe(29000)
+    expect(p.held).toBe(21000)
+    expect(p.pending).toBe(6000)
+  })
+
+  it('refuses to draw more than that authorization has left', async () => {
+    await expect(
+      asOwner(
+        `select public.rental_settle_deposit_release(
+           $1::uuid, 'cash'::public.payment_method, now(), null, null, 6001)`,
+        [openReleaseId],
+      ),
+    ).rejects.toThrow(/still outstanding/i)
+
+    expect((await position()).refunded).toBe(29000)
   })
 })
