@@ -453,8 +453,9 @@ describe('existing data keeps working', () => {
  */
 describe('public booking resolves the same policy, behind the same gates', () => {
   const publicDeposit = (vehicleId: string, org = organizationId) =>
-    db.sql<{ amount_minor: number; source: string }>(
-      `select amount_minor, source from public.public_booking_deposit($1, $2)`,
+    db.sql<{ vehicle_id: string; amount_minor: number; source: string }>(
+      `select vehicle_id, amount_minor, source
+         from public.public_booking_deposits($1, array[$2]::uuid[])`,
       [org, vehicleId],
     )
 
@@ -482,19 +483,50 @@ describe('public booking resolves the same policy, behind the same gates', () =>
     expect(internal.amount).toBe(65_000)
   })
 
-  it('refuses a vehicle that has not opted in, even with the agency open', async () => {
+  it('answers nothing for a vehicle that has not opted in', async () => {
     await db.sql(`update public.organizations set public_booking_enabled = true where id = $1`, [
       organizationId,
     ])
     const vehicle = await makeVehicle('PUB-0003', null, 40_000)
-    await expect(publicDeposit(vehicle)).rejects.toThrow(/not found/i)
+
+    // Absent rather than refused: the page shows no deposit for it, and never
+    // a figure it was not entitled to.
+    expect(await publicDeposit(vehicle)).toHaveLength(0)
   })
 
-  it('refuses a vehicle belonging to another agency', async () => {
+  it('answers nothing for a vehicle belonging to another agency', async () => {
     await db.sql(`update public.organizations set public_booking_enabled = true where id = $1`, [
       organizationId,
     ])
-    await expect(publicDeposit(otherVehicleId)).rejects.toThrow(/not found/i)
+    expect(await publicDeposit(otherVehicleId)).toHaveLength(0)
+  })
+
+  it('resolves a whole listing in one call', async () => {
+    await db.sql(`update public.organizations set public_booking_enabled = true where id = $1`, [
+      organizationId,
+    ])
+    const dear = await makeCategory('Listing dear', 90_000)
+    const a = await makeVehicle('PUB-0010', dear, null)
+    const b = await makeVehicle('PUB-0011', null, 15_000)
+    const notOptedIn = await makeVehicle('PUB-0012', null, 20_000)
+    await db.sql(
+      `update public.vehicles set public_booking_enabled = true where id = any($1::uuid[])`,
+      [[a, b]],
+    )
+
+    const rows = await db.sql<{ vehicle_id: string; amount_minor: number; source: string }>(
+      `select vehicle_id, amount_minor, source
+         from public.public_booking_deposits($1, $2::uuid[])`,
+      [organizationId, [a, b, notOptedIn]],
+    )
+
+    expect(rows).toHaveLength(2)
+    const byId = new Map(rows.map((r) => [r.vehicle_id, r]))
+    expect(Number(byId.get(a)!.amount_minor)).toBe(90_000)
+    expect(byId.get(a)!.source).toBe('category')
+    expect(Number(byId.get(b)!.amount_minor)).toBe(15_000)
+    expect(byId.get(b)!.source).toBe('vehicle')
+    expect(byId.has(notOptedIn)).toBe(false)
   })
 })
 

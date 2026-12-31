@@ -42,6 +42,7 @@ const VEHICLE: PublicVehicle = {
   dailyRateMinor: 4500,
   billableDays: 3,
   quotedTotalMinor: 13500,
+  securityDepositMinor: null,
   isAvailable: true,
   pricingModel: 'daily',
   baseChargeMinor: 0,
@@ -72,6 +73,7 @@ const USAGE_PRICED: PublicVehicle = {
   dailyRateMinor: 2400,
   distanceRateMinor: 195,
   quotedTotalMinor: 7200,
+  securityDepositMinor: null,
   billableDays: 3,
 }
 
@@ -382,6 +384,7 @@ describe('a car hired on any other model', () => {
       baseChargeMinor: 2500,
       distanceRateMinor: 109,
       quotedTotalMinor: 2500,
+      securityDepositMinor: null,
     })
     expect(screen.getByText(/charge above is for taking the car/i)).toBeInTheDocument()
     expect(screen.getByText(/worked out from the odometer/i)).toBeInTheDocument()
@@ -395,6 +398,7 @@ describe('a car hired on any other model', () => {
       distanceRateMinor: 35,
       includedDistance: 200,
       quotedTotalMinor: 15000,
+      securityDepositMinor: null,
     })
     expect(screen.getByText(/includes 200 km a day/i)).toBeInTheDocument()
   })

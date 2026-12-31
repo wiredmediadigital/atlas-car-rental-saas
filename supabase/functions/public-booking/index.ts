@@ -147,6 +147,14 @@ function depsFor(service: SupabaseClient, request: Request): BookingDeps {
         }),
       ) as VehicleRow[] | null) ?? [],
 
+    resolveDeposits: async (organizationId, vehicleIds) =>
+      (must(
+        await app().rpc('public_booking_deposits', {
+          p_organization_id: organizationId,
+          p_vehicle_ids: vehicleIds,
+        }),
+      ) as { vehicle_id: string; amount_minor: number }[] | null) ?? [],
+
     createLead: async (input) => {
       const rows = must(
         await app().rpc('public_booking_create_lead', {

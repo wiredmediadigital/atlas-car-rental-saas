@@ -39,6 +39,7 @@ const VEHICLE: PublicVehicle = {
   dailyRateMinor: 4500,
   billableDays: 3,
   quotedTotalMinor: 13_500,
+  securityDepositMinor: null,
   pricingModel: 'daily',
   baseChargeMinor: 0,
   distanceRateMinor: 0,
@@ -293,5 +294,38 @@ describe('narrowing an agency’s page', () => {
 
     // No empty box with a heading over it on a page that cannot use it.
     expect(container.firstChild).toBeNull()
+  })
+})
+
+/*
+ * RD-2, section 6.7. A deposit is refundable and a rental charge is not, so a
+ * visitor must never read them as one figure.
+ */
+describe('the security deposit on a public card', () => {
+  it('states it separately from the rental price', () => {
+    render(<VehicleCard vehicle={{ ...VEHICLE, securityDepositMinor: 50_000 }} />)
+
+    expect(screen.getByText(/refundable security deposit/i)).toBeInTheDocument()
+    expect(screen.getByText(/held separately from the rental charge/i)).toBeInTheDocument()
+  })
+
+  it('says so plainly when no deposit is required', () => {
+    render(<VehicleCard vehicle={{ ...VEHICLE, securityDepositMinor: 0 }} />)
+
+    expect(screen.getByText(/no security deposit required/i)).toBeInTheDocument()
+  })
+
+  it('says nothing at all when it could not be resolved', () => {
+    // Not "0", which would promise a stranger something untrue.
+    render(<VehicleCard vehicle={{ ...VEHICLE, securityDepositMinor: null }} />)
+
+    expect(screen.queryByText(/security deposit/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps the deposit out of the quoted total', () => {
+    render(<VehicleCard vehicle={{ ...VEHICLE, securityDepositMinor: 50_000 }} />)
+
+    // The price line is whatever it was; the deposit is an extra sentence.
+    expect(screen.getByText(/refundable security deposit/i)).not.toHaveTextContent(/per day|total/i)
   })
 })

@@ -141,6 +141,14 @@ export interface VehicleRow {
 export interface BookingDeps {
   findAgency(slug: string): Promise<AgencyRow | null>
   listVehicles(organizationId: string, from: string, to: string): Promise<VehicleRow[]>
+  /**
+   * RD-2. The deposit for each listed vehicle, in ONE call. A vehicle that
+   * has not opted in is absent from the result rather than answered for.
+   */
+  resolveDeposits?(
+    organizationId: string,
+    vehicleIds: readonly string[],
+  ): Promise<{ vehicle_id: string; amount_minor: number }[]>
   createLead(input: {
     organizationId: string
     vehicleId: string
@@ -471,6 +479,15 @@ export interface PublicVehicle {
   dailyRateMinor: number
   billableDays: number
   quotedTotalMinor: number
+  /**
+   * RD-2. The security deposit this vehicle would require, resolved by the
+   * database through the same function the internal reservation flow and the
+   * confirmation trigger use. Public booking has no calculation of its own.
+   *
+   * SEPARATE FROM THE PRICE, and null when it could not be resolved -- a page
+   * must then say nothing rather than promise a figure.
+   */
+  securityDepositMinor: number | null
   isAvailable: boolean
   /**
    * How the hire is priced, so the page can say so.
@@ -550,6 +567,24 @@ export async function serveBooking(
     return { status: 503, body: { error: TROUBLE } }
   }
 
+  /*
+   * RD-2. One call for the whole listing, and a failure here loses the
+   * deposits rather than the fleet: a page showing cars without a deposit is
+   * still a page, and inventing one would be worse than omitting it.
+   */
+  const depositByVehicle = new Map<string, number>()
+  if (deps.resolveDeposits && vehicles.length > 0) {
+    try {
+      const rows = await deps.resolveDeposits(
+        agency.organization_id,
+        vehicles.map((vehicle) => vehicle.vehicle_id),
+      )
+      for (const row of rows) depositByVehicle.set(row.vehicle_id, Number(row.amount_minor))
+    } catch (error) {
+      deps.log(`public-booking: deposit resolution failed: ${describe(error)}`)
+    }
+  }
+
   const photos = vehicles.flatMap((vehicle) =>
     vehicle.image_path === null ? [] : [vehicle.image_path],
   )
@@ -591,6 +626,8 @@ export async function serveBooking(
       dailyRateMinor: Number(vehicle.daily_rate_minor),
       billableDays: vehicle.billable_days,
       quotedTotalMinor: Number(vehicle.quoted_total_minor),
+      // Null when unresolved, so the page says nothing rather than guessing.
+      securityDepositMinor: depositByVehicle.get(vehicle.vehicle_id) ?? null,
       isAvailable: vehicle.is_available,
       pricingModel: vehicle.pricing_model ?? 'daily',
       baseChargeMinor: Number(vehicle.base_charge_minor ?? 0),

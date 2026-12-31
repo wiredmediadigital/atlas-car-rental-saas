@@ -31,7 +31,7 @@ const WRAPPERS = [
   'public.public_booking_lead_notice(uuid)',
   // RD-2. The deposit a visitor would be asked for on one opted-in vehicle,
   // resolved through the same function the internal flow uses.
-  'public.public_booking_deposit(uuid, uuid)',
+  'public.public_booking_deposits(uuid, uuid[])',
 ] as const
 
 async function privilege(role: string, fn: string): Promise<boolean> {
@@ -63,7 +63,7 @@ describe('the wrappers exist in the schema PostgREST exposes', () => {
       'public_booking_create_lead',
       // RD-2 added this one. It is held to the same rules as the other five
       // and the assertions below cover it without exception.
-      'public_booking_deposit',
+      'public_booking_deposits',
       'public_booking_is_open',
       'public_booking_lead_notice',
       'public_booking_vehicles',
@@ -83,10 +83,11 @@ describe('the wrappers exist in the schema PostgREST exposes', () => {
       'p_lead_id uuid',
       'p_organization_id uuid',
       'p_organization_id uuid, p_from timestamp with time zone, p_to timestamp with time zone',
-      // RD-2: app.public_booking_deposit.
-      'p_organization_id uuid, p_vehicle_id uuid',
       'p_organization_id uuid, p_vehicle_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_full_name text, p_email text, p_phone text, p_note text, p_estimated_distance integer',
       'p_organization_id uuid, p_vehicle_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_full_name text, p_email text, p_phone text, p_note text, p_estimated_distance integer, p_phone_country_code text, p_phone_e164 text',
+      // RD-2: app.public_booking_deposits. Sorted after the two lead
+      // signatures because "_ids uuid[]" orders after "_id uuid, ...".
+      'p_organization_id uuid, p_vehicle_ids uuid[]',
       'p_slug text',
     ])
   })

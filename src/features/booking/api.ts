@@ -38,6 +38,14 @@ export interface PublicVehicle {
    * distance is not known until the vehicle comes back.
    */
   quotedTotalMinor: number
+  /**
+   * RD-2. The security deposit this vehicle would require, resolved by the
+   * database and kept SEPARATE from the rental price.
+   *
+   * Null when it could not be resolved. The page must then say nothing about
+   * a deposit rather than print a figure it is not entitled to promise.
+   */
+  securityDepositMinor: number | null
   pricingModel: string
   baseChargeMinor: number
   distanceRateMinor: number
@@ -120,6 +128,8 @@ function isVehicle(value: unknown): value is PublicVehicle {
     typeof vehicle.distanceUnit === 'string' &&
     typeof vehicle.quotedTotalMinor === 'number' &&
     Number.isFinite(vehicle.quotedTotalMinor) &&
+    // Checked as strictly as the rest. A deposit is money.
+    nullableNumber(vehicle.securityDepositMinor) &&
     typeof vehicle.isAvailable === 'boolean' &&
     nullableString(vehicle.bodyType) &&
     nullableString(vehicle.drivetrain) &&

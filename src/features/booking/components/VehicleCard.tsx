@@ -141,6 +141,24 @@ export function VehicleCard({ vehicle, onRequest }: VehicleCardProps) {
             {priceLine} · {nights}
           </p>
           {caveat === null ? null : <p className="text-ink-subtle text-[0.75rem]">{caveat}</p>}
+          {/*
+            RD-2, section 6.7. SEPARATE FROM THE PRICE, and in its own
+            sentence, because a deposit is refundable and a rental charge is
+            not -- a visitor who reads them as one number has been misled.
+            Omitted entirely when it could not be resolved, rather than shown
+            as zero: "no deposit" and "we could not work it out" are different
+            things to tell a stranger.
+          */}
+          {vehicle.securityDepositMinor === null ? null : (
+            <p className="text-ink-subtle text-[0.75rem]">
+              {vehicle.securityDepositMinor === 0
+                ? 'No security deposit required.'
+                : `Refundable security deposit ${formatMoney(
+                    vehicle.securityDepositMinor,
+                    vehicle.currency,
+                  )}, held separately from the rental charge.`}
+            </p>
+          )}
         </div>
 
         {shown.length === 0 ? null : (

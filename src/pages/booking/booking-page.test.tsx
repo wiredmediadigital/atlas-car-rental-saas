@@ -35,6 +35,7 @@ const VEHICLE: PublicVehicle = {
   dailyRateMinor: 4500,
   billableDays: 3,
   quotedTotalMinor: 13500,
+  securityDepositMinor: null,
   isAvailable: true,
   pricingModel: 'daily',
   baseChargeMinor: 0,

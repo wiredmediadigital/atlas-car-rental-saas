@@ -65,6 +65,7 @@ import {
   useVehiclePhotoUrls,
   useVehicleReadings,
   useVehicleUsage,
+  useResolvedDeposit,
 } from '@/features/vehicles/queries'
 import { type VehicleFormValues } from '@/features/vehicles/schemas'
 import { useComplianceOptions, useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
@@ -209,6 +210,11 @@ export function VehicleDetailPage() {
   }
 
   const vehicle = vehicleQuery.data
+  /*
+   * RD-2. What this vehicle would require with no override of its own,
+   * resolved by the database so the form can name the inherited figure.
+   */
+  const inheritedDeposit = useResolvedDeposit(vehicleId)
   const usage = usageQuery.data
   const isArchived = vehicle.archived_at !== null
   const primaryPhoto = (imagesQuery.data ?? []).find((image) => image.is_primary)
@@ -580,6 +586,21 @@ export function VehicleDetailPage() {
             // Labels an archived category this vehicle still carries. Read
             // only: the save states the identifier, never the name.
             currentCategoryName={vehicle.category}
+            /*
+             * RD-2. What this vehicle would require if it set no override of
+             * its own, so the field can name the figure it inherits instead
+             * of describing inheritance in the abstract. Resolved by the
+             * database, which is the same function the confirmation trigger
+             * reads.
+             */
+            inheritedDeposit={
+              inheritedDeposit.data
+                ? {
+                    amountMinor: inheritedDeposit.data.amountMinor,
+                    source: inheritedDeposit.data.source,
+                  }
+                : null
+            }
             submitLabel="Save changes"
             isSubmitting={update.isPending}
             submitError={saveError}
