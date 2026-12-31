@@ -15,6 +15,9 @@ const state = vi.hoisted<TestState>(() => ({
 }))
 
 vi.mock('@/features/vehicles/queries', () => ({
+  // RD-2. Undefined data means the form shows a generic hint, which is
+  // what these tests have always exercised.
+  useResolvedDeposit: () => ({ data: undefined, isPending: false, isError: false }),
   useVehicleLimit: () => ({ data: state.limit }),
   // The fleet list offers a category filter; this page's tests are about the
   // limit, so the agency has no categories and the filter simply offers

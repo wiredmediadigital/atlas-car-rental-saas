@@ -134,6 +134,9 @@ const noMutation = vi.hoisted(() => () => ({
 }))
 
 vi.mock('@/features/vehicles/queries', () => ({
+  // RD-2. Undefined data means the form shows a generic hint, which is
+  // what these tests have always exercised.
+  useResolvedDeposit: () => ({ data: undefined, isPending: false, isError: false }),
   // The edit form offers a Category box built from the agency's own classes.
   // These tests are about everything else on the page, so the agency has
   // none and the box offers Uncategorized alone.
