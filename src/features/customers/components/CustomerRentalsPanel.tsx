@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { rentalDetailPath } from '@/app/routes/paths'
 import { CardBody, CardHeader, EmptyState, Skeleton } from '@/components/ui'
-import { RentalStatusBadge } from '@/features/rentals/components/RentalBadges'
+import { PaymentStatusBadge, RentalStatusBadge } from '@/features/rentals/components/RentalBadges'
 import type { ComplianceOptions } from '@/lib/compliance/expiry'
 import { formatDate } from '@/lib/datetime/format'
 import { formatMoney } from '@/lib/money/money'
@@ -81,6 +81,15 @@ export function CustomerRentalsPanel({
 
                 <RentalStatusBadge status={rental.status} />
 
+                {/*
+                  The lifecycle status and the payment status are different
+                  questions -- "where is the car" and "has it been paid for" --
+                  and a draft has no payment status worth stating.
+                */}
+                {rental.status !== 'draft' ? (
+                  <PaymentStatusBadge status={rental.payment_status} />
+                ) : null}
+
                 <span className="text-ink-muted text-[0.8125rem]">
                   {day(rental.starts_at)} – {day(rental.ends_at)}
                 </span>
@@ -89,15 +98,29 @@ export function CustomerRentalsPanel({
                   {rental.vehicle_make} {rental.vehicle_model}
                 </span>
 
+                {/*
+                  RD-1, section 5.4. A DRAFT IS A QUOTATION, NOT AN
+                  OBLIGATION, and this row used to call every figure a
+                  "Current obligation" -- including a draft nobody has agreed
+                  to. A quotation presented as money owed is a statement about
+                  a customer that is not true, so a draft says what it is and
+                  the payment state is shown beside the rest.
+                */}
                 <span className="ms-auto grid justify-items-end text-[0.8125rem]">
                   <span data-numeric="" className="text-ink font-medium whitespace-nowrap">
-                    Current obligation{' '}
+                    {rental.status === 'draft' ? 'Quoted' : 'Current obligation'}{' '}
                     {formatMoney(rental.adjusted_obligation_minor, rental.currency, { locale })}
                   </span>
                   {rental.adjusted_obligation_minor !== rental.total_minor ? (
                     <span data-numeric="" className="text-ink-subtle text-xs whitespace-nowrap">
                       Original charges{' '}
                       {formatMoney(rental.total_minor, rental.currency, { locale })}
+                    </span>
+                  ) : null}
+                  {rental.status !== 'draft' && rental.balance_due_minor > 0 ? (
+                    <span data-numeric="" className="text-ink-muted text-xs whitespace-nowrap">
+                      Outstanding{' '}
+                      {formatMoney(rental.balance_due_minor, rental.currency, { locale })}
                     </span>
                   ) : null}
                 </span>
