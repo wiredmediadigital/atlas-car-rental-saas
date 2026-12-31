@@ -493,6 +493,70 @@ describe('authorization history — every authorization, not only the open ones'
     expect(screen.getAllByRole('button', { name: /^cancel$/i })).toHaveLength(1)
   })
 
+  /*
+   * RC-UAT-010. The owner authorized $200, refunded $80, and the history
+   * accused the authorization of being unpayable while every other figure on
+   * the panel read $120 correctly.
+   */
+  it('shows a partly drawn authorization as partially paid, with its remainder', () => {
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        refunded_minor: 8_000,
+        held_minor: 12_000,
+        release_pending_minor: 12_000,
+        available_minor: 0,
+        settlement: 'release_pending',
+      }),
+      canManageDeposits: true,
+      releases: [release({ amount_minor: 20_000, settled_minor: 8_000 })],
+    })
+
+    expect(screen.getByText('Partially paid')).toBeInTheDocument()
+    expect(screen.getByText(/originally authorized/i)).toBeInTheDocument()
+    expect(screen.getByText(/refunded against this authorization/i)).toBeInTheDocument()
+    expect(screen.getByText(/remaining authorized/i)).toBeInTheDocument()
+  })
+
+  it('does not warn that a fully funded remainder cannot be paid', () => {
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        refunded_minor: 8_000,
+        held_minor: 12_000,
+        release_pending_minor: 12_000,
+        available_minor: 0,
+        settlement: 'release_pending',
+      }),
+      canManageDeposits: true,
+      releases: [release({ amount_minor: 20_000, settled_minor: 8_000 })],
+    })
+
+    expect(screen.queryByText(/cannot be paid/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no longer holds this money/i)).not.toBeInTheDocument()
+  })
+
+  it('still warns when the remainder genuinely exceeds what is held', () => {
+    panel({
+      position: position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        refunded_minor: 8_000,
+        applied_minor: 10_000,
+        held_minor: 2_000,
+        release_pending_minor: 12_000,
+        available_minor: 0,
+        settlement: 'release_pending',
+      }),
+      canManageDeposits: true,
+      releases: [release({ amount_minor: 20_000, settled_minor: 8_000 })],
+    })
+
+    expect(screen.getByText(/cannot be paid in full/i)).toBeInTheDocument()
+  })
+
   it('still offers Record refund while an authorization awaits payment', () => {
     /*
      * This is the route that must reach the settlement path rather than the
@@ -673,8 +737,15 @@ describe('an authorization the deposit can no longer pay', () => {
   })
 
   it('says why, and what can be done instead', () => {
+    /*
+     * RC-UAT-010 changed this sentence, not this behaviour. A genuinely
+     * underfunded authorization still warns; it now names both figures so the
+     * reader can see WHY, instead of asserting that nothing is held at all.
+     */
     panel({ position: stranded, releases: [open] })
-    expect(screen.getByText(/no longer holds this money/i)).toBeInTheDocument()
+    expect(screen.getByText(/cannot be paid in full/i)).toBeInTheDocument()
+    expect(screen.getByText(/still authorized/i)).toBeInTheDocument()
+    expect(screen.getByText(/collect the deposit again first/i)).toBeInTheDocument()
   })
 
   it('still offers to cancel it', () => {

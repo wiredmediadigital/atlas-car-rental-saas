@@ -1353,6 +1353,18 @@ export function RentalDetailPage() {
               ? { onAdjustRequirement: () => setIsChangingDepositRequirement(true) }
               : {})}
             hasOutstandingCharges={depositEligibleCharges.length > 0}
+            /*
+             * Section 7.3. A returned or completed rental reports a
+             * refunded deposit as concluded rather than as a shortfall.
+             * `returned_at` counts as well as the status, because a
+             * physically returned rental awaiting administrative
+             * completion is finished as far as its deposit goes.
+             */
+            isConcluded={
+              rental.status === 'completed' ||
+              rental.status === 'cancelled' ||
+              rental.returned_at !== null
+            }
             actorNames={actorNames}
             requirementHistory={depositRequirementHistoryQuery.data ?? []}
             isRequirementHistoryLoading={depositRequirementHistoryQuery.isPending}

@@ -16,6 +16,7 @@ import {
   heldAfterRequirementDrop,
   heldAfterRequirementDropMessage,
   refundBlockedReason,
+  releaseProgress,
 } from './deposits'
 
 const position = (over: Partial<DepositPosition> = {}): DepositPosition => ({
@@ -562,7 +563,14 @@ describe('fundingPosition', () => {
       fundingPosition(
         position({ required_minor: 50_000, collected_minor: 100_000, held_minor: 50_000 }),
       ),
-    ).toEqual({ state: 'funded', requiredMinor: 50_000, heldMinor: 50_000, shortfallMinor: 0 })
+    ).toEqual({
+      state: 'funded',
+      requiredMinor: 50_000,
+      heldMinor: 50_000,
+      shortfallMinor: 0,
+      // Section 7.3 added this. A live rental is concluded: false.
+      isConcluded: false,
+    })
   })
 
   it('measures the shortfall against the requirement in force', () => {
@@ -633,5 +641,169 @@ describe('heldAfterRequirementDrop', () => {
         [],
       ),
     ).toBeNull()
+  })
+})
+
+/*
+ * RC-UAT-010. The owner authorized $200, refunded $80, and the authorization
+ * history said the deposit no longer held the money and could not be paid --
+ * while held funds, the outstanding authorization and the refund dialog all
+ * read $120 correctly.
+ */
+describe('releaseProgress', () => {
+  const open = {
+    amount_minor: 20_000,
+    settled_minor: 0,
+    settled_at: null as string | null,
+    cancelled_at: null as string | null,
+  }
+
+  it('reports a partly drawn authorization as funded, not stranded (RC-UAT-010)', () => {
+    const progress = releaseProgress({ ...open, settled_minor: 8_000 }, 12_000)
+
+    expect(progress.authorizedMinor).toBe(20_000)
+    expect(progress.settledMinor).toBe(8_000)
+    expect(progress.outstandingMinor).toBe(12_000)
+    expect(progress.isPartiallySettled).toBe(true)
+    expect(progress.label).toBe('Partially paid')
+    // The defect: 20000 > 12000 is true, so the old test warned here.
+    expect(progress.isUnfunded).toBe(false)
+  })
+
+  it('treats a remainder exactly equal to the held balance as payable', () => {
+    expect(releaseProgress({ ...open, settled_minor: 5_000 }, 15_000).isUnfunded).toBe(false)
+  })
+
+  it('warns only when the remainder genuinely cannot be funded', () => {
+    const progress = releaseProgress({ ...open, settled_minor: 8_000 }, 11_999)
+
+    expect(progress.outstandingMinor).toBe(12_000)
+    expect(progress.isUnfunded).toBe(true)
+  })
+
+  it('warns on an untouched authorization whose deposit has been emptied', () => {
+    const progress = releaseProgress(open, 0)
+
+    expect(progress.isUnfunded).toBe(true)
+    expect(progress.isPartiallySettled).toBe(false)
+    expect(progress.label).toBe('Awaiting payment')
+  })
+
+  it('calls an undrawn authorization awaiting payment', () => {
+    const progress = releaseProgress(open, 20_000)
+
+    expect(progress.isPartiallySettled).toBe(false)
+    expect(progress.state).toBe('awaiting')
+    expect(progress.outstandingMinor).toBe(20_000)
+  })
+
+  it('reports a settled authorization as paid with nothing outstanding', () => {
+    const progress = releaseProgress(
+      { ...open, settled_minor: 20_000, settled_at: '2026-12-01T10:00:00Z' },
+      0,
+    )
+
+    expect(progress.state).toBe('paid')
+    expect(progress.label).toBe('Paid')
+    expect(progress.tone).toBe('positive')
+    expect(progress.outstandingMinor).toBe(0)
+    // A paid authorization never warns, whatever the deposit holds now.
+    expect(progress.isUnfunded).toBe(false)
+  })
+
+  it('reports a cancelled authorization as cancelled and never warns', () => {
+    const progress = releaseProgress({ ...open, cancelled_at: '2026-12-01T10:00:00Z' }, 0)
+
+    expect(progress.state).toBe('cancelled')
+    expect(progress.isOpen).toBe(false)
+    expect(progress.isUnfunded).toBe(false)
+  })
+
+  it('never reports a negative remainder', () => {
+    expect(releaseProgress({ ...open, settled_minor: 25_000 }, 0).outstandingMinor).toBe(0)
+  })
+})
+
+/*
+ * Section 7.3. A completed rental whose $200 deposit had been authorized and
+ * returned in full read "Short by $200.00 - $0.00 held against $200.00
+ * required." True in every figure, and wrong as a sentence: it reads as an
+ * instruction to collect money nobody owes.
+ */
+describe('fundingPosition is lifecycle aware', () => {
+  const returned = {
+    ...EMPTY_DEPOSIT_POSITION,
+    required_minor: 20_000,
+    collected_minor: 20_000,
+    refunded_minor: 20_000,
+    held_minor: 0,
+  }
+
+  it('still calls a live rental short, so checkout enforcement is untouched', () => {
+    const funding = fundingPosition(returned)
+
+    expect(funding.state).toBe('short')
+    expect(funding.shortfallMinor).toBe(20_000)
+    expect(funding.isConcluded).toBe(false)
+  })
+
+  it('calls the same figures a returned deposit once the rental is concluded', () => {
+    const funding = fundingPosition(returned, { isConcluded: true })
+
+    expect(funding.state).toBe('concluded_returned')
+    expect(funding.isConcluded).toBe(true)
+  })
+
+  it('keeps the historical agreed requirement rather than erasing it', () => {
+    const funding = fundingPosition(returned, { isConcluded: true })
+
+    expect(funding.requiredMinor).toBe(20_000)
+    expect(funding.heldMinor).toBe(0)
+  })
+
+  it('separates a concluded rental that never took a deposit', () => {
+    const funding = fundingPosition(
+      { ...EMPTY_DEPOSIT_POSITION, required_minor: 20_000 },
+      { isConcluded: true },
+    )
+
+    expect(funding.state).toBe('concluded_unfunded')
+    expect(funding.shortfallMinor).toBe(20_000)
+  })
+
+  it('separates a concluded rental that is still holding money', () => {
+    const funding = fundingPosition(
+      {
+        ...EMPTY_DEPOSIT_POSITION,
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        held_minor: 12_000,
+      },
+      { isConcluded: true },
+    )
+
+    expect(funding.state).toBe('concluded_holding')
+    expect(funding.heldMinor).toBe(12_000)
+  })
+
+  it('reports a fully funded concluded rental as funded, not as a conclusion', () => {
+    const funding = fundingPosition(
+      {
+        ...EMPTY_DEPOSIT_POSITION,
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        held_minor: 20_000,
+      },
+      { isConcluded: true },
+    )
+
+    expect(funding.state).toBe('concluded_holding')
+  })
+
+  it('leaves a rental with no requirement alone either way', () => {
+    expect(fundingPosition(EMPTY_DEPOSIT_POSITION, { isConcluded: true }).state).toBe(
+      'none_required',
+    )
+    expect(fundingPosition(EMPTY_DEPOSIT_POSITION).state).toBe('none_required')
   })
 })

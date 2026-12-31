@@ -348,27 +348,80 @@ export function depositStatus(position: DepositPosition): DepositStatus {
  * because it is the question the desk actually asks — is this rental's deposit
  * covered — and neither of the others answers it.
  */
-export type FundingState = 'none_required' | 'funded' | 'short'
+export type FundingState =
+  | 'none_required'
+  | 'funded'
+  | 'short'
+  /** Concluded, and the customer's money has gone back to them. */
+  | 'concluded_returned'
+  /** Concluded, and money is still held. */
+  | 'concluded_holding'
+  /** Concluded, and no deposit was ever taken against the requirement. */
+  | 'concluded_unfunded'
 
 export interface FundingPosition {
   readonly state: FundingState
   readonly requiredMinor: number
   readonly heldMinor: number
   readonly shortfallMinor: number
+  /** True once the rental is finished, so "short" stops being an instruction. */
+  readonly isConcluded: boolean
 }
 
-export function fundingPosition(position: DepositPosition): FundingPosition {
+/**
+ * Where the requirement stands against the money held, read in the light of
+ * where the rental is in its life.
+ *
+ * Release C, section 7.3. On a completed rental whose deposit had been
+ * authorized and returned in full, this read "Short by $200.00 — $0.00 held
+ * against $200.00 required." Every figure in that sentence is true. The
+ * sentence is still wrong, because "short" on a finished contract reads as an
+ * instruction to collect $200.00 that nobody owes: the requirement was agreed,
+ * met, and then returned exactly as it should have been.
+ *
+ * The historical requirement is NOT erased -- it is what the contract agreed
+ * and it stays on screen. What changes is that a concluded rental reports the
+ * refund as a conclusion rather than as a deficit, and a live one is
+ * untouched, so checkout enforcement is exactly as strict as it was.
+ */
+export function fundingPosition(
+  position: DepositPosition,
+  options: { isConcluded?: boolean } = {},
+): FundingPosition {
+  const isConcluded = options.isConcluded === true
   const requiredMinor = Math.max(position.required_minor, 0)
   const heldMinor = Math.max(position.held_minor, 0)
+
   if (requiredMinor === 0) {
-    return { state: 'none_required', requiredMinor, heldMinor, shortfallMinor: 0 }
+    return { state: 'none_required', requiredMinor, heldMinor, shortfallMinor: 0, isConcluded }
   }
+
   const shortfallMinor = Math.max(requiredMinor - heldMinor, 0)
+
+  if (isConcluded && shortfallMinor > 0) {
+    /*
+     * Nothing held on a finished rental is only a deficit if money was never
+     * taken. If it was taken and given back, that is the deposit working.
+     */
+    const state: FundingState =
+      heldMinor > 0
+        ? 'concluded_holding'
+        : position.collected_minor > 0
+          ? 'concluded_returned'
+          : 'concluded_unfunded'
+    return { state, requiredMinor, heldMinor, shortfallMinor, isConcluded }
+  }
+
+  if (isConcluded && heldMinor > 0) {
+    return { state: 'concluded_holding', requiredMinor, heldMinor, shortfallMinor, isConcluded }
+  }
+
   return {
     state: shortfallMinor > 0 ? 'short' : 'funded',
     requiredMinor,
     heldMinor,
     shortfallMinor,
+    isConcluded,
   }
 }
 
@@ -430,4 +483,108 @@ export function heldAfterRequirementDropMessage(
     `${opening} You are still holding ${cash(fact.heldMinor)} of the customer's money.` +
     ' Authorize the return of these funds when appropriate.'
   )
+}
+
+export type ReleaseStateName = 'paid' | 'cancelled' | 'partially_paid' | 'awaiting'
+
+export interface ReleaseProgress {
+  /** What the manager approved. Never rewritten, so it stays auditable. */
+  authorizedMinor: number
+  /** How much of that approval has already been paid out against it. */
+  settledMinor: number
+  /** What is left to draw against it. */
+  outstandingMinor: number
+  isOpen: boolean
+  isPartiallySettled: boolean
+  /**
+   * The remainder genuinely cannot be funded by what the deposit still holds.
+   * This is the ONLY condition that warrants an insufficient-funds warning.
+   */
+  isUnfunded: boolean
+  state: ReleaseStateName
+  label: string
+  tone: 'positive' | 'neutral' | 'caution'
+}
+
+/**
+ * One authorization's progress, for the history list.
+ *
+ * RC-UAT-010. The owner authorized $200, refunded $80, and the history said
+ * the deposit no longer held the money and the authorization could not be
+ * paid -- while the held balance, the outstanding authorization and the
+ * refund dialog all correctly read $120.
+ *
+ * The cause was a SECOND comparison, not the one already corrected. Release C
+ * changed the panel's `payableReleases` filter to use the outstanding amount
+ * and left the history's own stranded test reading the ORIGINAL approval:
+ *
+ *     Number(release.amount_minor) > position.held_minor
+ *
+ * With $200 approved, $80 drawn and $120 held that is `20000 > 12000`, which
+ * is true, so the warning fired on an authorization that was exactly and
+ * fully funded. Two parallel tests of the same question; partial settlement
+ * arrived, one was updated and one was missed.
+ *
+ * The outstanding amount is authoritative here as it is everywhere else:
+ * `public.rental_settle_deposit_release` refuses anything above
+ * `amount_minor - settled_minor`, so that is the figure that has to be funded.
+ */
+export function releaseProgress(
+  release: {
+    amount_minor: number
+    settled_minor: number
+    settled_at: string | null
+    cancelled_at: string | null
+  },
+  heldMinor: number,
+): ReleaseProgress {
+  const authorizedMinor = Number(release.amount_minor)
+  const settledMinor = Number(release.settled_minor)
+  const outstandingMinor = Math.max(authorizedMinor - settledMinor, 0)
+
+  if (release.settled_at !== null) {
+    return {
+      authorizedMinor,
+      settledMinor,
+      outstandingMinor: 0,
+      isOpen: false,
+      isPartiallySettled: false,
+      isUnfunded: false,
+      state: 'paid',
+      label: 'Paid',
+      tone: 'positive',
+    }
+  }
+
+  if (release.cancelled_at !== null) {
+    return {
+      authorizedMinor,
+      settledMinor,
+      outstandingMinor,
+      isOpen: false,
+      isPartiallySettled: false,
+      isUnfunded: false,
+      state: 'cancelled',
+      label: 'Cancelled',
+      tone: 'neutral',
+    }
+  }
+
+  const isPartiallySettled = settledMinor > 0
+
+  return {
+    authorizedMinor,
+    settledMinor,
+    outstandingMinor,
+    isOpen: true,
+    isPartiallySettled,
+    /*
+     * Strictly greater than. An authorization whose remainder is exactly what
+     * the deposit holds IS payable, and that equality is the owner's case.
+     */
+    isUnfunded: outstandingMinor > heldMinor,
+    state: isPartiallySettled ? 'partially_paid' : 'awaiting',
+    label: isPartiallySettled ? 'Partially paid' : 'Awaiting payment',
+    tone: 'caution',
+  }
 }

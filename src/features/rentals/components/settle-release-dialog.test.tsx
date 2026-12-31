@@ -118,7 +118,7 @@ describe('paying an authorized return', () => {
     await record()
 
     expect(settle).not.toHaveBeenCalled()
-    expect(screen.getByText(/still outstanding/i)).toBeInTheDocument()
+    expect(screen.getByText(/authorize the rest separately/i)).toBeInTheDocument()
   })
 
   it('says plainly that this pays the authorization', () => {
@@ -229,5 +229,90 @@ describe('the reference placeholder follows the method', () => {
 
     expect(settle).toHaveBeenCalledTimes(1)
     expect(settle.mock.calls[0]![0]).toMatchObject({ reference: undefined })
+  })
+})
+
+/*
+ * RC-UAT-011. Refusing $121 against $120 outstanding produced the right
+ * sentence and put the red state on Reference -- the last Field in the form,
+ * which held the error prop unconditionally. The desk was pointed at the one
+ * input that was not the problem.
+ */
+describe('a refused amount marks the amount field, not the reference', () => {
+  const partlyDrawn = [release({ amount_minor: 20_000, settled_minor: 8_000 })]
+
+  it('puts the refusal on Amount', async () => {
+    openDialog({ releases: partlyDrawn })
+    const user = userEvent.setup()
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '121')
+    await record()
+
+    expect(screen.getByText(/authorize the rest separately/i)).toBeInTheDocument()
+    expect(amount).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('leaves the reference field unmarked', async () => {
+    openDialog({ releases: partlyDrawn })
+    const user = userEvent.setup()
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '121')
+    await record()
+
+    expect(screen.getByLabelText(/reference/i)).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('preserves what was already typed into reference', async () => {
+    openDialog({ releases: partlyDrawn })
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText(/reference/i), 'RCPT-4471')
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '121')
+    await record()
+
+    expect(screen.getByLabelText(/reference/i)).toHaveValue('RCPT-4471')
+  })
+
+  it('clears the stale error once the amount is corrected', async () => {
+    openDialog({ releases: partlyDrawn })
+    const user = userEvent.setup()
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '121')
+    await record()
+    expect(screen.getByText(/authorize the rest separately/i)).toBeInTheDocument()
+
+    await user.clear(amount)
+    await user.type(amount, '120')
+
+    expect(screen.queryByText(/authorize the rest separately/i)).not.toBeInTheDocument()
+    expect(amount).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('does not weaken the refusal itself', async () => {
+    const { settle } = openDialog({ releases: partlyDrawn })
+    const user = userEvent.setup()
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '121')
+    await record()
+
+    // Refused in the client, so nothing was ever sent.
+    expect(settle).not.toHaveBeenCalled()
+  })
+
+  it('accepts the whole outstanding remainder', async () => {
+    const { settle } = openDialog({ releases: partlyDrawn })
+    const user = userEvent.setup()
+    const amount = screen.getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '120')
+    await record()
+
+    expect(settle).toHaveBeenCalledTimes(1)
+    expect(settle.mock.calls[0]![0]).toMatchObject({ amountMinor: 12_000 })
   })
 })

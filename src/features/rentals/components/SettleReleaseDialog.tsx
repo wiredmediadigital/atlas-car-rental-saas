@@ -8,6 +8,7 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 import type { DepositRelease, PaymentMethod } from '@/types/database'
 
 import { useSettleDepositRelease } from '../queries'
+import { settleErrorField, type SettleError } from '../settle-errors'
 
 export interface SettleReleaseDialogProps {
   open: boolean
@@ -79,7 +80,18 @@ export function SettleReleaseDialog({
   const [method, setMethod] = useState<PaymentMethod>('cash')
   const [paidAt, setPaidAt] = useState(() => toDateTimeLocalValue(new Date(), timeZone))
   const [reference, setReference] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  /*
+   * RC-UAT-011. This was a bare `string | null` attached, unconditionally, to
+   * the Reference field -- the last Field in the form. So a refused amount
+   * ("Only $120.00 of this authorization is still outstanding") put its red
+   * state on Reference, pointing the desk at the one input that was not the
+   * problem. The message was right and the highlight was wrong.
+   *
+   * The error now carries the field it belongs to, and each Field asks for
+   * its own. `form` covers anything that cannot honestly be attributed to a
+   * single input, such as a refusal raised by the database.
+   */
+  const [error, setError] = useState<SettleError | null>(null)
   const [amount, setAmount] = useState(() =>
     first
       ? minorToDecimalString(Number(first.amount_minor) - Number(first.settled_minor), currency)
@@ -108,25 +120,27 @@ export function SettleReleaseDialog({
   async function submit() {
     setError(null)
     if (!selected) {
-      setError('There is no authorized return to pay.')
+      setError({ field: 'release', message: 'There is no authorized return to pay.' })
       return
     }
     const returnedAt = fromDateTimeLocalValue(paidAt, timeZone)
     if (!returnedAt) {
-      setError('Enter a valid date and time for the return.')
+      setError({ field: 'paidAt', message: 'Enter a valid date and time for the return.' })
       return
     }
 
     const amountMinor = parseMoneyToMinor(amount, currency)
     if (amountMinor === null || amountMinor <= 0) {
-      setError(`Enter the amount being returned, in ${currency}.`)
+      setError({ field: 'amount', message: `Enter the amount being returned, in ${currency}.` })
       return
     }
     if (amountMinor > outstanding) {
-      setError(
-        `Only ${cash(outstanding)} of this authorization is still outstanding.` +
+      setError({
+        field: 'amount',
+        message:
+          `Only ${cash(outstanding)} of this authorization is still outstanding.` +
           ' Authorize the rest separately if more is to be returned.',
-      )
+      })
       return
     }
 
@@ -141,7 +155,8 @@ export function SettleReleaseDialog({
       toast.success(`${cash(amountMinor)} returned to the customer.`)
       onOpenChange(false)
     } catch (failure) {
-      setError(toErrorMessage(failure))
+      const message = toErrorMessage(failure)
+      setError({ field: settleErrorField(message), message })
     }
   }
 
@@ -174,6 +189,16 @@ export function SettleReleaseDialog({
             than the full amount leaves the rest authorized.
           </Alert>
 
+          {/*
+            Refusals that belong to no single input are shown here rather than
+            pinned to whichever field happens to be last in the form.
+          */}
+          {error && (error.field === 'form' || error.field === 'release') ? (
+            <Alert tone="critical" title="This return was not recorded">
+              {error.message}
+            </Alert>
+          ) : null}
+
           {releases.length > 1 ? (
             <Field label="Which authorization" required>
               <Select
@@ -197,13 +222,20 @@ export function SettleReleaseDialog({
                 ? `${cash(outstanding)} of the ${cash(Number(selected.amount_minor))} authorized is still outstanding. Returning less leaves the rest authorized.`
                 : `${cash(outstanding)} is authorized. Returning less leaves the rest authorized.`
             }
+            {...(error?.field === 'amount' ? { error: error.message } : {})}
           >
             <Input
               value={amount}
               inputMode="decimal"
+              aria-invalid={error?.field === 'amount' ? true : undefined}
               onChange={(event) => {
                 setAmount(event.target.value)
-                setError(null)
+                /*
+                 * Correcting the amount clears an amount refusal and leaves
+                 * anything else standing. The entered reference, method and
+                 * date are untouched throughout -- only the error goes.
+                 */
+                setError((current) => (current?.field === 'amount' ? null : current))
               }}
             />
           </Field>
@@ -216,20 +248,29 @@ export function SettleReleaseDialog({
                 options={METHODS}
               />
             </Field>
-            <Field label="Returned on" required>
+            <Field
+              label="Returned on"
+              required
+              {...(error?.field === 'paidAt' ? { error: error.message } : {})}
+            >
               <Input
                 type="datetime-local"
                 value={paidAt}
-                onChange={(event) => setPaidAt(event.target.value)}
+                aria-invalid={error?.field === 'paidAt' ? true : undefined}
+                onChange={(event) => {
+                  setPaidAt(event.target.value)
+                  setError((current) => (current?.field === 'paidAt' ? null : current))
+                }}
               />
             </Field>
           </div>
 
-          <Field
-            label="Reference"
-            hint="Optional, and kept with the payment."
-            {...(error ? { error } : {})}
-          >
+          {/*
+            Reference carries no error state of its own. It is optional, there
+            is nothing to get wrong in it, and it used to display every
+            refusal in the dialog -- RC-UAT-011.
+          */}
+          <Field label="Reference" hint="Optional, and kept with the payment.">
             <Input
               value={reference}
               onChange={(event) => setReference(event.target.value)}

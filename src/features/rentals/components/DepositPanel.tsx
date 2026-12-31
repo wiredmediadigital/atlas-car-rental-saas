@@ -13,6 +13,7 @@ import {
   heldAfterRequirementDrop,
   heldAfterRequirementDropMessage,
   refundBlockedReason,
+  releaseProgress,
   type DepositPosition,
 } from '../deposits'
 import type { DepositRequirementChange } from '../api'
@@ -35,6 +36,12 @@ export interface DepositPanelProps {
   canManageDeposits?: boolean
   /** True when the rental has a charge that deposit money could settle. */
   hasOutstandingCharges?: boolean
+  /**
+   * Whether the rental is finished, so the funding line can stop reading a
+   * returned deposit as a shortfall -- section 7.3. Defaults to false, which
+   * keeps every existing caller and every live rental exactly as it was.
+   */
+  isConcluded?: boolean
   /**
    * Who did what, by user id. The authorization rows carry ids, and an id is
    * not information to a person reading a history, so the page resolves them
@@ -96,6 +103,7 @@ export function DepositPanel({
   isLoading = false,
   canManageDeposits = false,
   hasOutstandingCharges = false,
+  isConcluded = false,
   actorNames,
   onCollect,
   onApply,
@@ -142,7 +150,7 @@ export function DepositPanel({
   })
 
   const status = depositStatus(position)
-  const funding = fundingPosition(position)
+  const funding = fundingPosition(position, { isConcluded })
 
   /*
    * RC-UAT-009. A waived or reduced requirement does not dispose of money
@@ -381,6 +389,28 @@ export function DepositPanel({
             <strong>Fully funded</strong> — {cash(funding.heldMinor)} held against{' '}
             {cash(funding.requiredMinor)} required.
           </p>
+        ) : /*
+         * Section 7.3. A finished rental whose deposit was returned used to
+         * read "Short by $200.00", which is arithmetically true and reads as
+         * an instruction to collect money nobody owes. The agreed
+         * requirement is still shown -- it is part of the contract -- but it
+         * is reported as history rather than as a deficit.
+         */
+        funding.state === 'concluded_returned' ? (
+          <p className="text-ink-subtle text-[0.75rem]">
+            <strong>Deposit returned</strong> — {cash(funding.requiredMinor)} was agreed on this
+            contract and nothing is held now. Nothing further is to be collected.
+          </p>
+        ) : funding.state === 'concluded_holding' ? (
+          <p className="text-ink-subtle text-[0.75rem]">
+            <strong>{cash(funding.heldMinor)} still held</strong> on a finished rental, against{' '}
+            {cash(funding.requiredMinor)} agreed. Authorize its return when appropriate.
+          </p>
+        ) : funding.state === 'concluded_unfunded' ? (
+          <p className="text-ink-subtle text-[0.75rem]">
+            <strong>No deposit was taken</strong> on this finished rental, against{' '}
+            {cash(funding.requiredMinor)} agreed.
+          </p>
         ) : position.held_minor > 0 ? (
           <p className="text-ink-subtle text-[0.75rem]">
             <strong>No deposit is required on this rental</strong>, and {cash(position.held_minor)}{' '}
@@ -414,14 +444,17 @@ export function DepositPanel({
             <h4 className="text-ink-subtle mb-2 text-[0.75rem]">Authorized returns</h4>
             <ul className="space-y-2">
               {releases.map((release) => {
-                const state =
-                  release.settled_at !== null
-                    ? { label: 'Paid', tone: 'positive' as const }
-                    : release.cancelled_at !== null
-                      ? { label: 'Cancelled', tone: 'neutral' as const }
-                      : { label: 'Awaiting payment', tone: 'caution' as const }
-                const isOpen = release.settled_at === null && release.cancelled_at === null
-                const isStranded = isOpen && Number(release.amount_minor) > position.held_minor
+                /*
+                 * RC-UAT-010. The state, the remainder and whether that
+                 * remainder is fundable all come from one helper now. They
+                 * used to be three inline expressions, and the one testing
+                 * fundability read the original approval rather than what was
+                 * left of it, so a partly drawn authorization accused itself
+                 * of being unpayable while the rest of the panel read
+                 * correctly.
+                 */
+                const progress = releaseProgress(release, position.held_minor)
+                const isOpen = progress.isOpen
                 const note = release.cancelled_at !== null ? release.cancel_reason : release.reason
 
                 /*
@@ -457,15 +490,25 @@ export function DepositPanel({
                             }`
                           : ''}
                       </span>
-                      {isStranded ? (
+                      {progress.isPartiallySettled ? (
                         <span className="text-ink-subtle block text-[0.6875rem]">
-                          The deposit no longer holds this money, so this authorization cannot be
-                          paid. Cancel it, or collect the deposit again first.
+                          Originally authorized {cash(progress.authorizedMinor)} · refunded against
+                          this authorization {cash(progress.settledMinor)} · remaining authorized{' '}
+                          <span data-numeric="" className="font-medium">
+                            {cash(progress.outstandingMinor)}
+                          </span>
+                        </span>
+                      ) : null}
+                      {progress.isUnfunded ? (
+                        <span className="text-ink-subtle block text-[0.6875rem]">
+                          The deposit holds {cash(position.held_minor)}, less than the{' '}
+                          {cash(progress.outstandingMinor)} still authorized, so this authorization
+                          cannot be paid in full. Cancel it, or collect the deposit again first.
                         </span>
                       ) : null}
                     </span>
                     <span className="flex items-center gap-2">
-                      <Badge tone={state.tone}>{state.label}</Badge>
+                      <Badge tone={progress.tone}>{progress.label}</Badge>
                       {isOpen && onCancelRelease && canManageDeposits ? (
                         <Button
                           variant="ghost"
