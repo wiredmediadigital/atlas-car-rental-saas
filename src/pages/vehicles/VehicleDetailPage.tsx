@@ -142,6 +142,14 @@ export function VehicleDetailPage() {
   const [saveError, setSaveError] = useState<unknown>(null)
 
   const vehicleQuery = useVehicle(vehicleId)
+  /*
+   * RD-2. What this vehicle would require with no override of its own,
+   * resolved by the database so the form can name the inherited figure.
+   *
+   * Beside the other queries, ABOVE every early return: hooks must run in
+   * the same order on every render, and this one sat after a guard clause.
+   */
+  const inheritedDeposit = useResolvedDeposit(vehicleId)
   const usageQuery = useVehicleUsage(vehicleId)
   const imagesQuery = useVehicleImages(vehicleId)
   /*
@@ -210,11 +218,6 @@ export function VehicleDetailPage() {
   }
 
   const vehicle = vehicleQuery.data
-  /*
-   * RD-2. What this vehicle would require with no override of its own,
-   * resolved by the database so the form can name the inherited figure.
-   */
-  const inheritedDeposit = useResolvedDeposit(vehicleId)
   const usage = usageQuery.data
   const isArchived = vehicle.archived_at !== null
   const primaryPhoto = (imagesQuery.data ?? []).find((image) => image.is_primary)
