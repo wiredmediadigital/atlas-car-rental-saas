@@ -3,8 +3,6 @@ import { useId, useState } from 'react'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import {
   Alert,
-  Badge,
-  type BadgeTone,
   Button,
   Card,
   CardBody,
@@ -13,19 +11,20 @@ import {
   Skeleton,
   useToast,
 } from '@/components/ui'
+import { catalogueLimitations, tierOffers } from '@/features/billing/catalogue'
 import {
-  ACCESS_STATE_LABELS,
   canChoosePlan,
   canOpenPortal,
-  describeStatus,
-  EVENT_KIND_LABELS,
   hasLiveSubscription,
-  intervalPhrase,
   presentationOf,
-  type StatusCopy,
 } from '@/features/billing/domain'
-import { PlanList } from '@/features/billing/components/PlanList'
+import { BillingActivityCard } from '@/features/billing/components/BillingActivityCard'
+import { BillingDocumentsCard } from '@/features/billing/components/BillingDocumentsCard'
 import { MonetizationPreview } from '@/features/billing/components/MonetizationPreview'
+import { PlanComparison } from '@/features/billing/components/PlanComparison'
+import { PlanPicker } from '@/features/billing/components/PlanPicker'
+import { SubscriptionCard } from '@/features/billing/components/SubscriptionCard'
+import { UsageCard } from '@/features/billing/components/UsageCard'
 import {
   useBillingHistory,
   useBillingOverview,
@@ -35,50 +34,33 @@ import {
   useReconcileBilling,
   useStartCheckout,
 } from '@/features/billing/queries'
+import { tierKeyOfPlan } from '@/features/billing/tiers'
+import { useVehicleLimit } from '@/features/vehicles/queries'
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
-import { formatDate, formatDateTime } from '@/lib/datetime/format'
-import { formatMoney } from '@/lib/money/money'
 import type { BillingOverviewRow } from '@/types/database'
 import { getAppName } from '@/lib/config/env'
 
 /**
- * Billing — what this agency pays to use Atlas.
+ * Billing — what this agency pays to use Pevvy.
  *
  * Owner-only, and enforced in the database rather than by this file: an
  * administrator who types the URL is refused by `billing_overview`, not by a
  * missing menu entry.
  *
- * THE STATE THIS DEPLOYMENT IS IN. No Stripe credentials and no plan catalogue
- * are configured, so what an owner sees here is a finished, quiet page saying
- * exactly that, and saying that nothing is required of them. It is not an error
- * page, not a "coming soon" placeholder, and — importantly — not a pricing page
- * with disabled buttons pretending plans exist.
+ * WHAT THE PAGE IS, IN ORDER. The subscription this agency has; what that
+ * subscription allows against what the agency is using; the plans it could
+ * have; how those plans compare; where the invoices are; and the record of what
+ * has happened. Each is one card, and each answers a question an owner actually
+ * arrives with. The page before this one interleaved them and listed the plans
+ * six times, once per catalogue row — the same three tiers twice over, because
+ * each is sold monthly and yearly.
  *
  * WHAT IT NEVER DOES. It never reads a subscription's state from a redirect. A
  * return from Checkout says "confirming" and then reads the projection, which
  * moves only when a verified Stripe event or a deliberate server read says so.
+ * And it never changes a plan on one click: the change is reviewed first, and
+ * the server re-checks every entitlement that review described.
  */
-
-const BADGE_TONE: Record<StatusCopy['tone'], BadgeTone> = {
-  good: 'positive',
-  caution: 'caution',
-  critical: 'critical',
-  neutral: 'neutral',
-}
-
-function money(amountMinor: number, currency: string, locale: string): string {
-  return formatMoney(amountMinor, currency, { locale })
-}
-
-/** One labelled fact. Two columns on a desktop, stacked on a phone. */
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-ink-subtle text-[0.75rem]">{label}</dt>
-      <dd className="mt-0.5 text-[0.8125rem] break-words">{children}</dd>
-    </div>
-  )
-}
 
 export function BillingPage() {
   const organization = useOrganization()
@@ -105,6 +87,12 @@ export function BillingPage() {
   const overview = useBillingOverview()
   const plans = useBillingPlans(overview.data?.platform_configured === true)
   const history = useBillingHistory(overview.data?.stripe_configured === true)
+  /*
+   * The fleet against the ceiling the database would enforce, from the same
+   * function it enforces with. Shared with the Vehicles page under the fleet
+   * keys, which is also why a change made here refreshes the counter there.
+   */
+  const vehicleLimit = useVehicleLimit()
 
   const checkout = useStartCheckout(attempt)
   const portal = useOpenPortal()
@@ -148,10 +136,21 @@ export function BillingPage() {
 
   const data: BillingOverviewRow = overview.data
   const presentation = presentationOf(data)
-  const status = describeStatus(data)
   const locale = organization.locale
+  const timeZone = organization.time_zone
   const isShowcase =
     presentation === 'platform_unconfigured' || presentation === 'catalogue_unconfigured'
+
+  const openPortal = () =>
+    portal.mutate(undefined, {
+      onError: (error) => toast.error('Billing portal unavailable', error.message),
+    })
+
+  const refresh = () =>
+    reconcile.mutate(undefined, {
+      onSuccess: () => toast.success('Billing refreshed'),
+      onError: (error) => toast.error('Could not refresh billing', error.message),
+    })
 
   const choose = (planKey: string) => {
     setChosen(planKey)
@@ -160,6 +159,9 @@ export function BillingPage() {
       onSettled: () => setChosen(null),
     })
   }
+
+  const offers = plans.data ? tierOffers(plans.data) : []
+  const canPickPlan = canChoosePlan(data) || hasLiveSubscription(data)
 
   return (
     <div className="space-y-6">
@@ -178,15 +180,7 @@ export function BillingPage() {
         }
         actions={
           canOpenPortal(data) ? (
-            <Button
-              variant="secondary"
-              isLoading={portal.isPending}
-              onClick={() =>
-                portal.mutate(undefined, {
-                  onError: (error) => toast.error('Billing portal unavailable', error.message),
-                })
-              }
-            >
+            <Button variant="secondary" isLoading={portal.isPending} onClick={openPortal}>
               Manage billing
             </Button>
           ) : undefined
@@ -195,17 +189,12 @@ export function BillingPage() {
 
       {/*
         No payment account connected: the free build, and how to monetize it.
-
-        The underlying truth is unchanged — no Stripe customer, no subscription,
-        no enforcement — and the reason this build is unlocked is still that
-        subscription enforcement has not been switched on. What changed is what a
-        person is shown: an owner deciding whether to sell this software is better
-        served by example pricing than by a report that a secret is absent, which
-        they could not act on anyway.
+        The underlying truth is unchanged — no Stripe customer, no subscription
+        and no enforcement — and an owner deciding whether to sell this software
+        is better served by example pricing than by a report that a secret is
+        absent, which they could not act on anyway.
       */}
-      {presentation === 'platform_unconfigured' || presentation === 'catalogue_unconfigured' ? (
-        <MonetizationPreview locale={locale} />
-      ) : null}
+      {isShowcase ? <MonetizationPreview locale={locale} /> : null}
 
       {/* Confirming a Checkout. The one state that must never read as subscribed. */}
       {presentation === 'synchronizing' ? (
@@ -215,135 +204,15 @@ export function BillingPage() {
         </Alert>
       ) : null}
 
-      {presentation !== 'platform_unconfigured' && presentation !== 'catalogue_unconfigured' ? (
-        <Card>
-          <CardHeader
-            /*
-             * Named for what the card actually contains. "Current plan" above the
-             * words "No subscription" is a small untruth, and a browser check
-             * caught it on an agency that had never subscribed.
-             */
-            title={data.status !== null ? 'Current plan' : 'Subscription'}
-            description={data.plan_name ?? undefined}
-            actions={
-              /* The word, not only the colour. */
-              <Badge tone={BADGE_TONE[status.tone]}>{status.label}</Badge>
-            }
-          />
-          <CardBody className="space-y-4">
-            <p className="text-ink-muted text-[0.8125rem] leading-5">{status.detail}</p>
-
-            {data.status !== null ? (
-              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {data.amount_minor !== null && data.currency && data.billing_interval ? (
-                  <Fact label="Price">
-                    <span data-numeric="" className="font-medium tabular-nums">
-                      {money(data.amount_minor, data.currency, locale)}
-                    </span>{' '}
-                    <span className="text-ink-subtle">
-                      {intervalPhrase(data.billing_interval, data.interval_count ?? 1)}
-                    </span>
-                  </Fact>
-                ) : null}
-
-                {data.trial_end ? (
-                  <Fact label="Trial ends">
-                    {formatDate(new Date(data.trial_end), {
-                      locale,
-                      timeZone: organization.time_zone,
-                    })}
-                  </Fact>
-                ) : null}
-
-                {/*
-                  "Renews on" and "cancels on" are different sentences about the
-                  same date, and showing the wrong one is how somebody misses a
-                  cancellation they meant to withdraw.
-                */}
-                {data.cancel_scheduled && data.cancel_effective_at ? (
-                  <Fact label="Cancels on">
-                    {formatDate(new Date(data.cancel_effective_at), {
-                      locale,
-                      timeZone: organization.time_zone,
-                    })}
-                  </Fact>
-                ) : data.current_period_end ? (
-                  <Fact label="Renews on">
-                    {formatDate(new Date(data.current_period_end), {
-                      locale,
-                      timeZone: organization.time_zone,
-                    })}
-                  </Fact>
-                ) : null}
-
-                {data.ended_at ? (
-                  <Fact label="Ended">
-                    {formatDate(new Date(data.ended_at), {
-                      locale,
-                      timeZone: organization.time_zone,
-                    })}
-                  </Fact>
-                ) : null}
-
-                {data.billing_email ? (
-                  <Fact label="Invoices go to">{data.billing_email}</Fact>
-                ) : null}
-
-                {data.synced_at ? (
-                  <Fact label="Last confirmed">
-                    {formatDateTime(new Date(data.synced_at), {
-                      locale,
-                      timeZone: organization.time_zone,
-                    })}
-                  </Fact>
-                ) : null}
-              </dl>
-            ) : null}
-
-            {/*
-              Usage as facts. Nothing here is a limit, because nothing was sold
-              that limits either number.
-            */}
-            <dl className="border-line grid grid-cols-2 gap-4 border-t pt-4 sm:grid-cols-4">
-              <Fact label="Active team members">
-                <span data-numeric="" className="tabular-nums">
-                  {data.active_members}
-                </span>
-              </Fact>
-              <Fact label="Vehicles in service">
-                <span data-numeric="" className="tabular-nums">
-                  {data.active_vehicles}
-                </span>
-              </Fact>
-              <Fact label="Access">{ACCESS_STATE_LABELS[data.access_state]}</Fact>
-            </dl>
-
-            {data.stripe_configured ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  isLoading={reconcile.isPending}
-                  onClick={() =>
-                    reconcile.mutate(undefined, {
-                      onSuccess: () => toast.success('Billing refreshed'),
-                      onError: (error) => toast.error('Could not refresh billing', error.message),
-                    })
-                  }
-                >
-                  Refresh billing status
-                </Button>
-                <span className="text-ink-subtle text-[0.75rem]">
-                  Reads your subscription again from our payment provider.
-                </span>
-              </div>
-            ) : null}
-          </CardBody>
-        </Card>
+      {!isShowcase ? (
+        <>
+          <SubscriptionCard overview={data} locale={locale} timeZone={timeZone} />
+          <UsageCard overview={data} vehicleLimit={vehicleLimit.data ?? undefined} />
+        </>
       ) : null}
 
       {/* Plan selection, only when there is genuinely something to choose. */}
-      {canChoosePlan(data) || hasLiveSubscription(data) ? (
+      {canPickPlan ? (
         <Card>
           <CardHeader
             title={hasLiveSubscription(data) ? 'Change plan' : 'Choose a plan'}
@@ -362,18 +231,20 @@ export function BillingPage() {
                 onRetry={() => void plans.refetch()}
               />
             ) : plans.isPending ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <Skeleton className="h-40 w-full" />
-                <Skeleton className="h-40 w-full" />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <Skeleton className="h-48 w-full" />
+                <Skeleton className="h-48 w-full" />
+                <Skeleton className="h-48 w-full" />
               </div>
             ) : plans.data.length === 0 ? (
               <p className="text-ink-muted text-[0.8125rem]">
                 No plans are available for this deployment yet.
               </p>
             ) : (
-              <PlanList
+              <PlanPicker
                 plans={plans.data}
                 overview={data}
+                vehicleLimit={vehicleLimit.data ?? undefined}
                 locale={locale}
                 checkoutBusyKey={checkout.isPending ? chosen : null}
                 onCheckout={choose}
@@ -383,32 +254,27 @@ export function BillingPage() {
         </Card>
       ) : null}
 
-      {/* Recent billing activity. Concise: Stripe holds the invoices. */}
-      {data.stripe_configured && history.data && history.data.length > 0 ? (
-        <Card>
-          <CardHeader
-            title="Recent billing activity"
-            description="Invoices and receipts are available through Manage billing."
-          />
-          <CardBody className="p-0">
-            <ul className="divide-line divide-y">
-              {history.data.map((event, index) => (
-                <li key={`${event.occurred_at}-${index}`} className="px-4 py-3">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <p className="text-[0.8125rem] font-medium">{EVENT_KIND_LABELS[event.kind]}</p>
-                    <span className="text-ink-subtle text-[0.75rem]">
-                      {formatDateTime(new Date(event.occurred_at), {
-                        locale,
-                        timeZone: organization.time_zone,
-                      })}
-                    </span>
-                  </div>
-                  <p className="text-ink-subtle mt-0.5 text-[0.75rem] leading-4">{event.summary}</p>
-                </li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
+      {canPickPlan && offers.length > 0 ? (
+        <PlanComparison
+          offers={offers}
+          locale={locale}
+          currentTierKey={data.plan_key ? tierKeyOfPlan(data.plan_key) : null}
+          limitations={catalogueLimitations(plans.data ?? [])}
+        />
+      ) : null}
+
+      {canOpenPortal(data) ? (
+        <BillingDocumentsCard isPending={portal.isPending} onOpen={openPortal} />
+      ) : null}
+
+      {data.stripe_configured ? (
+        <BillingActivityCard
+          events={history.data ?? []}
+          locale={locale}
+          timeZone={timeZone}
+          onRefresh={refresh}
+          isRefreshing={reconcile.isPending}
+        />
       ) : null}
 
       {/*

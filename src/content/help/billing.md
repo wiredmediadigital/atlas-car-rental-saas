@@ -13,8 +13,10 @@ permission: billing.manage
 ![The billing page with an active subscription](/help/billing-01-active-subscription.jpg)
 
 Billing is account administration inside a working product, not a pricing page.
-There are no savings claims and no upgrade nudges here — somebody came to check
-a date or fix a payment method.
+There are no countdowns and no upgrade nudges here — somebody came to check a
+date, compare two plans or fix a payment method. Where paying yearly costs less
+the page says by how much, because that is arithmetic you would otherwise do by
+hand, and it is stated once beside the prices rather than argued.
 
 ### What the status badge is telling you
 
@@ -46,13 +48,47 @@ Billing then shows what turning {{productName}} into a subscription product
 would look like, rather than reporting a missing configuration value nobody at
 a rental desk could act on. Nothing is restricted in that state.
 
-## Start a subscription
+## See what your plan allows
 
 <!-- permission: billing.manage -->
 
-When there is genuinely a choice to make, the plans appear on this page and
-choosing one hands you to the payment provider's checkout. Come back and the
-status reads **Confirming** until the provider says the subscription exists.
+**Your usage** sits under the subscription: vehicles in service against the
+number your plan allows, and the size of your team. Two things are limited by a
+plan and the page shows both:
+
+- **Vehicles in service.** The ceiling is the one the database would actually
+  enforce. If your agency has had a ceiling set for it specifically, that is
+  the number shown, and a line underneath says what the plan alone would allow.
+- **A public booking page.** Pro and Business include one; Starter does not.
+
+Nothing else is limited by a plan. Team members are not capped, and every other
+part of {{productName}} — rentals, customers, payments, reporting and exports —
+is in all three plans.
+
+## Start a subscription, or change plan
+
+<!-- permission: billing.manage -->
+
+There are three plans — Starter, Pro and Business — and a **Monthly / Yearly**
+switch beside them. The switch changes all three cards at once; it does not
+change what a plan allows, only how often it is billed.
+
+Choosing one opens a review before anything is started. It names both plans and
+both prices, the difference between them, whether your fleet fits the plan you
+are moving to, and anything the move would take away. Nothing is archived,
+removed or disabled by opening that review — it only reads.
+
+The exact amount charged or credited part-way through a period is worked out by
+the payment provider against the days you have already paid for, so the review
+does not guess at it.
+
+**Compare plans** below the cards puts the allowances and both prices side by
+side, and names anything that stops the comparison being complete — a plan sold
+on one cycle only, for instance.
+
+For a first subscription, confirming hands you to the provider's checkout. Come
+back and the status reads **Confirming** until the provider says the
+subscription exists.
 
 That state must never read as subscribed, and it does not. If it persists
 longer than a few seconds, **Refresh billing status** asks the provider again.
@@ -61,9 +97,11 @@ longer than a few seconds, **Refresh billing status** asks the provider again.
 
 <!-- permission: billing.manage -->
 
-**Manage billing** opens the payment provider's own portal. Payment methods,
-invoices and receipts all live there — this page deliberately does not keep a
-second copy of them.
+**Manage billing**, at the top of the page, opens the payment provider's own
+portal. So does **Open billing portal** on the **Invoices and receipts** card,
+which is there because that is where somebody looks for an invoice. Payment
+methods, invoices and receipts all live in the portal; this page deliberately
+does not keep a second copy of them.
 
 The button appears only when it would actually open something: the deployment
 has to be configured and the agency has to have a billing account with the
@@ -81,7 +119,11 @@ subscription stays active until then.
 
 <!-- permission: billing.manage -->
 
-The activity list is a short record of what has happened to the subscription:
+**Subscription activity** is a short record of what has happened to the
+subscription, kept separate from the invoices because only one of the two is
+ours. **Refresh billing status** sits in that card's header: it is the escape
+hatch for a confirmation that never arrived, not one of the page's main
+offers. The list covers:
 checkout started and completed, activations, plan changes, failed and recovered
 payments, scheduled and withdrawn cancellations, and refreshes from the
 provider. It is a timeline, not an invoice archive.
@@ -135,7 +177,8 @@ names it, and this page says which of the states above applies.
 stays refused while an agency is restricted. Restart the subscription first.
 
 **An invoice is not here.** Invoices and receipts live in the payment
-provider's portal, behind **Manage billing**.
+provider's portal, behind **Open billing portal** on the Invoices and receipts
+card.
 
 ## Where to go next
 

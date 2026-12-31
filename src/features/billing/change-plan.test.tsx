@@ -12,7 +12,7 @@ import type { BillingOverviewRow, BillingPlanRow, OrgRole } from '@/types/databa
 import { vehicleKeys } from '@/features/vehicles/queries'
 
 import { changePlan } from './api'
-import { PlanList } from './components/PlanList'
+import { PlanPicker } from './components/PlanPicker'
 import { useBillingOverview, useBillingPlans } from './queries'
 
 const backend = vi.hoisted(
@@ -36,14 +36,20 @@ vi.mock('@/lib/supabase/client', () => ({
 
 const SERVER_SENTENCE = 'You have 12 vehicles and the Starter plan covers 5. Archive 7 vehicles.'
 
-function plan(key: string, name: string, isCurrent: boolean): BillingPlanRow {
+function plan(
+  key: string,
+  name: string,
+  isCurrent: boolean,
+  amountMinor = 4900,
+  interval: 'month' | 'year' = 'month',
+): BillingPlanRow {
   return {
     plan_key: key,
     display_name: name,
     description: null,
     currency: 'usd',
-    amount_minor: 4900,
-    billing_interval: 'month',
+    amount_minor: amountMinor,
+    billing_interval: interval,
     interval_count: 1,
     entitlements: {},
     is_current: isCurrent,
@@ -55,6 +61,18 @@ function plansWithCurrent(current: string): BillingPlanRow[] {
     plan('starter_monthly', 'Starter', current === 'starter_monthly'),
     plan('pro_monthly', 'Pro', current === 'pro_monthly'),
     plan('business_monthly', 'Business', current === 'business_monthly'),
+  ]
+}
+
+/** The real catalogue shape: three tiers, each sold on both cycles. */
+function bothCycles(current: string): BillingPlanRow[] {
+  return [
+    plan('starter_monthly', 'stater monthly', current === 'starter_monthly', 5900),
+    plan('starter_yearly', 'Starter Yearly', current === 'starter_yearly', 59000, 'year'),
+    plan('pro_monthly', 'pro monthly', current === 'pro_monthly', 11900),
+    plan('pro_yearly', 'Pro Yearly', current === 'pro_yearly', 119000, 'year'),
+    plan('business_monthly', 'Business monthly', current === 'business_monthly', 19900),
+    plan('business_yearly', 'Business Yearly', current === 'business_yearly', 199000, 'year'),
   ]
 }
 
@@ -121,15 +139,16 @@ function workspace(role: OrgRole): WorkspaceContextValue {
 const onCheckout = vi.fn()
 let client: QueryClient
 
-/** Mirrors how the Billing page feeds the list: the real queries, the real list. */
+/** Mirrors how the Billing page feeds the picker: the real queries, the real picker. */
 function Harness() {
   const overview = useBillingOverview()
   const plans = useBillingPlans()
   if (!overview.data || !plans.data) return <p>loading</p>
   return (
-    <PlanList
+    <PlanPicker
       plans={plans.data}
       overview={overview.data}
+      vehicleLimit={{ limit: 20, count: 12, tier: 'pro' }}
       locale="en-US"
       checkoutBusyKey={null}
       onCheckout={onCheckout}
@@ -150,6 +169,23 @@ async function renderAs(role: OrgRole) {
 
 function card(name: string): HTMLElement {
   return screen.getByText(name).closest('li') as HTMLElement
+}
+
+/**
+ * Choosing a plan is TWO steps now, and that is the point of the review: the
+ * card offers the plan, the dialog states what it costs and what it allows,
+ * and only the dialog's button starts anything. Every test here goes through
+ * both, because a test that could reach `change_plan` without the review would
+ * not be testing what the page does.
+ */
+async function choose(
+  user: ReturnType<typeof userEvent.setup>,
+  tier: string,
+  action: string | RegExp,
+): Promise<void> {
+  await user.click(within(card(tier)).getByRole('button', { name: action }))
+  const dialog = await screen.findByRole('dialog')
+  await user.click(within(dialog).getByRole('button', { name: /^(Change to|Continue to payment)/ }))
 }
 
 function bodyOf(call: unknown[]): Record<string, unknown> {
@@ -177,7 +213,7 @@ describe('changing tier from the Billing page', () => {
     client.setQueryData(vehicleKeys.limit('org-1'), { limit: 5, count: 5, tier: 'starter' })
     await renderAs('owner')
 
-    await user.click(within(card('Business')).getByRole('button', { name: 'Upgrade to this plan' }))
+    await choose(user, 'Business', 'Upgrade to this plan')
 
     await waitFor(() => expect(backend.invoke).toHaveBeenCalledTimes(1))
     await waitFor(() =>
@@ -189,7 +225,7 @@ describe('changing tier from the Billing page', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Business')).getByRole('button', { name: 'Upgrade to this plan' }))
+    await choose(user, 'Business', 'Upgrade to this plan')
 
     await waitFor(() => expect(backend.invoke).toHaveBeenCalledTimes(1))
     expect(bodyOf(backend.invoke.mock.calls[0]!)).toMatchObject({
@@ -199,6 +235,26 @@ describe('changing tier from the Billing page', () => {
     })
     // A subscribed agency is never sent to Checkout.
     expect(onCheckout).not.toHaveBeenCalled()
+  })
+
+  /*
+   * The catalogue sells each tier twice, monthly and yearly, and the page shows
+   * three cards and a cycle switch rather than six cards. A change of cycle is
+   * still a plan change at the server: the same call, a different plan key.
+   */
+  it('changes to the same tier on the other cycle, and calls it a cycle change', async () => {
+    backend.plans = bothCycles('pro_monthly')
+    const user = userEvent.setup()
+    await renderAs('owner')
+
+    await user.click(screen.getByRole('button', { name: /Yearly/ }))
+    await choose(user, 'Pro', 'Switch billing cycle')
+
+    await waitFor(() => expect(backend.invoke).toHaveBeenCalledTimes(1))
+    expect(bodyOf(backend.invoke.mock.calls[0]!)).toMatchObject({
+      action: 'change_plan',
+      planKey: 'pro_yearly',
+    })
   })
 
   it('does not offer any tier change to a staff member', async () => {
@@ -235,7 +291,7 @@ describe('changing tier from the Billing page', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Business')).getByRole('button', { name: 'Choose plan' }))
+    await choose(user, 'Business', 'Choose plan')
 
     expect(onCheckout).toHaveBeenCalledWith('business_monthly')
     expect(backend.invoke).not.toHaveBeenCalled()
@@ -250,7 +306,7 @@ describe('when the server refuses', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Starter')).getByRole('button', { name: 'Move to this plan' }))
+    await choose(user, 'Starter', 'Move to this plan')
 
     expect(
       await screen.findByText('Starter covers 5 vehicles. You have 12. Retire 7 to move down.'),
@@ -269,7 +325,7 @@ describe('when the server refuses', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Starter')).getByRole('button', { name: 'Move to this plan' }))
+    await choose(user, 'Starter', 'Move to this plan')
 
     expect(
       await screen.findByText('Starter covers 3 vehicles. You have 4. Retire 1 to move down.'),
@@ -284,7 +340,7 @@ describe('when the server refuses', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Starter')).getByRole('button', { name: 'Move to this plan' }))
+    await choose(user, 'Starter', 'Move to this plan')
 
     expect(await screen.findByText(SERVER_SENTENCE)).toBeTruthy()
     expect(screen.queryByText(/Retire 7/)).toBeNull()
@@ -296,7 +352,7 @@ describe('when the server refuses', () => {
     )
     const user = userEvent.setup()
     await renderAs('owner')
-    await user.click(within(card('Starter')).getByRole('button', { name: 'Move to this plan' }))
+    await choose(user, 'Starter', 'Move to this plan')
     await screen.findByText(/Retire 7 to move down/)
 
     // The fleet shrinks; the next read differs.
@@ -315,7 +371,7 @@ describe('when the server refuses', () => {
     )
     const user = userEvent.setup()
     await renderAs('owner')
-    await user.click(within(card('Starter')).getByRole('button', { name: 'Move to this plan' }))
+    await choose(user, 'Starter', 'Move to this plan')
     await waitFor(() => expect(backend.invoke).toHaveBeenCalledTimes(1))
 
     // The page refetches (a refocus, say) while the request is in flight, and the
@@ -344,7 +400,7 @@ describe('when the server refuses', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Business')).getByRole('button', { name: 'Upgrade to this plan' }))
+    await choose(user, 'Business', 'Upgrade to this plan')
 
     const message = await screen.findByText(/can't change this plan automatically/)
     expect(message.textContent).toContain('help@pevvy.io')
@@ -356,7 +412,7 @@ describe('when the server refuses', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Business')).getByRole('button', { name: 'Upgrade to this plan' }))
+    await choose(user, 'Business', 'Upgrade to this plan')
 
     expect(await screen.findByText(/no active subscription to change/i)).toBeTruthy()
   })
@@ -367,7 +423,7 @@ describe('after a change is accepted', () => {
     const user = userEvent.setup()
     await renderAs('owner')
 
-    await user.click(within(card('Business')).getByRole('button', { name: 'Upgrade to this plan' }))
+    await choose(user, 'Business', 'Upgrade to this plan')
 
     expect(await screen.findByText(/being applied/i)).toBeTruthy()
     // The escape if the webhook never lands.

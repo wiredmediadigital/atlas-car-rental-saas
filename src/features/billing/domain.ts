@@ -17,8 +17,15 @@ import type {
  * "cancelled". Each of those pairs is a sentence somebody would act on wrongly.
  *
  * The second: this is account administration inside a working product, not a
- * pricing page. No urgency, no savings claims, no upgrade nudges. An owner came
- * here to check a date or fix a payment method.
+ * pricing page. No urgency, no countdowns, no upgrade nudges. An owner came
+ * here to check a date, compare two plans or fix a payment method.
+ *
+ * That second rule once read "no savings claims", which went too far: an owner
+ * choosing between $59 a month and $590 a year is entitled to the arithmetic,
+ * and making them do it by hand is not restraint. What the rule forbids is
+ * PERSUASION — the saving is stated as a figure beside the price it belongs to,
+ * computed in `catalogue.ts` from the catalogue's own numbers and floored so it
+ * can never overstate, and that is all it does.
  */
 
 export const ACCESS_STATE_LABELS: Readonly<Record<BillingAccessState, string>> = {

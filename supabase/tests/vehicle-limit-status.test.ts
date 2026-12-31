@@ -128,6 +128,25 @@ describe('the tiers the interface knows', () => {
   })
 
   /*
+   * The Billing page compares plans, so it has to say what a tier INCLUDES
+   * before the agency is on it -- and `plan_vehicle_limits` is readable by no
+   * browser role, so the ladder in `tiers.ts` carries the answer. That is only
+   * safe while the two agree, and a plan whose rows disagree with each other is
+   * not one entitlement either: every plan key of a tier is checked, not the
+   * tier in aggregate.
+   */
+  it('match the authored public booking entitlement, on every plan key of the tier', async () => {
+    const rows = await db.sql<{ tier: string; allows_public_booking: boolean }>(
+      `select tier, allows_public_booking from public.plan_vehicle_limits order by tier, plan_key`,
+    )
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      const tier = VEHICLE_TIERS.find((candidate) => candidate.key === row.tier)
+      expect([row.tier, tier?.publicBooking]).toEqual([row.tier, row.allows_public_booking])
+    }
+  })
+
+  /*
    * The pair above agrees today by luck of naming: nothing makes the tier the
    * interface READS OUT OF A PLAN KEY equal the tier authored beside that key.
    * Author `enterprise_plus_monthly` with tier `enterprise_plus` and
