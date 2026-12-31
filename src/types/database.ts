@@ -240,6 +240,20 @@ export type VehicleDisposalMethod =
  * as. It carries no pricing of any kind: vehicle-level pricing is
  * authoritative, and category-level templates are a later, separate feature.
  */
+/**
+ * RD-2. What a vehicle would require as a deposit today, and which level of
+ * the policy hierarchy decided it.
+ *
+ * A named row type rather than an inline object because the function returns
+ * a SET, and supabase/tests/database-function-contract.test.ts brace-matches
+ * an inline `Returns: { ... }` and drops a trailing `[]` -- so an inline
+ * literal can never be declared as set-returning.
+ */
+export type DepositPolicyResolutionRow = {
+  amount_minor: number
+  source: 'vehicle' | 'category' | 'agency' | 'none' | 'legacy'
+}
+
 export type VehicleCategoryRow = {
   id: string
   organization_id: string
@@ -275,6 +289,14 @@ export type VehicleCategoryListRow = {
   vehicle_count: number
   /** Those still on the books. */
   active_vehicle_count: number
+  /**
+   * RD-2. This category's own deposit policy. `null` means it inherits and
+   * `0` means it explicitly requires none; a reader tells those apart by
+   * comparing with `effective_deposit_minor`.
+   */
+  deposit_minor: number | null
+  /** What a vehicle in this category would require today, precedence applied. */
+  effective_deposit_minor: number
 }
 
 /**
@@ -5023,7 +5045,7 @@ export interface Database {
        */
       rental_resolve_deposit_requirement: {
         Args: { p_vehicle_id: string }
-        Returns: { amount_minor: number; source: string }[]
+        Returns: DepositPolicyResolutionRow[]
       }
       /** Retires a category. Refused while any vehicle still carries it. */
       vehicle_category_archive: {

@@ -171,6 +171,38 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
       return minor
     })
 
+  /**
+   * RD-2. An optional per-vehicle security deposit override.
+   *
+   * BLANK MEANS INHERIT AND IS NOT ZERO. A blank box resolves to `null`, which
+   * sends the vehicle to its category and then to the agency default; a box
+   * holding `0` resolves to `0`, which is this vehicle explicitly requiring no
+   * deposit. Those are different commercial statements and the database stores
+   * them differently, so this transform must never fold one into the other --
+   * which is exactly what a `?? 0` here would do.
+   */
+  const depositOverride = z
+    .string()
+    .trim()
+    .optional()
+    .transform((value, ctx) => {
+      const trimmed = (value ?? '').trim()
+      if (trimmed === '') return null
+      const minor = parseMoneyToMinor(trimmed, currency)
+      if (minor === null) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Enter a deposit amount, or leave it empty to inherit.',
+        })
+        return z.NEVER
+      }
+      if (minor < 0) {
+        ctx.addIssue({ code: 'custom', message: 'A deposit cannot be negative.' })
+        return z.NEVER
+      }
+      return minor
+    })
+
   /** A whole number of distance units. Blank means none. */
   const distanceField = (label: string) =>
     z
@@ -324,6 +356,7 @@ export function buildVehicleSchema(currency: string, now: Date = new Date()) {
           .transform(Number),
 
         dailyRate,
+        depositOverride,
         currency: z.string().refine(isValidCurrencyCode, 'Choose a currency.'),
 
         /*
@@ -512,6 +545,7 @@ export function emptyVehicleForm(currency: string): VehicleFormInput {
     equipment: [],
     odometer: '0',
     dailyRate: '',
+    depositOverride: '',
     /*
      * Unlimited distance is the starting point, because it is the simplest
      * true thing a new vehicle can say and the one most fleets want. An

@@ -39,6 +39,15 @@ import {
   type VehicleFormValues,
 } from '../schemas'
 
+/** How each policy level reads in a sentence. RD-2. */
+const DEPOSIT_SOURCE_WORDS: Record<string, string> = {
+  vehicle: 'this vehicle',
+  category: 'its category',
+  agency: 'the agency default',
+  none: 'no configured policy',
+  legacy: 'a requirement recorded before deposit policies existed',
+}
+
 export interface VehicleFormProps {
   currency: string
   defaultValues?: VehicleFormInput
@@ -57,6 +66,15 @@ export interface VehicleFormProps {
    * states an identifier, and the name is the database's projection of it.
    */
   currentCategoryName?: string | null
+  /**
+   * What this vehicle WOULD require if it set no override of its own, and
+   * which level decided that -- RD-2, section 6.4.
+   *
+   * Passed in for the same reason `categories` is: the form stays a pure
+   * component and the page owns the query. Absent is a working state; the
+   * field then offers an override without naming what it inherits.
+   */
+  inheritedDeposit?: { readonly amountMinor: number; readonly source: string } | null
   submitLabel: string
   isSubmitting?: boolean
   /**
@@ -86,6 +104,7 @@ export function VehicleForm({
   defaultValues,
   categories = [],
   currentCategoryName = null,
+  inheritedDeposit = null,
   submitLabel,
   isSubmitting = false,
   submitError,
@@ -210,6 +229,20 @@ export function VehicleForm({
    * the rental wizard use. One sentence, one implementation: a preview that
    * agreed with nothing else would be worse than no preview.
    */
+  /*
+   * RD-2. What the deposit box inherits, said in words, so an agency can
+   * leave it empty and still see the effect. `source` is named because "where
+   * did this number come from" is the first question an override raises.
+   */
+  const inheritedDepositPlaceholder = inheritedDeposit
+    ? minorToDecimalString(inheritedDeposit.amountMinor, currency)
+    : 'Inherit'
+  const depositPolicyHint = inheritedDeposit
+    ? `Leave empty to inherit ${formatMoney(inheritedDeposit.amountMinor, currency)} from ${
+        DEPOSIT_SOURCE_WORDS[inheritedDeposit.source] ?? 'the applicable policy'
+      }. Enter 0 to require no deposit on this vehicle, which is not the same as leaving it empty.`
+    : `Leave empty to inherit the category or agency policy. Enter 0 to require no deposit on this vehicle, which is not the same as leaving it empty. Amounts are in ${currency}.`
+
   const priceSummary = describePricing(
     isLegacyPricing
       ? {
@@ -535,6 +568,31 @@ export function VehicleForm({
                 {...register('dailyRate')}
               />
             </Field>
+
+            {/*
+              RD-2, section 6.4. An optional override that sits ABOVE this
+              vehicle's category and the agency default.
+
+              EMPTY MEANS INHERIT AND DOES NOT MEAN ZERO. The placeholder says
+              what would be inherited, so the box can be left alone with the
+              effect visible; typing 0 is a different statement and requires no
+              deposit at all. The schema keeps the two apart and so must this
+              field -- a `value={... ?? 0}` here would silently turn every
+              inheriting vehicle into a zero-deposit one on its next save.
+            */}
+            <Field
+              label="Security deposit override"
+              error={fieldError('depositOverride')}
+              hint={depositPolicyHint}
+            >
+              <Input
+                inputMode="decimal"
+                numeric
+                prefix={getCurrencySymbol(currency)}
+                placeholder={inheritedDepositPlaceholder}
+                {...register('depositOverride')}
+              />
+            </Field>
           </div>
 
           {!isLegacyPricing ? (
@@ -702,6 +760,8 @@ export function VehicleForm({
  * agency decides about the vehicle, and occupancy is not editable.
  */
 export function vehicleToFormInput(vehicle: {
+  /** RD-2. Optional so existing callers that predate the column still compile. */
+  deposit_minor?: number | null
   make: string
   model: string
   model_year: number | null
@@ -798,6 +858,18 @@ export function vehicleToFormInput(vehicle: {
     // Editing shows the amount the way it is stored, not a re-formatted string,
     // so saving without touching the field cannot round it.
     dailyRate: minorToDecimalString(vehicle.daily_rate_minor, vehicle.currency),
+    /*
+     * RD-2. Seeded from the stored override so an unrelated edit cannot clear
+     * it. Without this line the field would open empty on every edit, the
+     * schema would read empty as "inherit", and saving a changed odometer
+     * would silently drop a configured deposit.
+     *
+     * null stays EMPTY, and 0 becomes "0". That difference is the feature.
+     */
+    depositOverride:
+      vehicle.deposit_minor === null || vehicle.deposit_minor === undefined
+        ? ''
+        : minorToDecimalString(vehicle.deposit_minor, vehicle.currency),
     /*
      * THE DISTANCE POLICY, read back from the stored columns.
      *

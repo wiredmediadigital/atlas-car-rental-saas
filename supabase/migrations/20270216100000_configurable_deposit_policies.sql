@@ -92,11 +92,19 @@ update public.rentals
 -- ---------------------------------------------------------------- 4. the resolver
 --
 -- One function, used by the freeze trigger, by internal reservation screens
--- and by public booking, so those three cannot drift apart. SECURITY DEFINER
--- because it reads organization_settings and vehicle_categories, which staff
--- do not hold direct select on; it takes an organization id and checks nothing
--- about the caller, so it is granted to no one and is reached only through the
--- `public` wrapper below, which does check.
+-- and by public booking, so those three cannot drift apart.
+--
+-- SECURITY INVOKER, deliberately. Staff already hold SELECT on all three
+-- tables this reads, so running as the caller lets ROW LEVEL SECURITY perform
+-- the tenant isolation instead of a hand-written organization check: a caller
+-- asking about another agency's vehicle simply sees no rows. The freeze
+-- trigger is itself SECURITY DEFINER, so when IT calls this, the resolution
+-- runs with the privileges it needs.
+--
+-- A SECURITY DEFINER version was written first and rejected: it would have
+-- added a definer function to `public`, which analytics-security.test.ts
+-- enumerates and refuses by default, and it would have made a hand-written
+-- check the only thing standing between one agency and another's policy.
 create or replace function app.resolve_deposit_requirement(
   p_organization_id uuid,
   p_vehicle_id uuid
@@ -104,7 +112,7 @@ create or replace function app.resolve_deposit_requirement(
 returns table (amount_minor bigint, source text)
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $fn$
 declare
@@ -149,22 +157,20 @@ begin
 end
 $fn$;
 
-revoke all on function app.resolve_deposit_requirement(uuid, uuid) from public, anon, authenticated;
+revoke all on function app.resolve_deposit_requirement(uuid, uuid) from public, anon;
+grant execute on function app.resolve_deposit_requirement(uuid, uuid) to authenticated;
 
 -- The staff-facing wrapper. Invoker rights, membership checked, so a signed-in
 -- user can only resolve a policy inside their own agency.
--- SECURITY DEFINER with its own membership check, which is the pattern the
--- staff-facing readers in this schema already use (public.rental_damage_assessment_list
--- is the nearest neighbour). An invoker-rights wrapper cannot work here: it
--- would run as the caller, and the caller deliberately holds no EXECUTE on
--- app.resolve_deposit_requirement -- that function takes an organization id
--- and checks nothing about who is asking, so granting it to staff would let
--- any signed-in user resolve any agency's policy.
+-- SECURITY INVOKER. The membership check below produces the error MESSAGE; it
+-- is not what provides the isolation. RLS has already decided what this caller
+-- can see, so a vehicle in another agency is invisible to the lookup, `v_org`
+-- comes back null, and the caller is told the vehicle does not exist.
 create or replace function public.rental_resolve_deposit_requirement(p_vehicle_id uuid)
 returns table (amount_minor bigint, source text)
 language plpgsql
 stable
-security definer
+security invoker
 set search_path = ''
 as $fn$
 declare
@@ -298,6 +304,75 @@ $fn$;
 revoke all on function public.vehicle_set_deposit(uuid, bigint) from public, anon;
 grant execute on function public.vehicle_set_deposit(uuid, bigint) to authenticated;
 
+-- ---------------------------------------------------------------- 5b. the list carries the policy
+--
+-- The settings screen and the category management screen must read the SAME
+-- record, or they become two configurations that can disagree -- which the
+-- directive rules out explicitly. Rather than add a second query, the existing
+-- list function gains the column, and `effective_deposit_minor` alongside it
+-- so a screen never has to re-implement the precedence in a browser.
+--
+-- `deposit_minor` null and `effective_deposit_minor` set is exactly how a
+-- reader tells "inherited" from "configured here", so both are returned.
+drop function if exists public.vehicle_category_list(uuid, boolean);
+
+create function public.vehicle_category_list(
+  p_organization_id uuid,
+  p_include_archived boolean default false
+)
+returns table (
+  id uuid,
+  name text,
+  code text,
+  description text,
+  image_path text,
+  display_order integer,
+  archived_at timestamptz,
+  vehicle_count bigint,
+  active_vehicle_count bigint,
+  deposit_minor bigint,
+  effective_deposit_minor bigint
+)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_org uuid := p_organization_id;
+  v_agency_default bigint;
+begin
+  if v_org is null or not app.is_org_member(v_org) then
+    raise exception 'Agency not found.' using errcode = 'P0002';
+  end if;
+
+  select coalesce(s.default_deposit_minor, 0) into v_agency_default
+    from public.organization_settings s where s.organization_id = v_org;
+  v_agency_default := coalesce(v_agency_default, 0);
+
+  return query
+  select c.id, c.name, c.code, c.description, c.image_path, c.display_order, c.archived_at,
+         coalesce(counts.total, 0) as vehicle_count,
+         coalesce(counts.active, 0) as active_vehicle_count,
+         c.deposit_minor,
+         -- Again `is not null`, not coalesce: an explicit zero is an answer.
+         case when c.deposit_minor is not null then c.deposit_minor
+              else v_agency_default end as effective_deposit_minor
+    from public.vehicle_categories c
+    left join lateral (
+      select count(*) as total,
+             count(*) filter (where v.archived_at is null) as active
+        from public.vehicles v where v.category_id = c.id
+    ) counts on true
+   where c.organization_id = v_org
+     and (p_include_archived or c.archived_at is null)
+   order by c.display_order, c.name;
+end;
+$fn$;
+
+revoke all on function public.vehicle_category_list(uuid, boolean) from public, anon;
+grant execute on function public.vehicle_category_list(uuid, boolean) to authenticated;
+
 -- ---------------------------------------------------------------- 6. assertions
 do $verify$
 declare
@@ -319,9 +394,24 @@ begin
     raise exception 'vehicles.deposit_minor must exist and be nullable.';
   end if;
 
-  -- The resolver must be reachable by staff only through the checked wrapper.
-  if has_function_privilege('authenticated', 'app.resolve_deposit_requirement(uuid, uuid)', 'execute') then
-    raise exception 'app.resolve_deposit_requirement must not be executable by authenticated.';
+  -- The resolver runs as the caller, so staff need EXECUTE and ROW LEVEL
+  -- SECURITY does the isolating. anon must still never reach it.
+  if not has_function_privilege('authenticated', 'app.resolve_deposit_requirement(uuid, uuid)', 'execute') then
+    raise exception 'authenticated needs execute on app.resolve_deposit_requirement.';
+  end if;
+  if has_function_privilege('anon', 'app.resolve_deposit_requirement(uuid, uuid)', 'execute') then
+    raise exception 'anon must not resolve deposit policy.';
+  end if;
+
+  -- Nothing this migration adds may be SECURITY DEFINER in public, which
+  -- supabase/tests/analytics-security.test.ts enumerates and refuses.
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prosecdef
+       and p.proname in ('rental_resolve_deposit_requirement',
+                         'vehicle_category_set_deposit', 'vehicle_set_deposit')
+  ) then
+    raise exception 'RD-2 added a SECURITY DEFINER function to public, which is reserved.';
   end if;
   if not has_function_privilege('authenticated', 'public.rental_resolve_deposit_requirement(uuid)', 'execute') then
     raise exception 'public.rental_resolve_deposit_requirement must be executable by authenticated.';
@@ -346,6 +436,20 @@ begin
      where n.nspname = 'app' and p.proname = 'guard_frozen_rental_deposit_requirement'
   ) then
     raise exception 'app.guard_frozen_rental_deposit_requirement has gone missing.';
+  end if;
+
+  -- The list must expose the policy, or the settings screen would need a
+  -- second query and the two could disagree.
+  if not exists (
+    select 1 from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname = 'vehicle_category_list'
+       and pg_get_function_result(p.oid) like '%effective_deposit_minor%'
+  ) then
+    raise exception 'public.vehicle_category_list must return effective_deposit_minor.';
+  end if;
+  if not has_function_privilege('authenticated', 'public.vehicle_category_list(uuid, boolean)', 'execute') then
+    raise exception 'authenticated lost execute on public.vehicle_category_list.';
   end if;
 
   -- No rental may be left claiming a source that is not one of the known ones.

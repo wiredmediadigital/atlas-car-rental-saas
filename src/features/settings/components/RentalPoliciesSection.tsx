@@ -6,6 +6,8 @@ import { updateOrganizationSettings } from '@/features/workspace/api'
 import { useOrganizationSettings } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization } from '@/features/workspace/workspace-context'
 import { minorToDecimalString, parseMoneyToMinor } from '@/lib/money/money'
+
+import { CategoryDepositPolicies } from './CategoryDepositPolicies'
 import { queryKeys } from '@/lib/query/keys'
 import { toErrorMessage } from '@/lib/supabase/errors'
 
@@ -171,6 +173,16 @@ export function RentalPoliciesSection({ canEdit, onDirtyChange }: RentalPolicies
           </Field>
         </CardBody>
       </Card>
+
+      {/*
+        RD-2. Category overrides sit directly under the agency default they
+        inherit from, because the relationship between the two numbers is the
+        thing an agency is reasoning about when it opens this screen.
+      */}
+      <CategoryDepositPolicies
+        canEdit={canEdit}
+        agencyDefaultMinor={settings?.default_deposit_minor ?? 0}
+      />
 
       <Card>
         <CardHeader

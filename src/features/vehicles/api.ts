@@ -320,6 +320,8 @@ export async function fetchVehicle(vehicleId: string): Promise<VehicleFleetEntry
  * (`created_by`, timestamps) that triggers freeze and clients must not send.
  */
 interface VehicleWritePayload {
+  /** RD-2 deposit override. null inherits; 0 is an explicit no-deposit. */
+  deposit_minor?: number | null
   make: string
   model: string
   model_year: number | null
@@ -395,6 +397,13 @@ export function toRow(values: VehicleFormValues): VehicleWritePayload {
      */
     category_id: values.categoryId,
     category: values.category,
+    /*
+     * RD-2. null means "inherit from the category, then the agency default",
+     * and it is NOT the same as 0, which means this vehicle requires no
+     * deposit. The schema already keeps the two apart; this line must not
+     * fold them together with a `?? 0`.
+     */
+    deposit_minor: values.depositOverride,
     fuel_type: values.fuelType,
     transmission: values.transmission,
     seats: values.seats,
