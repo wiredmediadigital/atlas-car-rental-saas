@@ -37,6 +37,7 @@ import {
   isCustomerTab,
   type CustomerTab,
 } from '@/features/customers/components/CustomerTabs'
+import { CustomerOverviewSummary } from '@/features/customers/components/CustomerOverviewSummary'
 import { CustomerWorkspaceHeader } from '@/features/customers/components/CustomerWorkspaceHeader'
 import { CustomerEligibilityPanel } from '@/features/customers/components/CustomerEligibilityPanel'
 import { CustomerDocumentsPanel } from '@/features/customers/components/CustomerDocumentsPanel'
@@ -261,6 +262,18 @@ export function CustomerDetailPage() {
 
       {tab === 'overview' ? (
         <div className="space-y-6">
+          {/*
+            RD-1, section 5.3. The actionable figures first, above the
+            eligibility panel: a desk opening a customer wants to know whether
+            they are out in a car and what they owe before it wants their
+            eligibility history.
+          */}
+          <CustomerOverviewSummary
+            customerId={customer.customer_id}
+            compliance={compliance}
+            locale={organization.locale}
+          />
+
           <CustomerEligibilityPanel
             customerId={customer.customer_id}
             state={customer.eligibility_state ?? 'can_rent'}
