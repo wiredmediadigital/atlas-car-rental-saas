@@ -435,15 +435,47 @@ describe('classifying a vehicle changes no money', () => {
     expect(after).toEqual(before)
   })
 
-  it('carries no pricing column of its own, and no vehicle attribute either', async () => {
+  /*
+   * RD-2 changed this invariant deliberately and with owner approval: a
+   * category may now carry a SECURITY DEPOSIT POLICY, and nothing else. The
+   * test is not removed, because the thing it protects against -- category
+   * level rate and pricing drift -- is still exactly what must not happen. It
+   * is narrowed to name the one approved exception, so adding a second
+   * pricing column still fails here.
+   */
+  it('carries a deposit policy and no other pricing, and no vehicle attribute', async () => {
     const [row] = await db.sql<{ n: string }>(
       `select count(*)::text n from information_schema.columns
         where table_schema = 'public' and table_name = 'vehicle_categories'
+          and column_name <> 'deposit_minor'
           and (column_name like '%rate%' or column_name like '%_minor'
                or column_name like '%deposit%' or column_name like '%price%'
                or column_name in ('body_type','fuel_type','transmission','seats','doors','drivetrain'))`,
     )
     expect(row!.n).toBe('0')
+  })
+
+  it('carries the approved deposit policy column, nullable so it can inherit', async () => {
+    const [row] = await db.sql<{ is_nullable: string }>(
+      `select is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = 'vehicle_categories'
+          and column_name = 'deposit_minor'`,
+    )
+    expect(row?.is_nullable).toBe('YES')
+  })
+
+  it('does not let a category deposit policy reach a daily rate', async () => {
+    const [category] = await db.sql<{ id: string }>(
+      `insert into public.vehicle_categories (organization_id, name, deposit_minor)
+       values ($1, 'Rate isolation', 77_000) returning id`,
+      [organizationId],
+    )
+    const vehicle = await makeVehicle(organizationId)
+    const before = await pricingOf(vehicle)
+
+    await assign(managerId, [vehicle], category!.id)
+
+    expect(await pricingOf(vehicle)).toEqual(before)
   })
 
   it('keeps the attributes on the vehicle, where they describe the vehicle', async () => {

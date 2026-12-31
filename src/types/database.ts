@@ -245,6 +245,12 @@ export type VehicleCategoryRow = {
   organization_id: string
   name: string
   code: string | null
+  /**
+   * RD-2. The category's security deposit policy, in minor units.
+   * `null` inherits the agency default; `0` explicitly requires no deposit.
+   * The two are deliberately different and must never be coalesced together.
+   */
+  deposit_minor: number | null
   description: string | null
   image_path: string | null
   display_order: number
@@ -924,6 +930,12 @@ type VehicleRow = {
    * and supported state rather than a gap to be filled.
    */
   category_id: string | null
+  /**
+   * RD-2. This vehicle's own security deposit policy, in minor units.
+   * `null` inherits the category, then the agency default; `0` explicitly
+   * requires no deposit. Never coalesce the two together.
+   */
+  deposit_minor: number | null
   /**
    * The assigned category's name, maintained by the database as a projection
    * of `category_id` for the readers that still select it — the fleet views
@@ -4990,6 +5002,28 @@ export interface Database {
           p_image_path?: string | null
         }
         Returns: VehicleCategoryRow
+      }
+      /**
+       * RD-2. Sets or clears a category's security deposit policy.
+       * `p_deposit_minor: null` clears the override and restores inheritance;
+       * `0` is an explicit "no deposit required at this level".
+       */
+      vehicle_category_set_deposit: {
+        Args: { p_category_id: string; p_deposit_minor: number | null }
+        Returns: VehicleCategoryRow
+      }
+      /** RD-2. The same, for one vehicle. */
+      vehicle_set_deposit: {
+        Args: { p_vehicle_id: string; p_deposit_minor: number | null }
+        Returns: VehicleRow
+      }
+      /**
+       * RD-2. The deposit this vehicle would require today and which level
+       * decided it, resolved by the database so a browser cannot assert one.
+       */
+      rental_resolve_deposit_requirement: {
+        Args: { p_vehicle_id: string }
+        Returns: { amount_minor: number; source: string }[]
       }
       /** Retires a category. Refused while any vehicle still carries it. */
       vehicle_category_archive: {

@@ -7,15 +7,35 @@ import type {
 } from '@/types/database'
 
 /**
+ * Which level of the policy hierarchy decided a deposit.
+ *
+ * `legacy` is deliberately one of these: a requirement frozen before
+ * configurable policies existed has no recoverable source, and saying so is
+ * better than attributing it to a level that may not have decided it.
+ */
+export type DepositPolicySource = 'vehicle' | 'category' | 'agency' | 'none' | 'legacy'
+
+/**
  * Vehicle categories — an agency's own commercial classes.
  *
  * WHAT A CATEGORY IS NOT. It is not a body type, a fuel type, a transmission,
  * a seat count or a drivetrain: those describe the vehicle and stay on the
- * vehicle. And it carries no pricing. Assigning one writes the assignment and
- * nothing else — a daily rate, a mileage allowance, an excess mileage rate, a
- * deposit and a protection charge are all vehicle-level and all authoritative.
- * Category-level pricing templates are a later feature and are deliberately
- * absent here rather than half-built.
+ * vehicle.
+ *
+ * WHAT A CATEGORY NOW DECIDES, AND ONLY THIS. Since RD-2 a category may carry
+ * a SECURITY DEPOSIT POLICY — `deposit_minor`, where null inherits the agency
+ * default and 0 explicitly requires no deposit. That is the single exception
+ * to the rule below, and it was an approved commercial capability rather than
+ * a drift.
+ *
+ * It still carries NO OTHER PRICING. A daily rate, a mileage allowance, an
+ * excess mileage rate and a protection charge remain vehicle-level and
+ * authoritative there; assigning a category does not and must not change any
+ * of them. Category-level rate templates are a later feature and are
+ * deliberately absent rather than half-built.
+ *
+ * This paragraph previously said a deposit was vehicle-level too. That is no
+ * longer true and the wording was corrected rather than left to mislead.
  *
  * UNCATEGORIZED IS A STATE, NOT A GAP. A fleet that predates this capability
  * keeps every vehicle it had, classified or not, and `null` is a legitimate
@@ -105,6 +125,63 @@ export async function updateVehicleCategory(
   })
   if (error) throw toAppError(error)
   return data
+}
+
+/**
+ * Sets, or clears, a category's security deposit policy. RD-2.
+ *
+ * Deliberately a verb of its own rather than another optional field on
+ * `updateVehicleCategory`: a caller that omitted the argument there would
+ * clear an agency's deposit policy by accident, and this is money.
+ *
+ * `depositMinor: null` CLEARS the override and restores inheritance.
+ * `depositMinor: 0` is an explicit "no deposit on this category", which is a
+ * different statement and is preserved as one.
+ */
+export async function setVehicleCategoryDeposit(
+  categoryId: string,
+  depositMinor: number | null,
+): Promise<VehicleCategoryRow> {
+  const { data, error } = await getSupabaseClient().rpc('vehicle_category_set_deposit', {
+    p_category_id: categoryId,
+    p_deposit_minor: depositMinor,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+/** The same, for one vehicle. `null` restores inheritance from its category. */
+export async function setVehicleDeposit(
+  vehicleId: string,
+  depositMinor: number | null,
+): Promise<unknown> {
+  const { data, error } = await getSupabaseClient().rpc('vehicle_set_deposit', {
+    p_vehicle_id: vehicleId,
+    p_deposit_minor: depositMinor,
+  })
+  if (error) throw toAppError(error)
+  return data
+}
+
+/**
+ * The deposit a vehicle would require today, and which level decided it.
+ *
+ * Resolved by the database, never by the browser: section 6.5 is explicit
+ * that a client-submitted deposit is not authoritative, and the confirmation
+ * trigger reads the same function this does.
+ */
+export async function resolveVehicleDeposit(
+  vehicleId: string,
+): Promise<{ amountMinor: number; source: DepositPolicySource }> {
+  const { data, error } = await getSupabaseClient().rpc('rental_resolve_deposit_requirement', {
+    p_vehicle_id: vehicleId,
+  })
+  if (error) throw toAppError(error)
+  const row = Array.isArray(data) ? data[0] : data
+  return {
+    amountMinor: Number(row?.amount_minor ?? 0),
+    source: (row?.source ?? 'none') as DepositPolicySource,
+  }
 }
 
 /**
