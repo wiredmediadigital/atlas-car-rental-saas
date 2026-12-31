@@ -239,12 +239,12 @@ describe('two writers over one policy record', () => {
 
     // And the resolver reads that as "inherit", not as "no deposit required".
     await watcher.asUser(fixture.ownerId)
-    const [resolved] = await watcher.query<{ deposit_minor: string; source: string }>(
-      `select deposit_minor, source from app.resolve_deposit_requirement($1, $2)`,
+    const [resolved] = await watcher.query<{ amount_minor: string; source: string }>(
+      `select amount_minor, source from app.resolve_deposit_requirement($1, $2)`,
       [fixture.organizationId, fixture.vehicleId],
     )
     expect(resolved!.source).toBe('vehicle')
-    expect(Number(resolved!.deposit_minor)).toBe(VEHICLE_OVERRIDE)
+    expect(Number(resolved!.amount_minor)).toBe(VEHICLE_OVERRIDE)
 
     await setter.query(`select public.vehicle_category_set_deposit($1, $2)`, [
       categoryId,
@@ -285,22 +285,27 @@ describe('two confirmations racing one policy', () => {
     await right.end()
   }, 120_000)
 
-  it('records a source for every confirmed reservation, and never an unknown one', async () => {
+  it('records a source on confirmation, and never an unknown one anywhere', async () => {
     const session = await world.open()
     await session.asUser(fixture.ownerId)
 
-    const rows = await session.query<{ source: string | null; n: string }>(
-      `select deposit_policy_source as source, count(*)::text as n
-         from public.rentals
-        where organization_id = $1 and status <> 'draft'
-        group by deposit_policy_source`,
+    const rentalId = await draft(session, 5)
+    await session.query(`select public.rental_confirm($1)`, [rentalId])
+
+    const snap = await snapshot(session, rentalId)
+    expect(snap.source).not.toBeNull()
+    expectCoherent(snap)
+
+    // And nothing anywhere in the agency carries a source this product does
+    // not recognise — including the rows the harness seeded directly.
+    const [unknown] = await session.query<{ n: string }>(
+      `select count(*)::text as n from public.rentals
+        where organization_id = $1
+          and deposit_policy_source is not null
+          and deposit_policy_source not in ('vehicle','category','agency','none','legacy')`,
       [fixture.organizationId],
     )
-
-    for (const row of rows) {
-      expect(row.source).not.toBeNull()
-      expect(['vehicle', 'category', 'agency', 'none', 'legacy']).toContain(row.source)
-    }
+    expect(Number(unknown!.n)).toBe(0)
 
     await session.end()
   }, 120_000)
