@@ -4,7 +4,7 @@ import { useId } from 'react'
 import { Button, Input, Select } from '@/components/ui'
 import { cn } from '@/lib/utils/cn'
 
-import { REPORT_PERIODS, type ReportPeriod, type ReportPeriodKey } from '../period'
+import { REPORT_PERIODS, periodProgress, type ReportPeriod, type ReportPeriodKey } from '../period'
 
 /**
  * One control bar for the whole workspace.
@@ -36,6 +36,13 @@ export interface ReportToolbarProps {
   compare: boolean
   onCompareChange: (compare: boolean) => void
   comparisonLabel: string
+  /**
+   * Frozen at mount by the page, so the elapsed-days note does not re-resolve
+   * on every render. RD-4: a window that runs past today is reported as a
+   * part of a period, not as the whole of it.
+   */
+  now: Date
+  timeZone: string
 
   onExport?: () => void
   exportLabel?: string
@@ -57,6 +64,8 @@ export function ReportToolbar({
   compare,
   onCompareChange,
   comparisonLabel,
+  now,
+  timeZone,
   onExport,
   exportLabel = 'Export CSV',
   exportDisabled = false,
@@ -164,6 +173,25 @@ export function ReportToolbar({
           <CalendarRange className="size-3.5" aria-hidden="true" />
           {period.label} · {period.days} {period.days === 1 ? 'day' : 'days'}
         </span>
+        {/*
+          RD-4, actual versus projected. A window that has not finished is a
+          part of a period, and saying only "31 days" beside figures covering
+          five of them invites a comparison with a full month that is not
+          like for like. Nothing is projected to fill the rest.
+        */}
+        {(() => {
+          const progress = periodProgress(period, timeZone, now)
+          if (progress.isComplete) return null
+          if (progress.isFuture) {
+            return <span>This period has not begun. Nothing has happened in it yet.</span>
+          }
+          return (
+            <span>
+              {progress.elapsedDays} of {progress.totalDays} days so far. Figures cover what has
+              happened; nothing is projected.
+            </span>
+          )
+        })()}
         {currencies.length > 1 ? (
           <span>
             {currencies.length} currencies in this period. The selector filters records; it does not

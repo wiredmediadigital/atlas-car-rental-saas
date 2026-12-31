@@ -34,8 +34,8 @@ export function DistanceRevenueSection({ rows, isLoading }: DistanceRevenueSecti
   return (
     <Card>
       <CardHeader
-        title="Distance revenue"
-        description="What each vehicle earned from the distance driven, from the charge ledger."
+        title="Charged for distance"
+        description="What each vehicle was charged out for on distance driven, read from the charge ledger. These are charges raised, paid or not — a different basis from the cash figures on the Business tab, and the two must not be added together."
       />
       <CardBody>
         {isLoading ? <Spinner label="Loading distance revenue" /> : null}
@@ -54,7 +54,7 @@ export function DistanceRevenueSection({ rows, isLoading }: DistanceRevenueSecti
               <tr>
                 <th className="py-2 font-medium">Vehicle</th>
                 <th className="py-2 text-right font-medium">Distance billed</th>
-                <th className="py-2 text-right font-medium">Distance revenue</th>
+                <th className="py-2 text-right font-medium">Charged for distance</th>
                 <th className="py-2 text-right font-medium">Hire revenue</th>
                 <th className="py-2 text-right font-medium">Contracts</th>
               </tr>

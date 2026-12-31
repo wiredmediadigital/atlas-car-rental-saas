@@ -54,7 +54,7 @@ export function exportBusinessSummary(
 ): ReportExport {
   const headers = [
     'Currency',
-    'Rental revenue',
+    'Rental cash received',
     'Charges received',
     'Refunds paid',
     'Deposits taken',
@@ -141,7 +141,7 @@ export function exportFleetPerformance(
     'Days on hire',
     'Days in service',
     'Utilisation %',
-    'Rental revenue',
+    'Rental cash received',
     'Vehicle-direct cost',
     'Rental-direct cost',
     'Direct cost total',

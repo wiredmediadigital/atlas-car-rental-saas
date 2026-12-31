@@ -337,6 +337,8 @@ export function ReportsPage() {
       compare={compare}
       onCompareChange={(value) => patch({ compare: value ? '1' : null })}
       comparisonLabel={comparison.label}
+      now={now}
+      timeZone={timeZone}
       onExport={exportable ? onExport : undefined}
       exportDisabled={summary.isPending}
     />

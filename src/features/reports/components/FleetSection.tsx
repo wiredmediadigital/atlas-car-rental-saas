@@ -285,7 +285,7 @@ export function FleetSection({
       <Card>
         <CardHeader
           title="By category"
-          description="The same money and the same days, grouped by the class each vehicle is sold as. Every figure is a sum of the vehicle rows above, so a class and its vehicles cannot disagree. Utilisation is weighted by vehicle-days, not averaged across vehicles, and vehicles in no class are shown rather than dropped."
+          description="The same money and the same days, grouped by the class each vehicle is in NOW. Every figure is a sum of the vehicle rows above, so a class and its vehicles cannot disagree. Utilisation is weighted by vehicle-days, not averaged across vehicles, and vehicles in no class are shown rather than dropped. A vehicle reclassified since the period is counted under its current class: no history of class membership is kept, so a past grouping cannot be reconstructed and none is invented here."
         />
         <CardBody className="p-0">
           <FleetByCategoryTable rows={byCategory} locale={locale} isLoading={byCategoryLoading} />

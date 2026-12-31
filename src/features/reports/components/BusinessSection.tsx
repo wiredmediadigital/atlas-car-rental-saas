@@ -100,10 +100,19 @@ export function BusinessSection({
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/*
+          RD-4, revenue versus cash receipts. This figure is CASH -- rental
+          charge payments received in the period, net of refunds -- and it was
+          labelled "Rental revenue", which on any accrual reading means
+          charges raised. The two differ by exactly what customers have been
+          charged and have not yet paid, and that amount is reported below as
+          a position, where it belongs. Nothing here implies an uncollected
+          charge has been received; the label now says which it is.
+        */}
         <ReportMetric
-          label="Rental revenue"
+          label="Rental cash received"
           value={money(summary?.rental_revenue_minor)}
-          caption="Rental-charge payments received, net of refunds."
+          caption="Payments taken for hires in this period, net of refunds. Not charges raised."
           change={change((row) => row.rental_revenue_minor)}
           isLoading={isLoading}
           emphasis="strong"
@@ -119,7 +128,7 @@ export function BusinessSection({
         <ReportMetric
           label="Operating result"
           value={money(summary?.operating_result_minor)}
-          caption="Revenue less operating cost. Before financing and depreciation."
+          caption="Cash received less operating cost. Before financing and depreciation."
           change={change((row) => row.operating_result_minor)}
           isLoading={isLoading}
           emphasis="strong"
@@ -147,11 +156,11 @@ export function BusinessSection({
 
       <Card>
         <CardHeader
-          title="Revenue and cost over the period"
+          title="Cash received and cost over the period"
           description={
             currencyCount > 1
               ? `Drawn in ${currency}. Records in other currencies are shown by selecting them above; nothing is converted.`
-              : 'Revenue is money received for hires; cost is what was recorded as spent.'
+              : 'Money received for hires against what was recorded as spent. Neither line is an accrual.'
           }
         />
         <CardBody className="p-0">
@@ -218,6 +227,11 @@ export function BusinessSection({
           />
           <CardBody>
             <dl className="divide-line divide-y">
+              {/*
+                The other side of the cash figure above: charges raised that
+                have not been paid. It is a position, not a period flow, so
+                the date picker does not touch it.
+              */}
               <Line
                 label="Owed by customers"
                 value={

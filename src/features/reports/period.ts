@@ -185,6 +185,50 @@ export function resolveReportPeriod(
   }
 }
 
+/**
+ * How much of the selected window has actually happened. RD-4.
+ *
+ * A period report that extends past today is reporting a part of a period as
+ * though it were the whole. "This month · 31 days" on the fifth is not wrong
+ * about the month, but it is the denominator of every utilisation figure on
+ * the screen, and a reader comparing it with last month is comparing five
+ * days with thirty-one.
+ *
+ * NOTHING IS PROJECTED, and nothing here invents a forecast. This reports
+ * what has elapsed so the interface can say which figures are complete. The
+ * window itself is unchanged: a report of a part-finished month still covers
+ * the whole of it, because a booking starting tomorrow is already recorded.
+ */
+export interface PeriodProgress {
+  /** Whole days of the window that have begun, in the agency's zone. */
+  readonly elapsedDays: number
+  readonly totalDays: number
+  /**
+   * True when the whole window has elapsed. The last day of a month is NOT
+   * complete while it is still running: more can be taken before midnight.
+   */
+  readonly isComplete: boolean
+  /** True when the window has not begun at all. */
+  readonly isFuture: boolean
+}
+
+export function periodProgress(period: ReportPeriod, timeZone: string, now: Date): PeriodProgress {
+  // Today counts as elapsed: a payment taken this morning is in the figures.
+  const today = startOfDayInTimeZone(now, timeZone)
+  const tomorrow = addDaysInTimeZone(today, timeZone, 1)
+  const end = tomorrow < period.to ? tomorrow : period.to
+  const elapsed = countDaysInTimeZone(period.from, end, timeZone)
+
+  return {
+    elapsedDays: Math.max(0, Math.min(elapsed, period.days)),
+    totalDays: period.days,
+    // Complete means the window has ENDED, not that it is on its last day:
+    // a figure for today can still change before midnight.
+    isComplete: period.to <= today,
+    isFuture: elapsed <= 0,
+  }
+}
+
 /** Parses `YYYY-MM-DD` as the first instant of that day in the agency's zone. */
 export function isoToInstant(value: string, timeZone: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
