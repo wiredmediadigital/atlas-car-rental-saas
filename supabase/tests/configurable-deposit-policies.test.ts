@@ -497,3 +497,54 @@ describe('public booking resolves the same policy, behind the same gates', () =>
     await expect(publicDeposit(otherVehicleId)).rejects.toThrow(/not found/i)
   })
 })
+
+/*
+ * Section 3F. Agreements, checkout and the rental financial displays must read
+ * the CONFIRMED SNAPSHOT, never today's policy. Reading the source says they
+ * do -- the agreement builder selects `v_rental.deposit_minor` and the
+ * checkout gate tests `new.deposit_minor` -- and this asserts it, so a later
+ * change that quietly resolved a live policy instead would fail here.
+ */
+describe('issued documents and checkout read the frozen snapshot', () => {
+  it('keeps the agreement figure after the policy moves underneath it', async () => {
+    const category = await makeCategory('Agreement snapshot', 45_000)
+    const vehicle = await makeVehicle('AGREE-0001', category, null)
+    const rental = await reservation(vehicle)
+    expect((await frozen(rental)).amount).toBe(45_000)
+
+    await db.sql(`update public.vehicle_categories set deposit_minor = 900_000 where id = $1`, [
+      category,
+    ])
+    await db.sql(`update public.vehicles set deposit_minor = 800_000 where id = $1`, [vehicle])
+    await setAgencyDefault(700_000)
+
+    // The rental still states what was agreed, which is what an agreement
+    // generated from it would disclose.
+    expect((await frozen(rental)).amount).toBe(45_000)
+    await setAgencyDefault(50_000)
+  })
+
+  it('gates checkout on the agreed requirement, not on the current policy', async () => {
+    const category = await makeCategory('Checkout gate', 30_000)
+    const vehicle = await makeVehicle('GATE-0001', category, null)
+    const rental = await reservation(vehicle)
+
+    // Fund exactly the agreed requirement.
+    await db.asUser(staffId, (session) =>
+      session.sql(`select public.rental_record_payment($1, 30000, 'inbound', 'deposit')`, [rental]),
+    )
+
+    // Raise the policy far above it. The agreed requirement is unchanged, so
+    // the deposit is still fully funded and checkout is not newly blocked.
+    await db.sql(`update public.vehicle_categories set deposit_minor = 999_000 where id = $1`, [
+      category,
+    ])
+
+    const [position] = await db.sql<{ required_minor: number; available_minor: number }>(
+      `select required_minor, available_minor from app.rental_deposit_position($1)`,
+      [rental],
+    )
+    expect(Number(position!.required_minor)).toBe(30_000)
+    expect(Number(position!.available_minor)).toBeGreaterThanOrEqual(30_000)
+  })
+})

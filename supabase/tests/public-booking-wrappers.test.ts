@@ -29,6 +29,9 @@ const WRAPPERS = [
   'public.public_booking_is_open(uuid)',
   'public.public_booking_create_lead(uuid, uuid, timestamptz, timestamptz, text, text, text, text, integer, text, text)',
   'public.public_booking_lead_notice(uuid)',
+  // RD-2. The deposit a visitor would be asked for on one opted-in vehicle,
+  // resolved through the same function the internal flow uses.
+  'public.public_booking_deposit(uuid, uuid)',
 ] as const
 
 async function privilege(role: string, fn: string): Promise<boolean> {
@@ -48,7 +51,7 @@ afterAll(async () => {
 })
 
 describe('the wrappers exist in the schema PostgREST exposes', () => {
-  it('declares all five in public', async () => {
+  it('declares all six in public', async () => {
     const rows = await db.sql<{ proname: string }>(
       `select p.proname from pg_proc p
          join pg_namespace n on n.oid = p.pronamespace
@@ -58,6 +61,9 @@ describe('the wrappers exist in the schema PostgREST exposes', () => {
     expect(rows.map((r) => r.proname)).toEqual([
       'public_booking_agency',
       'public_booking_create_lead',
+      // RD-2 added this one. It is held to the same rules as the other five
+      // and the assertions below cover it without exception.
+      'public_booking_deposit',
       'public_booking_is_open',
       'public_booking_lead_notice',
       'public_booking_vehicles',
@@ -77,6 +83,8 @@ describe('the wrappers exist in the schema PostgREST exposes', () => {
       'p_lead_id uuid',
       'p_organization_id uuid',
       'p_organization_id uuid, p_from timestamp with time zone, p_to timestamp with time zone',
+      // RD-2: app.public_booking_deposit.
+      'p_organization_id uuid, p_vehicle_id uuid',
       'p_organization_id uuid, p_vehicle_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_full_name text, p_email text, p_phone text, p_note text, p_estimated_distance integer',
       'p_organization_id uuid, p_vehicle_id uuid, p_from timestamp with time zone, p_to timestamp with time zone, p_full_name text, p_email text, p_phone text, p_note text, p_estimated_distance integer, p_phone_country_code text, p_phone_e164 text',
       'p_slug text',
@@ -136,7 +144,7 @@ describe('the wrappers do not widen the public surface', () => {
      * and cannot be asserted from here.
      *
      * What this file can assert, and does above, is the part that travels with
-     * the migration: `authenticated` holds execute on none of the five
+     * the migration: `authenticated` holds execute on none of the six
      * wrappers, so moving the call into an exposed schema handed it nothing.
      * anon is kept out of `app` altogether.
      */
@@ -163,7 +171,7 @@ describe('the wrappers do not widen the public surface', () => {
          join pg_namespace n on n.oid = p.pronamespace
         where n.nspname = 'public' and p.proname like 'public_booking%'`,
     )
-    expect(rows).toHaveLength(5)
+    expect(rows).toHaveLength(6)
     for (const row of rows) {
       expect(row.prosecdef, `${row.proname} is SECURITY DEFINER`).toBe(false)
     }
@@ -185,7 +193,7 @@ describe('the wrappers do not widen the public surface', () => {
  * R-2 / D-8: the entitlement wrapper, which is granted differently and
  * deliberately.
  *
- * The five wrappers above are service_role-only because the Edge Function is
+ * The six wrappers above are service_role-only because the Edge Function is
  * their only caller. This one is called by a browser — Settings asks whether
  * the agency's plan includes a public booking page — so it is granted to
  * `authenticated`, exactly as the `app` function it wraps already was. That is
