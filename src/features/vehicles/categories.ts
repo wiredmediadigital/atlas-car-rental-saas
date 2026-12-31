@@ -180,7 +180,7 @@ export async function resolveVehicleDeposit(
   const row = Array.isArray(data) ? data[0] : data
   return {
     amountMinor: Number(row?.amount_minor ?? 0),
-    source: (row?.source ?? 'none') as DepositPolicySource,
+    source: row?.source ?? 'none',
   }
 }
 
