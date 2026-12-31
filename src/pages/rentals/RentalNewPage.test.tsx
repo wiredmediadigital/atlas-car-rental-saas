@@ -48,6 +48,12 @@ vi.mock('@/features/rentals/queries', () => ({
 
 vi.mock('@/features/vehicles/queries', () => ({
   useVehicle: () => ({ data: undefined, isError: false }),
+  /*
+   * RD-2. Undefined data makes the page fall back to the agency default,
+   * which is what these tests have always exercised, so every existing
+   * expectation about the deposit still means what it meant.
+   */
+  useResolvedDeposit: () => ({ data: undefined, isPending: false, isError: false }),
 }))
 
 vi.mock('@/features/workspace/workspace-context', () => ({
@@ -422,11 +428,19 @@ describe('what the wizard submits', () => {
   })
 
   it('uses the agency deposit default and does not offer a per-rental override at creation', async () => {
+    /*
+     * RD-2 renamed this field from "Default security deposit" to "Security
+     * deposit", because it is no longer necessarily the agency default -- it
+     * is whatever the policy hierarchy resolves for the chosen vehicle. The
+     * behaviour asserted here is unchanged: with no resolved policy the page
+     * falls back to the agency default, and creation still offers no
+     * per-rental override.
+     */
     state.defaultDepositMinor = 15_000
     const user = userEvent.setup()
     await reachPricing(user, 'DEMO-009')
 
-    const defaultDeposit = screen.getByLabelText(/Default security deposit/)
+    const defaultDeposit = screen.getByLabelText(/Security deposit/)
     expect(defaultDeposit).toHaveValue('$150.00')
     expect(defaultDeposit).toHaveAttribute('readonly')
 

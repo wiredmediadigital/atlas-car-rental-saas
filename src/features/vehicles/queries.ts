@@ -9,7 +9,7 @@ import { useMemo } from 'react'
 
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { AppError } from '@/lib/supabase/errors'
-import { fetchVehicleCategories } from './categories'
+import { fetchVehicleCategories, resolveVehicleDeposit } from './categories'
 import type { VehicleImage } from '@/types/database'
 
 import {
@@ -170,6 +170,29 @@ export function useVehicleCategories() {
     queryKey: vehicleKeys.categories(organization.id),
     queryFn: () => fetchVehicleCategories(organization.id),
     staleTime: 5 * 60_000,
+  })
+}
+
+/**
+ * The deposit a vehicle would require today, and which level decided it.
+ *
+ * RD-2, section 6.5. Resolved by the DATABASE, every time, because the same
+ * function decides what the confirmation trigger freezes -- so what the desk
+ * is shown and what is actually agreed cannot drift. The browser never
+ * computes the precedence and never submits an authoritative amount.
+ *
+ * Re-queried when the selected vehicle changes, which is what makes the
+ * displayed figure follow a vehicle substitution.
+ */
+export function useResolvedDeposit(vehicleId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: [...vehicleKeys.detail(organization.id, vehicleId ?? 'none'), 'deposit-policy'],
+    queryFn: () => resolveVehicleDeposit(vehicleId!),
+    enabled: Boolean(vehicleId),
+    staleTime: 60_000,
+    retry: false,
   })
 }
 

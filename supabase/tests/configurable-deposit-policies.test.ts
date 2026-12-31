@@ -445,3 +445,55 @@ describe('existing data keeps working', () => {
     expect(ownerId).toBeTruthy()
   })
 })
+
+/*
+ * Section 6.7. Public booking resolves a deposit through the SAME function
+ * the internal flow and the confirmation trigger use, and it refuses to
+ * answer at all unless both public-booking gates are open.
+ */
+describe('public booking resolves the same policy, behind the same gates', () => {
+  const publicDeposit = (vehicleId: string, org = organizationId) =>
+    db.sql<{ amount_minor: number; source: string }>(
+      `select amount_minor, source from public.public_booking_deposit($1, $2)`,
+      [org, vehicleId],
+    )
+
+  it('refuses while the agency has public booking switched off', async () => {
+    const vehicle = await makeVehicle('PUB-0001', null, 40_000)
+    await expect(publicDeposit(vehicle)).rejects.toThrow(/not open/i)
+  })
+
+  it('agrees with the internal resolution once both gates are open', async () => {
+    // The master switch lives on the organization, not on its settings row.
+    await db.sql(`update public.organizations set public_booking_enabled = true where id = $1`, [
+      organizationId,
+    ])
+    const category = await makeCategory('Public category', 65_000)
+    const vehicle = await makeVehicle('PUB-0002', category, null)
+    await db.sql(`update public.vehicles set public_booking_enabled = true where id = $1`, [
+      vehicle,
+    ])
+
+    const rows = await publicDeposit(vehicle)
+    const internal = await resolve(vehicle)
+
+    expect(Number(rows[0]!.amount_minor)).toBe(internal.amount)
+    expect(rows[0]!.source).toBe(internal.source)
+    expect(internal.amount).toBe(65_000)
+  })
+
+  it('refuses a vehicle that has not opted in, even with the agency open', async () => {
+    await db.sql(`update public.organizations set public_booking_enabled = true where id = $1`, [
+      organizationId,
+    ])
+    const vehicle = await makeVehicle('PUB-0003', null, 40_000)
+    await expect(publicDeposit(vehicle)).rejects.toThrow(/not found/i)
+  })
+
+  it('refuses a vehicle belonging to another agency', async () => {
+    await db.sql(`update public.organizations set public_booking_enabled = true where id = $1`, [
+      organizationId,
+    ])
+    await expect(publicDeposit(otherVehicleId)).rejects.toThrow(/not found/i)
+  })
+})

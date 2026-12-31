@@ -63,7 +63,7 @@ import {
   useDriverAvailability,
   usePeriodConflicts,
 } from '@/features/rentals/queries'
-import { useVehicle } from '@/features/vehicles/queries'
+import { useVehicle, useResolvedDeposit } from '@/features/vehicles/queries'
 import { useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
 import { useOrganizationSettings } from '@/features/workspace/useOrganizationSettings'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
@@ -296,7 +296,40 @@ export function RentalNewPage() {
   const includedDistanceUnits = Number(includedDistance.replace(/\D/g, '') || 0)
   const estimatedDistanceUnits =
     estimatedDistance.trim() === '' ? null : Number(estimatedDistance.replace(/\D/g, '') || 0)
-  const depositMinor = settings?.default_deposit_minor ?? 0
+  /*
+   * RD-2, section 6.5. The deposit follows the SELECTED VEHICLE through the
+   * policy hierarchy -- vehicle, then its category, then the agency default --
+   * and the database resolves it, because the same function decides what the
+   * confirmation trigger freezes. Falling back to the agency default while no
+   * vehicle is chosen is honest: that is genuinely what would apply.
+   *
+   * The browser never submits this figure as authoritative. `rental_confirm`
+   * freezes whatever the server resolves, so a tampered client sees its own
+   * number on screen and the agreed requirement is still the real one.
+   */
+  const resolvedDeposit = useResolvedDeposit(vehicle?.vehicle_id ?? undefined)
+  const agencyDefaultDepositMinor = settings?.default_deposit_minor ?? 0
+  const depositMinor = resolvedDeposit.data?.amountMinor ?? agencyDefaultDepositMinor
+  const depositSource = resolvedDeposit.data?.source ?? null
+
+  /*
+   * Staff are told WHERE the number came from, because "why is this one
+   * $1,000" is the first question a category or vehicle override raises at
+   * the desk.
+   */
+  const DEPOSIT_SOURCE_SENTENCE: Record<string, string> = {
+    vehicle: 'Set on this vehicle.',
+    category: "Set on this vehicle's category.",
+    agency: 'The agency default.',
+    none: 'No deposit policy is configured.',
+    legacy: 'Recorded before deposit policies existed.',
+  }
+  const depositPolicyHint =
+    (vehicle && depositSource ? `${DEPOSIT_SOURCE_SENTENCE[depositSource] ?? ''} ` : '') +
+    (vehicle
+      ? 'Frozen when this reservation is confirmed, and the server decides it. '
+      : 'The agency default, until a vehicle is chosen. ') +
+    'A manager can adjust or waive it with a reason before checkout. Held money is separate from rental revenue.'
 
   /*
    * Normalised here, not only at the point of submission, so the quote on the
@@ -1094,10 +1127,7 @@ export function RentalNewPage() {
                       />
                     </Field>
                   ) : null}
-                  <Field
-                    label="Default security deposit"
-                    hint="Frozen when this reservation is confirmed. A manager can adjust or waive it with a reason before checkout. Held money is separate from rental revenue."
-                  >
+                  <Field label="Security deposit" hint={depositPolicyHint}>
                     <Input
                       value={formatMoney(depositMinor, currency, { locale })}
                       readOnly

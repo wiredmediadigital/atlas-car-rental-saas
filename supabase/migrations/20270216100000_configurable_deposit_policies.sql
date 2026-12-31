@@ -373,6 +373,78 @@ $fn$;
 revoke all on function public.vehicle_category_list(uuid, boolean) from public, anon;
 grant execute on function public.vehicle_category_list(uuid, boolean) to authenticated;
 
+-- ---------------------------------------------------------------- 5c. public booking
+--
+-- Section 6.7: public booking must use the SAME authoritative resolution as
+-- an internal reservation, and must not grow a calculation of its own.
+--
+-- Deliberately a separate entry point rather than another column on
+-- `app.public_booking_vehicles`. That function projects twenty-four
+-- customer-facing columns for a whole list, and a deposit is only meaningful
+-- once a specific vehicle is chosen -- which is also what section 6.7 says
+-- about not promising an exact figure before then. One vehicle, one answer.
+--
+-- SECURITY DEFINER because the caller is the public booking Edge Function
+-- holding the service role, and because this one DOES have to answer for an
+-- organization the caller is not a member of. It is therefore granted to
+-- service_role alone and refuses to answer at all unless that agency's public
+-- booking is switched on and the vehicle has opted in -- the same two gates
+-- the rest of the public surface applies.
+create or replace function app.public_booking_deposit(
+  p_organization_id uuid,
+  p_vehicle_id uuid
+)
+returns table (amount_minor bigint, source text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $fn$
+declare
+  v_opted_in boolean;
+begin
+  if not public.public_booking_is_open(p_organization_id) then
+    raise exception 'Public booking is not open for this agency.' using errcode = 'P0002';
+  end if;
+
+  select v.public_booking_enabled into v_opted_in
+    from public.vehicles v
+   where v.id = p_vehicle_id
+     and v.organization_id = p_organization_id
+     and v.archived_at is null;
+
+  if v_opted_in is not true then
+    raise exception 'Vehicle not found.' using errcode = 'P0002';
+  end if;
+
+  return query select r.amount_minor, r.source
+    from app.resolve_deposit_requirement(p_organization_id, p_vehicle_id) r;
+end
+$fn$;
+
+revoke all on function app.public_booking_deposit(uuid, uuid) from public, anon, authenticated;
+grant execute on function app.public_booking_deposit(uuid, uuid) to service_role;
+
+-- The thin public wrapper, matching the pattern the rest of the public
+-- booking surface uses: invoker rights, service_role only, anon nothing.
+create or replace function public.public_booking_deposit(
+  p_organization_id uuid,
+  p_vehicle_id uuid
+)
+returns table (amount_minor bigint, source text)
+language sql
+stable
+set search_path = ''
+as $$
+  select * from app.public_booking_deposit(p_organization_id, p_vehicle_id);
+$$;
+
+revoke all on function public.public_booking_deposit(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.public_booking_deposit(uuid, uuid) to service_role;
+
+comment on function public.public_booking_deposit(uuid, uuid) is
+  'The security deposit a public booking visitor would be asked for on one opted-in vehicle, resolved through the SAME app.resolve_deposit_requirement the internal reservation flow and the confirmation trigger use. Public booking has no deposit calculation of its own.';
+
 -- ---------------------------------------------------------------- 6. assertions
 do $verify$
 declare
@@ -450,6 +522,15 @@ begin
   end if;
   if not has_function_privilege('authenticated', 'public.vehicle_category_list(uuid, boolean)', 'execute') then
     raise exception 'authenticated lost execute on public.vehicle_category_list.';
+  end if;
+
+  -- Public booking must reach the deposit only through service_role.
+  if has_function_privilege('anon', 'public.public_booking_deposit(uuid, uuid)', 'execute')
+     or has_function_privilege('authenticated', 'public.public_booking_deposit(uuid, uuid)', 'execute') then
+    raise exception 'public.public_booking_deposit must be service_role only.';
+  end if;
+  if not has_function_privilege('service_role', 'public.public_booking_deposit(uuid, uuid)', 'execute') then
+    raise exception 'service_role needs execute on public.public_booking_deposit.';
   end if;
 
   -- No rental may be left claiming a source that is not one of the known ones.
