@@ -60,6 +60,7 @@ import { CustomerRentalsPanel } from '@/features/customers/components/CustomerRe
 import {
   useArchiveCustomer,
   useCustomer,
+  useCustomerActiveRentalReturnedAt,
   useCustomerUsage,
   useDeleteCustomer,
   useRestoreCustomer,
@@ -123,6 +124,13 @@ export function CustomerDetailPage() {
 
   const customerQuery = useCustomer(customerId)
   const usageQuery = useCustomerUsage(customerId)
+  /*
+   * Above every early return, where hooks belong. Shares its cache with the
+   * Activity tab, so the header costs no extra read: `active` covers both a
+   * vehicle that is out and one that is back with the paperwork open, and the
+   * header must not call the second one "out".
+   */
+  const activeReturnedAt = useCustomerActiveRentalReturnedAt(customerId)
 
   const update = useUpdateCustomer(customerId ?? '')
   const updateNotes = useUpdateCustomerNotes(customerId ?? '')
@@ -254,6 +262,22 @@ export function CustomerDetailPage() {
         customer={customer}
         compliance={compliance}
         locale={organization.locale}
+        /*
+          RD-1, section 5.1: what this customer is doing right now, in the
+          header rather than a tab down. Read from the directory row the page
+          already has — no second query and no derivation beyond choosing
+          which of two facts to state. A hire that is back but not yet closed
+          is not "on hire", so it is not called that.
+        */
+        currentActivity={
+          customer.active_rental_reference
+            ? activeReturnedAt.data
+              ? `Returned on ${customer.active_rental_reference}, completion pending`
+              : `Out on ${customer.active_rental_reference}`
+            : customer.upcoming_rental_reference
+              ? `Booked — ${customer.upcoming_rental_reference}`
+              : null
+        }
         canEdit={canEdit}
         onEdit={() => setIsEditing(true)}
         actions={
