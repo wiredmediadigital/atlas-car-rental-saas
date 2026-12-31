@@ -2,6 +2,8 @@
 import type { Client } from 'pg'
 
 export declare const POSTGRES_IMAGE: string
+/** The locale the cluster is initialised with. Staging-equivalent, stated not inherited. */
+export declare const POSTGRES_LOCALE: string
 
 export interface DisposablePostgres {
   connectionString: string

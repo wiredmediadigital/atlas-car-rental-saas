@@ -35,6 +35,13 @@ export interface Session {
 export interface World {
   connectionString: string
   migrationsApplied: number
+  /**
+   * What the engine under these tests actually is, read from it rather than
+   * assumed. Release D's certification requires PostgreSQL 17 and a
+   * staging-equivalent collation, and an assertion that reads its own answer
+   * out of the catalog is the only kind worth making about an environment.
+   */
+  engine: { serverVersion: string; majorVersion: number; collation: string; ctype: string }
   open(): Promise<Session>
   /** Waits until `pid` is genuinely waiting on a lock. Never sleeps blindly. */
   waitUntilBlocked(watcher: Session, pid: number): Promise<{ wait_event_type: string }>
@@ -47,6 +54,43 @@ export async function startWorld(files = migrationFiles()): Promise<World> {
 
   try {
     const migrationsApplied = await replayMigrations(db.containerName, { files })
+
+    const probe = new pg.Client({ connectionString: db.connectionString })
+    await probe.connect()
+    const { rows: engineRows } = await probe.query<{
+      server_version: string
+      collation: string
+      ctype: string
+    }>(
+      `select current_setting('server_version') as server_version,
+              datcollate as collation,
+              datctype   as ctype
+         from pg_database where datname = current_database()`,
+    )
+    await probe.end()
+    const serverVersion = engineRows[0]!.server_version
+    const majorVersion = Number.parseInt(serverVersion.split('.')[0] ?? '0', 10)
+    const engine = {
+      serverVersion,
+      majorVersion,
+      collation: engineRows[0]!.collation,
+      ctype: engineRows[0]!.ctype,
+    }
+
+    /*
+     * Fail here rather than let a suite report a pass obtained on the wrong
+     * engine. `en_US.utf8` and `en_US.UTF-8` are the same locale spelled two
+     * ways; `C` is not, and is the difference that once stopped a staging
+     * apply halfway through.
+     */
+    if (majorVersion !== 17) {
+      throw new Error(`Concurrency harness: PostgreSQL 17 is required, this is ${serverVersion}.`)
+    }
+    if (!/^en_US\.utf-?8$/i.test(engine.collation)) {
+      throw new Error(
+        `Concurrency harness: a staging-equivalent collation is required, this is ${engine.collation}.`,
+      )
+    }
 
     const open = async (): Promise<Session> => {
       const client = new pg.Client({ connectionString: db.connectionString })
@@ -88,6 +132,7 @@ export async function startWorld(files = migrationFiles()): Promise<World> {
     return {
       connectionString: db.connectionString,
       migrationsApplied,
+      engine,
       open,
       waitUntilBlocked: (watcher, pid) => waitUntilBlocked(watcher.client, pid),
       async stop() {

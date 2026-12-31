@@ -45,7 +45,9 @@ export interface StagingAuth {
   deleteUser(userId: string): Promise<unknown>
   signIn(input: { email: string; password: string }): Promise<AuthSession>
   enrolTotp(input: { accessToken: string; friendlyName: string }): Promise<EnrolledFactor>
-  listFactors(input: { accessToken: string }): Promise<{ all?: EnrolledFactor[]; totp?: EnrolledFactor[] }>
+  listFactors(input: {
+    accessToken: string
+  }): Promise<{ all?: EnrolledFactor[]; totp?: EnrolledFactor[] }>
   verifyTotp(input: {
     accessToken: string
     factorId: string

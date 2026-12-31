@@ -25,11 +25,7 @@ export declare function hotp(
   counter: number,
   options?: { digits?: number; algorithm?: string },
 ): string
-export declare function totp(
-  secret: string,
-  atMilliseconds: number,
-  options?: TotpOptions,
-): string
+export declare function totp(secret: string, atMilliseconds: number, options?: TotpOptions): string
 export declare function millisecondsRemaining(
   atMilliseconds: number,
   periodSeconds?: number,

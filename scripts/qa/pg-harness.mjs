@@ -37,6 +37,22 @@ const DOUBLES = join(ROOT, 'supabase', 'tests', 'support', 'supabase-doubles.sql
 /** The image to run. Pinned major so a host upgrade cannot silently change behaviour. */
 export const POSTGRES_IMAGE = process.env.PEVVY_PG_IMAGE ?? 'postgres:17'
 
+/**
+ * The collation the cluster is initialised with, stated rather than inherited.
+ *
+ * It matters, and this programme has the scar: `order by` uses the database's
+ * collation, PGlite sorts like C, and a Supabase database sorts like
+ * `en_US.UTF-8` -- where the underscore is ignored at the primary level. A
+ * migration that sorted an array and compared it with a literal applied
+ * cleanly in PGlite and refused on real PostgreSQL, at migration 248 of 253,
+ * halfway through a staging apply.
+ *
+ * The image already defaults to this. Passing it explicitly means a future
+ * base-image change cannot move it quietly, and `assertStagingEquivalent`
+ * below means a mismatch is a failure rather than a surprise months later.
+ */
+export const POSTGRES_LOCALE = process.env.PEVVY_PG_LOCALE ?? 'en_US.UTF-8'
+
 /** How long to wait for the server to accept connections before giving up. */
 const READY_TIMEOUT_MS = 90_000
 
@@ -146,6 +162,10 @@ export async function startDisposablePostgres({ label = 'concurrency' } = {}) {
     `POSTGRES_PASSWORD=${password}`,
     '--env',
     'POSTGRES_DB=pevvy',
+    '--env',
+    `LANG=${POSTGRES_LOCALE}`,
+    '--env',
+    `POSTGRES_INITDB_ARGS=--locale=${POSTGRES_LOCALE}`,
     // Durability is pointless for a database that is destroyed at the end, and
     // fsync dominates the runtime of a migration replay.
     POSTGRES_IMAGE,

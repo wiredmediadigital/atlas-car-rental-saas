@@ -18,7 +18,9 @@ export interface StagingEnv {
 }
 
 export declare function parseEnvFile(text: string): Record<string, string>
-export declare function mergeEnvFiles(maps: Array<Record<string, string> | undefined>): Record<string, string>
+export declare function mergeEnvFiles(
+  maps: Array<Record<string, string> | undefined>,
+): Record<string, string>
 export declare function serviceKeyClaims(key: unknown): ServiceKeyClaims
 export declare function assertStagingEnv(raw: Record<string, string>): StagingEnv
 export declare function loadStagingEnv(options?: { files?: string[] }): StagingEnv
