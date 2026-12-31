@@ -43,6 +43,7 @@ function paid(amountMinor: number, over: Partial<Payment> = {}): Payment {
     void_reason: null,
     idempotency_key: null,
     deposit_transfer_id: null,
+    account_transfer_id: null,
     settles_line_item_id: null,
     created_at: '2026-11-16T10:00:00Z',
     updated_at: '2026-11-16T10:00:00Z',

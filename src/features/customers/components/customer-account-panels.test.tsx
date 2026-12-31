@@ -171,6 +171,9 @@ function payment(overrides: Partial<CustomerPaymentEntry> = {}): CustomerPayment
     void_reason: null,
     rental_reference: 'RNT-0001',
     rental_status: 'completed',
+    deposit_transfer_id: null,
+    settles_line_item_id: null,
+    account_transfer_id: null,
     ...overrides,
   }
 }
@@ -310,19 +313,28 @@ describe('the money on a customer’s record', () => {
     expect(screen.getByText('Refund')).toBeInTheDocument()
   })
 
-  it('labels account-credit transfers as internal movements rather than cash', () => {
+  /*
+   * RD-4, D-RD4-1. The marker, not the note. A note is editable by whoever
+   * records a payment, so an entry that merely SAYS it is a transfer is not
+   * one -- and an entry that is one stays one however the note is reworded.
+   */
+  it('labels an internal movement from the marker rather than from the note', () => {
     renderMoney(
       [money()],
-      [
-        payment({
-          notes: "Applied from the customer's account",
-          method: 'other',
-        }),
-      ],
+      [payment({ account_transfer_id: 'transfer-1', notes: 'Anything at all', method: 'other' })],
     )
-    expect(screen.getByText('Account credit applied')).toBeInTheDocument()
+    expect(screen.getByText('Internal transfer')).toBeInTheDocument()
     expect(screen.getByText(/Customer account transfer/)).toBeInTheDocument()
     expect(screen.queryByText(/Other ·/)).not.toBeInTheDocument()
+  })
+
+  it('does not call an ordinary payment a transfer because of what its note says', () => {
+    renderMoney(
+      [money()],
+      [payment({ notes: "Applied from the customer's account", method: 'other' })],
+    )
+    expect(screen.queryByText('Internal transfer')).not.toBeInTheDocument()
+    expect(screen.getByText(/Other ·/)).toBeInTheDocument()
   })
 
   it('keeps a voided entry visible rather than dropping it', () => {

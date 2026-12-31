@@ -99,28 +99,28 @@ describe('the business section says which basis each figure is on', () => {
 })
 
 /*
- * RD-4, internal financial transfers. Both gross lines include both legs of a
- * transfer between a booking and the same customer's account. The net figure
- * is unaffected. Until the correction is authorized, the lines must say what
- * they contain rather than implying money arrived or left.
+ * RD-4, D-RD4-1. Both gross lines used to include both halves of every
+ * transfer between a booking and the same customer's account. They no longer
+ * do, and the captions say so rather than leaving a reader to wonder which
+ * convention a figure follows.
  */
-describe('the gross lines admit what they include', () => {
-  it('warns that charges received includes money moved off an account', () => {
+describe('the gross lines say that internal movements are not in them', () => {
+  it('says money moved onto a booking from an account is not a charge received', () => {
     renderSection()
 
     expect(screen.getByText(/moved off a customer's account onto a booking/i)).toBeInTheDocument()
-    expect(screen.getByText(/which is not new money/i)).toBeInTheDocument()
   })
 
-  it('warns that refunds paid includes money moved onto an account', () => {
+  it('says money moved onto an account from a booking is not a refund paid', () => {
     renderSection()
 
     expect(screen.getByText(/not a refund to them/i)).toBeInTheDocument()
   })
 
-  it('still says the net figure excludes both', () => {
+  it('no longer tells a reader the figures include transfers', () => {
     renderSection()
 
-    expect(screen.getByText(/the cash figure above nets both out/i)).toBeInTheDocument()
+    expect(screen.queryByText(/includes money moved/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/nets both out/i)).not.toBeInTheDocument()
   })
 })

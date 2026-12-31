@@ -183,24 +183,23 @@ export function BusinessSection({
           <CardBody>
             <dl className="divide-line divide-y">
               {/*
-                RD-4, internal financial transfers. These two GROSS lines each
-                include both legs of a transfer between a booking and the same
-                customer's account: moving $90 onto an account adds $90 to
-                each. The net figure above is unaffected, because the legs
-                cancel. That is a reported defect with an owner decision
-                outstanding — see the RD-4 internal-transfer report — and
-                until it is settled the figures say what they contain rather
-                than implying money arrived or left.
+                RD-4, D-RD4-1. These two GROSS lines used to include both
+                halves of every transfer between a booking and the same
+                customer's account: moving $90 onto an account added $90 to
+                each, and two to the payment count. Both halves now carry one
+                `account_transfer_id` — structural, not a note somebody can
+                retype — and every report reads it. An internal movement is
+                counted nowhere.
               */}
               <Line
                 label="Charges received"
                 value={money(summary?.rental_charges_in_minor)}
-                hint="Inbound rental-charge payments. Includes money moved off a customer's account onto a booking, which is not new money."
+                hint="Inbound rental-charge payments. Money moved off a customer's account onto a booking is an internal transfer and is not counted here."
               />
               <Line
                 label="Refunds paid"
                 value={money(summary?.rental_refunds_out_minor)}
-                hint="Outbound rental-charge payments. Includes money moved off a booking onto a customer's account, which is not a refund to them. The cash figure above nets both out."
+                hint="Outbound rental-charge payments. Money moved off a booking onto a customer's account is an internal transfer, not a refund to them, and is not counted here."
               />
               <Line
                 label="Deposits taken"

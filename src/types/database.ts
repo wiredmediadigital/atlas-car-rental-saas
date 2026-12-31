@@ -2410,6 +2410,12 @@ type PaymentRow = {
    * which is why it is absent from Insert and Update below.
    */
   deposit_transfer_id: string | null
+  /**
+   * RD-4. The two halves of a transfer between a booking and the same
+   * customer's account share one of these. Non-null means this row is an
+   * internal movement, never external cash, and no report counts it.
+   */
+  account_transfer_id: string | null
   /** The charge an applied deposit settled. Set with the pair above. */
   settles_line_item_id: string | null
   created_at: string
@@ -2435,6 +2441,19 @@ type CustomerPaymentLedgerRow = {
   /** Null for money held against the customer rather than a booking. */
   rental_reference: string | null
   rental_status: RentalStatus | null
+  /**
+   * The two halves of a deposit deduction share one of these. Neither is a
+   * payment the customer made nor a refund they received.
+   */
+  deposit_transfer_id: string | null
+  settles_line_item_id: string | null
+  /**
+   * RD-4. The two halves of a transfer between a booking and this customer's
+   * own account share one of these. Structural, not a note: the interface
+   * used to tell transfers apart by reading `notes`, which whoever records a
+   * payment can edit.
+   */
+  account_transfer_id: string | null
 }
 
 /**
@@ -6215,6 +6234,13 @@ export interface Database {
           p_notes?: string | null
           /** One per payment the person is making, not one per attempt. */
           p_idempotency_key?: string | null
+          /**
+           * RD-4. Links this row to the other half of an internal
+           * customer-account transfer. Written only by the two functions that
+           * move money between a booking and an account; a deferred
+           * constraint refuses the commit unless it names a balanced pair.
+           */
+          p_account_transfer_id?: string | null
         }
         Returns: PaymentRow
       }

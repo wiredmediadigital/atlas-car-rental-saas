@@ -309,14 +309,17 @@ export function CustomerMoneyPanel({
             {payments.map((entry) => {
               const isVoided = entry.voided_at !== null
               const isOut = entry.direction === 'outbound'
-              const isAccountCreditApplied =
-                entry.direction === 'inbound' &&
-                entry.notes === "Applied from the customer's account"
-              const isAccountCreditTransferred =
-                entry.direction === 'outbound' &&
-                entry.rental_id === null &&
-                entry.notes?.startsWith('Applied to ') === true
-              const isAccountTransfer = isAccountCreditApplied || isAccountCreditTransferred
+              /*
+               * RD-4, D-RD4-1. This used to read the NOTES to decide whether
+               * an entry was an internal movement -- "Applied from the
+               * customer's account", "Applied to RNT-..." -- and a note is
+               * editable by whoever records a payment. Classifying money by a
+               * sentence somebody can retype is not a classification. Both
+               * halves of a transfer now share `account_transfer_id`, which a
+               * deferred constraint refuses to let name anything but a
+               * balanced pair, and the reports read the same column.
+               */
+              const isAccountTransfer = entry.account_transfer_id !== null
 
               return (
                 <li key={entry.id} className={cn('px-5 py-3', isVoided && 'opacity-60')}>
@@ -335,10 +338,14 @@ export function CustomerMoneyPanel({
 
                     {entry.purpose === 'deposit' ? (
                       <Badge tone="info">Deposit</Badge>
-                    ) : isAccountCreditTransferred ? (
-                      <Badge tone="neutral">Account credit transferred</Badge>
-                    ) : isAccountCreditApplied ? (
-                      <Badge tone="neutral">Account credit applied</Badge>
+                    ) : isAccountTransfer ? (
+                      /*
+                        One label for all four shapes a transfer takes -- onto
+                        the account or off it, seen from the booking or from
+                        the account -- because the row already says which way
+                        the money went, with its sign and its booking link.
+                      */
+                      <Badge tone="neutral">Internal transfer</Badge>
                     ) : (
                       <Badge tone="neutral">{isOut ? 'Refund' : 'Rental'}</Badge>
                     )}
