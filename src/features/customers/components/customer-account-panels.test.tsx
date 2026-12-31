@@ -36,6 +36,16 @@ vi.mock('../queries', () => ({
   useRecordCustomerCredit,
   useApplyCustomerCredit,
 }))
+/*
+ * RD-1, section 5.7. The Activity panel now carries the eligibility history,
+ * which needs the team directory to put a name against an actor. These tests
+ * render it as STAFF, for whom the history is not requested at all, so the
+ * directory is stubbed rather than exercised here -- the history has its own
+ * tests in customer-eligibility-history.test.tsx.
+ */
+vi.mock('@/features/team/queries', () => ({
+  useTeamMembers: () => ({ data: [], isPending: false }),
+}))
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, useToast: () => ({ success: vi.fn(), error: vi.fn() }) }
@@ -81,7 +91,13 @@ function renderActivity(cancelledCount = 0): ReturnType<typeof render> {
 
   return render(
     <MemoryRouter>
-      <CustomerActivityPanel customer={CUSTOMER} compliance={COMPLIANCE} locale="en" />
+      <CustomerActivityPanel
+        customer={CUSTOMER}
+        compliance={COMPLIANCE}
+        locale="en"
+        timeZone="UTC"
+        role="staff"
+      />
     </MemoryRouter>,
   )
 }
@@ -99,7 +115,13 @@ describe('customer last returned date', () => {
     useCustomerLastReturnedAt.mockReturnValue({ data: null, isPending: false })
     render(
       <MemoryRouter>
-        <CustomerActivityPanel customer={CUSTOMER} compliance={COMPLIANCE} locale="en" />
+        <CustomerActivityPanel
+          customer={CUSTOMER}
+          compliance={COMPLIANCE}
+          locale="en"
+          timeZone="UTC"
+          role="staff"
+        />
       </MemoryRouter>,
     )
     expect(screen.getByText('Not recorded')).toBeInTheDocument()
@@ -240,7 +262,9 @@ describe('the contracts on a customer’s account', () => {
 
     const cancelled = screen.getByRole('link', { name: 'RNT-0002' })
     expect(cancelled).toHaveAttribute('href', '/rentals/rental-2')
-    expect(screen.getByText('Cancelled')).toBeInTheDocument()
+    // Scoped to the list: RD-1 section 5.4 added a lifecycle filter whose
+    // options use the same words as the badges, which is the point of them.
+    expect(within(screen.getByRole('list')).getByText('Cancelled')).toBeInTheDocument()
   })
 
   it('links each contract to the contract', () => {
@@ -389,7 +413,13 @@ describe('customer activity after an actual return', () => {
     useCustomerActiveRentalReturnedAt.mockReturnValue({ data: returnedAt, isPending: false })
     return render(
       <MemoryRouter>
-        <CustomerActivityPanel customer={OUT} compliance={COMPLIANCE} locale="en" />
+        <CustomerActivityPanel
+          customer={OUT}
+          compliance={COMPLIANCE}
+          locale="en"
+          timeZone="UTC"
+          role="staff"
+        />
       </MemoryRouter>,
     )
   }

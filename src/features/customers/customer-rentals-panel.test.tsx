@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -16,8 +17,10 @@ const rental = (over: Record<string, unknown> = {}) => ({
   payment_status: 'paid',
   starts_at: '2026-02-01T10:00:00Z',
   ends_at: '2026-02-05T10:00:00Z',
+  returned_at: null,
   vehicle_make: 'Toyota',
   vehicle_model: 'Camry',
+  vehicle_plate: '241-D-9001',
   currency: 'EUR',
   total_minor: 50_000,
   adjusted_obligation_minor: 50_000,
@@ -34,6 +37,15 @@ function renderPanel(rentals: unknown[]) {
   )
 }
 
+/*
+ * Scoped to the contract list on purpose. The lifecycle filter beside it
+ * offers the same words -- "Out", "Returned", "Cancelled", "Draft
+ * quotations" -- because they are the same vocabulary, so an unscoped query
+ * for a badge now finds the filter's option as well. Asking the list is the
+ * question these tests actually mean.
+ */
+const inList = () => within(screen.getByRole('list'))
+
 beforeEach(() => vi.clearAllMocks())
 
 /*
@@ -45,22 +57,22 @@ describe('a draft is a quotation, not an obligation', () => {
   it('calls a draft quoted', () => {
     renderPanel([rental({ status: 'draft', payment_status: 'unpaid' })])
 
-    expect(screen.getByText(/quoted/i)).toBeInTheDocument()
-    expect(screen.queryByText(/current obligation/i)).not.toBeInTheDocument()
+    expect(inList().getByText(/quoted/i)).toBeInTheDocument()
+    expect(inList().queryByText(/current obligation/i)).not.toBeInTheDocument()
   })
 
   it('calls a confirmed reservation an obligation', () => {
     renderPanel([rental({ status: 'reserved', payment_status: 'unpaid' })])
 
-    expect(screen.getByText(/current obligation/i)).toBeInTheDocument()
-    expect(screen.queryByText(/quoted/i)).not.toBeInTheDocument()
+    expect(inList().getByText(/current obligation/i)).toBeInTheDocument()
+    expect(inList().queryByText(/quoted/i)).not.toBeInTheDocument()
   })
 
   it('states no outstanding amount against a draft', () => {
     // Nobody owes anything on a quotation they have not agreed to.
     renderPanel([rental({ status: 'draft', balance_due_minor: 50_000 })])
 
-    expect(screen.queryByText(/outstanding/i)).not.toBeInTheDocument()
+    expect(inList().queryByText(/outstanding/i)).not.toBeInTheDocument()
   })
 
   it('states the outstanding amount on a confirmed contract that owes money', () => {
@@ -83,15 +95,15 @@ describe('the lifecycle status and the payment status are different questions', 
 
     // "Where is the car" and "has it been paid for" are not one fact.
     // The lifecycle label for `active` is "Out".
-    expect(screen.getByText(/^out$/i)).toBeInTheDocument()
-    expect(screen.getByText(/part/i)).toBeInTheDocument()
+    expect(inList().getByText(/^out$/i)).toBeInTheDocument()
+    expect(inList().getByText(/part/i)).toBeInTheDocument()
   })
 
   it('shows no payment status on a draft', () => {
     renderPanel([rental({ status: 'draft', payment_status: 'unpaid' })])
 
-    expect(screen.getByText(/draft/i)).toBeInTheDocument()
-    expect(screen.queryByText(/unpaid/i)).not.toBeInTheDocument()
+    expect(inList().getByText(/draft/i)).toBeInTheDocument()
+    expect(inList().queryByText(/unpaid/i)).not.toBeInTheDocument()
   })
 
   it('keeps every lifecycle state visible rather than filtering any out', () => {
@@ -106,5 +118,93 @@ describe('the lifecycle status and the payment status are different questions', 
     for (const reference of ['RNT-A', 'RNT-B', 'RNT-C', 'RNT-D', 'RNT-E']) {
       expect(screen.getByRole('link', { name: reference })).toBeInTheDocument()
     }
+  })
+
+  /*
+   * Section 5.4 asks for Active and Returned to stay distinguishable. The
+   * badge has known how to say "Returned" since W2-F09; this list was not
+   * telling it, so a vehicle already back read as still being out.
+   */
+  it('says a hire is back once a return has been recorded', () => {
+    renderPanel([rental({ status: 'active', returned_at: '2026-12-20T09:00:00Z' })])
+
+    expect(inList().getByText(/^returned$/i)).toBeInTheDocument()
+    expect(inList().queryByText(/^out$/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('finding one contract among a customer’s contracts', () => {
+  const many = () => [
+    rental({
+      id: 'a',
+      reference: 'RNT-A',
+      status: 'draft',
+      vehicle_make: 'Ford',
+      vehicle_model: 'Focus',
+    }),
+    rental({
+      id: 'b',
+      reference: 'RNT-B',
+      status: 'reserved',
+      vehicle_make: 'Seat',
+      vehicle_model: 'Leon',
+    }),
+    rental({
+      id: 'c',
+      reference: 'RNT-C',
+      status: 'active',
+      returned_at: null,
+      vehicle_make: 'Ford',
+      vehicle_model: 'Kuga',
+    }),
+  ]
+
+  it('narrows the list to what was typed', async () => {
+    renderPanel(many())
+
+    await userEvent.type(screen.getByLabelText(/search this customer/i), 'leon')
+
+    expect(screen.getByRole('link', { name: 'RNT-B' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'RNT-A' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'RNT-C' })).not.toBeInTheDocument()
+  })
+
+  it('narrows the list to one lifecycle situation', async () => {
+    renderPanel(many())
+
+    await userEvent.selectOptions(screen.getByLabelText(/filter contracts by state/i), 'out')
+
+    expect(screen.getByRole('link', { name: 'RNT-C' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'RNT-B' })).not.toBeInTheDocument()
+  })
+
+  it('says how many of how many are showing, and clears back to everything', async () => {
+    renderPanel(many())
+
+    await userEvent.type(screen.getByLabelText(/search this customer/i), 'ford')
+    expect(screen.getByText('2 of 3')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^clear$/i }))
+    expect(screen.getByRole('link', { name: 'RNT-B' })).toBeInTheDocument()
+  })
+
+  /*
+   * "Nothing matched" and "this customer has never hired" are different
+   * facts about a person and must not share a message.
+   */
+  it('distinguishes nothing matched from no contracts at all', async () => {
+    renderPanel(many())
+
+    await userEvent.type(screen.getByLabelText(/search this customer/i), 'lamborghini')
+
+    expect(screen.getByText(/no contract matches/i)).toBeInTheDocument()
+    expect(screen.queryByText(/no contracts yet/i)).not.toBeInTheDocument()
+  })
+
+  it('offers no search box at all when there is nothing to search', () => {
+    renderPanel([])
+
+    expect(screen.getByText(/no contracts yet/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/search this customer/i)).not.toBeInTheDocument()
   })
 })

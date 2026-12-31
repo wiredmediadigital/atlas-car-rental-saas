@@ -68,6 +68,17 @@ const summary = () =>
     }>(`select * from public.customer_financial_summary($1)`, [customerId]),
   )
 
+/** The same read, asked for the deposit column the summary above does not name. */
+const depositsHeldEur = async () => {
+  const [row] = await db.asUser(ownerId, (session) =>
+    session.sql<{ deposits_held_minor: number }>(
+      `select deposits_held_minor from public.customer_financial_summary($1) where currency='EUR'`,
+      [customerId],
+    ),
+  )
+  return Number(row?.deposits_held_minor ?? 0)
+}
+
 const euro = async () => {
   const rows = await summary()
   const row = rows.find((candidate) => candidate.currency === 'EUR')
@@ -176,5 +187,61 @@ describe('an internal transfer is not another external payment', () => {
     // It lands on the account, with no booking of its own -- which is what
     // lets the browser badge it as a transfer instead of a rental payment.
     expect(Number(row!.n)).toBeGreaterThan(0)
+  })
+})
+
+/*
+ * Section 5.5 and the RD-1 continuation's §3.2 list two more distinctions the
+ * workspace makes about money. Both are claims about the authoritative reads,
+ * so both are checked here rather than asserted in a rendered table.
+ */
+describe('customer credit is not a deposit, and a void is not a deletion', () => {
+  it('keeps money on account out of deposits held, and deposits out of the account', async () => {
+    const id = await booking(20_000, 'reserved')
+    await db.sql(`select public.rental_record_payment($1, 5000, 'inbound', 'deposit')`, [id])
+
+    const depositsHeld = await depositsHeldEur()
+    const [balance] = await db.asUser(ownerId, (session) =>
+      session.sql<{ on_account_minor: number }>(
+        `select on_account_minor from public.customer_account_balance($1) where currency='EUR'`,
+        [customerId],
+      ),
+    )
+
+    // The agency is holding a deposit AND holding money on account. They are
+    // the customer's money for two different reasons and are never one figure.
+    expect(depositsHeld).toBe(5_000)
+    expect(Number(balance!.on_account_minor)).toBeGreaterThan(0)
+    expect(depositsHeld).not.toBe(Number(balance!.on_account_minor))
+  })
+
+  it('leaves a voided payment visible and counting nowhere', async () => {
+    const id = await booking(10_000, 'reserved')
+    const [payment] = await db.sql<{ id: string }>(
+      `select (public.rental_record_payment($1, 10000, 'inbound', 'rental_charge')).id as id`,
+      [id],
+    )
+
+    const before = await euro()
+    await db.asUser(ownerId, (session) =>
+      session.sql(`select public.rental_void_payment($1, 'Taken against the wrong booking')`, [
+        payment!.id,
+      ]),
+    )
+    const after = await euro()
+
+    // It stopped counting...
+    expect(after.paid).toBe(before.paid - 10_000)
+
+    // ...but it is still on the record, with the reason, which is what makes
+    // a reversal traceable rather than a hole in the history.
+    const [row] = await db.asUser(ownerId, (session) =>
+      session.sql<{ voided_at: string | null; void_reason: string | null }>(
+        `select voided_at, void_reason from public.customer_payment_ledger where id=$1`,
+        [payment!.id],
+      ),
+    )
+    expect(row!.voided_at).not.toBeNull()
+    expect(row!.void_reason).toBe('Taken against the wrong booking')
   })
 })

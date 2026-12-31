@@ -1,6 +1,6 @@
 import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import {
   Alert,
@@ -22,11 +22,8 @@ import { useOrganization } from '@/features/workspace/workspace-context'
 import { getSupabaseClient } from '@/lib/supabase/client'
 import { toAppError } from '@/lib/supabase/errors'
 
-import { useTeamMembers } from '@/features/team/queries'
-
 import type { CustomerEligibilityReasonCategory } from '../api'
 import { useReinstateCustomerEligibility, useTransitionCustomerEligibility } from '../queries'
-import { CustomerEligibilityHistory } from './CustomerEligibilityHistory'
 
 const LABELS: Record<CustomerEligibilityState, string> = {
   can_rent: 'Can rent',
@@ -55,10 +52,20 @@ export function CustomerEligibilityPanel({
   customerId,
   state,
   role,
+  openAction = null,
+  onActionHandled,
 }: {
   customerId: string
   state: CustomerEligibilityState
   role: 'owner' | 'admin' | 'manager' | 'staff' | null
+  /**
+   * RD-1, section 5.8. An intent carried from the header's quick actions.
+   * Honoured only under the same condition that renders "Manage status"
+   * below, so a quick action can open nothing this panel would refuse to
+   * offer. The server refuses it as well; this is a courtesy, not a control.
+   */
+  openAction?: string | null
+  onActionHandled?: () => void
 }) {
   const toast = useToast()
   const organization = useOrganization()
@@ -111,10 +118,6 @@ export function CustomerEligibilityPanel({
    * can see the history at all. The directory is readable by every member and
    * the cache is shared with the Team screen.
    */
-  const teamQuery = useTeamMembers(isManager)
-  const actorNames = new Map(
-    (teamQuery.data ?? []).map((member) => [member.user_id, member.display_name]),
-  )
   const canReinstate = isManager && (state !== 'do_not_rent' || canDeclareDnr)
   const options = [
     ...(state !== 'flagged' ? [{ value: 'flagged', label: 'Flagged' }] : []),
@@ -124,7 +127,7 @@ export function CustomerEligibilityPanel({
       : []),
   ]
 
-  const openDialog = (nextTarget: CustomerEligibilityState) => {
+  const openDialog = useCallback((nextTarget: CustomerEligibilityState) => {
     setTarget(nextTarget)
     setReason('')
     setExplanation('')
@@ -133,6 +136,29 @@ export function CustomerEligibilityPanel({
     setRelatedIncidentId('')
     setError(null)
     setOpen(true)
+  }, [])
+
+  const firstOption = (options[0]?.value as CustomerEligibilityState | undefined) ?? 'flagged'
+
+  /*
+   * RD-1, section 5.8. The SAME condition that renders "Manage status" below,
+   * so an intent arriving for somebody who may not change eligibility -- or
+   * for a customer already marked Do not rent, where only reinstatement is on
+   * offer -- opens nothing at all. Adjusted during render, React's documented
+   * way to derive state from a changed prop, and cleared when the dialog
+   * closes so a reload does not reopen it.
+   */
+  const [seenAction, setSeenAction] = useState<string | null>(null)
+  if (openAction !== seenAction) {
+    setSeenAction(openAction)
+    if (openAction === 'manage-eligibility' && isManager && state !== 'do_not_rent') {
+      openDialog(firstOption)
+    }
+  }
+
+  const changeOpen = (next: boolean) => {
+    setOpen(next)
+    if (!next) onActionHandled?.()
   }
 
   const submit = () => {
@@ -146,7 +172,7 @@ export function CustomerEligibilityPanel({
       relatedIncidentId: category === 'incident' ? relatedIncidentId || null : null,
     }
     const onSuccess = () => {
-      setOpen(false)
+      changeOpen(false)
       toast.success(target === 'can_rent' ? 'Customer reinstated' : 'Eligibility updated')
     }
     const onError = (cause: Error) => setError(cause.message)
@@ -233,23 +259,21 @@ export function CustomerEligibilityPanel({
           ) : null}
 
           {/*
-            W2-C. Management only, and the server agrees: the RLS policy on
-            customer_eligibility_events answers an ordinary member of staff
-            with nothing. Staff keep the operational status above, which is
-            what the counter needs, without the reasoning behind it.
+            RD-1, section 5.7. The decision history moved to the Activity tab,
+            where a reader asking what has happened to this customer looks for
+            it. It is not repeated here: one record in two places is two
+            places to keep in step. Staff see no pointer at all, because for
+            them there is nothing on the other tab to find.
           */}
-          <CustomerEligibilityHistory
-            customerId={customerId}
-            canViewHistory={isManager}
-            canViewConfidential={isManager}
-            actorNames={actorNames}
-            locale={organization.locale}
-            timeZone={organization.time_zone}
-          />
+          {isManager ? (
+            <p className="text-ink-subtle text-[0.75rem]">
+              Every change to this status, with who made it and why, is on the Activity tab.
+            </p>
+          ) : null}
         </CardBody>
       </Card>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent
           title={target === 'can_rent' ? 'Reinstate customer' : 'Update rental eligibility'}
           description="Record the reason for this agency-level decision. Confidential explanations are available to management only."
@@ -353,7 +377,7 @@ export function CustomerEligibilityPanel({
               </Alert>
             ) : null}
             <div className="flex justify-end gap-2 border-line border-t pt-4">
-              <Button variant="ghost" onClick={() => setOpen(false)} disabled={isPending}>
+              <Button variant="ghost" onClick={() => changeOpen(false)} disabled={isPending}>
                 Cancel
               </Button>
               <Button

@@ -2,8 +2,12 @@ import {
   Archive as ArchiveIcon,
   ArchiveRestore,
   ArrowLeft,
+  Car,
+  IdCard,
   MoreHorizontal,
+  ShieldAlert,
   Trash2,
+  Wallet,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -31,9 +35,18 @@ import {
   useToast,
 } from '@/components/ui'
 import { ReminderPreference } from '@/features/communications/components/ReminderPreference'
+import {
+  availableCustomerActions,
+  customerActionLabel,
+  CUSTOMER_ACTION_TAB,
+  isCustomerAction,
+  type CustomerAction,
+} from '@/features/customers/customer-actions'
 import { CustomerActivityPanel } from '@/features/customers/components/CustomerActivityPanel'
 import {
   CustomerTabs,
+  customerPanelId,
+  customerTabId,
   isCustomerTab,
   type CustomerTab,
 } from '@/features/customers/components/CustomerTabs'
@@ -80,6 +93,15 @@ export function CustomerDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const tab: CustomerTab = isCustomerTab(tabParam) ? tabParam : 'overview'
+  /*
+   * RD-1, section 5.8. A quick action is an INTENT, carried in the URL to the
+   * tab whose panel owns the workflow. The panel decides whether to honour
+   * it, using the same condition that governs its own control, so nothing
+   * here can open a dialog the panel would have refused to offer. The intent
+   * is cleared as soon as it has been seen, or a reload would reopen it.
+   */
+  const actionParam = searchParams.get('action')
+  const pendingAction = isCustomerAction(actionParam) ? actionParam : null
   const organization = useOrganization()
   const role = useRole()
   const compliance = useComplianceOptions()
@@ -147,6 +169,29 @@ export function CustomerDetailPage() {
   const usage = usageQuery.data
   const isArchived = customer.archived_at !== null
 
+  const quickActions = availableCustomerActions({
+    isArchived,
+    activeRentalId: customer.active_rental_id ?? null,
+    canRecordPayment,
+    canAddDocument: canManageDocuments,
+    canManageEligibility: role === 'owner' || role === 'admin' || role === 'manager',
+    eligibilityState: customer.eligibility_state ?? 'can_rent',
+  })
+  const menuActions = quickActions.filter(
+    (action) => action !== 'new-reservation' && action !== 'view-current-rental',
+  )
+  const openQuickAction = (action: CustomerAction) => {
+    const target = CUSTOMER_ACTION_TAB[action]
+    if (target === null) return
+    setSearchParams({ tab: target, action }, { replace: true })
+  }
+  const clearAction = () => setSearchParams({ tab }, { replace: true })
+  const actionIcon = (action: CustomerAction) => {
+    if (action === 'record-on-account') return <Wallet aria-hidden="true" />
+    if (action === 'add-document') return <IdCard aria-hidden="true" />
+    return <ShieldAlert aria-hidden="true" />
+  }
+
   const handleUpdate = (values: CustomerFormValues) => {
     setError(null)
     update.mutate(values, {
@@ -212,18 +257,36 @@ export function CustomerDetailPage() {
         canEdit={canEdit}
         onEdit={() => setIsEditing(true)}
         actions={
-          !isArchived ? (
-            <ButtonLink
-              to={`/rentals/new?customer=${customer.customer_id}`}
-              variant="primary"
-              size="sm"
-            >
-              New reservation
-            </ButtonLink>
-          ) : null
+          <>
+            {/*
+              Both of these are links into workflows that already exist. The
+              reservation form runs its own eligibility, qualification and
+              availability checks; nothing is short-circuited by arriving
+              there from here.
+            */}
+            {quickActions.includes('view-current-rental') && customer.active_rental_id ? (
+              <ButtonLink
+                to={`/rentals/${customer.active_rental_id}`}
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Car />}
+              >
+                {customerActionLabel('view-current-rental')}
+              </ButtonLink>
+            ) : null}
+            {quickActions.includes('new-reservation') ? (
+              <ButtonLink
+                to={`/rentals/new?customer=${customer.customer_id}`}
+                variant="primary"
+                size="sm"
+              >
+                {customerActionLabel('new-reservation')}
+              </ButtonLink>
+            ) : null}
+          </>
         }
         overflow={
-          canEdit ? (
+          canEdit || menuActions.length > 0 ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="border-line-strong bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink flex size-9 items-center justify-center rounded-md border shadow-raised transition-colors"
@@ -233,13 +296,20 @@ export function CustomerDetailPage() {
               </DropdownMenuTrigger>
 
               <DropdownMenuContent align="end">
-                {!isArchived ? (
+                {menuActions.map((action) => (
+                  <DropdownMenuItem key={action} onSelect={() => openQuickAction(action)}>
+                    {actionIcon(action)}
+                    {customerActionLabel(action)}
+                  </DropdownMenuItem>
+                ))}
+                {menuActions.length > 0 && canEdit ? <DropdownMenuSeparator /> : null}
+                {canEdit && !isArchived ? (
                   <DropdownMenuItem onSelect={() => setIsArchiving(true)}>
                     <ArchiveIcon aria-hidden="true" />
                     Archive customer
                   </DropdownMenuItem>
                 ) : null}
-                {canDelete && usage?.can_delete ? (
+                {canEdit && canDelete && usage?.can_delete ? (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem tone="critical" onSelect={() => setIsDeleting(true)}>
@@ -261,7 +331,7 @@ export function CustomerDetailPage() {
       />
 
       {tab === 'overview' ? (
-        <div className="space-y-6">
+        <TabPanel tab="overview" className="space-y-6">
           {/*
             RD-1, section 5.3. The actionable figures first, above the
             eligibility panel: a desk opening a customer wants to know whether
@@ -278,6 +348,8 @@ export function CustomerDetailPage() {
             customerId={customer.customer_id}
             state={customer.eligibility_state ?? 'can_rent'}
             role={role}
+            openAction={pendingAction}
+            onActionHandled={clearAction}
           />
 
           <Card>
@@ -407,52 +479,66 @@ export function CustomerDetailPage() {
               </CardBody>
             </Card>
           ) : null}
-        </div>
+        </TabPanel>
       ) : null}
 
       {tab === 'rentals' ? (
-        <Card>
-          <CustomerRentalsPanel
-            customerId={customer.customer_id}
-            compliance={compliance}
-            locale={organization.locale}
-          />
-        </Card>
+        <TabPanel tab="rentals">
+          <Card>
+            <CustomerRentalsPanel
+              customerId={customer.customer_id}
+              compliance={compliance}
+              locale={organization.locale}
+            />
+          </Card>
+        </TabPanel>
       ) : null}
 
       {tab === 'financials' ? (
-        <Card>
-          <CustomerMoneyPanel
-            customerId={customer.customer_id}
-            compliance={compliance}
-            locale={organization.locale}
-            defaultCurrency={organization.default_currency}
-            canRecord={canRecordPayment && !isArchived}
-          />
-        </Card>
+        <TabPanel tab="financials">
+          <Card>
+            <CustomerMoneyPanel
+              customerId={customer.customer_id}
+              compliance={compliance}
+              locale={organization.locale}
+              defaultCurrency={organization.default_currency}
+              canRecord={canRecordPayment && !isArchived}
+              openAction={pendingAction}
+              onActionHandled={clearAction}
+            />
+          </Card>
+        </TabPanel>
       ) : null}
 
       {tab === 'documents' ? (
-        <Card>
-          <CustomerDocumentsPanel
-            organizationId={organization.id}
-            customerId={customer.customer_id}
-            compliance={compliance}
-            locale={organization.locale}
-            canEdit={canManageDocuments && !isArchived}
-            canDelete={canDeleteDocuments && !isArchived}
-          />
-        </Card>
+        <TabPanel tab="documents">
+          <Card>
+            <CustomerDocumentsPanel
+              organizationId={organization.id}
+              customerId={customer.customer_id}
+              compliance={compliance}
+              locale={organization.locale}
+              canEdit={canManageDocuments && !isArchived}
+              canDelete={canDeleteDocuments && !isArchived}
+              openAction={pendingAction}
+              onActionHandled={clearAction}
+            />
+          </Card>
+        </TabPanel>
       ) : null}
 
       {tab === 'activity' ? (
-        <Card>
-          <CustomerActivityPanel
-            customer={customer}
-            compliance={compliance}
-            locale={organization.locale}
-          />
-        </Card>
+        <TabPanel tab="activity">
+          <Card>
+            <CustomerActivityPanel
+              customer={customer}
+              compliance={compliance}
+              locale={organization.locale}
+              timeZone={organization.time_zone}
+              role={role}
+            />
+          </Card>
+        </TabPanel>
       ) : null}
 
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
@@ -531,6 +617,36 @@ export function CustomerDetailPage() {
           cannot be undone — archive them instead if you might need the record later.
         </p>
       </ConfirmDialog>
+    </div>
+  )
+}
+
+/**
+ * The panel a tab names. RD-1, section 5.9.
+ *
+ * Only the selected one is in the document -- mounting all five would fire
+ * every query on every visit -- so this carries the id that tab's
+ * `aria-controls` points at, and points back at the tab with
+ * `aria-labelledby`. No tabindex: these panels contain focusable controls, so
+ * the keyboard reaches them without one.
+ */
+function TabPanel({
+  tab,
+  className,
+  children,
+}: {
+  tab: CustomerTab
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      role="tabpanel"
+      id={customerPanelId(tab)}
+      aria-labelledby={customerTabId(tab)}
+      className={className}
+    >
+      {children}
     </div>
   )
 }

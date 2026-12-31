@@ -53,6 +53,13 @@ export interface CustomerDocumentsPanelProps {
   locale: string
   canEdit: boolean
   canDelete: boolean
+  /**
+   * RD-1, §5.8. An intent carried from the header's quick actions, honoured
+   * only under `canEdit` — the same test the "Add document" button is
+   * rendered under. A quick action opens nothing it could not have clicked.
+   */
+  openAction?: string | null
+  onActionHandled?: () => void
 }
 
 /**
@@ -72,6 +79,8 @@ export function CustomerDocumentsPanel({
   locale,
   canEdit,
   canDelete,
+  openAction = null,
+  onActionHandled,
 }: CustomerDocumentsPanelProps) {
   const toast = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -87,6 +96,24 @@ export function CustomerDocumentsPanel({
   const create = useCreateCustomerDocument(customerId)
   const upload = useUploadDocumentFile(customerId)
   const remove = useDeleteCustomerDocument()
+
+  /*
+   * RD-1, section 5.8. `canEdit` is the same test the "Add document" button
+   * is rendered under, so a quick action opens nothing it could not have
+   * clicked. Adjusted during render, which is React's documented way to
+   * derive state from a changed prop; cleared when the dialog closes, so a
+   * reload does not reopen it.
+   */
+  const [seenAction, setSeenAction] = useState<string | null>(null)
+  if (openAction !== seenAction) {
+    setSeenAction(openAction)
+    if (openAction === 'add-document' && canEdit) setIsAdding(true)
+  }
+
+  const closeAdding = (open: boolean) => {
+    setIsAdding(open)
+    if (!open) onActionHandled?.()
+  }
 
   const openFile = async (document: CustomerDocument) => {
     if (!document.file_path) return
@@ -294,7 +321,7 @@ export function CustomerDocumentsPanel({
 
       <AddDocumentDialog
         open={isAdding}
-        onOpenChange={setIsAdding}
+        onOpenChange={closeAdding}
         organizationId={organizationId}
         isPending={create.isPending}
         onSubmit={(values) =>

@@ -26,6 +26,13 @@ export interface CustomerMoneyPanelProps {
   /** The agency's own currency, for an account with nothing on it yet. */
   defaultCurrency: string
   canRecord: boolean
+  /**
+   * RD-1, §5.8. An intent carried from the header's quick actions. This panel
+   * honours it only under the same condition that governs its own control, so
+   * a quick action cannot open a dialog the panel would not have offered.
+   */
+  openAction?: string | null
+  onActionHandled?: () => void
 }
 
 /**
@@ -47,6 +54,8 @@ export function CustomerMoneyPanel({
   locale,
   defaultCurrency,
   canRecord,
+  openAction = null,
+  onActionHandled,
 }: CustomerMoneyPanelProps) {
   const financeQuery = useCustomerFinancialSummary(customerId)
   const paymentsQuery = useCustomerPayments(customerId)
@@ -65,6 +74,37 @@ export function CustomerMoneyPanel({
   const [credit, setCredit] = useState<{ intent: CreditIntent; currency: string } | null>(null)
   const heldIn = (currency: string) =>
     held.find((row) => row.currency === currency)?.on_account_minor ?? 0
+
+  /*
+   * RD-1, section 5.8. `canRecord` is the same test the "Take on account"
+   * button below is rendered under, so an intent arriving for somebody
+   * without `payments.create` opens nothing and the server never hears about
+   * it.
+   *
+   * Adjusted during render rather than in an effect -- React's documented way
+   * to derive state from a changed prop, and the pattern `CustomerToolbar`
+   * already uses here. An effect would open the dialog a frame late and
+   * cascade a second render for no gain.
+   *
+   * The intent waits until the account has actually been read, because which
+   * currency the money goes on depends on what is already held. It is cleared
+   * when the dialog closes, not when it opens, so a reload does not reopen it
+   * and a closed dialog does not immediately reopen itself.
+   */
+  const accountCurrency = held[0]?.currency ?? finance[0]?.currency ?? defaultCurrency
+  const [seenAction, setSeenAction] = useState<string | null>(null)
+  const isSettled = !balanceQuery.isPending && !financeQuery.isPending
+  if (isSettled && openAction !== seenAction) {
+    setSeenAction(openAction)
+    if (openAction === 'record-on-account' && canRecord) {
+      setCredit({ intent: 'take', currency: accountCurrency })
+    }
+  }
+
+  const closeCredit = () => {
+    setCredit(null)
+    onActionHandled?.()
+  }
 
   // Money taken against a booking that was called off, which is nobody's
   // charge. The column appears only when there is something in it: an agency
@@ -164,6 +204,22 @@ export function CustomerMoneyPanel({
                 ))}
               </tbody>
             </table>
+
+            {/*
+              RD-1, §5.5 and §3.2: outstanding is not overdue, and this product
+              is deliberately incapable of saying how late anything is. There
+              is no invoice due date anywhere in the schema -- the notification
+              model says so in as many words where it declines to call an
+              unpaid finished hire an overdue invoice -- so a column headed
+              "Outstanding" must not be read as arrears. The contract list says
+              which hires carry the balance and what state each is in; that is
+              the distinction, and it is the honest one.
+            */}
+            <p className="text-ink-subtle border-line border-t px-5 py-3 text-[0.75rem]">
+              Outstanding is what is still owed, not what is late. Pevvy records no payment due
+              date, so no balance here is described as overdue. Which contracts carry the balance is
+              on the Rentals tab.
+            </p>
           </div>
         )}
       </CardBody>
@@ -334,7 +390,7 @@ export function CustomerMoneyPanel({
       {credit ? (
         <CustomerCreditDialog
           open
-          onOpenChange={(open) => (open ? undefined : setCredit(null))}
+          onOpenChange={(open) => (open ? undefined : closeCredit())}
           intent={credit.intent}
           customerId={customerId}
           currency={credit.currency}

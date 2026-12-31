@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 
 import { rentalDetailPath } from '@/app/routes/paths'
 import { CardBody, CardHeader, EmptyState } from '@/components/ui'
+import { useTeamMembers } from '@/features/team/queries'
 import type { ComplianceOptions } from '@/lib/compliance/expiry'
 import { formatDate } from '@/lib/datetime/format'
 import type { CustomerDirectoryEntry } from '@/types/database'
@@ -12,11 +13,14 @@ import {
   useCustomerLastReturnedAt,
   useCustomerRentalSummary,
 } from '../queries'
+import { CustomerEligibilityHistory } from './CustomerEligibilityHistory'
 
 export interface CustomerActivityPanelProps {
   customer: CustomerDirectoryEntry
   compliance: ComplianceOptions
   locale: string
+  timeZone: string
+  role: 'owner' | 'admin' | 'manager' | 'staff' | null
 }
 
 /**
@@ -31,7 +35,24 @@ export function CustomerActivityPanel({
   customer,
   compliance,
   locale,
+  timeZone,
+  role,
 }: CustomerActivityPanelProps) {
+  /*
+   * RD-1, section 5.7. The eligibility history belongs HERE, not beside the
+   * current status on Overview: a reader opening Activity is asking what has
+   * happened to this customer, and the answer was on another tab.
+   *
+   * MANAGEMENT ONLY, AND THE SERVER DECIDES. The RLS policy on
+   * customer_eligibility_events is app.has_min_role(organization_id,
+   * 'manager'), so staff get no rows whatever this component does. The
+   * history is not even requested for a role that may not read it.
+   */
+  const isManager = role === 'owner' || role === 'admin' || role === 'manager'
+  const teamQuery = useTeamMembers(isManager)
+  const actorNames = new Map(
+    (teamQuery.data ?? []).map((member) => [member.user_id, member.display_name]),
+  )
   // The cancelled count is already computed by customer_rental_summary and was
   // never rendered anywhere, so a cancelled reservation left no trace on the
   // account at all.
@@ -46,7 +67,10 @@ export function CustomerActivityPanel({
 
   return (
     <>
-      <CardHeader title="Rental activity" description="Where this customer stands right now." />
+      <CardHeader
+        title="Activity"
+        description="Where this customer stands, and the decisions this agency has recorded about them."
+      />
 
       <CardBody className="p-0">
         {!hasHistory ? (
@@ -163,6 +187,35 @@ export function CustomerActivityPanel({
             ) : null}
           </>
         )}
+
+        {/*
+          Append-only, and it says so. There is no edit and no delete here
+          because there is none in the schema either: `authenticated` holds
+          SELECT on customer_eligibility_events and nothing else, so an
+          UPDATE or a DELETE is refused by privilege before RLS is even
+          consulted. A correction is a further decision.
+
+          Nothing is invented. A customer with no recorded decisions gets the
+          component's own empty state, never a manufactured "customer
+          created" event.
+        */}
+        <div className="border-line border-t px-5 py-4">
+          {isManager ? (
+            <CustomerEligibilityHistory
+              customerId={customer.customer_id}
+              canViewHistory={isManager}
+              canViewConfidential={isManager}
+              actorNames={actorNames}
+              locale={locale}
+              timeZone={timeZone}
+            />
+          ) : (
+            <p className="text-ink-subtle text-[0.75rem]">
+              Eligibility decisions and the reasoning behind them are kept for management. The
+              current status is on the Overview tab.
+            </p>
+          )}
+        </div>
       </CardBody>
     </>
   )
