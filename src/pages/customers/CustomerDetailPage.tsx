@@ -2,20 +2,18 @@ import {
   Archive as ArchiveIcon,
   ArchiveRestore,
   ArrowLeft,
-  Building2,
   MoreHorizontal,
-  Pencil,
   Trash2,
-  UserRound,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { paths } from '@/app/routes/paths'
 import { ErrorState } from '@/components/feedback/ErrorState'
 import {
   Alert,
   Button,
+  ButtonLink,
   Card,
   CardBody,
   CardHeader,
@@ -35,10 +33,11 @@ import {
 import { ReminderPreference } from '@/features/communications/components/ReminderPreference'
 import { CustomerActivityPanel } from '@/features/customers/components/CustomerActivityPanel'
 import {
-  ArchivedBadge,
-  CustomerStatusSummary,
-  type DriverLicenceBadge,
-} from '@/features/customers/components/CustomerBadges'
+  CustomerTabs,
+  isCustomerTab,
+  type CustomerTab,
+} from '@/features/customers/components/CustomerTabs'
+import { CustomerWorkspaceHeader } from '@/features/customers/components/CustomerWorkspaceHeader'
 import { CustomerEligibilityPanel } from '@/features/customers/components/CustomerEligibilityPanel'
 import { CustomerDocumentsPanel } from '@/features/customers/components/CustomerDocumentsPanel'
 import { CustomerForm, customerToFormInput } from '@/features/customers/components/CustomerForm'
@@ -54,7 +53,6 @@ import {
   useUpdateCustomerNotes,
 } from '@/features/customers/queries'
 import type { CustomerFormValues } from '@/features/customers/schemas'
-import type { CustomerEligibilityState } from '@/types/database'
 import { useComplianceOptions } from '@/features/workspace/useOrganizationSettings'
 import { useOrganization, usePermission, useRole } from '@/features/workspace/workspace-context'
 import { formatDate } from '@/lib/datetime/format'
@@ -72,6 +70,15 @@ import { toErrorMessage } from '@/lib/supabase/errors'
  */
 export function CustomerDetailPage() {
   const { customerId } = useParams<{ customerId: string }>()
+  /*
+   * RD-1, section 5.2. The tab lives in the URL so a link can point at one,
+   * the back button works through it, and a reload keeps the reader where
+   * they were. `replace` because moving between tabs is not a navigation
+   * anybody wants to step back through one at a time.
+   */
+  const [searchParams, setSearchParams] = useSearchParams()
+  const tabParam = searchParams.get('tab')
+  const tab: CustomerTab = isCustomerTab(tabParam) ? tabParam : 'overview'
   const organization = useOrganization()
   const role = useRole()
   const compliance = useComplianceOptions()
@@ -138,8 +145,6 @@ export function CustomerDetailPage() {
   const customer = customerQuery.data
   const usage = usageQuery.data
   const isArchived = customer.archived_at !== null
-  const isCompany = customer.customer_type === 'company'
-  const Icon = isCompany ? Building2 : UserRound
 
   const handleUpdate = (values: CustomerFormValues) => {
     setError(null)
@@ -191,55 +196,70 @@ export function CustomerDetailPage() {
         </Alert>
       ) : null}
 
-      <PageHeaderRow
-        icon={Icon}
-        name={customer.display_name}
-        isArchived={isArchived}
+      {/*
+        RD-1. Five tabs over one persistent header, replacing the two-column
+        stack this page used to be. Every panel below is the SAME component
+        that was already here -- rentals, money, documents, activity,
+        eligibility -- because the directive asks for a workspace, not a
+        second implementation of a customer. Nothing here recalculates a
+        financial figure; the panels own their own authoritative reads.
+      */}
+      <CustomerWorkspaceHeader
         customer={customer}
         compliance={compliance}
+        locale={organization.locale}
+        canEdit={canEdit}
+        onEdit={() => setIsEditing(true)}
         actions={
+          !isArchived ? (
+            <ButtonLink
+              to={`/rentals/new?customer=${customer.customer_id}`}
+              variant="primary"
+              size="sm"
+            >
+              New reservation
+            </ButtonLink>
+          ) : null
+        }
+        overflow={
           canEdit ? (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                leadingIcon={<Pencil />}
-                onClick={() => setIsEditing(true)}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="border-line-strong bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink flex size-9 items-center justify-center rounded-md border shadow-raised transition-colors"
+                aria-label="More actions"
               >
-                Edit
-              </Button>
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </DropdownMenuTrigger>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  className="border-line-strong bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink flex size-9 items-center justify-center rounded-md border shadow-raised transition-colors"
-                  aria-label="More actions"
-                >
-                  <MoreHorizontal className="size-4" aria-hidden="true" />
-                </DropdownMenuTrigger>
-
-                <DropdownMenuContent align="end">
-                  {!isArchived ? (
-                    <DropdownMenuItem onSelect={() => setIsArchiving(true)}>
-                      <ArchiveIcon aria-hidden="true" />
-                      Archive customer
+              <DropdownMenuContent align="end">
+                {!isArchived ? (
+                  <DropdownMenuItem onSelect={() => setIsArchiving(true)}>
+                    <ArchiveIcon aria-hidden="true" />
+                    Archive customer
+                  </DropdownMenuItem>
+                ) : null}
+                {canDelete && usage?.can_delete ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem tone="critical" onSelect={() => setIsDeleting(true)}>
+                      <Trash2 aria-hidden="true" />
+                      Delete permanently
                     </DropdownMenuItem>
-                  ) : null}
-                  {canDelete && usage?.can_delete ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem tone="critical" onSelect={() => setIsDeleting(true)}>
-                        <Trash2 aria-hidden="true" />
-                        Delete permanently
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <CustomerTabs
+        tab={tab}
+        onChange={(next) => setSearchParams({ tab: next }, { replace: true })}
+        counts={{ rentals: customer.rental_count, documents: customer.document_count }}
+      />
+
+      {tab === 'overview' ? (
         <div className="space-y-6">
           <CustomerEligibilityPanel
             customerId={customer.customer_id}
@@ -281,45 +301,6 @@ export function CustomerDetailPage() {
                 </DetailRow>
               </dl>
             </CardBody>
-          </Card>
-
-          <Card>
-            <CustomerRentalsPanel
-              customerId={customer.customer_id}
-              compliance={compliance}
-              locale={organization.locale}
-            />
-          </Card>
-
-          <Card>
-            <CustomerMoneyPanel
-              customerId={customer.customer_id}
-              compliance={compliance}
-              locale={organization.locale}
-              defaultCurrency={organization.default_currency}
-              canRecord={canRecordPayment && !isArchived}
-            />
-          </Card>
-
-          <Card>
-            <CustomerDocumentsPanel
-              organizationId={organization.id}
-              customerId={customer.customer_id}
-              compliance={compliance}
-              locale={organization.locale}
-              canEdit={canManageDocuments && !isArchived}
-              canDelete={canDeleteDocuments && !isArchived}
-            />
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CustomerActivityPanel
-              customer={customer}
-              compliance={compliance}
-              locale={organization.locale}
-            />
           </Card>
 
           {/* WP10: a courtesy the customer may decline. Invoices, receipts
@@ -414,7 +395,52 @@ export function CustomerDetailPage() {
             </Card>
           ) : null}
         </div>
-      </div>
+      ) : null}
+
+      {tab === 'rentals' ? (
+        <Card>
+          <CustomerRentalsPanel
+            customerId={customer.customer_id}
+            compliance={compliance}
+            locale={organization.locale}
+          />
+        </Card>
+      ) : null}
+
+      {tab === 'financials' ? (
+        <Card>
+          <CustomerMoneyPanel
+            customerId={customer.customer_id}
+            compliance={compliance}
+            locale={organization.locale}
+            defaultCurrency={organization.default_currency}
+            canRecord={canRecordPayment && !isArchived}
+          />
+        </Card>
+      ) : null}
+
+      {tab === 'documents' ? (
+        <Card>
+          <CustomerDocumentsPanel
+            organizationId={organization.id}
+            customerId={customer.customer_id}
+            compliance={compliance}
+            locale={organization.locale}
+            canEdit={canManageDocuments && !isArchived}
+            canDelete={canDeleteDocuments && !isArchived}
+          />
+        </Card>
+      ) : null}
+
+      {tab === 'activity' ? (
+        <Card>
+          <CustomerActivityPanel
+            customer={customer}
+            compliance={compliance}
+            locale={organization.locale}
+          />
+        </Card>
+      ) : null}
 
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
         <DialogContent
@@ -510,65 +536,6 @@ function BackLink() {
       <ArrowLeft className="size-3.5" aria-hidden="true" />
       Customers
     </Link>
-  )
-}
-
-function PageHeaderRow({
-  icon: Icon,
-  name,
-  isArchived,
-  customer,
-  compliance,
-  actions,
-}: {
-  icon: typeof UserRound
-  name: string
-  isArchived: boolean
-  customer: Parameters<typeof DriverLicenceBadge>[0]['customer'] & {
-    phone: string | null
-    email: string | null
-    eligibility_state?: CustomerEligibilityState | null
-  }
-  compliance: Parameters<typeof DriverLicenceBadge>[0]['compliance']
-  actions: React.ReactNode
-}) {
-  return (
-    <header className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex min-w-0 items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="border-line bg-surface-inset text-ink-subtle flex size-11 shrink-0 items-center justify-center rounded-full border"
-        >
-          <Icon className="size-5" />
-        </span>
-
-        <div className="min-w-0 space-y-1.5">
-          <p className="eyebrow">Customer</p>
-          <h1 className="text-xl leading-7 font-semibold tracking-tight">{name}</h1>
-          <p className="text-ink-muted text-[0.8125rem]">
-            {[customer.phone, customer.email].filter(Boolean).join(' · ') || 'No contact details'}
-          </p>
-          {/*
-            W2-F08. Both questions, labelled, beside the name. The licence badge
-            used to stand here alone, so a customer who held a valid licence and
-            was marked Do not rent read as simply "Can drive".
-          */}
-          <CustomerStatusSummary
-            customer={customer}
-            compliance={compliance}
-            eligibilityState={customer.eligibility_state ?? 'can_rent'}
-            className="pt-0.5"
-          />
-          {isArchived ? (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <ArchivedBadge />
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-    </header>
   )
 }
 
