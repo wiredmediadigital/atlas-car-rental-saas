@@ -1399,9 +1399,17 @@ type CustomerDocumentRow = {
   organization_id: string
   customer_id: string
   document_type: CustomerDocumentType
+  /**
+   * Stored as presented. Since 20270218100000 `authenticated` holds NO SELECT
+   * on this column: it is revealed through `customer_document_reveal`, which
+   * records who asked. It stays on the row type because INSERT and UPDATE
+   * still write it; `CustomerDocument` is the read shape and omits it.
+   */
   document_number: string
   /** Generated: uppercase alphanumerics only. Used for duplicate detection. */
   document_number_normalized: string
+  /** Generated: the last four characters, which is what a list shows. */
+  document_number_masked: string
   issuing_country: string | null
   issued_on: string | null
   expires_on: string | null
@@ -4167,7 +4175,7 @@ export interface Database {
         Insert: Insertable<
           CustomerDocumentRow,
           'organization_id' | 'customer_id' | 'document_type' | 'document_number',
-          'id' | 'document_number_normalized' | ManagedColumns
+          'id' | 'document_number_normalized' | 'document_number_masked' | ManagedColumns
         >
         Update: Updatable<
           CustomerDocumentRow,
@@ -4175,6 +4183,7 @@ export interface Database {
           | 'organization_id'
           | 'customer_id'
           | 'document_number_normalized'
+          | 'document_number_masked'
           | 'created_by'
           | ManagedColumns
         >
@@ -5149,6 +5158,15 @@ export interface Database {
       }
       customer_eligibility_approve_commitment: {
         Args: { p_rental_id: string; p_customer_id: string; p_reason: string }
+        Returns: string
+      }
+      /**
+       * One identification number, in full, and a record that somebody asked
+       * for it. Checks membership server-side; a document in another agency
+       * and one that never existed answer identically.
+       */
+      customer_document_reveal: {
+        Args: { p_document_id: string }
         Returns: string
       }
       customer_record_credit: {
@@ -6452,7 +6470,16 @@ export type InvoiceLedgerEntry = Database['public']['Views']['invoice_ledger']['
 export type VehicleDocument = Tables<'vehicle_documents'>
 export type VehicleImage = Tables<'vehicle_images'>
 export type VehicleFleetEntry = Database['public']['Views']['vehicle_fleet']['Row']
-export type CustomerDocument = Tables<'customer_documents'>
+/**
+ * What a read of an identification record actually returns.
+ *
+ * `document_number` is deliberately absent: `authenticated` has no SELECT on
+ * that column since 20270218100000, so asking for it is refused by the
+ * database. Anything that needs the number asks `customer_document_reveal`,
+ * which checks membership and records who asked. Omitting it here makes a
+ * read of it a type error rather than a runtime refusal.
+ */
+export type CustomerDocument = Omit<Tables<'customer_documents'>, 'document_number'>
 export type CustomerDirectoryEntry = Database['public']['Views']['customer_directory']['Row']
 export type RentalLineItem = Tables<'rental_line_items'>
 /**

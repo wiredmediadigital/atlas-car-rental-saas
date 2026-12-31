@@ -221,34 +221,69 @@ describe('CustomerCardList', () => {
   })
 })
 
+/*
+ * RD-1 section 5.6, second pass. This component used to be handed the whole
+ * number and mask it in the browser. It is now handed only the masked form,
+ * and the full value arrives from a call that checks membership server-side
+ * and records who asked. The tests say so: nothing reveals anything unless a
+ * reveal is requested, and the request is what produces the value.
+ */
 describe('SensitiveValue', () => {
-  it('masks the identifier by default', () => {
-    render(<SensitiveValue value="AB123456" />)
+  it('shows the masked form and never holds the full value until asked', () => {
+    const onReveal = vi.fn()
+    render(<SensitiveValue masked="•••• 3456" onReveal={onReveal} />)
 
     expect(screen.getByText('•••• 3456')).toBeInTheDocument()
     expect(screen.queryByText('AB123456')).not.toBeInTheDocument()
+    expect(onReveal).not.toHaveBeenCalled()
   })
 
-  it('reveals the full value only when asked', async () => {
+  it('asks the server for the full value, once, and shows what comes back', async () => {
     const user = userEvent.setup()
-    render(<SensitiveValue value="AB123456" />)
+    const onReveal = vi.fn().mockResolvedValue('AB123456')
+    render(<SensitiveValue masked="•••• 3456" onReveal={onReveal} />)
 
     await user.click(screen.getByRole('button', { name: /show the full/i }))
-    expect(screen.getByText('AB123456')).toBeInTheDocument()
+    expect(await screen.findByText('AB123456')).toBeInTheDocument()
+    expect(onReveal).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: /hide the full/i }))
     expect(screen.getByText('•••• 3456')).toBeInTheDocument()
   })
 
+  it('asks again after hiding, so a second look is a second record', async () => {
+    const user = userEvent.setup()
+    const onReveal = vi.fn().mockResolvedValue('AB123456')
+    render(<SensitiveValue masked="•••• 3456" onReveal={onReveal} />)
+
+    await user.click(screen.getByRole('button', { name: /show the full/i }))
+    await screen.findByText('AB123456')
+    await user.click(screen.getByRole('button', { name: /hide the full/i }))
+    await user.click(screen.getByRole('button', { name: /show the full/i }))
+
+    expect(onReveal).toHaveBeenCalledTimes(2)
+  })
+
+  it('says so when the server refuses, rather than showing nothing', async () => {
+    const user = userEvent.setup()
+    const onReveal = vi.fn().mockRejectedValue(new Error('Document not found.'))
+    render(<SensitiveValue masked="•••• 3456" onReveal={onReveal} />)
+
+    await user.click(screen.getByRole('button', { name: /show the full/i }))
+
+    expect(await screen.findByText(/could not be read/i)).toBeInTheDocument()
+    expect(screen.getByText('•••• 3456')).toBeInTheDocument()
+  })
+
   it('offers no reveal control when the viewer may not see the value', () => {
-    render(<SensitiveValue value="AB123456" canReveal={false} />)
+    render(<SensitiveValue masked="•••• 3456" />)
 
     expect(screen.getByText('•••• 3456')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('renders a dash for an absent value', () => {
-    render(<SensitiveValue value={null} />)
+    render(<SensitiveValue masked={null} />)
     expect(screen.getByText('—')).toBeInTheDocument()
   })
 })

@@ -1133,10 +1133,41 @@ export async function findDuplicates(probe: DuplicateProbe): Promise<CustomerDup
 // Documents
 // -----------------------------------------------------------------------------
 
+/**
+ * Every column of an identification record EXCEPT the number itself.
+ *
+ * `authenticated` holds no SELECT on `document_number` since 20270218100000,
+ * so `select('*')` is refused by the database rather than quietly returning
+ * less. Listing the columns is what makes that refusal impossible to hit by
+ * accident, and what makes adding a column a deliberate act.
+ */
+const DOCUMENT_COLUMNS =
+  'id, organization_id, customer_id, document_type, document_number_normalized, document_number_masked, issuing_country, issued_on, expires_on, license_classes, notes, file_path, file_name, file_mime_type, file_size_bytes, uploaded_by, uploaded_at, created_by, created_at, updated_at' as const
+
+/**
+ * One identification number, in full, because somebody asked to see it.
+ *
+ * The number is not in the row this module reads. It comes from a function
+ * that checks membership server-side and records who asked, so a reveal is an
+ * event in the customer's history rather than a property of a payload that
+ * was already on the screen.
+ */
+export async function revealCustomerDocumentNumber(documentId: string): Promise<string> {
+  const { data, error } = await getSupabaseClient().rpc('customer_document_reveal', {
+    p_document_id: documentId,
+  })
+
+  if (error) throw toAppError(error)
+  if (typeof data !== 'string') {
+    throw new AppError('unknown', 'That identification number could not be read.')
+  }
+  return data
+}
+
 export async function fetchCustomerDocuments(customerId: string): Promise<CustomerDocument[]> {
   const { data, error } = await getSupabaseClient()
     .from('customer_documents')
-    .select('*')
+    .select(DOCUMENT_COLUMNS)
     .eq('customer_id', customerId)
     .order('document_type', { ascending: true })
     .order('expires_on', { ascending: false, nullsFirst: false })
@@ -1163,7 +1194,7 @@ export async function createCustomerDocument(
       license_classes: values.licenseClasses,
       notes: values.notes,
     })
-    .select('*')
+    .select(DOCUMENT_COLUMNS)
     .single()
 
   if (error) throw toAppError(error)
@@ -1178,7 +1209,7 @@ export async function updateCustomerDocument(
     .from('customer_documents')
     .update(changes)
     .eq('id', documentId)
-    .select('*')
+    .select(DOCUMENT_COLUMNS)
     .single()
 
   if (error) throw toAppError(error)

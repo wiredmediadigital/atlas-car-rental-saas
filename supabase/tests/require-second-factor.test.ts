@@ -31,8 +31,17 @@ const CUSTOMERS = `select id from public.customers where organization_id = $1`
  */
 const BIRTH_DATES = `select date_of_birth from public.customers where organization_id = $1`
 const DIRECTORY_BIRTH_DATES = `select date_of_birth from public.customer_directory where organization_id = $1`
-const LICENCE_NUMBERS = `select document_number from public.customer_documents
+/*
+ * 20270218100000 took SELECT on `document_number` away from `authenticated`
+ * entirely: the number is revealed through a function that records who asked,
+ * not served with the row. What this gate still has to prove about the
+ * masked form is unchanged -- a session without a second factor sees no row
+ * at all -- and the stronger fact is asserted separately below.
+ */
+const LICENCE_NUMBERS = `select document_number_masked from public.customer_documents
                           where organization_id = $1 and document_type = 'driver_license'`
+const RAW_LICENCE_NUMBERS = `select document_number from public.customer_documents
+                              where organization_id = $1 and document_type = 'driver_license'`
 const ISSUE_CONTRACT = `select snapshot from public.rental_issue_contract($1)`
 const DIRECTORY = `select customer_id from public.customer_directory where organization_id = $1`
 const REPORT = `select * from public.report_business_summary($1, '2032-07-01'::date, '2032-08-01'::date)`
@@ -203,11 +212,48 @@ describe('the two fields the spec names: date of birth and licence number', () =
       s.sql<{ date_of_birth: string }>(BIRTH_DATES, [organizationId]),
     )
     const licences = await db.asUser(owner, (s) =>
-      s.sql<{ document_number: string }>(LICENCE_NUMBERS, [organizationId]),
+      s.sql<{ document_number_masked: string }>(LICENCE_NUMBERS, [organizationId]),
     )
 
     expect(births.map((row) => row.date_of_birth)).toHaveLength(2)
-    expect(licences.map((row) => row.document_number)).toEqual(['DL-77-4412'])
+    expect(licences.map((row) => row.document_number_masked)).toEqual(['•••• 4412'])
+  })
+
+  /*
+   * Stronger than the gate this file is about: the full number is not
+   * readable through the table by anybody, at any assurance level. The second
+   * factor decides which ROWS a session sees; this decides whether the column
+   * is in the grant at all, and it is not.
+   */
+  it('does not serve the full licence number to the owner at aal2 either', async () => {
+    await db.asUser(owner, (s) =>
+      s.expectRejection(() => s.sql(RAW_LICENCE_NUMBERS, [organizationId]), /permission denied/i),
+    )
+  })
+
+  it('reveals it through the function, and still asks for a second factor first', async () => {
+    const [document] = await db.sql<{ id: string }>(
+      `select id from public.customer_documents
+        where organization_id = $1 and document_type = 'driver_license'`,
+      [organizationId],
+    )
+
+    const [revealed] = await db.asUser(owner, (s) =>
+      s.sql<{ customer_document_reveal: string }>(`select public.customer_document_reveal($1)`, [
+        document!.id,
+      ]),
+    )
+    expect(revealed!.customer_document_reveal).toBe('DL-77-4412')
+
+    await db.asUser(
+      owner,
+      (s) =>
+        s.expectRejection(
+          () => s.sql(`select public.customer_document_reveal($1)`, [document!.id]),
+          /Document not found/i,
+        ),
+      { aal: 'aal1' },
+    )
   })
 
   it.each([

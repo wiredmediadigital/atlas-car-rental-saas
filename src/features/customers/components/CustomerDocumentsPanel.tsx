@@ -30,6 +30,7 @@ import { toErrorMessage } from '@/lib/supabase/errors'
 import type { CustomerDocument } from '@/types/database'
 
 import { DOCUMENT_TYPE_LABELS, DOCUMENT_TYPE_OPTIONS } from '../identity'
+import { revealCustomerDocumentNumber } from '../api'
 import { DOCUMENT_MIME_TYPES, signDocumentUrl } from '../documents'
 import {
   useCreateCustomerDocument,
@@ -71,6 +72,9 @@ export interface CustomerDocumentsPanelProps {
  * and that is a labelling question, not a schema one.
  *
  * Numbers are masked by default and revealed on request; see SensitiveValue.
+ * The masking is not a browser courtesy: `authenticated` holds no SELECT on
+ * `document_number` at all, so the number reaching the screen is always the
+ * result of somebody asking for it, and always recorded.
  */
 export function CustomerDocumentsPanel({
   organizationId,
@@ -210,8 +214,14 @@ export function CustomerDocumentsPanel({
                                 ) : null}
                               </p>
 
+                              {/*
+                                The full number is not in this payload. It is
+                                fetched, if somebody asks, by a call that
+                                checks membership and records who asked.
+                              */}
                               <SensitiveValue
-                                value={document.document_number}
+                                masked={document.document_number_masked}
+                                onReveal={() => revealCustomerDocumentNumber(document.id)}
                                 label={`${DOCUMENT_TYPE_LABELS[document.document_type].toLowerCase()} number`}
                               />
 

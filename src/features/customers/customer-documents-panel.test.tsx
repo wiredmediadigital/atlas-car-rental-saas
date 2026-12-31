@@ -18,6 +18,17 @@ vi.mock('./queries', () => ({
   useUploadDocumentFile,
   useDeleteCustomerDocument,
 }))
+
+/*
+ * The number is no longer in the row. It is fetched by a call that checks
+ * membership server-side and records who asked, so the browser test stubs
+ * that call rather than the data.
+ */
+const revealCustomerDocumentNumber = vi.hoisted(() => vi.fn())
+vi.mock('./api', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, revealCustomerDocumentNumber }
+})
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, useToast: () => ({ success: vi.fn(), error: vi.fn() }) }
@@ -37,7 +48,7 @@ const document = (over: Partial<CustomerDocument> = {}): CustomerDocument =>
     organization_id: 'org-1',
     customer_id: 'cus-1',
     document_type: 'passport',
-    document_number: PASSPORT_NUMBER,
+    document_number_masked: '•••• 4567',
     issuing_country: 'IE',
     issued_on: '2020-01-01',
     expires_on: '2030-01-01',
@@ -76,7 +87,10 @@ function renderPanel({
   return { onActionHandled }
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  revealCustomerDocumentNumber.mockResolvedValue(PASSPORT_NUMBER)
+})
 
 /*
  * RD-1, section 5.6. The server-side half of this audit is in
@@ -90,16 +104,22 @@ describe('a document number is evidence, not a display field', () => {
     renderPanel()
 
     expect(screen.queryByText(PASSPORT_NUMBER)).not.toBeInTheDocument()
-    // Enough of the tail to match the document in somebody's hand, no more.
+    // Enough of the tail to match the document in somebody's hand, no more --
+    // and computed by the database, not by trimming a value the page already
+    // had.
     expect(screen.getByText('•••• 4567')).toBeInTheDocument()
+    expect(revealCustomerDocumentNumber).not.toHaveBeenCalled()
   })
 
-  it('shows the whole number on a deliberate action', async () => {
+  it('shows the whole number on a deliberate action, and only then asks for it', async () => {
     renderPanel()
+
+    expect(revealCustomerDocumentNumber).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: /show the full passport number/i }))
 
-    expect(screen.getByText(PASSPORT_NUMBER)).toBeInTheDocument()
+    expect(await screen.findByText(PASSPORT_NUMBER)).toBeInTheDocument()
+    expect(revealCustomerDocumentNumber).toHaveBeenCalledWith('doc-1')
   })
 
   it('keeps the expiry and qualification information visible either way', () => {

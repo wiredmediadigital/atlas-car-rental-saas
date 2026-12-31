@@ -108,6 +108,18 @@ async function seed(agency: Agency): Promise<Seeded> {
     ],
   )
 
+  // Somebody once asked to see one of those numbers. The record of that is
+  // tenant-owned and personal, so it leaves with the agency. It points at the
+  // document it was about, so it is purged before one.
+  await db.sql(
+    `insert into public.customer_document_reveals
+       (organization_id, customer_id, document_id, actor_id)
+     select $1, $2, d.id, $3
+       from public.customer_documents d
+      where d.organization_id = $1 and d.document_type = 'passport'`,
+    [org, customer.id, agency.owner],
+  )
+
   // The authorization that permitted a historical customer import. Tenant-owned
   // provenance, so it leaves with the agency.
   await db.sql(
