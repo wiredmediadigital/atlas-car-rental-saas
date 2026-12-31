@@ -182,15 +182,25 @@ export function BusinessSection({
           <CardHeader title="Money in and out" description="What happened during the period." />
           <CardBody>
             <dl className="divide-line divide-y">
+              {/*
+                RD-4, internal financial transfers. These two GROSS lines each
+                include both legs of a transfer between a booking and the same
+                customer's account: moving $90 onto an account adds $90 to
+                each. The net figure above is unaffected, because the legs
+                cancel. That is a reported defect with an owner decision
+                outstanding — see the RD-4 internal-transfer report — and
+                until it is settled the figures say what they contain rather
+                than implying money arrived or left.
+              */}
               <Line
                 label="Charges received"
                 value={money(summary?.rental_charges_in_minor)}
-                hint="Inbound payments for the hire itself."
+                hint="Inbound rental-charge payments. Includes money moved off a customer's account onto a booking, which is not new money."
               />
               <Line
                 label="Refunds paid"
                 value={money(summary?.rental_refunds_out_minor)}
-                hint="Outbound rental-charge payments, already netted from revenue."
+                hint="Outbound rental-charge payments. Includes money moved off a booking onto a customer's account, which is not a refund to them. The cash figure above nets both out."
               />
               <Line
                 label="Deposits taken"
