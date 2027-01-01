@@ -270,6 +270,22 @@ describe('nothing in the schema can bypass RLS', () => {
      * line cannot be posted after the handover, must exist before it, and
      * invalidates the quote if posted between. It posts nothing itself.
      *
+     * vehicle_category_set_deposit, which was the one member of its own family
+     * that was NOT on this list and should have been from the day it was
+     * written. RD-2 created it SECURITY INVOKER, and 20270208100000 grants
+     * `authenticated` select on public.vehicle_categories and nothing else, so
+     * it could not perform its own update: a manager setting a category
+     * deposit from the product got "permission denied for table
+     * vehicle_categories" and the policy did not move. Its five siblings --
+     * create, update, archive, restore and list -- were definer already, for
+     * exactly the reason this one needed to be. 20270220100000 corrects it
+     * without touching a guard: membership, the manager threshold, the
+     * non-negative check and `set search_path = ''` are all as they were, and
+     * `authenticated` still holds no UPDATE on the table, which is what makes
+     * the manager check the control rather than a formality. Attacked from
+     * staff, from another agency and from anon in
+     * supabase/tests/deposit-policy-rpc-access.test.ts.
+     *
      * rental_record_protection_decision writes rentals.protection_decision and
      * its provenance, which sit outside the column-level update grant and are
      * additionally refused by app.guard_rental_protection_decision -- a
@@ -457,6 +473,7 @@ describe('nothing in the schema can bypass RLS', () => {
       'vehicle_category_create',
       'vehicle_category_list',
       'vehicle_category_restore',
+      'vehicle_category_set_deposit',
       'vehicle_category_update',
       // Retiring a vehicle and undoing it. Both check for an administrator
       // themselves, and the table takes no client write at any role.
