@@ -40,7 +40,15 @@ const VEHICLE_OVERRIDE = 75_000
 beforeAll(async () => {
   world = await startWorld()
   const session = await world.open()
-  fixture = await seedFixture(session, 'release-d-deposit-policy')
+  /*
+   * A SHORT label, because seedFixture builds the vehicle's registration
+   * plate out of it: `CNC-` plus the label in upper case. A plate is
+   * `check (char_length(btrim(registration_plate)) between 1 and 24)`
+   * (20260813090300), and `CNC-RELEASE-D-DEPOSIT-POLICY` is 28. The
+   * fixture refused before a single test ran -- which nobody saw, because
+   * this file had never been executed on any machine until 2027-01-01.
+   */
+  fixture = await seedFixture(session, 'reld-deposit')
   await subscribeFixture(session, fixture.organizationId)
 
   await session.asUser(fixture.ownerId)

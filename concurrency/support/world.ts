@@ -101,6 +101,10 @@ export async function startWorld(files = migrationFiles()): Promise<World> {
      * only place that has read them out of the catalogue, so this is where
      * the evidence is produced.
      */
+    // This line IS the evidence. A certification has to report the engine it
+    // ran against, and stdout is where the run log and the CI artifact pick it
+    // up. console.warn would file a measurement under "something went wrong".
+    // eslint-disable-next-line no-console
     console.log(
       `Concurrency engine: PostgreSQL ${serverVersion} (major ${majorVersion}), ` +
         `collation ${engine.collation}, ctype ${engine.ctype}, ` +

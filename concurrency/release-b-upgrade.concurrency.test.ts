@@ -269,7 +269,7 @@ describe('applying Release B to a populated Release A database, on real PostgreS
     expect(releaseBFiles).toHaveLength(11)
   })
 
-  it('then applies the nine of Release C, corrections included, on top of them', () => {
+  it('then applies the fourteen of Release C and D, corrections included, on top of them', () => {
     /*
      * The same container, in a third stage: Release C against a database that
      * has Release A's data in it and Release B's schema over the top. This is
@@ -281,11 +281,16 @@ describe('applying Release B to a populated Release A database, on real PostgreS
      * deposit refund authorization control. The number is stated rather than
      * derived on purpose: a count that reads "everything after Release B"
      * silently retargets itself at whatever is newest and stops asserting
-     * what its name says. The four additions are the assessment read model,
-     * the category reassignment correction, the archive refusal wording and
-     * RC-UAT-008.
+     * what its name says.
+     *
+     * TEN BECAME FOURTEEN with Release D, and the count moving is the
+     * assertion doing its job rather than failing: configurable deposit
+     * policies (20270216100000), internal transfers are not external cash
+     * (20270217100000), identification numbers are revealed not served
+     * (20270218100000), and the guards restored after a function
+     * replacement (20270219100000).
      */
-    expect(releaseCFiles).toHaveLength(10)
+    expect(releaseCFiles).toHaveLength(14)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {
@@ -313,15 +318,18 @@ describe('applying Release B to a populated Release A database, on real PostgreS
                 as distinct_names`,
     )
     /*
-     * 69, not the 66 Release B left behind. Release C adds three tenant-owned
+     * 70, not the 66 Release B left behind. Release C adds three tenant-owned
      * tables and each one has to be purged with the agency that owns it:
      * `rental_damage_assessments` (20270206100000), `retired_setting_audit`
-     * (20270207100000) and `vehicle_categories` (20270208100000). The count
-     * is stated rather than derived so that a table arriving without a purge
-     * entry, or an entry arriving twice, is a failure here.
+     * (20270207100000) and `vehicle_categories` (20270208100000). Release D
+     * adds the fourth, `customer_document_reveals` (20270218100000) -- the
+     * record of who looked at an identification number, which belongs to the
+     * agency and goes when the agency does. The count is stated rather than
+     * derived so that a table arriving without a purge entry, or an entry
+     * arriving twice, is a failure here.
      */
-    expect(row!.total).toBe(69)
-    expect(row!.distinct_names).toBe(69)
+    expect(row!.total).toBe(70)
+    expect(row!.distinct_names).toBe(70)
   })
 
   it('orders the purge so no restricting foreign key is violated', async () => {

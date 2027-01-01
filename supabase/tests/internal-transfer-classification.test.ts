@@ -246,7 +246,19 @@ describe('what external money still does', () => {
 
   it('a real refund still counts as money refunded', async () => {
     const id = await booking(10_000)
-    await db.sql(`select public.rental_record_payment($1, 10000, 'inbound', 'rental_charge')`, [id])
+    /*
+     * PAID 14,000 AGAINST A 10,000 CONTRACT, so 4,000 is genuinely owed back.
+     *
+     * This fixture used to pay exactly 10,000 and then refund 4,000, which the
+     * database accepted for three weeks because 20270217100000 had deleted the
+     * customer-credit ceiling without anyone noticing. 20270219100000 restored
+     * it, and this fixture stopped being a state the product permits.
+     *
+     * The test is about REPORTING -- that external money going out is counted
+     * as external money going out -- so the overpayment changes nothing it
+     * asserts. It only makes the refund one the desk could actually record.
+     */
+    await db.sql(`select public.rental_record_payment($1, 14000, 'inbound', 'rental_charge')`, [id])
     const before = await figures()
 
     await db.sql(`select public.rental_record_payment($1, 4000, 'outbound', 'rental_charge')`, [id])
@@ -380,8 +392,14 @@ describe('nobody can forge a classification', () => {
    */
   it('refuses a lone half at commit', async () => {
     const id = await booking(9_000)
-    // A refund needs something to refund: the contract is paid first.
-    await db.sql(`select public.rental_record_payment($1, 9000, 'inbound', 'rental_charge')`, [id])
+    /*
+     * A refund needs something to refund AND something still owed: the
+     * contract is overpaid, so 9,000 is customer credit rather than money the
+     * agency has earned. The original comment here said only the first half of
+     * that, because the ceiling that enforces the second had been deleted by
+     * the migration this suite was written alongside.
+     */
+    await db.sql(`select public.rental_record_payment($1, 18000, 'inbound', 'rental_charge')`, [id])
     const [payment] = await db.sql<{ id: string }>(
       `select (public.rental_record_payment($1, 9000, 'outbound', 'rental_charge')).id as id`,
       [id],
@@ -403,7 +421,8 @@ describe('nobody can forge a classification', () => {
 
   it('refuses two halves that do not balance', async () => {
     const id = await booking(9_000)
-    await db.sql(`select public.rental_record_payment($1, 9000, 'inbound', 'rental_charge')`, [id])
+    // Overpaid, so the 5,000 refund below comes out of customer credit.
+    await db.sql(`select public.rental_record_payment($1, 14000, 'inbound', 'rental_charge')`, [id])
     const [out] = await db.sql<{ id: string }>(
       `select (public.rental_record_payment($1, 5000, 'outbound', 'rental_charge')).id as id`,
       [id],
@@ -424,7 +443,8 @@ describe('nobody can forge a classification', () => {
 
   it('refuses a pair that crosses a currency boundary', async () => {
     const id = await booking(9_000)
-    await db.sql(`select public.rental_record_payment($1, 9000, 'inbound', 'rental_charge')`, [id])
+    // Overpaid, so the 9,000 refund below comes out of customer credit.
+    await db.sql(`select public.rental_record_payment($1, 18000, 'inbound', 'rental_charge')`, [id])
     const [out] = await db.sql<{ id: string }>(
       `select (public.rental_record_payment($1, 9000, 'outbound', 'rental_charge')).id as id`,
       [id],

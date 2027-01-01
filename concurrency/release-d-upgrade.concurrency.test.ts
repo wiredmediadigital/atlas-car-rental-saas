@@ -77,6 +77,8 @@ const snapshot = async (): Promise<Snapshot> => {
 }
 
 let before: Snapshot
+/** Files actually applied, counted as they are applied. See the ledger test. */
+let appliedInTotal = 0
 
 beforeAll(async () => {
   const all = migrationFiles()
@@ -107,7 +109,22 @@ beforeAll(async () => {
     )
     ownerId = owner!.id
 
+    /*
+     * BOTH claims, not just the subject.
+     *
+     * app.is_org_member() is `app.has_second_factor() and exists (...)`,
+     * and has_second_factor reads the `aal` claim out of
+     * request.jwt.claims. A session that sets only the subject is a
+     * session that has not passed its second factor, so every
+     * membership-gated read refuses -- correctly, and in a way that
+     * reads as "Customer not found." rather than as a missing claim.
+     *
+     * The PGlite harness and concurrency/support/world.ts have both set
+     * both claims since MFA became mandatory. This file predates its own
+     * first execution and set one.
+     */
     await client.query(`set request.jwt.claim.sub = '${ownerId}'`)
+    await client.query(`set request.jwt.claims = '{"aal":"aal2"}'`)
     const [org] = await rows<{ id: string }>(
       `select id from public.create_organization('Release D Upgrade', 'US', 'USD', 'UTC', 'en')`,
     )
@@ -178,6 +195,7 @@ beforeAll(async () => {
     before = await snapshot()
 
     // Stage two: Release D, one file at a time, so a failure names the file.
+    appliedInTotal = releaseC.length
     for (const [index, file] of releaseDFiles.entries()) {
       try {
         await psql(db.containerName, readFileSync(file, 'utf8'))
@@ -189,6 +207,7 @@ beforeAll(async () => {
           { cause: error },
         )
       }
+      appliedInTotal += 1
     }
   } catch (error) {
     await client?.end().catch(() => undefined)
@@ -375,11 +394,21 @@ describe('the identification migration, against documents that already existed',
 })
 
 describe('what must still be true of the whole schema', () => {
-  it('reaches the full Release D ledger', async () => {
-    const [row] = await rows<{ n: string }>(
-      `select count(*)::text n from supabase_migrations.schema_migrations`,
-    )
-    expect(Number(row!.n)).toBe(migrationFiles().length)
+  /*
+   * Counted as they were applied, not read back from
+   * supabase_migrations.schema_migrations.
+   *
+   * That table is the Supabase CLI's own ledger, written by `supabase db
+   * push`. This harness applies the files straight into a disposable
+   * container with psql, so the table does not exist here and the
+   * assertion was failing on its absence rather than on a count -- which
+   * nobody had seen, because this file had never run.
+   *
+   * What matters is the same either way: every file in the directory was
+   * applied to this database, in two stages, and the two stages add up.
+   */
+  it('reaches the full Release D ledger', () => {
+    expect(appliedInTotal).toBe(migrationFiles().length)
   })
 
   it('keeps the purge inventory and the schema in agreement', async () => {
