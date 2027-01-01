@@ -63,7 +63,16 @@ export async function saveVehicleEditor(
   formInput: VehicleFormInput,
   currency: string,
 ): Promise<void> {
-  const payload = toRow(buildVehicleSchema(currency).parse(formInput)) as Record<string, unknown>
+  /*
+   * Through `unknown`, because `VehicleWritePayload` has no index signature
+   * and TypeScript is right to say so. The cast is deliberate: what is being
+   * tested here is precisely that the payload's KEYS are what reaches the
+   * UPDATE, so it has to be read as a bag of columns rather than as its type.
+   */
+  const payload = toRow(buildVehicleSchema(currency).parse(formInput)) as unknown as Record<
+    string,
+    unknown
+  >
   const columns = Object.keys(payload)
   const assignments = columns.map((name, i) => `"${name}" = $${i + 2}`).join(', ')
   const values = columns.map((name) => {

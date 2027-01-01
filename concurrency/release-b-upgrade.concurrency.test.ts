@@ -269,7 +269,7 @@ describe('applying Release B to a populated Release A database, on real PostgreS
     expect(releaseBFiles).toHaveLength(11)
   })
 
-  it('then applies the sixteen of Release C and D, corrections included, on top of them', () => {
+  it('then applies the seventeen of Release C and D, corrections included, on top of them', () => {
     /*
      * The same container, in a third stage: Release C against a database that
      * has Release A's data in it and Release B's schema over the top. This is
@@ -291,8 +291,15 @@ describe('applying Release B to a populated Release A database, on real PostgreS
      * (20270219100000), the category deposit policy made writable
      * (20270220100000), and the billing gate that came with those rights
      * (20270221100000).
+     *
+     * SIXTEEN BECAME SEVENTEEN with the RD-UAT-005 remediation
+     * (20270222100000), which gives the fleet read model the deposit
+     * override column it has been missing since 20270216100000 and teaches
+     * the deposit resolver to answer what a vehicle would require WITHOUT
+     * its own override. That migration is why this number moved, and a
+     * number that moves when a migration is added is the assertion working.
      */
-    expect(releaseCFiles).toHaveLength(16)
+    expect(releaseCFiles).toHaveLength(17)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {
