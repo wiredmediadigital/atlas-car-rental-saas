@@ -269,7 +269,7 @@ describe('applying Release B to a populated Release A database, on real PostgreS
     expect(releaseBFiles).toHaveLength(11)
   })
 
-  it('then applies the fourteen of Release C and D, corrections included, on top of them', () => {
+  it('then applies the fifteen of Release C and D, corrections included, on top of them', () => {
     /*
      * The same container, in a third stage: Release C against a database that
      * has Release A's data in it and Release B's schema over the top. This is
@@ -283,14 +283,16 @@ describe('applying Release B to a populated Release A database, on real PostgreS
      * silently retargets itself at whatever is newest and stops asserting
      * what its name says.
      *
-     * TEN BECAME FOURTEEN with Release D, and the count moving is the
+     * TEN BECAME FIFTEEN with Release D, and the count moving is the
      * assertion doing its job rather than failing: configurable deposit
      * policies (20270216100000), internal transfers are not external cash
      * (20270217100000), identification numbers are revealed not served
-     * (20270218100000), and the guards restored after a function
-     * replacement (20270219100000).
+     * (20270218100000), the guards restored after a function replacement
+     * (20270219100000), the category deposit policy made writable
+     * (20270220100000), and the billing gate that came with those rights
+     * (20270221100000).
      */
-    expect(releaseCFiles).toHaveLength(14)
+    expect(releaseCFiles).toHaveLength(15)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {
