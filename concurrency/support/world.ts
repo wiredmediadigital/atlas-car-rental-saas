@@ -92,6 +92,21 @@ export async function startWorld(files = migrationFiles()): Promise<World> {
       )
     }
 
+    /*
+     * The engine line, printed rather than merely held.
+     *
+     * A certification has to report the version, collation and ctype it
+     * actually ran against -- not the ones the image is pinned to, which is a
+     * statement about configuration rather than a measurement. This is the
+     * only place that has read them out of the catalogue, so this is where
+     * the evidence is produced.
+     */
+    console.log(
+      `Concurrency engine: PostgreSQL ${serverVersion} (major ${majorVersion}), ` +
+        `collation ${engine.collation}, ctype ${engine.ctype}, ` +
+        `${migrationsApplied} migrations replayed.`,
+    )
+
     const open = async (): Promise<Session> => {
       const client = new pg.Client({ connectionString: db.connectionString })
       await client.connect()

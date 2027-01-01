@@ -1,0 +1,327 @@
+# Release certification, on a machine that is not somebody's desk.
+#
+# WHY THIS EXISTS. ID-07. Three consecutive attempts to certify a release on
+# the development workstation were killed by memory pressure, and the real
+# PostgreSQL concurrency suite has never started there at all: the standing
+# requirement is 8 GB of free physical memory measured as the lowest of three
+# samples, and the machine has read between 3.74 and 7.97 GB depending on what
+# else its owner had open. A gate whose outcome depends on that is not a gate.
+#
+# WHAT MAKES THIS RUNNER DIFFERENT. Nothing was bought. This repository is
+# public, and GitHub's standard `ubuntu-latest` runner for a public repository
+# is 4 vCPU and 16 GB of RAM. The job is the only thing on it, so free memory
+# at the start of a batch is most of 16 GB rather than whatever is left over.
+# The capacity job below MEASURES that rather than trusting this paragraph --
+# if GitHub changes the allocation, the campaign stops and says so instead of
+# certifying a release on a machine that no longer meets the requirement.
+#
+# IT HOLDS NO SECRET. The suites need none: the deterministic half replays all
+# the migrations into PGlite in memory, the concurrency half into a throwaway
+# Docker container. Neither reaches Supabase or Stripe. `permissions:` is empty
+# at the top level and read-only where a job needs the code, no secret is
+# referenced anywhere below, and adding one later would be a visible change to
+# this file. That property is deliberate and worth keeping.
+#
+# IT DEPLOYS NOTHING. No step pushes, tags, writes to the repository, or
+# touches staging or production. Hostinger deploys by watching a branch; this
+# workflow never writes to one. `certification/**` exists precisely so that a
+# campaign can be run without pushing to a branch anything deploys from.
+#
+# HOW TO RUN IT. Dispatch it from the Actions tab and give it the exact commit
+# to certify -- and, if you have it, the tree that commit must have. A push to
+# `certification/**` runs it against the pushed commit, which is how it is
+# exercised before it has been merged anywhere.
+#
+# WHAT IT REFUSES TO CALL A PASS. A missing batch report, a report stamped with
+# a different commit, a skipped or todo test, a worker error, an unhandled
+# exception, a concurrency file that was not started because the floor was not
+# met, or a tree that is not the one asked for. Each of those fails the run.
+# "Did anything fail" and "did the run hold together" are different questions
+# and the second is the one this answers.
+
+name: Release certification
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: 'Exact commit SHA to certify (40 hex characters)'
+        required: true
+        type: string
+      expected_tree:
+        description: 'Tree SHA that commit must have. Left blank, the tree is recorded but not checked.'
+        required: false
+        type: string
+      scope:
+        description: 'What to run'
+        required: true
+        default: all
+        type: choice
+        options: [all, capacity, deterministic, concurrency]
+  push:
+    # Not main, not staging, not integration/**. Nothing deploys from here, and
+    # the Verify workflow does not watch it either, so a campaign is one run.
+    branches: ['certification/**']
+
+# Nothing by default. Each job asks for the least it needs.
+permissions: {}
+
+# One campaign at a time. A second dispatch queues behind the first rather than
+# interleaving two sets of reports on one runner, and nothing is cancelled
+# half-way: a cancelled campaign would leave a partial report set that looks
+# like a complete one.
+concurrency:
+  group: release-certification
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  # The owner's standing threshold. Stated once, read by every job, and not
+  # overridable by a workflow input -- a run that needed it lowered would not
+  # be evidence about a release that requires it.
+  MIN_FREE_GB: '8'
+
+jobs:
+  # ---------------------------------------------------------------------------
+  capacity:
+    name: Capacity and engine
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      candidate: ${{ steps.candidate.outputs.sha }}
+      lowest_free_gb: ${{ steps.memory.outputs.lowest }}
+      floor_met: ${{ steps.memory.outputs.floor_met }}
+    steps:
+      - name: Resolve the candidate
+        id: candidate
+        run: |
+          SHA="${{ inputs.candidate || github.sha }}"
+          if ! printf '%s' "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::Candidate '$SHA' is not a 40-character commit SHA."
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Candidate: $SHA"
+
+      - name: What this machine actually is
+        run: |
+          {
+            echo "### Runner"
+            echo
+            echo '```'
+            echo "vCPU        : $(nproc)"
+            echo "Memory      : $(free -h | awk '/^Mem:/ {print $2 " total, " $7 " available"}')"
+            echo "Disk        : $(df -h / | awk 'NR==2 {print $2 " total, " $4 " free"}')"
+            echo "Kernel      : $(uname -srm)"
+            echo "OS          : $(. /etc/os-release && echo "$PRETTY_NAME")"
+            echo "Docker      : $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo 'not available')"
+            echo "Node        : $(node -v 2>/dev/null || echo 'not yet installed')"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Three samples, lowest governs
+        id: memory
+        run: |
+          # The same rule the concurrency runner applies before each file:
+          # three readings back to back, the lowest one decides. Averaging
+          # would let one good reading carry two bad ones.
+          LOWEST=""
+          for i in 1 2 3; do
+            GB=$(awk '/MemAvailable/ {printf "%.2f", $2/1048576}' /proc/meminfo)
+            echo "sample $i: ${GB} GB available"
+            if [ -z "$LOWEST" ] || awk "BEGIN{exit !($GB < $LOWEST)}"; then LOWEST="$GB"; fi
+          done
+          echo "lowest=$LOWEST" >> "$GITHUB_OUTPUT"
+          if awk "BEGIN{exit !($LOWEST >= ${MIN_FREE_GB})}"; then
+            echo "floor_met=true" >> "$GITHUB_OUTPUT"
+            echo "Lowest ${LOWEST} GB clears the ${MIN_FREE_GB} GB floor."
+          else
+            echo "floor_met=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Lowest ${LOWEST} GB is below the ${MIN_FREE_GB} GB floor. The concurrency gate will refuse to start."
+          fi
+          echo "Lowest of three samples: ${LOWEST} GB (floor ${MIN_FREE_GB} GB)" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  deterministic:
+    name: Deterministic suite, all batches
+    needs: capacity
+    if: ${{ inputs.scope == null || inputs.scope == 'all' || inputs.scope == 'deterministic' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the exact candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.capacity.outputs.candidate }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tree identity
+        run: |
+          COMMIT=$(git rev-parse HEAD)
+          TREE=$(git rev-parse 'HEAD^{tree}')
+          echo "commit $COMMIT"
+          echo "tree   $TREE"
+          if [ "$COMMIT" != "${{ needs.capacity.outputs.candidate }}" ]; then
+            echo "::error::Checked out $COMMIT, not the candidate."
+            exit 1
+          fi
+          EXPECTED="${{ inputs.expected_tree }}"
+          if [ -n "$EXPECTED" ] && [ "$TREE" != "$EXPECTED" ]; then
+            echo "::error::Tree is $TREE, not the $EXPECTED that was asked for."
+            exit 1
+          fi
+          {
+            echo "### Candidate"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| commit | \`$COMMIT\` |"
+            echo "| tree | \`$TREE\` |"
+            echo "| migrations | $(ls supabase/migrations/*.sql | wc -l) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # `ci`, never `install`: it refuses to start when package.json and
+      # package-lock.json disagree, which is the whole point of reproducing a
+      # build somebody can roll back to.
+      - run: npm ci
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # `npm run build` is the env-guarded staging build and fails closed
+      # without staging configuration, which this runner deliberately does not
+      # have. The production bundle is what is being certified.
+      - name: Production build
+        run: npx vite build
+
+      - name: The whole inventory, in its deterministic batches
+        run: node scripts/run-certification.mjs
+
+      - name: Reconcile every discovered file against every report
+        run: node scripts/run-certification.mjs --combine
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: deterministic-reports-${{ needs.capacity.outputs.candidate }}
+          path: |
+            .vitest-report/
+            scripts/test-baseline.json
+          retention-days: 90
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  postgres:
+    name: Real PostgreSQL concurrency
+    needs: capacity
+    if: ${{ inputs.scope == null || inputs.scope == 'all' || inputs.scope == 'concurrency' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the exact candidate
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ needs.capacity.outputs.candidate }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the tree identity
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ needs.capacity.outputs.candidate }}"
+          EXPECTED="${{ inputs.expected_tree }}"
+          if [ -n "$EXPECTED" ]; then test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED"; fi
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - run: npm ci
+
+      - name: Docker is present and the image is the pinned one
+        run: |
+          docker version --format 'server {{.Server.Version}}'
+          # Pulled here rather than inside the first test, so that a registry
+          # problem reads as a registry problem rather than a test timeout.
+          docker pull postgres:17
+          docker image inspect postgres:17 --format 'postgres:17 is {{.Id}}'
+
+      # Each file stands up its own container and replays the whole migration
+      # history into it, so each file is a batch and each batch gets its own
+      # three samples. The script refuses a file it cannot start and exits
+      # non-zero; it does not free memory, stop containers or lower the floor.
+      - name: Every concurrency file, floor enforced before each one
+        run: node scripts/run-concurrency-certification.mjs
+
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: concurrency-summary-${{ needs.capacity.outputs.candidate }}
+          path: .vitest-report/concurrency-summary.json
+          retention-days: 90
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  verdict:
+    name: Verdict
+    needs: [capacity, deterministic, postgres]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Say plainly what happened
+        run: |
+          DET="${{ needs.deterministic.result }}"
+          PG="${{ needs.postgres.result }}"
+          {
+            echo "### Verdict"
+            echo
+            echo "| Gate | Result |"
+            echo "| --- | --- |"
+            echo "| Candidate | \`${{ needs.capacity.outputs.candidate }}\` |"
+            echo "| Lowest free memory | ${{ needs.capacity.outputs.lowest_free_gb }} GB (floor ${MIN_FREE_GB} GB) |"
+            echo "| Deterministic suite | $DET |"
+            echo "| Real PostgreSQL concurrency | $PG |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # A skipped job is not a passed job. Only an explicit success counts,
+          # and a scope-limited run is reported as what it is rather than as a
+          # certification.
+          if [ "$DET" = "success" ] && [ "$PG" = "success" ]; then
+            echo "Every mandatory gate passed at ${{ needs.capacity.outputs.candidate }}." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$DET" = "failure" ] || [ "$PG" = "failure" ]; then
+            echo "::error::Not certified. Deterministic: $DET. Concurrency: $PG."
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "**NOT CERTIFIED.**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$DET" = "skipped" ] || [ "$PG" = "skipped" ]; then
+            echo "::notice::Scope-limited run. This is not a certification."
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "**Scope-limited run. This is not a certification.**" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "::error::Not certified. Deterministic: $DET. Concurrency: $PG."
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "**NOT CERTIFIED.**" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
