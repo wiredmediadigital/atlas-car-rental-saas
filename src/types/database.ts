@@ -254,6 +254,22 @@ export type DepositPolicyResolutionRow = {
   source: 'vehicle' | 'category' | 'agency' | 'none' | 'legacy'
 }
 
+/**
+ * RD-UAT-005-01. The two answers the vehicle editor needs from the deposit
+ * hierarchy: what applies now, and what would apply without this vehicle's
+ * own override.
+ *
+ * A named row type for the same reason `DepositPolicyResolutionRow` is one:
+ * the function returns a SET, and an inline `Returns: { ... }` cannot be
+ * declared set-returning without the contract test dropping the `[]`.
+ */
+export type VehicleDepositPolicyRow = {
+  effective_minor: number
+  effective_source: DepositPolicyResolutionRow['source']
+  fallback_minor: number
+  fallback_source: DepositPolicyResolutionRow['source']
+}
+
 export type VehicleCategoryRow = {
   id: string
   organization_id: string
@@ -1344,6 +1360,20 @@ type VehicleFleetRow = {
   category_code: string | null
   category_display_order: number | null
   acriss_code: string | null
+  /**
+   * RD-UAT-005-03. This vehicle's OWN security deposit override, projected by
+   * `public.vehicle_fleet` since 20270222100000.
+   *
+   * null means it inherits -- its category, then the agency default. 0 is an
+   * explicit statement that this vehicle requires no deposit, and the two are
+   * not the same. It is NOT the effective requirement: ask
+   * `public.vehicle_deposit_policy` for that.
+   *
+   * The column existed on `public.vehicles` for six days before the view
+   * returned it, and in that window the edit form read `undefined`, opened
+   * the box empty, and saved the emptiness back over whatever was configured.
+   */
+  deposit_minor: number | null
   acquisition_method: VehicleAcquisitionMethod | null
   acquired_on: string | null
   acquisition_price_minor: number | null
@@ -5074,6 +5104,16 @@ export interface Database {
       rental_resolve_deposit_requirement: {
         Args: { p_vehicle_id: string }
         Returns: DepositPolicyResolutionRow[]
+      }
+      /**
+       * RD-UAT-005-01. What this vehicle requires today, beside what it would
+       * require if its own override were cleared -- which is the figure the
+       * editor names when it offers to clear one. A vehicle cannot inherit
+       * from itself.
+       */
+      vehicle_deposit_policy: {
+        Args: { p_vehicle_id: string }
+        Returns: VehicleDepositPolicyRow[]
       }
       /** Retires a category. Refused while any vehicle still carries it. */
       vehicle_category_archive: {

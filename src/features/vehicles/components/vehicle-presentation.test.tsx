@@ -229,6 +229,7 @@ function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEn
     category_code: null,
     category_display_order: null,
     acriss_code: null,
+    deposit_minor: null,
     next_rental_id: null,
     next_rental_reference: null,
     next_customer_id: null,

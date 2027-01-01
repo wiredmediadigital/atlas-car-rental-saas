@@ -185,6 +185,38 @@ export async function resolveVehicleDeposit(
 }
 
 /**
+ * The same vehicle's deposit seen from both sides -- RD-UAT-005-01.
+ *
+ * `effective` is what it requires today, its own override included; that is
+ * the figure `resolveVehicleDeposit` also returns, out of the same database
+ * function, so the two can never disagree. `fallback` is what it would
+ * require if that override were cleared, and it is the only one of the two
+ * the editor may describe as inherited. A vehicle cannot inherit from itself.
+ *
+ * The override ITSELF is not here. It is a persisted column on the vehicle
+ * and the editor reads it off the vehicle row, which is what section 4.1
+ * requires and what keeps one editable value out of two sources.
+ */
+export async function fetchVehicleDepositPolicy(vehicleId: string): Promise<{
+  effectiveMinor: number
+  effectiveSource: DepositPolicySource
+  fallbackMinor: number
+  fallbackSource: DepositPolicySource
+}> {
+  const { data, error } = await getSupabaseClient().rpc('vehicle_deposit_policy', {
+    p_vehicle_id: vehicleId,
+  })
+  if (error) throw toAppError(error)
+  const row = Array.isArray(data) ? data[0] : data
+  return {
+    effectiveMinor: Number(row?.effective_minor ?? 0),
+    effectiveSource: row?.effective_source ?? 'none',
+    fallbackMinor: Number(row?.fallback_minor ?? 0),
+    fallbackSource: row?.fallback_source ?? 'none',
+  }
+}
+
+/**
  * Retires a category. Refused while any vehicle still carries it, and the
  * refusal says how many there are, so the agency knows the size of the job
  * rather than simply being told no.

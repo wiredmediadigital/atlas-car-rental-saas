@@ -329,7 +329,24 @@ interface VehicleWritePayload {
   vin: string | null
   color: string | null
   category_id: string | null
-  category: string | null
+  /*
+   * OPTIONAL, AND THE ABSENCE IS THE POINT -- RD-UAT-005-02.
+   *
+   * `app.set_vehicle_category_mirror` reads a stated category TEXT that
+   * differs from the one on the row as a deliberate reassignment by name, and
+   * an empty one as a deliberate move to Uncategorized. The edit form carries
+   * no name at all -- `vehicleToFormInput` refuses to seed one, so that the
+   * name a form was opened with can never be shipped beside a newly chosen
+   * identifier -- so every save it made stated "" against a vehicle whose
+   * mirror said "Economy", and the trigger did exactly what it is documented
+   * to do: it moved the vehicle to Uncategorized. The owner changed a deposit
+   * and the car left its class.
+   *
+   * A caller with no name to state must therefore not name the column at all.
+   * An absent key is not in the UPDATE's SET list, the mirror is untouched,
+   * and the identifier decides -- which is the contract 20270208100000 states.
+   */
+  category?: string | null
   fuel_type: FuelType | null
   transmission: TransmissionType | null
   seats: number | null
@@ -371,7 +388,7 @@ interface VehicleWritePayload {
  * identifier reaches the write.
  */
 export function toRow(values: VehicleFormValues): VehicleWritePayload {
-  return {
+  const row: VehicleWritePayload = {
     make: values.make,
     model: values.model,
     model_year: values.modelYear,
@@ -379,24 +396,13 @@ export function toRow(values: VehicleFormValues): VehicleWritePayload {
     vin: values.vin,
     color: values.color,
     /*
-     * BOTH SENT VERBATIM, because the two callers never both have one.
+     * THE IDENTIFIER IS ALWAYS STATED. It is the authoritative relationship,
+     * and a caller that leaves it out is a caller that cannot reassign --
+     * RC-UAT-004, where a save stated new TEXT and left this untouched.
      *
-     * The EDIT FORM selects `categoryId` and carries no name at all —
-     * `vehicleToFormInput` deliberately does not seed one, so the name the
-     * form was opened with can never be shipped beside a newly chosen
-     * identifier. That contradiction is the defect: owner UAT's reassignment
-     * of DEMO-017 stated "Premium SUV" while leaving the identifier on SUV,
-     * and the identifier won.
-     *
-     * The CSV IMPORT builds these values itself from a `category` column and
-     * has no identifier to give. The database resolves the name to a record,
-     * exactly as before.
-     *
-     * So a save states one or the other, never both, and nothing has to
-     * guess which the caller meant.
+     * The NAME is added below, and only when the caller actually has one.
      */
     category_id: values.categoryId,
-    category: values.category,
     /*
      * RD-2. null means "inherit from the category, then the agency default",
      * and it is NOT the same as 0, which means this vehicle requires no
@@ -440,6 +446,29 @@ export function toRow(values: VehicleFormValues): VehicleWritePayload {
     registration_expires_on: values.registrationExpiresOn,
     notes: values.notes,
   }
+
+  /*
+   * THE NAME, AND ONLY IF THERE IS ONE -- RD-UAT-005-02.
+   *
+   * The CSV IMPORT has a `category` column and no identifier, because an
+   * identifier is not something a person types into a spreadsheet. It states
+   * the name and the database resolves it, exactly as before.
+   *
+   * The EDIT FORM has an identifier and no name. It must not state an empty
+   * one: the mirror trigger reads emptied text against an unchanged
+   * identifier as "move this vehicle to Uncategorized", which is how editing
+   * a deposit took DEMO-001 and DEMO-003 out of Economy. Leaving the key off
+   * keeps the column out of the UPDATE altogether, so the mirror is not
+   * touched and the identifier decides.
+   *
+   * Clearing a category is still possible and still works: it is
+   * `categoryId` going to null, which the trigger handles on its own branch.
+   */
+  if (values.category !== null) {
+    row.category = values.category
+  }
+
+  return row
 }
 
 export async function createVehicle(

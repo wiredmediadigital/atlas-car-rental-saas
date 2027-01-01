@@ -34,6 +34,7 @@ const EXISTING_VEHICLE = {
   vin: null,
   color: null,
   category_id: null,
+  deposit_minor: null,
   category: null,
   fuel_type: 'diesel' as const,
   transmission: 'manual' as const,

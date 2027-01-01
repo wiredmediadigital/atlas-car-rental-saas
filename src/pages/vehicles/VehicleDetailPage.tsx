@@ -65,7 +65,7 @@ import {
   useVehiclePhotoUrls,
   useVehicleReadings,
   useVehicleUsage,
-  useResolvedDeposit,
+  useVehicleDepositPolicy,
 } from '@/features/vehicles/queries'
 import { type VehicleFormValues } from '@/features/vehicles/schemas'
 import { useComplianceOptions, useDistanceUnit } from '@/features/workspace/useOrganizationSettings'
@@ -143,13 +143,18 @@ export function VehicleDetailPage() {
 
   const vehicleQuery = useVehicle(vehicleId)
   /*
-   * RD-2. What this vehicle would require with no override of its own,
-   * resolved by the database so the form can name the inherited figure.
+   * RD-2, corrected by RD-UAT-005-01. What this vehicle requires today AND
+   * what it would require with no override of its own, resolved by the
+   * database so the form can name the figure it would fall back to.
+   *
+   * It used to ask `useResolvedDeposit`, which answers only the first, and
+   * the form labelled that answer "inherited" -- so a vehicle carrying a $750
+   * override was told it would inherit $750.00 from itself.
    *
    * Beside the other queries, ABOVE every early return: hooks must run in
    * the same order on every render, and this one sat after a guard clause.
    */
-  const inheritedDeposit = useResolvedDeposit(vehicleId)
+  const depositPolicy = useVehicleDepositPolicy(vehicleId)
   const usageQuery = useVehicleUsage(vehicleId)
   const imagesQuery = useVehicleImages(vehicleId)
   /*
@@ -590,17 +595,17 @@ export function VehicleDetailPage() {
             // only: the save states the identifier, never the name.
             currentCategoryName={vehicle.category}
             /*
-             * RD-2. What this vehicle would require if it set no override of
-             * its own, so the field can name the figure it inherits instead
-             * of describing inheritance in the abstract. Resolved by the
-             * database, which is the same function the confirmation trigger
-             * reads.
+             * RD-2, section 6.4. What this vehicle would require if it set no
+             * override of its own, so the field can name the figure it would
+             * fall back to instead of describing inheritance in the abstract
+             * -- or, worse, naming the override itself. Resolved by the
+             * database, by the same function the confirmation trigger reads.
              */
-            inheritedDeposit={
-              inheritedDeposit.data
+            depositFallback={
+              depositPolicy.data
                 ? {
-                    amountMinor: inheritedDeposit.data.amountMinor,
-                    source: inheritedDeposit.data.source,
+                    amountMinor: depositPolicy.data.fallbackMinor,
+                    source: depositPolicy.data.fallbackSource,
                   }
                 : null
             }

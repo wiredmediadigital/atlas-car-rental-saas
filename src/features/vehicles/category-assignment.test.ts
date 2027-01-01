@@ -31,6 +31,7 @@ const VEHICLE = {
   vin: null,
   color: null,
   category_id: 'cat-suv',
+  deposit_minor: null,
   category: 'SUV',
   fuel_type: 'petrol' as const,
   transmission: 'automatic' as const,

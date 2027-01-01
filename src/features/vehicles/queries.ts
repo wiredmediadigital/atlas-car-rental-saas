@@ -9,7 +9,11 @@ import { useMemo } from 'react'
 
 import { useOrganization, usePermission } from '@/features/workspace/workspace-context'
 import { AppError } from '@/lib/supabase/errors'
-import { fetchVehicleCategories, resolveVehicleDeposit } from './categories'
+import {
+  fetchVehicleCategories,
+  fetchVehicleDepositPolicy,
+  resolveVehicleDeposit,
+} from './categories'
 import type { VehicleImage } from '@/types/database'
 
 import {
@@ -190,6 +194,28 @@ export function useResolvedDeposit(vehicleId: string | undefined) {
   return useQuery({
     queryKey: [...vehicleKeys.detail(organization.id, vehicleId ?? 'none'), 'deposit-policy'],
     queryFn: () => resolveVehicleDeposit(vehicleId!),
+    enabled: Boolean(vehicleId),
+    staleTime: 60_000,
+    retry: false,
+  })
+}
+
+/**
+ * RD-UAT-005-01. What the vehicle editor needs to describe the hierarchy: the
+ * effective requirement, and what would apply if this vehicle's own override
+ * were cleared.
+ *
+ * Distinct from `useResolvedDeposit`, which answers only the first and is
+ * what the rental wizard asks. Handing the editor that answer and labelling
+ * it "inherited" is the defect: a vehicle with a $750 override was told it
+ * would inherit $750.00 from itself.
+ */
+export function useVehicleDepositPolicy(vehicleId: string | undefined) {
+  const organization = useOrganization()
+
+  return useQuery({
+    queryKey: [...vehicleKeys.detail(organization.id, vehicleId ?? 'none'), 'deposit-hierarchy'],
+    queryFn: () => fetchVehicleDepositPolicy(vehicleId!),
     enabled: Boolean(vehicleId),
     staleTime: 60_000,
     retry: false,

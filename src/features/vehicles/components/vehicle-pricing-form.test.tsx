@@ -53,6 +53,7 @@ const BASE_VEHICLE = {
   vin: null,
   color: null,
   category_id: null,
+  deposit_minor: null,
   category: null,
   fuel_type: 'petrol' as const,
   transmission: 'automatic' as const,

@@ -28,6 +28,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { toRow } from '@/features/vehicles/api'
+import { buildVehicleSchema, emptyVehicleForm } from '@/features/vehicles/schemas'
+
 import { TestDatabase } from './support/harness'
 
 let db: TestDatabase
@@ -116,6 +119,45 @@ describe('the fleet read model carries the pricing the app reads from it', () =>
 
     // Before 20261205100000 this returned four names, and the product priced a
     // $30 vehicle at nought because of it.
+    expect(missing).toEqual([])
+  })
+
+  /*
+   * THE DEFECT CLASS, STATED AS A RULE RATHER THAN AS A LIST.
+   *
+   * The two lists above are hand-written second opinions, and each was
+   * written after a column went missing: `pricing_model` priced a $30 vehicle
+   * at nought, `doors` reopened blank, `category_id` took a reassignment with
+   * it. `deposit_minor` made it four, and a list that has to be extended
+   * every time is a list that is always one defect behind.
+   *
+   * So this asks the WRITER what it writes -- the real `toRow`, the function
+   * whose object supabase-js turns into the UPDATE -- and demands that the
+   * reader return every one of those columns. It is still a second opinion:
+   * the payload and the view are two different declarations, and the whole
+   * family of defects is exactly the gap between them.
+   *
+   * A column the form can write and the fleet row cannot return opens the
+   * field empty on the next edit and saves the emptiness back, whatever that
+   * edit was about. That is not a presentation problem. It is how a $750
+   * deposit and two vehicles' categories were lost on staging.
+   */
+  it('returns every column a vehicle edit writes back', async () => {
+    const columns = await columnsOf('vehicle_fleet')
+    const values = buildVehicleSchema('USD').parse({
+      ...emptyVehicleForm('USD'),
+      make: 'Hyundai',
+      model: 'Elantra',
+      registrationPlate: 'CONTRACT-1',
+      odometer: '8500',
+      dailyRate: '50',
+      // Stated so that the CSV import's column is covered too: a form save
+      // omits the name, and `toRow` then omits the key entirely.
+      category: 'Economy',
+    })
+    const written = Object.keys(toRow(values))
+    const missing = written.filter((name) => !columns.has(name))
+
     expect(missing).toEqual([])
   })
 

@@ -39,7 +39,15 @@ import {
   type VehicleFormValues,
 } from '../schemas'
 
-/** How each policy level reads in a sentence. RD-2. */
+/**
+ * How each policy level reads in a sentence. RD-2.
+ *
+ * `vehicle` is still here because the map is keyed by the database's own
+ * source values, but it can never be the FALLBACK: the fallback is by
+ * definition what applies once this vehicle's own override is gone. The text
+ * that said "inherit $750.00 from this vehicle" is RD-UAT-005-01, and it came
+ * from handing the field the EFFECTIVE requirement and labelling it inherited.
+ */
 const DEPOSIT_SOURCE_WORDS: Record<string, string> = {
   vehicle: 'this vehicle',
   category: 'its category',
@@ -68,13 +76,20 @@ export interface VehicleFormProps {
   currentCategoryName?: string | null
   /**
    * What this vehicle WOULD require if it set no override of its own, and
-   * which level decided that -- RD-2, section 6.4.
+   * which level would decide that -- RD-2 section 6.4, corrected by
+   * RD-UAT-005-01.
+   *
+   * THE FALLBACK, NOT THE EFFECTIVE REQUIREMENT. This field was previously
+   * handed `rental_resolve_deposit_requirement`, which resolves the vehicle's
+   * own override FIRST -- so a vehicle with a $750 override was told it would
+   * inherit $750.00 from itself. `public.vehicle_deposit_policy` answers both
+   * questions separately and this prop is the second one.
    *
    * Passed in for the same reason `categories` is: the form stays a pure
    * component and the page owns the query. Absent is a working state; the
-   * field then offers an override without naming what it inherits.
+   * field then offers an override without naming what it would fall back to.
    */
-  inheritedDeposit?: { readonly amountMinor: number; readonly source: string } | null
+  depositFallback?: { readonly amountMinor: number; readonly source: string } | null
   submitLabel: string
   isSubmitting?: boolean
   /**
@@ -104,7 +119,7 @@ export function VehicleForm({
   defaultValues,
   categories = [],
   currentCategoryName = null,
-  inheritedDeposit = null,
+  depositFallback = null,
   submitLabel,
   isSubmitting = false,
   submitError,
@@ -230,18 +245,38 @@ export function VehicleForm({
    * agreed with nothing else would be worse than no preview.
    */
   /*
-   * RD-2. What the deposit box inherits, said in words, so an agency can
-   * leave it empty and still see the effect. `source` is named because "where
-   * did this number come from" is the first question an override raises.
+   * RD-2, corrected by RD-UAT-005-01. What the deposit box would fall back
+   * to, said in words, so an agency can see the effect of clearing it.
+   *
+   * THE SENTENCE DEPENDS ON WHETHER THERE IS AN OVERRIDE, because the two
+   * states raise different questions. An empty box asks "what will apply if I
+   * leave this alone"; a filled one asks "what happens if I take this out".
+   * The old text asked the first question in both states and answered it with
+   * the effective requirement, which is how a vehicle came to be told it
+   * inherits from itself.
    */
-  const inheritedDepositPlaceholder = inheritedDeposit
-    ? minorToDecimalString(inheritedDeposit.amountMinor, currency)
+  const depositOverrideValue = (watched.depositOverride ?? '').trim()
+  const hasDepositOverride = depositOverrideValue !== ''
+  const depositFallbackWords = depositFallback
+    ? `${formatMoney(depositFallback.amountMinor, currency)} from ${
+        DEPOSIT_SOURCE_WORDS[depositFallback.source] ?? 'the applicable policy'
+      }`
+    : null
+  const depositOverridePlaceholder = depositFallback
+    ? minorToDecimalString(depositFallback.amountMinor, currency)
     : 'Inherit'
-  const depositPolicyHint = inheritedDeposit
-    ? `Leave empty to inherit ${formatMoney(inheritedDeposit.amountMinor, currency)} from ${
-        DEPOSIT_SOURCE_WORDS[inheritedDeposit.source] ?? 'the applicable policy'
-      }. Enter 0 to require no deposit on this vehicle, which is not the same as leaving it empty.`
-    : `Leave empty to inherit the category or agency policy. Enter 0 to require no deposit on this vehicle, which is not the same as leaving it empty. Amounts are in ${currency}.`
+  /*
+   * "Enter 0" is only said where it is news. Once the box holds a figure the
+   * reader has already made that choice, and the sentence that matters is
+   * what taking it out would do.
+   */
+  const depositPolicyHint = hasDepositOverride
+    ? depositFallbackWords === null
+      ? 'This deposit is set on the vehicle itself, above its category and the agency default. Clear the vehicle override to go back to inheriting.'
+      : `This deposit is set on the vehicle itself, above its category and the agency default. Clear the vehicle override to inherit ${depositFallbackWords}.`
+    : depositFallbackWords === null
+      ? `Leave empty to inherit the category or agency policy. Enter 0 to require no deposit on this vehicle, which is not the same as leaving it empty. Amounts are in ${currency}.`
+      : `Leave empty to inherit ${depositFallbackWords}. Enter 0 to require no deposit on this vehicle, which is not the same as leaving it empty.`
 
   const priceSummary = describePricing(
     isLegacyPricing
@@ -579,19 +614,49 @@ export function VehicleForm({
               deposit at all. The schema keeps the two apart and so must this
               field -- a `value={... ?? 0}` here would silently turn every
               inheriting vehicle into a zero-deposit one on its next save.
+
+              THE BOX IS SEEDED FROM THE STORED OVERRIDE, never from the
+              effective requirement and never from the placeholder.
+              `vehicleToFormInput` does that, and it now REQUIRES the column
+              rather than accepting a row without it -- RD-UAT-005-03, where
+              the read model did not return `deposit_minor` and every save
+              wrote the resulting blank back over a configured $750.
             */}
             <Field
               label="Security deposit override"
               error={fieldError('depositOverride')}
               hint={depositPolicyHint}
             >
-              <Input
-                inputMode="decimal"
-                numeric
-                prefix={getCurrencySymbol(currency)}
-                placeholder={inheritedDepositPlaceholder}
-                {...register('depositOverride')}
-              />
+              <div className="flex items-start gap-2">
+                <Input
+                  className="flex-1"
+                  inputMode="decimal"
+                  numeric
+                  prefix={getCurrencySymbol(currency)}
+                  placeholder={depositOverridePlaceholder}
+                  {...register('depositOverride')}
+                />
+                {/*
+                  An EXPLICIT way to go back to inheriting -- section 4.3.
+                  Emptying the box by hand does the same thing, but "delete
+                  the characters" is not an instruction anybody should have to
+                  infer when the alternative reading is "this vehicle requires
+                  nothing". Shown only when there is something to clear.
+                */}
+                {hasDepositOverride ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      setValue('depositOverride', '', {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                    }
+                  >
+                    Clear
+                  </Button>
+                ) : null}
+              </div>
             </Field>
           </div>
 
@@ -760,8 +825,24 @@ export function VehicleForm({
  * agency decides about the vehicle, and occupancy is not editable.
  */
 export function vehicleToFormInput(vehicle: {
-  /** RD-2. Optional so existing callers that predate the column still compile. */
-  deposit_minor?: number | null
+  /*
+   * REQUIRED, NOT OPTIONAL, and that is the whole of RD-UAT-005-03.
+   *
+   * It was optional, "so existing callers that predate the column still
+   * compile" -- and the caller that predated the column was the only one
+   * there is. `public.vehicles` gained `deposit_minor` in 20270216100000;
+   * `public.vehicle_fleet`, last rebuilt six days earlier, did not project
+   * it; `fetchVehicle` selects `*` from that view. So the row arrived without
+   * the key, the optional type accepted it, `undefined` seeded the box empty,
+   * the schema read empty as "inherit", and the next save wrote null over a
+   * configured $750 override. The owner cleared nothing.
+   *
+   * A required key makes the compiler refuse a row that cannot carry it,
+   * which is the same guard `doors`, `body_type` and `category_id` carry and
+   * for the same reason. 20270222100000 projects the column;
+   * `supabase/tests/view-contract.test.ts` holds the other half.
+   */
+  deposit_minor: number | null
   make: string
   model: string
   model_year: number | null

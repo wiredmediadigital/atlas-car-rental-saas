@@ -47,6 +47,7 @@ const LEGACY_VEHICLE = {
    * would be modelling a row the database cannot hold.
    */
   category_id: 'cat-economy',
+  deposit_minor: null,
   category: 'Economy',
   fuel_type: 'petrol' as const,
   transmission: 'manual' as const,

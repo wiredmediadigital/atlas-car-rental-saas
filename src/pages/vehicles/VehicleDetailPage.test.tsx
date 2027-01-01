@@ -84,6 +84,7 @@ function makeVehicle(overrides: Partial<VehicleFleetEntry> = {}): VehicleFleetEn
     category_code: null,
     category_display_order: null,
     acriss_code: null,
+    deposit_minor: null,
     next_rental_id: null,
     next_rental_reference: null,
     next_customer_id: null,
@@ -137,6 +138,7 @@ vi.mock('@/features/vehicles/queries', () => ({
   // RD-2. Undefined data means the form shows a generic hint, which is
   // what these tests have always exercised.
   useResolvedDeposit: () => ({ data: undefined, isPending: false, isError: false }),
+  useVehicleDepositPolicy: () => ({ data: undefined, isPending: false, isError: false }),
   // The edit form offers a Category box built from the agency's own classes.
   // These tests are about everything else on the page, so the agency has
   // none and the box offers Uncategorized alone.
