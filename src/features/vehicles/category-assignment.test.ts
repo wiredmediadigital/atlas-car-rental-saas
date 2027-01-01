@@ -81,23 +81,32 @@ describe('reading a vehicle into the form', () => {
 describe('what a save actually sends', () => {
   it('sends the chosen identifier, and not the name the form was opened with', () => {
     /*
-     * The defect, exactly. `category` still holds "SUV" because the form was
+     * The defect, exactly. `category` still held "SUV" because the form was
      * opened on a vehicle in SUV and that field is no longer the one the
      * reader touches. Sending both would hand the trigger a contradiction to
      * resolve, and it resolves them in favour of the identifier — which is
      * right, and is why the stale name must not be sent beside it.
+     *
+     * ABSENT, NOT NULL, since RD-UAT-005-02. These assertions read
+     * `toBeNull()` until 2027-01-01, and a null was the defect: supabase-js
+     * puts a key with a null value into the UPDATE's SET list, and
+     * `app.set_vehicle_category_mirror` reads emptied text against an
+     * unchanged identifier as "move this vehicle to Uncategorized". Every
+     * save from the editor took the vehicle out of its category. A key that
+     * is not there is not in the statement at all, which is the only version
+     * of "sends no name" that is true at the database.
      */
     const values = parse({ ...vehicleToFormInput(VEHICLE), categoryId: 'cat-premium-suv' })
     const row = toRow(values)
 
     expect(row.category_id).toBe('cat-premium-suv')
-    expect(row.category).toBeNull()
+    expect(Object.keys(row)).not.toContain('category')
   })
 
   it('sends no name even for a vehicle opened on an existing category', () => {
     const row = toRow(parse(vehicleToFormInput(VEHICLE)))
     expect(row.category_id).toBe('cat-suv')
-    expect(row.category).toBeNull()
+    expect(Object.keys(row)).not.toContain('category')
   })
 
   it('sends the name when there is no identifier, which is the CSV import', () => {
@@ -121,9 +130,13 @@ describe('what a save actually sends', () => {
     const row = toRow(values)
 
     expect(row.category_id).toBeNull()
-    // The stale mirror is not sent. The trigger sees a cleared identifier on a
-    // vehicle that had one and moves it to Uncategorized.
-    expect(row.category).toBeNull()
+    /*
+     * The stale mirror is not sent, and the column is not named. The trigger
+     * sees a cleared identifier on a vehicle that had one and moves it to
+     * Uncategorized on its own branch -- which is how a deliberate removal
+     * stays possible now that an accidental one is not.
+     */
+    expect(Object.keys(row)).not.toContain('category')
   })
 
   it('changes no commercial term while reassigning', () => {
@@ -144,5 +157,25 @@ describe('what a save actually sends', () => {
     // edit, restated here because this file adds a key to that payload.
     expect(Object.keys(row)).not.toContain('next_service_on')
     expect(Object.keys(row)).toContain('category_id')
+  })
+
+  /*
+   * And the import still names it, so omitting the key is about the caller
+   * that has no name rather than about the column.
+   */
+  it('does name the column when the caller has a name to state', () => {
+    const row = toRow(
+      parse({
+        ...emptyVehicleForm('USD'),
+        make: 'Kia',
+        model: 'Forte',
+        registrationPlate: 'IMP-2',
+        odometer: '0',
+        dailyRate: '64',
+        category: 'Economy',
+      }),
+    )
+    expect(Object.keys(row)).toContain('category')
+    expect(row.category).toBe('Economy')
   })
 })
