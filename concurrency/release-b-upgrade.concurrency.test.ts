@@ -298,8 +298,14 @@ describe('applying Release B to a populated Release A database, on real PostgreS
      * the deposit resolver to answer what a vehicle would require WITHOUT
      * its own override. That migration is why this number moved, and a
      * number that moves when a migration is added is the assertion working.
+     *
+     * SEVENTEEN BECAME EIGHTEEN with the consolidated UAT remediation
+     * (20270223100000), which gives `customer_rental_summary` the count of a
+     * customer's rentals that are contracts rather than quotations, and stops
+     * `report_fleet_by_category` counting a two-currency vehicle's hires and
+     * days twice. Again: the number moved because a migration was added.
      */
-    expect(releaseCFiles).toHaveLength(17)
+    expect(releaseCFiles).toHaveLength(18)
   })
 
   it('reaches ledger 253 with the eleven new functions in place', async () => {

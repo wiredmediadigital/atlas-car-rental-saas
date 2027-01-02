@@ -139,6 +139,23 @@ function workspace(role: OrgRole): WorkspaceContextValue {
 const onCheckout = vi.fn()
 let client: QueryClient
 
+/*
+ * What the page has been told about the fleet, which decides whether the
+ * review can form a verdict at all.
+ *
+ * It is a variable rather than a literal because RD-UAT-008 made the
+ * difference matter: where the review can see for itself that the fleet does
+ * not fit, it now disables its own confirm button rather than offering a move
+ * the server is certain to refuse. The server refusal path below is therefore
+ * reached the way it is reached in life -- an agency whose ceiling was set for
+ * it rather than by its plan, where the client has no verdict to form and the
+ * server is the only authority. See `capacityOf`.
+ */
+const FLEET_FITS = { limit: 20, count: 12, tier: 'pro' }
+/** An operator-set ceiling: not the plan's number, so the review defers. */
+const CEILING_SET_FOR_THE_AGENCY = { limit: 7, count: 4, tier: 'pro' }
+let vehicleLimit: { limit: number; count: number; tier: string } = FLEET_FITS
+
 /** Mirrors how the Billing page feeds the picker: the real queries, the real picker. */
 function Harness() {
   const overview = useBillingOverview()
@@ -148,7 +165,7 @@ function Harness() {
     <PlanPicker
       plans={plans.data}
       overview={overview.data}
-      vehicleLimit={{ limit: 20, count: 12, tier: 'pro' }}
+      vehicleLimit={vehicleLimit}
       locale="en-US"
       checkoutBusyKey={null}
       onCheckout={onCheckout}
@@ -185,7 +202,11 @@ async function choose(
 ): Promise<void> {
   await user.click(within(card(tier)).getByRole('button', { name: action }))
   const dialog = await screen.findByRole('dialog')
-  await user.click(within(dialog).getByRole('button', { name: /^(Change to|Continue to payment)/ }))
+  await user.click(
+    within(dialog).getByRole('button', {
+      name: /^(Change to|Switch to|Continue to payment)/,
+    }),
+  )
 }
 
 function bodyOf(call: unknown[]): Record<string, unknown> {
@@ -199,6 +220,7 @@ beforeEach(() => {
   backend.invoke.mockReset()
   backend.invoke.mockResolvedValue({ data: { ok: true }, error: null })
   onCheckout.mockReset()
+  vehicleLimit = FLEET_FITS
 })
 
 describe('changing tier from the Billing page', () => {
@@ -248,7 +270,15 @@ describe('changing tier from the Billing page', () => {
     await renderAs('owner')
 
     await user.click(screen.getByRole('button', { name: /Yearly/ }))
-    await choose(user, 'Pro', 'Switch billing cycle')
+
+    // RD-UAT-008: the review used to announce this as "Moving from Pro to Pro"
+    // and confirm it with "Change to Pro", naming the same plan twice and never
+    // naming the thing that was changing.
+    await user.click(within(card('Pro')).getByRole('button', { name: 'Switch billing cycle' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Pro stays exactly as it is/)).toBeTruthy()
+    expect(within(dialog).queryByText(/Moving from Pro to Pro/)).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Switch to yearly billing' }))
 
     await waitFor(() => expect(backend.invoke).toHaveBeenCalledTimes(1))
     expect(bodyOf(backend.invoke.mock.calls[0]!)).toMatchObject({
@@ -299,6 +329,25 @@ describe('changing tier from the Billing page', () => {
 })
 
 describe('when the server refuses', () => {
+  /*
+   * RD-UAT-008. These tests are about what the page SAYS when the server
+   * refuses, and they must keep being about that. They used to reach the
+   * server by asking for a downgrade the client could see would not fit --
+   * which the review now stops before it is sent, so that route no longer
+   * reaches the server at all.
+   *
+   * The route that does, and that matters most, is an agency whose vehicle
+   * ceiling was set for it rather than by its plan: the review says it cannot
+   * form a verdict, leaves the button enabled, and the server decides. The
+   * race is the other one -- a fleet that grew between the read and the
+   * confirm -- and the last test in this block is exactly that.
+   *
+   * NOTHING IS WEAKENED. Every assertion below is the one that was there.
+   */
+  beforeEach(() => {
+    vehicleLimit = CEILING_SET_FOR_THE_AGENCY
+  })
+
   it('shows the gap when a downgrade is refused, in the client wording', async () => {
     backend.invoke.mockResolvedValue(
       refusal('over_target_limit', SERVER_SENTENCE, { limit: 5, count: 12, tier: 'starter' }),
