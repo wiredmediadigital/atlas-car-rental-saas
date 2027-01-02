@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { EmptyState, Skeleton } from '@/components/ui'
 import { formatDate, formatMonth, parseIsoDate } from '@/lib/datetime/format'
+import { startOfDayInTimeZone } from '@/lib/datetime/timezone'
 import { formatMoney } from '@/lib/money/money'
 import { useElementWidth } from '@/lib/utils/useElementWidth'
 import type { ReportSeriesRow } from '@/types/database'
@@ -39,6 +40,11 @@ export interface PerformanceChartProps {
   timeZone: string
   granularity: ReportGranularity
   isLoading?: boolean
+  /**
+   * The instant "now" is taken from, in the agency's zone. Buckets that have
+   * not begun are not drawn. RD-UAT-006, owner UAT 2027-01-01.
+   */
+  now?: Date
 }
 
 /** Rounds an axis bound to a readable step (1, 2, 2.5, 5, 10 × 10ⁿ). */
@@ -73,13 +79,37 @@ export function PerformanceChart({
   timeZone,
   granularity,
   isLoading = false,
+  now,
 }: PerformanceChartProps) {
   const { ref: containerRef, width } = useElementWidth()
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
 
+  /*
+   * RD-UAT-006, owner UAT 2027-01-01. A DAY THAT HAS NOT HAPPENED HAS NO
+   * FIGURE, AND NOUGHT IS A FIGURE.
+   *
+   * `report_financial_series` zero-fills every bucket in the requested window,
+   * which is right: a day inside the period on which nothing was taken really
+   * did take nothing. But "this month" runs to the end of the month, so on the
+   * sixth the chart drew twenty-five further days flat on the baseline and a
+   * reader saw twenty-five days of no business. Those days have not happened.
+   *
+   * Buckets that have not BEGUN are dropped. The bucket containing today stays,
+   * because money taken this morning is in it; nothing is projected, nothing is
+   * extrapolated, and a window that has wholly elapsed is untouched.
+   */
+  const drawn = useMemo(() => {
+    if (!now) return series
+    const today = startOfDayInTimeZone(now, timeZone).getTime()
+    return series.filter((row) => {
+      const start = parseIsoDate(row.bucket_start, timeZone) ?? new Date(row.bucket_start)
+      return start.getTime() <= today
+    })
+  }, [series, now, timeZone])
+
   const buckets = useMemo(
     () =>
-      series.map((row) => {
+      drawn.map((row) => {
         const date = parseIsoDate(row.bucket_start, timeZone) ?? new Date(row.bucket_start)
         return {
           date,
@@ -96,7 +126,7 @@ export function PerformanceChart({
               : new Intl.DateTimeFormat(locale, { day: 'numeric', timeZone }).format(date),
         }
       }),
-    [series, granularity, locale, timeZone],
+    [drawn, granularity, locale, timeZone],
   )
 
   const bounds = useMemo(() => {
@@ -166,7 +196,7 @@ export function PerformanceChart({
   return (
     <div className="p-5">
       <div className="mb-4 flex flex-wrap items-center gap-4">
-        <LegendSwatch color="var(--color-chart-revenue)" label="Revenue" />
+        <LegendSwatch color="var(--color-chart-revenue)" label="Cash received" />
         <LegendSwatch color="var(--color-chart-expenses)" label="Operating cost" />
         <LegendSwatch color="var(--color-ink-muted)" label="Operating result" shape="line" />
         <span className="text-ink-subtle ms-auto text-[0.75rem]">In {currency}</span>
@@ -178,7 +208,7 @@ export function PerformanceChart({
             width={width}
             height={HEIGHT}
             role="img"
-            aria-label={`Revenue, operating cost and operating result per ${granularity}, in ${currency}`}
+            aria-label={`Rental cash received, operating cost and operating result per ${granularity}, in ${currency}`}
             onMouseLeave={() => setHoveredIndex(null)}
           >
             {ticks.map((tick) => {
@@ -301,7 +331,7 @@ export function PerformanceChart({
             <dl className="mt-1.5 space-y-1">
               <TooltipRow
                 color="var(--color-chart-revenue)"
-                label="Revenue"
+                label="Cash received"
                 value={formatMoney(hovered.revenue, currency, { locale })}
               />
               <TooltipRow
@@ -329,11 +359,13 @@ export function PerformanceChart({
       */}
       <div className="sr-only">
         <table>
-          <caption>Revenue, operating cost and operating result per period, in {currency}</caption>
+          <caption>
+            Rental cash received, operating cost and operating result per period, in {currency}
+          </caption>
           <thead>
             <tr>
               <th scope="col">Period</th>
-              <th scope="col">Revenue</th>
+              <th scope="col">Cash received</th>
               <th scope="col">Operating cost</th>
               <th scope="col">Operating result</th>
             </tr>

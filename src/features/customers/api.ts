@@ -890,6 +890,8 @@ export async function fetchRentalSummary(customerId: string): Promise<CustomerRe
       rental_count: 0,
       completed_count: 0,
       cancelled_count: 0,
+      draft_count: 0,
+      contract_count: 0,
       first_rental_at: null,
       last_rental_ends_at: null,
       active_rental_id: null,

@@ -48,7 +48,8 @@ export function FleetPerformanceTable({
     <div className="hidden overflow-x-auto lg:block">
       <table className="w-full min-w-[62rem] text-[0.8125rem]">
         <caption className="sr-only">
-          Revenue, direct cost, operating contribution and utilisation per vehicle
+          Hires started, days on hire, utilisation, cash received, direct cost and operating
+          contribution per vehicle
         </caption>
         <thead>
           <tr className="border-line text-ink-subtle text-2xs border-b tracking-wide uppercase">
@@ -56,7 +57,7 @@ export function FleetPerformanceTable({
               Vehicle
             </th>
             <th scope="col" className="px-4 py-2 text-end font-medium">
-              Hires
+              Hires started
             </th>
             <th scope="col" className="px-4 py-2 text-end font-medium">
               Days on hire
@@ -65,7 +66,7 @@ export function FleetPerformanceTable({
               Utilisation
             </th>
             <th scope="col" className="px-4 py-2 text-end font-medium">
-              Revenue
+              Cash received
             </th>
             <th scope="col" className="px-4 py-2 text-end font-medium">
               Direct cost
@@ -208,7 +209,7 @@ export function FleetPerformanceCardList({
 
           <dl className="text-ink-muted grid grid-cols-2 gap-x-4 gap-y-1 text-[0.75rem]">
             <div className="flex justify-between gap-2">
-              <dt>Revenue</dt>
+              <dt>Cash received</dt>
               <dd data-numeric="">
                 {formatMoney(row.rental_revenue_minor, row.currency, { locale })}
               </dd>

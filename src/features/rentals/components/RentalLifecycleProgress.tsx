@@ -163,7 +163,14 @@ export function RentalLifecycleProgress({
         <span>Payment: {paymentLabel}</span> · {paymentPosition}
         {factsReady ? (
           <>
-            {' · '}Deposit: {depositStatus(depositPosition).label}
+            {' · '}Deposit:{' '}
+            {
+              depositStatus(depositPosition, {
+                // The same reading the deposit panel uses: a returned, completed
+                // or cancelled rental is finished as far as its deposit goes.
+                isConcluded: status === 'completed' || status === 'cancelled' || returned,
+              }).label
+            }
             {depositPosition.held_minor > 0
               ? ` · ${formatMoney(depositPosition.held_minor, currency)} held`
               : ''}

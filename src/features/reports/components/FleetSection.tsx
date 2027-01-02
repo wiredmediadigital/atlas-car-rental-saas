@@ -197,19 +197,31 @@ export function FleetSection({
         <ReportMetric
           label="Hires started"
           value={String(totals.hires)}
-          caption={`${totals.idle} vehicle${totals.idle === 1 ? '' : 's'} had no hire in this period.`}
+          caption={`Hires that began in this period. ${totals.idle} vehicle${totals.idle === 1 ? '' : 's'} had no hire in it.`}
           isLoading={isLoading}
         />
+        {/*
+          RD-UAT-006, owner UAT 2027-01-01. THIS IS CASH, AND IT IS A SUBSET.
+          It was labelled "Fleet revenue", which reads as charges raised, and
+          it is neither that nor the whole of the cash: it is rental-charge
+          payments, net of refunds, that can be attributed to a vehicle
+          through a contract. Money taken onto or refunded from a customer's
+          account belongs to no contract and so to no vehicle, which is why
+          this figure and the Business tab's differ by exactly that amount.
+          December 2026 read $16,978.29 here and $15,746.29 there; the
+          difference was $1,342.00 refunded from customer accounts less
+          $110.00 taken onto them, none of it attributable to a car.
+        */}
         <ReportMetric
-          label="Fleet revenue"
+          label="Fleet cash received"
           value={currency ? formatMoney(totals.revenue, currency, { locale }) : '—'}
-          caption="Payments attributed to a vehicle through its hires."
+          caption="Rental payments attributable to a vehicle through a contract, net of refunds. Money on a customer's account belongs to no vehicle and is not here; the Business tab counts it."
           isLoading={isLoading}
         />
         <ReportMetric
           label="Operating contribution"
           value={currency ? formatMoney(totals.contribution, currency, { locale }) : '—'}
-          caption="Fleet revenue less direct costs. Excludes agency overhead."
+          caption="Fleet cash received less direct costs. Excludes agency overhead."
           isLoading={isLoading}
           emphasis="strong"
         />

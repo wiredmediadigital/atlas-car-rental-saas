@@ -149,7 +149,7 @@ export function DepositPanel({
     hasPayableRelease: payableReleases.length > 0,
   })
 
-  const status = depositStatus(position)
+  const status = depositStatus(position, { isConcluded })
   const funding = fundingPosition(position, { isConcluded })
 
   /*
@@ -402,10 +402,34 @@ export function DepositPanel({
             contract and nothing is held now. Nothing further is to be collected.
           </p>
         ) : funding.state === 'concluded_holding' ? (
-          <p className="text-ink-subtle text-[0.75rem]">
-            <strong>{cash(funding.heldMinor)} still held</strong> on a finished rental, against{' '}
-            {cash(funding.requiredMinor)} agreed. Authorize its return when appropriate.
-          </p>
+          /*
+           * RD-UAT-010, owner UAT 2027-01-01. The instruction to authorize a
+           * return was printed whether or not a return had already been
+           * authorized, so an owner who had just approved $80 of a $200
+           * deposit was told again to authorize it. Where an authorization is
+           * already standing, this names what is NOT yet authorized and leaves
+           * the authorization itself to the sentence below, which already
+           * reports it.
+           */
+          position.release_pending_minor > 0 ? (
+            <p className="text-ink-subtle text-[0.75rem]">
+              <strong>{cash(funding.heldMinor)} still held</strong> on a finished rental, against{' '}
+              {cash(funding.requiredMinor)} agreed.{' '}
+              {position.available_minor > 0 ? (
+                <>
+                  {cash(position.available_minor)} of it is not yet authorized to return; authorize
+                  it when appropriate.
+                </>
+              ) : (
+                <>All of it is already authorized to return.</>
+              )}
+            </p>
+          ) : (
+            <p className="text-ink-subtle text-[0.75rem]">
+              <strong>{cash(funding.heldMinor)} still held</strong> on a finished rental, against{' '}
+              {cash(funding.requiredMinor)} agreed. Authorize its return when appropriate.
+            </p>
+          )
         ) : funding.state === 'concluded_unfunded' ? (
           <p className="text-ink-subtle text-[0.75rem]">
             <strong>No deposit was taken</strong> on this finished rental, against{' '}

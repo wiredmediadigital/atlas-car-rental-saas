@@ -555,6 +555,79 @@ describe('depositStatus', () => {
   it('says nothing was required when nothing was required', () => {
     expect(depositStatus(position()).label).toBe('No deposit required')
   })
+
+  /*
+   * RD-UAT-010, owner UAT 2027-01-01. $200 collected, $80 returned, $120 held
+   * against a $200 requirement on a finished rental -- and the badge accused
+   * the agency of not having collected enough from a customer who had paid in
+   * full and was getting some of it back.
+   */
+  describe('after the rental has finished', () => {
+    const partlyReturned = position({
+      required_minor: 20_000,
+      collected_minor: 20_000,
+      refunded_minor: 8_000,
+      held_minor: 12_000,
+      available_minor: 12_000,
+      settlement: 'partially_refunded',
+    })
+
+    it('does not call a partly returned deposit partly funded', () => {
+      expect(depositStatus(partlyReturned, { isConcluded: true })).toEqual({
+        label: 'Partly returned',
+        tone: 'info',
+      })
+    })
+
+    it('says settled rather than returned when some of it went to charges', () => {
+      const partlyApplied = position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        applied_minor: 5_000,
+        refunded_minor: 3_000,
+        held_minor: 12_000,
+        available_minor: 12_000,
+        settlement: 'partially_refunded',
+      })
+      expect(depositStatus(partlyApplied, { isConcluded: true })).toEqual({
+        label: 'Partly settled',
+        tone: 'info',
+      })
+    })
+
+    it('leaves a live rental exactly as it was, because there a shortfall is real', () => {
+      expect(depositStatus(partlyReturned)).toEqual({ label: 'Partly funded', tone: 'caution' })
+      expect(depositStatus(partlyReturned, { isConcluded: false })).toEqual({
+        label: 'Partly funded',
+        tone: 'caution',
+      })
+    })
+
+    it('still calls a deposit that was never fully collected partly funded', () => {
+      const neverCollected = position({
+        required_minor: 20_000,
+        collected_minor: 12_000,
+        held_minor: 12_000,
+        outstanding_minor: 8_000,
+        available_minor: 12_000,
+        settlement: 'partially_collected',
+      })
+      expect(depositStatus(neverCollected, { isConcluded: true }).label).toBe('Partly funded')
+    })
+
+    it('still puts an unpaid authorization ahead of everything', () => {
+      const pending = position({
+        required_minor: 20_000,
+        collected_minor: 20_000,
+        refunded_minor: 8_000,
+        held_minor: 12_000,
+        release_pending_minor: 4_000,
+        available_minor: 8_000,
+        settlement: 'release_pending',
+      })
+      expect(depositStatus(pending, { isConcluded: true }).label).toBe('Return authorized')
+    })
+  })
 })
 
 describe('fundingPosition', () => {

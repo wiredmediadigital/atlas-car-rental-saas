@@ -168,12 +168,12 @@ export function isReportSection(value: string): value is ReportSection {
 
 /** Vehicle rankings. Financial ones are only ever ranked inside one currency. */
 export const FLEET_SORTS = {
-  revenue: { label: 'Highest revenue', monetary: true },
+  revenue: { label: 'Most cash received', monetary: true },
   contribution: { label: 'Highest contribution', monetary: true },
   utilisation: { label: 'Highest utilisation', monetary: false },
   idle: { label: 'Lowest utilisation', monetary: false },
   cost: { label: 'Highest direct cost', monetary: true },
-  hires: { label: 'Most hires', monetary: false },
+  hires: { label: 'Most hires started', monetary: false },
 } as const
 
 export type FleetSort = keyof typeof FLEET_SORTS

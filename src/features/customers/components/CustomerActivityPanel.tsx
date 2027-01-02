@@ -53,17 +53,45 @@ export function CustomerActivityPanel({
   const actorNames = new Map(
     (teamQuery.data ?? []).map((member) => [member.user_id, member.display_name]),
   )
-  // The cancelled count is already computed by customer_rental_summary and was
-  // never rendered anywhere, so a cancelled reservation left no trace on the
-  // account at all.
+  /*
+   * The cancelled count is already computed by customer_rental_summary and was
+   * never rendered anywhere, so a cancelled reservation left no trace on the
+   * account at all.
+   *
+   * RD-UAT-001, owner UAT 2027-01-01. THIS FIGURE COUNTS CONTRACTS, NOT ROWS.
+   * It read `customer.rental_count`, which is `count(*)` over every rental
+   * including drafts, under the label "Rentals" -- so a customer with six
+   * contracts and one quotation was reported here as seven while the Overview
+   * tab of the same customer said six and named the draft separately. The
+   * count now comes from `contract_count`, which is the same population the
+   * Overview counts, and the quotations are named rather than absorbed.
+   *
+   * It is read, never derived. The summary is an uncapped server-side count;
+   * counting the rows the Rentals tab loaded would have silently capped the
+   * figure at the twenty-five most recent contracts.
+   */
   const rentalSummary = useCustomerRentalSummary(customer.customer_id).data
   const lastReturnedAt = useCustomerLastReturnedAt(customer.customer_id)
   const activeReturnedAt = useCustomerActiveRentalReturnedAt(customer.customer_id)
   // Only claim the customer is renting while a vehicle is genuinely out.
   const vehicleStillOut = Boolean(customer.active_rental_reference) && !activeReturnedAt.data
   const cancelledCount = Number(rentalSummary?.cancelled_count ?? 0)
+  const draftCount = Number(rentalSummary?.draft_count ?? 0)
+  const contractCount = rentalSummary ? Number(rentalSummary.contract_count) : null
 
+  // Drafts are rentals, so a customer whose only row is a quotation still has
+  // an Activity tab -- it reports nought contracts and one quotation, which is
+  // the truth about them.
   const hasHistory = customer.rental_count > 0
+
+  const contractNote = [
+    draftCount > 0
+      ? `${draftCount} draft quotation${draftCount === 1 ? '' : 's'}, not counted`
+      : null,
+    cancelledCount > 0 ? `${cancelledCount} cancelled` : null,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ')
 
   return (
     <>
@@ -84,9 +112,9 @@ export function CustomerActivityPanel({
           <>
             <dl className="divide-line grid grid-cols-2 divide-x divide-y">
               <Figure
-                label="Rentals"
-                value={String(customer.rental_count)}
-                note={cancelledCount > 0 ? `${cancelledCount} cancelled` : undefined}
+                label="Contracts"
+                value={contractCount === null ? '—' : String(contractCount)}
+                note={contractNote === '' ? undefined : contractNote}
               />
               <Figure
                 label="First rental"

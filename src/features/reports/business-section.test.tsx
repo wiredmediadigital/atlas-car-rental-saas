@@ -58,6 +58,8 @@ function renderSection() {
       timeZone="Europe/Dublin"
       window={{ from: '2026-12-01', to: '2027-01-01' }}
       granularity="day"
+      // After the window, so the chart draws every bucket in it.
+      now={new Date('2027-01-15T12:00:00Z')}
       compare={false}
       isLoading={false}
     />,

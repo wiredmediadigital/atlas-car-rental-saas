@@ -1,7 +1,7 @@
 import { Alert, Button, Dialog, DialogContent } from '@/components/ui'
 import { formatMoney } from '@/lib/money/money'
 
-import { CADENCE_PHRASES } from '../catalogue'
+import { CADENCE_LABELS, CADENCE_PHRASES } from '../catalogue'
 import type { ReviewPrice, SubscriptionChangeReview } from '../change-review'
 
 /**
@@ -14,10 +14,21 @@ import type { ReviewPrice, SubscriptionChangeReview } from '../change-review'
  * this dialog states that rather than estimating it, because an estimate shown
  * beside two exact figures reads as a third exact figure.
  *
- * CAPACITY IS A WARNING, NEVER A GATE. Where the fleet does not fit the plan
- * being proposed the dialog says so plainly and still allows the attempt: the
- * database decides, this is a courtesy ahead of it. Nothing is archived,
- * removed or disabled by looking at this screen.
+ * CAPACITY IS CHECKED HERE AND DECIDED ELSEWHERE. RD-UAT-008, owner UAT
+ * 2027-01-01: an agency with 29 vehicles opened the review for Pro, which
+ * covers 20, read an accurate warning that the move was not allowed, and
+ * found the confirm button still enabled. Pressing it reached a refusal from
+ * the Edge Function, which is the authority and is unchanged — but a button
+ * that is offered and then refuses is a button that teaches people the
+ * interface is unreliable. Where the fleet definitely does not fit, confirm is
+ * now disabled and says why.
+ *
+ * IT IS STILL NOT THE GATE. `capacity.kind === 'unknown'` — an operator-set
+ * ceiling, or a plan whose allowance this page does not hold — leaves the
+ * button enabled, because a verdict we could not reach is not a refusal. The
+ * server checks every change it is asked for, and fails closed when it cannot
+ * read a limit. Nothing is archived, removed or disabled by looking at this
+ * screen.
  */
 
 export interface PlanChangeDialogProps {
@@ -52,6 +63,18 @@ const TITLES: Record<'checkout' | 'change', string> = {
   change: 'Review this change',
 }
 
+/**
+ * RD-UAT-008, owner UAT 2027-01-01. A BILLING CYCLE IS NOT A PLAN CHANGE.
+ *
+ * Switching Business monthly to Business yearly was announced as "Moving from
+ * Business to Business" and confirmed with "Change to Business" — two
+ * sentences that name the same plan twice and never mention the thing actually
+ * changing. The plan is unchanged and says so; the cycle is named.
+ */
+function cadencePhrase(cadence: ReviewPrice['cadence']): string | null {
+  return cadence ? CADENCE_LABELS[cadence].toLowerCase() : null
+}
+
 export function PlanChangeDialog({
   open,
   onOpenChange,
@@ -63,6 +86,13 @@ export function PlanChangeDialog({
 }: PlanChangeDialogProps) {
   const { from, to, difference, capacity, featuresLost, featuresGained } = review
 
+  const isCycleOnly = review.change === 'interval'
+  const fromCadence = from ? cadencePhrase(from.cadence) : null
+  const toCadence = cadencePhrase(to.cadence)
+
+  // Only a DEFINITE mismatch blocks. See the note at the top of this file.
+  const blocked = capacity.kind === 'exceeds'
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -70,7 +100,11 @@ export function PlanChangeDialog({
         description={
           mode === 'checkout'
             ? `You will be taken to our payment provider to start ${to.label}.`
-            : `Moving from ${from ? from.label : 'your current plan'} to ${to.label}.`
+            : isCycleOnly
+              ? `${to.label} stays exactly as it is. Only how often you are billed changes${
+                  fromCadence && toCadence ? `, from ${fromCadence} to ${toCadence}` : ''
+                }.`
+              : `Moving from ${from ? from.label : 'your current plan'} to ${to.label}.`
         }
         size="md"
         footer={
@@ -78,8 +112,12 @@ export function PlanChangeDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={isPending}>
               Cancel
             </Button>
-            <Button variant="primary" isLoading={isPending} onClick={onConfirm}>
-              {mode === 'checkout' ? 'Continue to payment' : `Change to ${to.label}`}
+            <Button variant="primary" isLoading={isPending} disabled={blocked} onClick={onConfirm}>
+              {mode === 'checkout'
+                ? 'Continue to payment'
+                : isCycleOnly && toCadence
+                  ? `Switch to ${toCadence} billing`
+                  : `Change to ${to.label}`}
             </Button>
           </>
         }
@@ -100,7 +138,7 @@ export function PlanChangeDialog({
             ) : null}
           </dl>
 
-          {review.change === 'interval' ? (
+          {isCycleOnly ? (
             <p className="text-ink-muted text-[0.8125rem] leading-5">
               This changes how often you are billed. The plan, and everything it allows, stays the
               same.
@@ -112,7 +150,7 @@ export function PlanChangeDialog({
             <Alert tone="caution" title="Your fleet is larger than this plan allows">
               {to.label} covers {capacity.limit} {capacity.limit === 1 ? 'vehicle' : 'vehicles'} and
               you have {capacity.count}. Retire {capacity.surplus} to move down. Nothing is archived
-              by looking at this screen, and the change will be refused until the fleet fits.
+              by looking at this screen, and this change cannot be confirmed until the fleet fits.
             </Alert>
           ) : capacity.kind === 'unknown' ? (
             <Alert tone="info" title="We cannot check your fleet against this plan">

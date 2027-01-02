@@ -1510,9 +1510,14 @@ type CustomerDirectoryRow = {
 }
 
 export type CustomerRentalSummaryRow = {
+  /** Every rental, draft quotations included. */
   rental_count: number
   completed_count: number
   cancelled_count: number
+  /** Rentals that are still quotations, and therefore not obligations. */
+  draft_count: number
+  /** `rental_count` less `draft_count`. What the Overview tab calls contracts. */
+  contract_count: number
   first_rental_at: string | null
   last_rental_ends_at: string | null
   active_rental_id: string | null

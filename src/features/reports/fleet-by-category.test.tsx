@@ -48,6 +48,42 @@ const row = (over: Partial<ReportFleetByCategoryRow> = {}): ReportFleetByCategor
 
 const rowFor = (name: string) => screen.getByText(name).closest('tr')!
 
+/*
+ * RD-UAT-006, owner UAT 2027-01-01. The Fleet tile read "Hires started 30" and
+ * the table beneath it read 16 under a column headed "Hires". Both were right;
+ * neither said which question it answered.
+ */
+describe('a class says which hires it is counting', () => {
+  it('heads the two columns with the two populations', () => {
+    render(<FleetByCategoryTable rows={[row()]} locale="en-GB" />)
+
+    expect(screen.getByRole('columnheader', { name: 'Hires started' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Hires completed' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Hires' })).not.toBeInTheDocument()
+  })
+
+  it('shows both figures, so the started column adds up to the tile above it', () => {
+    render(
+      <FleetByCategoryTable
+        rows={[row({ hires_started: 7, hires_completed: 2 })]}
+        locale="en-GB"
+      />,
+    )
+
+    const cells = within(rowFor('Intermediate')).getAllByRole('cell')
+    // Class, vehicles, started, completed, ...
+    expect(cells[2]!.textContent).toBe('7')
+    expect(cells[3]!.textContent).toBe('2')
+  })
+
+  it('calls the money what it is, which is cash received and not revenue', () => {
+    render(<FleetByCategoryTable rows={[row()]} locale="en-GB" />)
+
+    expect(screen.getByRole('columnheader', { name: 'Cash received' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Revenue' })).not.toBeInTheDocument()
+  })
+})
+
 describe('the fleet by class', () => {
   it('shows the money and the days a class actually produced', () => {
     render(<FleetByCategoryTable rows={[row()]} locale="en-GB" />)

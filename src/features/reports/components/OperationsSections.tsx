@@ -139,10 +139,22 @@ export function RentalsSection({
                 value={formatCount(operations?.cancelled, locale)}
                 hint="By the date the booking was cancelled."
               />
+              {/*
+                RD-UAT-006, owner UAT 2027-01-01. THE RATE WAS RIGHT; THE
+                SENTENCE UNDER IT WAS NOT.
+
+                "Confirmed plus cancelled" reads as an instruction to add the
+                two figures above, and December's 54 and 18 would then give
+                25%, not the 32.1% on the screen. The denominator is neither
+                sum: it is a HEADCOUNT of distinct bookings that were confirmed
+                in the period or cancelled in it, so a booking confirmed and
+                then cancelled inside the same window is one booking, not two.
+                December had 56 such bookings and 18 cancellations.
+              */}
               <Line
                 label="Cancellation rate"
                 value={formatBps(operations?.cancellation_bps, locale)}
-                hint="Cancelled against confirmed plus cancelled. Abandoned drafts are not bookings and are excluded."
+                hint="Cancellations against the distinct bookings that were confirmed or cancelled in this period — a booking confirmed and then cancelled in the same period counts once, so this is not cancellations divided by the two figures above added together. Abandoned drafts are not bookings and are excluded."
               />
               <Line
                 label="Extensions recorded"
@@ -153,49 +165,77 @@ export function RentalsSection({
           </CardBody>
         </Card>
 
-        <Card className="min-w-0">
-          <CardHeader title="Right now" description="Current state, not a period figure." />
-          <CardBody>
-            <dl className="divide-line divide-y">
-              <Line
-                label="Out with customers"
-                value={formatCount(operations?.active_now, locale)}
-                hint="Contracts currently active."
-              />
-              <Line
-                label="Reserved"
-                value={formatCount(operations?.reserved_now, locale)}
-                hint="Committed but not yet collected."
-              />
-              <Line
-                label="Average time out"
-                value={
-                  operations?.avg_actual_hours === null ||
-                  operations?.avg_actual_hours === undefined
-                    ? '—'
-                    : `${formatDays(Number(operations.avg_actual_hours) / 24, locale)} days`
-                }
-                hint="Measured from collection to return, where both were recorded. Different from billable length."
-              />
-              <Line
-                label="Contracted value completed"
-                value={
-                  scoped && currency
-                    ? formatMoney(scoped.completed_total_minor, currency, { locale })
-                    : '—'
-                }
-                hint="What customers were charged, which is not the same as what they paid."
-              />
-              <Line
-                label="Rental cash received"
-                value={
-                  scoped && currency ? formatMoney(scoped.revenue_minor, currency, { locale }) : '—'
-                }
-                hint="Net of refunds, in the period."
-              />
-            </dl>
-          </CardBody>
-        </Card>
+        {/*
+          RD-UAT-006, owner UAT 2027-01-01. "RIGHT NOW" MEANT TWO THINGS.
+
+          The card said "Current state, not a period figure" and then listed
+          three period figures underneath the two that really are current:
+          the average time out, the contracted value completed and the cash
+          received are all measured over the selected window. Separated, so
+          each heading is true of everything beneath it. Nothing is
+          recalculated and no figure has moved card-to-card in meaning.
+        */}
+        <div className="min-w-0 space-y-5">
+          <Card className="min-w-0">
+            <CardHeader
+              title="Right now"
+              description="Current state. Not filtered by the selected dates."
+            />
+            <CardBody>
+              <dl className="divide-line divide-y">
+                <Line
+                  label="Out with customers"
+                  value={formatCount(operations?.active_now, locale)}
+                  hint="Contracts currently active."
+                />
+                <Line
+                  label="Reserved"
+                  value={formatCount(operations?.reserved_now, locale)}
+                  hint="Committed but not yet collected."
+                />
+              </dl>
+            </CardBody>
+          </Card>
+
+          <Card className="min-w-0">
+            <CardHeader
+              title="Over the selected period"
+              description="Measured inside the selected dates."
+            />
+            <CardBody>
+              <dl className="divide-line divide-y">
+                <Line
+                  label="Average time out"
+                  value={
+                    operations?.avg_actual_hours === null ||
+                    operations?.avg_actual_hours === undefined
+                      ? '—'
+                      : `${formatDays(Number(operations.avg_actual_hours) / 24, locale)} days`
+                  }
+                  hint="Measured from collection to return, where both were recorded. Different from billable length."
+                />
+                <Line
+                  label="Contracted value completed"
+                  value={
+                    scoped && currency
+                      ? formatMoney(scoped.completed_total_minor, currency, { locale })
+                      : '—'
+                  }
+                  hint="What customers were charged on hires completed in this period, which is not the same as what they paid."
+                />
+                <Line
+                  label="Rental cash received"
+                  value={
+                    scoped && currency
+                      ? formatMoney(scoped.revenue_minor, currency, { locale })
+                      : '—'
+                  }
+                  hint="Rental payments taken in this period, net of refunds. The same basis as the Business tab."
+                />
+              </dl>
+            </CardBody>
+          </Card>
+        </div>
       </div>
     </div>
   )

@@ -442,6 +442,7 @@ export function ReportsPage() {
           granularity={period.granularity}
           compare={compare}
           isLoading={summary.isPending}
+          now={now}
         />
       ) : null}
 

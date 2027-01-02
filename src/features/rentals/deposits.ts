@@ -309,7 +309,12 @@ export interface DepositStatus {
   readonly tone: 'neutral' | 'info' | 'caution' | 'positive'
 }
 
-export function depositStatus(position: DepositPosition): DepositStatus {
+export function depositStatus(
+  position: DepositPosition,
+  options: { isConcluded?: boolean } = {},
+): DepositStatus {
+  const isConcluded = options.isConcluded === true
+
   if (position.release_pending_minor > 0) {
     return { label: 'Return authorized', tone: 'caution' }
   }
@@ -324,6 +329,25 @@ export function depositStatus(position: DepositPosition): DepositStatus {
     // collected: a requirement met is a requirement met, whatever was
     // refunded on the way here.
     if (position.held_minor < position.required_minor) {
+      /*
+       * RD-UAT-010, owner UAT 2027-01-01. "PARTLY FUNDED" IS AN ACCUSATION,
+       * AND AFTER A RETURN IT IS THE WRONG ONE.
+       *
+       * $200 was collected in full and $80 of it refunded, leaving $120 held
+       * against a $200 requirement — and the badge said the deposit was partly
+       * funded, which reads as the agency still trying to collect money from a
+       * customer who has already paid it and is getting it back. The arithmetic
+       * is the same; the sentence is not. A settled deposit on a finished
+       * rental says what happened to it.
+       *
+       * A LIVE rental is untouched. While the hire is running, held below
+       * required really is a shortfall and really is an instruction.
+       */
+      if (isConcluded && (position.refunded_minor > 0 || position.applied_minor > 0)) {
+        return position.applied_minor > 0
+          ? { label: 'Partly settled', tone: 'info' }
+          : { label: 'Partly returned', tone: 'info' }
+      }
       return { label: 'Partly funded', tone: 'caution' }
     }
     return { label: 'Held', tone: 'info' }

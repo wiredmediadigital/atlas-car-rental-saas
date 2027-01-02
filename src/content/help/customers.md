@@ -136,6 +136,12 @@ again.
 
 It is reversible from a banner on their own page.
 
+An archived customer keeps every tab and every figure. What goes is the work
+you can start against them: no new reservation, no money on account, no new
+identification. Where none of those is left and there is nothing else to do to
+them, the **More actions** button is not offered at all rather than offered
+empty.
+
 ## Delete a customer permanently
 
 <!-- permission: customers.delete -->

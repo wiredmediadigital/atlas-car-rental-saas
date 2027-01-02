@@ -82,6 +82,19 @@ The exact amount charged or credited part-way through a period is worked out by
 the payment provider against the days you have already paid for, so the review
 does not guess at it.
 
+**A plan your fleet does not fit cannot be confirmed from that review.** The
+warning names how many vehicles you have and how many the plan covers, and the
+confirm button is unavailable until the fleet fits. Retire the surplus
+vehicles first. Nothing is archived by looking at the review. Where your
+agency has a vehicle ceiling set for it rather than by its plan, the review
+says it cannot form a verdict and the move is still checked when you confirm
+it.
+
+**Changing only the billing cycle says so.** Moving Business monthly to
+Business yearly is not a plan change: the review says the plan stays as it is
+and names the two cycles, and the button reads **Switch to yearly billing**
+rather than naming the plan you are already on.
+
 **Compare plans** below the cards puts the allowances and both prices side by
 side, and names anything that stops the comparison being complete — a plan sold
 on one cycle only, for instance.

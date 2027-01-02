@@ -62,9 +62,10 @@ export function FleetByCategoryTable({
     <div className="hidden overflow-x-auto lg:block">
       <table className="w-full min-w-[56rem] text-[0.8125rem]">
         <caption className="sr-only">
-          Each rental category with the vehicles in it, what they earned, their operating
-          contribution, the days they spent in service, on hire and in the workshop, and utilisation
-          weighted by vehicle-days.
+          Each rental category with the vehicles in it, the hires that started and the hires that
+          finished in the period, the cash received against them, their operating contribution, the
+          days they spent in service, on hire and in the workshop, and utilisation weighted by
+          vehicle-days.
         </caption>
         <thead>
           <tr className="text-ink-subtle border-line border-b text-left text-[0.75rem]">
@@ -75,10 +76,13 @@ export function FleetByCategoryTable({
               Vehicles
             </th>
             <th scope="col" className="px-3 py-2 text-right font-medium">
-              Hires
+              Hires started
             </th>
             <th scope="col" className="px-3 py-2 text-right font-medium">
-              Revenue
+              Hires completed
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">
+              Cash received
             </th>
             <th scope="col" className="px-3 py-2 text-right font-medium">
               Direct costs
@@ -124,7 +128,18 @@ export function FleetByCategoryTable({
               <td data-numeric="" className="px-3 py-2 text-right tabular-nums">
                 {Number(row.vehicles)}
               </td>
+              {/*
+                RD-UAT-006, owner UAT 2027-01-01. TWO POPULATIONS, TWO COLUMNS.
+                One column headed "Hires" carried `hires_completed` while the
+                tile above the table carried `hires_started`, so December read
+                30 at the top and 16 in the table. Both figures were right
+                about different questions; neither said which. They are now
+                named, and the started column adds up to the tile.
+              */}
               <td data-numeric="" className="px-3 py-2 text-right tabular-nums">
+                {Number(row.hires_started)}
+              </td>
+              <td data-numeric="" className="text-ink-muted px-3 py-2 text-right tabular-nums">
                 {Number(row.hires_completed)}
               </td>
               <td data-numeric="" className="px-3 py-2 text-right tabular-nums">
@@ -189,8 +204,8 @@ export function FleetByCategoryCardList({
           </div>
           <p className="text-ink-subtle text-[0.6875rem]">
             {Number(row.vehicles)} {Number(row.vehicles) === 1 ? 'vehicle' : 'vehicles'} ·{' '}
-            {Number(row.hires_completed)} hires · {formatBps(row.calendar_utilisation_bps, locale)}{' '}
-            utilised
+            {Number(row.hires_started)} hires started · {Number(row.hires_completed)} finished ·{' '}
+            {formatBps(row.calendar_utilisation_bps, locale)} utilised
           </p>
           <p className="text-ink-subtle text-[0.6875rem]">
             {days(row.rented_days, locale)} on hire of {days(row.in_service_days, locale)} in

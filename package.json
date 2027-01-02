@@ -14,7 +14,7 @@
     "build": "node scripts/build-staging.mjs",
     "build:staging": "node scripts/build-staging.mjs",
     "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit",
+    "typecheck": "tsc -b --noEmit --force",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"supabase/**/*.ts\" \"e2e/**/*.ts\" \"concurrency/**/*.ts\" \"*.{ts,js,json,md}\"",

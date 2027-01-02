@@ -38,6 +38,7 @@ import { ReminderPreference } from '@/features/communications/components/Reminde
 import {
   availableCustomerActions,
   customerActionLabel,
+  customerOverflowMenu,
   CUSTOMER_ACTION_TAB,
   isCustomerAction,
   type CustomerAction,
@@ -185,9 +186,22 @@ export function CustomerDetailPage() {
     canManageEligibility: role === 'owner' || role === 'admin' || role === 'manager',
     eligibilityState: customer.eligibility_state ?? 'can_rent',
   })
-  const menuActions = quickActions.filter(
-    (action) => action !== 'new-reservation' && action !== 'view-current-rental',
-  )
+  /*
+   * RD-UAT-004, owner UAT 2027-01-01. AN EMPTY MENU IS NOT A MENU. The
+   * decision lives in `customerOverflowMenu`, beside the one that decides the
+   * quick actions themselves; see the note on it.
+   */
+  const overflow = customerOverflowMenu({
+    quickActions,
+    canEdit,
+    canDelete,
+    isArchived,
+    hasNoHistory: usage?.can_delete === true,
+  })
+  const menuActions = overflow.actions
+  const canArchiveHere = overflow.canArchive
+  const canDeleteHere = overflow.canDeletePermanently
+  const hasOverflow = !overflow.isEmpty
   const openQuickAction = (action: CustomerAction) => {
     const target = CUSTOMER_ACTION_TAB[action]
     if (target === null) return
@@ -310,7 +324,7 @@ export function CustomerDetailPage() {
           </>
         }
         overflow={
-          canEdit || menuActions.length > 0 ? (
+          hasOverflow ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="border-line-strong bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink flex size-9 items-center justify-center rounded-md border shadow-raised transition-colors"
@@ -326,16 +340,18 @@ export function CustomerDetailPage() {
                     {customerActionLabel(action)}
                   </DropdownMenuItem>
                 ))}
-                {menuActions.length > 0 && canEdit ? <DropdownMenuSeparator /> : null}
-                {canEdit && !isArchived ? (
+                {menuActions.length > 0 && (canArchiveHere || canDeleteHere) ? (
+                  <DropdownMenuSeparator />
+                ) : null}
+                {canArchiveHere ? (
                   <DropdownMenuItem onSelect={() => setIsArchiving(true)}>
                     <ArchiveIcon aria-hidden="true" />
                     Archive customer
                   </DropdownMenuItem>
                 ) : null}
-                {canEdit && canDelete && usage?.can_delete ? (
+                {canDeleteHere ? (
                   <>
-                    <DropdownMenuSeparator />
+                    {canArchiveHere ? <DropdownMenuSeparator /> : null}
                     <DropdownMenuItem tone="critical" onSelect={() => setIsDeleting(true)}>
                       <Trash2 aria-hidden="true" />
                       Delete permanently

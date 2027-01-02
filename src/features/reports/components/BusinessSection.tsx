@@ -41,6 +41,8 @@ export interface BusinessSectionProps {
   granularity: ReportGranularity
   compare: boolean
   isLoading: boolean
+  /** The clock the page was rendered against, so the chart can stop at today. */
+  now: Date
 }
 
 export function BusinessSection({
@@ -55,6 +57,7 @@ export function BusinessSection({
   granularity,
   compare,
   isLoading,
+  now,
 }: BusinessSectionProps) {
   const series = useFinancialSeries(window, granularity, currency)
 
@@ -172,6 +175,7 @@ export function BusinessSection({
               timeZone={timeZone}
               granularity={granularity}
               isLoading={series.isPending}
+              now={now}
             />
           ) : null}
         </CardBody>

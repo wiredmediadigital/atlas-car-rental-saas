@@ -189,6 +189,61 @@ describe('finding one contract among a customer’s contracts', () => {
   })
 
   /*
+   * RD-UAT-002, owner UAT 2027-01-01. The owner reset the list by hand and it
+   * behaved; the directive asks for that to be held by a test rather than by a
+   * memory of an afternoon.
+   */
+  it('clears a search and a lifecycle filter together, not one of the two', async () => {
+    renderPanel(many())
+
+    await userEvent.type(screen.getByLabelText(/search this customer/i), 'ford')
+    await userEvent.selectOptions(screen.getByLabelText(/filter contracts by state/i), 'completed')
+    expect(screen.getByText('0 of 3')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^clear$/i }))
+
+    expect(screen.getByRole('link', { name: 'RNT-A' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'RNT-B' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'RNT-C' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/search this customer/i)).toHaveValue('')
+    expect(screen.getByLabelText(/filter contracts by state/i)).toHaveValue('all')
+    expect(screen.queryByText(/ of 3$/)).not.toBeInTheDocument()
+  })
+
+  it('offers a way back from a search that matched nothing, and it works', async () => {
+    renderPanel(many())
+
+    await userEvent.type(screen.getByLabelText(/search this customer/i), 'lamborghini')
+    expect(screen.getByText(/no contract matches/i)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /clear search and filters/i }))
+
+    expect(screen.getByRole('link', { name: 'RNT-A' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/search this customer/i)).toHaveValue('')
+  })
+
+  /*
+   * RD-UAT-002. A registration search for DEMO-001 returned two vehicles on
+   * staging. Both records are real and their plates differ -- DEMO-001 and
+   * EV-DEMO-001 -- and a substring search is meant to find both. The search is
+   * NOT changed because staging holds similar plates; this records why two
+   * rows is the right answer.
+   */
+  it('matches a plate as a substring, so a longer plate containing it is found too', async () => {
+    renderPanel([
+      rental({ id: 'x', reference: 'RNT-X', vehicle_plate: 'DEMO-001', vehicle_make: 'Toyota' }),
+      rental({ id: 'y', reference: 'RNT-Y', vehicle_plate: 'EV-DEMO-001', vehicle_make: 'Tesla' }),
+      rental({ id: 'z', reference: 'RNT-Z', vehicle_plate: 'DEMO-003', vehicle_make: 'Hyundai' }),
+    ])
+
+    await userEvent.type(screen.getByLabelText(/search this customer/i), 'demo-001')
+
+    expect(screen.getByRole('link', { name: 'RNT-X' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'RNT-Y' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'RNT-Z' })).not.toBeInTheDocument()
+  })
+
+  /*
    * "Nothing matched" and "this customer has never hired" are different
    * facts about a person and must not share a message.
    */

@@ -179,6 +179,19 @@ Keep the two kinds apart. A deposit is held against damage and returned at the
 end: it does not reduce the balance and it is never counted as takings. The
 amount refunded can never exceed what is actually being held.
 
+**The deposit badge reports where the deposit stands now, not its whole
+history.** On a hire that is still running, "Partly funded" means what it says:
+less is held than the contract requires, and more is to be collected. Once the
+hire has finished, a deposit that was collected in full and partly given back
+reads **Partly returned** instead — the agency is not waiting on the customer
+for anything. Where some of it went to charges as well, it reads **Partly
+settled**. A deposit that was genuinely never fully collected still reads
+"Partly funded", finished or not, because that is what it is.
+
+Where part of a deposit is already authorized to return, the panel names the
+part that is **not** yet authorized rather than telling you again to authorize
+a return you have already approved.
+
 ## Extend a hire
 
 <!-- permission: rentals.update -->

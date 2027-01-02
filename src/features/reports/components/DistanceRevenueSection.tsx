@@ -55,7 +55,7 @@ export function DistanceRevenueSection({ rows, isLoading }: DistanceRevenueSecti
                 <th className="py-2 font-medium">Vehicle</th>
                 <th className="py-2 text-right font-medium">Distance billed</th>
                 <th className="py-2 text-right font-medium">Charged for distance</th>
-                <th className="py-2 text-right font-medium">Hire revenue</th>
+                <th className="py-2 text-right font-medium">Hire charges</th>
                 <th className="py-2 text-right font-medium">Contracts</th>
               </tr>
             </thead>

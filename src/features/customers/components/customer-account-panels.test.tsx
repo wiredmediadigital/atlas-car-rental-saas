@@ -85,8 +85,12 @@ function money(overrides: Partial<CustomerFinancialSummaryRow> = {}): CustomerFi
   }
 }
 
+function summary(overrides: Record<string, number> = {}) {
+  return { rental_count: 3, cancelled_count: 0, draft_count: 0, contract_count: 3, ...overrides }
+}
+
 function renderActivity(cancelledCount = 0): ReturnType<typeof render> {
-  useCustomerRentalSummary.mockReturnValue({ data: { cancelled_count: cancelledCount } })
+  useCustomerRentalSummary.mockReturnValue({ data: summary({ cancelled_count: cancelledCount }) })
   useCustomerLastReturnedAt.mockReturnValue({ data: '2026-04-15T14:30:00Z', isPending: false })
 
   return render(
@@ -102,6 +106,61 @@ function renderActivity(cancelledCount = 0): ReturnType<typeof render> {
   )
 }
 
+/*
+ * RD-UAT-001, owner UAT 2027-01-01. The Activity tab said "Rentals 7" for a
+ * customer with six contracts and one quotation while the Overview tab of the
+ * same customer said six. A quotation is not an obligation and must not be
+ * counted as one anywhere.
+ */
+describe('the Activity tab counts contracts, not rows', () => {
+  function renderWith(counts: Record<string, number>) {
+    useCustomerRentalSummary.mockReturnValue({ data: summary(counts) })
+    useCustomerLastReturnedAt.mockReturnValue({ data: null, isPending: false })
+    return render(
+      <MemoryRouter>
+        <CustomerActivityPanel
+          customer={{ ...CUSTOMER, rental_count: counts.rental_count ?? 3 }}
+          compliance={COMPLIANCE}
+          locale="en"
+          timeZone="UTC"
+          role="staff"
+        />
+      </MemoryRouter>,
+    )
+  }
+
+  it('reports the contract count, not the rental row count', () => {
+    renderWith({ rental_count: 7, draft_count: 1, contract_count: 6 })
+    const figure = screen.getByText('Contracts').parentElement
+    expect(figure?.textContent).toContain('6')
+    expect(figure?.textContent).not.toMatch(/(^|\D)7(\D|$)/)
+  })
+
+  it('names the quotations rather than absorbing them', () => {
+    renderWith({ rental_count: 7, draft_count: 1, contract_count: 6 })
+    expect(screen.getByText(/1 draft quotation, not counted/)).toBeInTheDocument()
+  })
+
+  it('says nothing about quotations when there are none', () => {
+    renderWith({ rental_count: 6, draft_count: 0, contract_count: 6 })
+    expect(screen.queryByText(/draft quotation/)).not.toBeInTheDocument()
+  })
+
+  it('still reports cancellations, alongside the quotations', () => {
+    renderWith({ rental_count: 8, draft_count: 1, contract_count: 7, cancelled_count: 2 })
+    const figure = screen.getByText('Contracts').parentElement
+    expect(figure?.textContent).toContain('1 draft quotation, not counted')
+    expect(figure?.textContent).toContain('2 cancelled')
+  })
+
+  it('shows a customer whose only rental is a quotation as having no contract', () => {
+    renderWith({ rental_count: 1, draft_count: 1, contract_count: 0 })
+    const figure = screen.getByText('Contracts').parentElement
+    expect(figure?.textContent).toContain('0')
+    expect(screen.getByText(/1 draft quotation, not counted/)).toBeInTheDocument()
+  })
+})
+
 describe('customer last returned date', () => {
   it('uses the actual recorded return rather than the scheduled rental end', () => {
     renderActivity()
@@ -111,7 +170,7 @@ describe('customer last returned date', () => {
   })
 
   it('does not invent a returned date when no actual return has been recorded', () => {
-    useCustomerRentalSummary.mockReturnValue({ data: { cancelled_count: 0 } })
+    useCustomerRentalSummary.mockReturnValue({ data: summary() })
     useCustomerLastReturnedAt.mockReturnValue({ data: null, isPending: false })
     render(
       <MemoryRouter>
